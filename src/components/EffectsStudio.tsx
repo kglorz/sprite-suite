@@ -1,0 +1,1760 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import JSZip from 'jszip';
+import {
+  Check,
+  Download,
+  Eye,
+  Flame,
+  Grid3X3,
+  Hexagon,
+  Pause,
+  Play,
+  RotateCcw,
+  SkipBack,
+  SkipForward,
+  Sparkles,
+  Swords,
+  Users,
+} from 'lucide-react';
+import { DIRECTIONS_8, DIRECTION_MAP, Direction8 } from '../engine/directions';
+import { BATTLER_UNITS, UnitDef } from '../engine/directionalSprites';
+import {
+  BOARD_EFFECTS,
+  BOARD_EFFECT_BLUEPRINT,
+  BoardEffectDef,
+  drawFallingGlacierSprite,
+  drawFrozenZoneBoardEffect,
+  drawGlacierImpactBoardEffect,
+  makeBoardEffectSheet,
+} from '../engine/boardEffects';
+import {
+  CALLOUT_EFFECTS,
+  CALLOUT_TIP_ANCHOR,
+  CalloutEffectDef,
+  drawAngryCalloutEffect,
+  drawTauntedCalloutEffect,
+  makeCalloutEffectSheet,
+} from '../engine/calloutEffects';
+import { drawBarbarianRageFlameSprites } from '../engine/spriteVfx';
+import {
+  HEX_DIRECTIONS,
+  HexCoord,
+  getHexFacingDirection,
+  getHexPolygonPoints,
+  hexDistance,
+  hexKey,
+  hexToPixel,
+  pixelToHex,
+} from '../engine/hexMath';
+import { extractPaletteColors } from '../engine/pixel';
+import { DirectCanvas, SheetCanvas, downloadCanvasPng } from './SpriteCanvas';
+
+const SHOWCASE_HEX_RADIUS = 44;
+const BOARD_W = 540;
+const BOARD_H = 420;
+const BOARD_ORIGIN = { x: BOARD_W / 2, y: BOARD_H / 2 + 8 };
+
+const RING_1_HEXES: HexCoord[] = HEX_DIRECTIONS.map((d) => ({ q: d.q, r: d.r }));
+
+const ALL_SHOWCASE_HEXES: HexCoord[] = (() => {
+  const list: HexCoord[] = [];
+  for (let q = -2; q <= 2; q++) {
+    for (let r = -2; r <= 2; r++) {
+      const h = { q, r };
+      if (hexDistance({ q: 0, r: 0 }, h) <= 2) {
+        list.push(h);
+      }
+    }
+  }
+  return list;
+})();
+
+const TARGET_UNIT_POOL: Array<UnitDef['id']> = [
+  'knight',
+  'archer',
+  'assassin',
+  'mage',
+  'knight',
+  'archer',
+];
+
+const SPIN_DIR_ORDER: Direction8[] = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
+
+function normalizeAngleDiff(a: number, b: number): number {
+  let d = (a - b) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+function getSweepLeadAngle(frame: number, startDir: Direction8): number | null {
+  if (frame < 2 || frame > 9) return null;
+  const spinIdx0 = SPIN_DIR_ORDER.indexOf(startDir);
+  const stepMap = [0, -1, 1, 2, 3, 4, 5, 6, 7, 0, 0, 0];
+  const effDir = SPIN_DIR_ORDER[(spinIdx0 + stepMap[frame] + 8) % 8];
+  const effRad = (DIRECTION_MAP[effDir].degrees * Math.PI) / 180;
+  return frame === 9 ? effRad - 0.95 : effRad - 0.72;
+}
+
+const RING_2_HEXES: HexCoord[] = ALL_SHOWCASE_HEXES.filter(
+  (h) => hexDistance({ q: 0, r: 0 }, h) === 2
+);
+
+function getCasterHexForDirection(travelDir: Direction8): HexCoord {
+  const travelRad = (DIRECTION_MAP[travelDir].degrees * Math.PI) / 180;
+  let best = RING_2_HEXES[0];
+  let bestDiff = Infinity;
+  for (const h of RING_2_HEXES) {
+    const pt = hexToPixel(h, 1);
+    const angleToCenter = Math.atan2(-pt.y, -pt.x);
+    const diff = Math.abs(normalizeAngleDiff(angleToCenter, travelRad));
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = h;
+    }
+  }
+  return best;
+}
+
+function getShadowSlashPairForDirection(approachDir: Direction8): {
+  entryHex: HexCoord;
+  behindHex: HexCoord;
+} {
+  const rad = (DIRECTION_MAP[approachDir].degrees * Math.PI) / 180;
+  let entryHex = RING_1_HEXES[0];
+  let behindHex = RING_1_HEXES[0];
+  let bestEntry = Infinity;
+  let bestBehind = Infinity;
+  for (const h of RING_1_HEXES) {
+    const pt = hexToPixel(h, 1);
+    const dToCenter = Math.abs(normalizeAngleDiff(Math.atan2(-pt.y, -pt.x), rad));
+    const dFromCenter = Math.abs(normalizeAngleDiff(Math.atan2(pt.y, pt.x), rad));
+    if (dToCenter < bestEntry) {
+      bestEntry = dToCenter;
+      entryHex = h;
+    }
+    if (dFromCenter < bestBehind) {
+      bestBehind = dFromCenter;
+      behindHex = h;
+    }
+  }
+  return { entryHex, behindHex };
+}
+
+function getWhirlwindHexHitFrame(hex: HexCoord, startDir: Direction8): number {
+  const pt = hexToPixel(hex, SHOWCASE_HEX_RADIUS);
+  const hexAngle = Math.atan2(pt.y, pt.x);
+  for (let f = 2; f <= 9; f++) {
+    const lead = getSweepLeadAngle(f, startDir);
+    if (lead === null) continue;
+    if (Math.abs(normalizeAngleDiff(lead, hexAngle)) <= 0.65) {
+      return f;
+    }
+  }
+  return 5;
+}
+
+function canvasToPngBlob(source: HTMLCanvasElement, scale = 1): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    const out = document.createElement('canvas');
+    out.width = source.width * scale;
+    out.height = source.height * scale;
+    const ctx = out.getContext('2d');
+    if (!ctx) {
+      resolve(null);
+      return;
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(source, 0, 0, out.width, out.height);
+    out.toBlob((blob) => resolve(blob), 'image/png');
+  });
+}
+
+export const EffectsStudio: React.FC = () => {
+  const [effectCategory, setEffectCategory] = useState<'board' | 'callout'>('board');
+  const [selectedEffectId, setSelectedEffectId] = useState<string>(BOARD_EFFECTS[0].id);
+  const [selectedCalloutId, setSelectedCalloutId] = useState<string>(CALLOUT_EFFECTS[0].id);
+  const [direction, setDirection] = useState<Direction8>('SE');
+  const [frame, setFrame] = useState(0);
+  const [playing, setPlaying] = useState(true);
+  const [fps, setFps] = useState(10);
+  const [showGrid, setShowGrid] = useState(true);
+  const [showCaster, setShowCaster] = useState(true);
+  const [showTargets, setShowTargets] = useState(true);
+  const [showHexOverlay, setShowHexOverlay] = useState(true);
+  const [activeTargets, setActiveTargets] = useState<Record<string, boolean>>(() => {
+    const init: Record<string, boolean> = {};
+    RING_1_HEXES.forEach((h) => {
+      init[hexKey(h)] = true;
+    });
+    return init;
+  });
+  const [copiedColor, setCopiedColor] = useState<string | null>(null);
+  const [packingZip, setPackingZip] = useState(false);
+  const [zoneElapsedMs, setZoneElapsedMs] = useState(0);
+
+  const boardCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const boardEffect = useMemo<BoardEffectDef>(
+    () => BOARD_EFFECTS.find((e) => e.id === selectedEffectId) ?? BOARD_EFFECTS[0],
+    [selectedEffectId]
+  );
+
+  const calloutEffect = useMemo<CalloutEffectDef>(
+    () => CALLOUT_EFFECTS.find((e) => e.id === selectedCalloutId) ?? CALLOUT_EFFECTS[0],
+    [selectedCalloutId]
+  );
+
+  const isCalloutMode = effectCategory === 'callout';
+  const activeFramesCount = isCalloutMode ? calloutEffect.framesPerAnim : boardEffect.framesPerAnim;
+  const activeCellW = isCalloutMode ? calloutEffect.cellW : boardEffect.cellW;
+  const activeCellH = isCalloutMode ? calloutEffect.cellH : boardEffect.cellH;
+  const activeFrameLabels = isCalloutMode ? calloutEffect.frameLabels : boardEffect.frameLabels;
+  const activeName = isCalloutMode ? calloutEffect.name : boardEffect.name;
+  const activeId = isCalloutMode ? calloutEffect.id : boardEffect.id;
+  const activeSourceUnitId = isCalloutMode ? calloutEffect.sourceUnitId : boardEffect.sourceUnitId;
+
+  const casterUnit = useMemo<UnitDef>(
+    () => BATTLER_UNITS.find((u) => u.id === activeSourceUnitId) ?? BATTLER_UNITS[0],
+    [activeSourceUnitId]
+  );
+
+  const safeFrame = frame % activeFramesCount;
+  const zoneDurationMs = isCalloutMode ? 0 : (boardEffect.zoneDurationSec ?? 0) * 1000;
+  const holdingFrozenZone =
+    !isCalloutMode &&
+    playing &&
+    zoneDurationMs > 0 &&
+    safeFrame === activeFramesCount - 1;
+  const inFrozenZonePhase =
+    !isCalloutMode &&
+    zoneDurationMs > 0 &&
+    safeFrame === activeFramesCount - 1 &&
+    zoneElapsedMs > 0;
+
+  useEffect(() => {
+    if (!playing) return;
+    if (holdingFrozenZone) {
+      const tickMs = 80;
+      const timer = window.setInterval(() => {
+        setZoneElapsedMs((prev) => Math.min(zoneDurationMs, prev + tickMs));
+      }, tickMs);
+      return () => window.clearInterval(timer);
+    }
+
+    const ms = Math.max(55, Math.round(1000 / fps));
+    const timer = window.setInterval(() => {
+      setFrame((f) => (f + 1) % activeFramesCount);
+    }, ms);
+    return () => window.clearInterval(timer);
+  }, [playing, fps, activeFramesCount, holdingFrozenZone, zoneDurationMs]);
+
+  useEffect(() => {
+    if (holdingFrozenZone && zoneElapsedMs >= zoneDurationMs) {
+      setZoneElapsedMs(0);
+      setFrame(0);
+    }
+  }, [holdingFrozenZone, zoneElapsedMs, zoneDurationMs]);
+
+  const animFrames = useMemo(
+    () =>
+      isCalloutMode
+        ? Array.from({ length: calloutEffect.framesPerAnim }, (_, f) =>
+            calloutEffect.drawFn(f)
+          )
+        : Array.from({ length: boardEffect.framesPerAnim }, (_, f) =>
+            boardEffect.drawFn(f, direction)
+          ),
+    [isCalloutMode, calloutEffect, boardEffect, direction]
+  );
+
+  const fullSheet = useMemo(
+    () =>
+      isCalloutMode
+        ? makeCalloutEffectSheet(calloutEffect)
+        : makeBoardEffectSheet(boardEffect, direction),
+    [isCalloutMode, calloutEffect, boardEffect, direction]
+  );
+
+  const palette = useMemo(() => extractPaletteColors(fullSheet), [fullSheet]);
+
+  const unitMap = useMemo(() => {
+    const m: Record<string, UnitDef> = {};
+    BATTLER_UNITS.forEach((u) => {
+      m[u.id] = u;
+    });
+    return m;
+  }, []);
+
+  const affectedHexes = useMemo(
+    () => (isCalloutMode ? RING_1_HEXES : boardEffect.getAffectedHexes(direction)),
+    [isCalloutMode, boardEffect, direction]
+  );
+
+  const affectedKeySet = useMemo(
+    () => new Set(affectedHexes.map((h) => hexKey(h))),
+    [affectedHexes]
+  );
+
+  const enabledAffectedCount = useMemo(
+    () =>
+      affectedHexes.filter((h) =>
+        h.q === 0 && h.r === 0 ? showTargets : activeTargets[hexKey(h)]
+      ).length,
+    [affectedHexes, activeTargets, showTargets]
+  );
+
+  // Render the interactive tactical hex board showcase
+  useEffect(() => {
+    const canvas = boardCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, BOARD_W, BOARD_H);
+
+    // Subtle board backdrop
+    const bgGrad = ctx.createRadialGradient(
+      BOARD_ORIGIN.x,
+      BOARD_ORIGIN.y,
+      30,
+      BOARD_ORIGIN.x,
+      BOARD_ORIGIN.y,
+      290
+    );
+    bgGrad.addColorStop(0, '#182030');
+    bgGrad.addColorStop(1, '#0f131c');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, BOARD_W, BOARD_H);
+
+    // Callout Effects Interactive Hex Board Showcase
+    if (isCalloutMode) {
+      const isTauntedCallout = calloutEffect.effectKind === 'taunted';
+      const calloutSprite = isTauntedCallout
+        ? drawTauntedCalloutEffect(safeFrame)
+        : drawAngryCalloutEffect(safeFrame);
+
+      // 1. Draw 19-hex tactical showcase grid
+      for (const h of ALL_SHOWCASE_HEXES) {
+        const center = hexToPixel(h, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+        const pts = getHexPolygonPoints(center, SHOWCASE_HEX_RADIUS - 1.8);
+        const dist = hexDistance({ q: 0, r: 0 }, h);
+        const key = hexKey(h);
+        const targetOn = showTargets && activeTargets[key];
+
+        ctx.beginPath();
+        pts.forEach((pt, idx) =>
+          idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)
+        );
+        ctx.closePath();
+
+        if (dist === 0) {
+          ctx.fillStyle = isTauntedCallout ? '#1a2735' : '#2a181c';
+          ctx.strokeStyle = isTauntedCallout
+            ? 'rgba(56, 189, 248, 0.72)'
+            : 'rgba(248, 113, 113, 0.78)';
+          ctx.lineWidth = 2;
+        } else if (dist === 1 && showHexOverlay && isTauntedCallout && targetOn) {
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.62)';
+          ctx.lineWidth = 1.6;
+        } else {
+          ctx.fillStyle = '#151b26';
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+          ctx.lineWidth = 1.2;
+        }
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 2. Collect actors
+      interface CalloutActor {
+        key: string;
+        x: number;
+        y: number;
+        unit: UnitDef;
+        facing: Direction8;
+        animState: 'idle' | 'passive';
+        animFrame: number;
+        isCaster: boolean;
+        showCallout: boolean;
+        showRageAura: boolean;
+      }
+
+      const actors: CalloutActor[] = [];
+      if (showCaster) {
+        actors.push({
+          key: 'caster',
+          x: BOARD_ORIGIN.x,
+          y: BOARD_ORIGIN.y,
+          unit: casterUnit,
+          facing: direction,
+          animState: 'passive',
+          animFrame: isTauntedCallout ? 5 : (safeFrame % 5) + 1,
+          isCaster: true,
+          showCallout: !isTauntedCallout,
+          showRageAura: !isTauntedCallout,
+        });
+      }
+
+      if (showTargets) {
+        RING_1_HEXES.forEach((h, idx) => {
+          const k = hexKey(h);
+          if (!activeTargets[k]) return;
+          const pt = hexToPixel(h, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+          const targetUnit =
+            unitMap[TARGET_UNIT_POOL[idx % TARGET_UNIT_POOL.length]] ?? BATTLER_UNITS[0];
+          const facing = getHexFacingDirection(h, { q: 0, r: 0 }, SHOWCASE_HEX_RADIUS);
+          actors.push({
+            key: k,
+            x: pt.x,
+            y: pt.y,
+            unit: targetUnit,
+            facing,
+            animState: 'idle',
+            animFrame: safeFrame % 8,
+            isCaster: false,
+            showCallout: isTauntedCallout,
+            showRageAura: false,
+          });
+        });
+      }
+
+      actors.sort((a, b) => a.y - b.y);
+      ctx.imageSmoothingEnabled = false;
+      const unitScale = 0.72;
+
+      for (const actor of actors) {
+        ctx.beginPath();
+        ctx.ellipse(actor.x, actor.y + 13, 18, 7, 0, 0, Math.PI * 2);
+        ctx.fillStyle = actor.isCaster
+          ? 'rgba(52, 211, 153, 0.30)'
+          : 'rgba(244, 63, 94, 0.25)';
+        ctx.fill();
+
+        const sprite = actor.unit.drawFn(actor.facing, actor.animState, actor.animFrame);
+        const dw = Math.round(sprite.width * unitScale);
+        const dh = Math.round(sprite.height * unitScale);
+        const drawX = Math.round(actor.x - dw / 2);
+        const drawY = Math.round(actor.y - dh * 0.64);
+
+        const rageSprites = actor.showRageAura
+          ? drawBarbarianRageFlameSprites(safeFrame % 8)
+          : null;
+        if (rageSprites) ctx.drawImage(rageSprites.bg, drawX, drawY, dw, dh);
+        ctx.drawImage(sprite, drawX, drawY, dw, dh);
+        if (rageSprites) ctx.drawImage(rageSprites.fg, drawX, drawY, dw, dh);
+
+        if (!actor.isCaster) {
+          const barW = 34;
+          const bx = Math.round(actor.x - barW / 2);
+          const by = Math.round(drawY - 5);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(bx - 1, by - 1, barW + 2, 5);
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(bx, by, barW, 3);
+        }
+
+        if (actor.showCallout) {
+          const tipX = Math.round(actor.x + 10);
+          const tipY = Math.round(actor.y - 31);
+          ctx.drawImage(
+            calloutSprite,
+            tipX - CALLOUT_TIP_ANCHOR.x,
+            tipY - CALLOUT_TIP_ANCHOR.y
+          );
+        }
+      }
+
+      // Header label on canvas
+      ctx.save();
+      ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      const label = isTauntedCallout ? 'TAUNTED CALLOUT (!)' : 'ANGRY PASSIVE CALLOUT';
+      ctx.fillStyle = 'rgba(0,0,0,0.8)';
+      ctx.fillText(label, BOARD_ORIGIN.x + 1, 25);
+      ctx.fillStyle = isTauntedCallout ? '#f8fafc' : '#fca5a5';
+      ctx.fillText(label, BOARD_ORIGIN.x, 24);
+      ctx.restore();
+      return;
+    }
+
+    const effect = boardEffect;
+    const isTargetAnchor = effect.anchorMode === 'target';
+    const isGlacier = effect.effectKind === 'glacier';
+    const isShadowSlash = effect.effectKind === 'shadow_x_slash';
+    const mageHex = isTargetAnchor && !isShadowSlash ? getCasterHexForDirection(direction) : null;
+    const mageKey = mageHex ? hexKey(mageHex) : '';
+    const shadowPair = isShadowSlash ? getShadowSlashPairForDirection(direction) : null;
+    const shadowEntryKey = shadowPair ? hexKey(shadowPair.entryHex) : '';
+    const shadowBehindKey = shadowPair ? hexKey(shadowPair.behindHex) : '';
+    const leadAngle = !isTargetAnchor ? getSweepLeadAngle(safeFrame, direction) : null;
+
+    // Precompute per-hex hit timing
+    const hexStatuses = new Map<
+      string,
+      { isAffected: boolean; hitFrame: number; isSweptNow: boolean; hitAge: number }
+    >();
+    for (const h of RING_1_HEXES) {
+      const k = hexKey(h);
+      const isAffected = !isShadowSlash && affectedKeySet.has(k);
+      if (!isAffected) {
+        hexStatuses.set(k, { isAffected: false, hitFrame: 99, isSweptNow: false, hitAge: -1 });
+        continue;
+      }
+
+      if (!isTargetAnchor) {
+        const hitFrame = getWhirlwindHexHitFrame(h, direction);
+        const pt = hexToPixel(h, SHOWCASE_HEX_RADIUS);
+        const hexAngle = Math.atan2(pt.y, pt.x);
+        let isSweptNow = false;
+        if (leadAngle !== null && safeFrame >= 2 && safeFrame <= 9) {
+          const diff = normalizeAngleDiff(hexAngle, leadAngle);
+          isSweptNow = diff >= -0.35 && diff <= 1.15;
+        }
+        if (safeFrame === 9) isSweptNow = true;
+        const hitAge = safeFrame >= hitFrame ? safeFrame - hitFrame : -1;
+        hexStatuses.set(k, { isAffected: true, hitFrame, isSweptNow, hitAge });
+      } else if (isGlacier) {
+        const hitFrame = 7;
+        const isSweptNow = (safeFrame >= 7 && safeFrame <= 10) || inFrozenZonePhase;
+        const hitAge = safeFrame >= hitFrame ? safeFrame - hitFrame : -1;
+        hexStatuses.set(k, { isAffected: true, hitFrame, isSweptNow, hitAge });
+      } else {
+        const hitFrame = 3;
+        const isSweptNow = safeFrame >= 3 && safeFrame <= 8;
+        const hitAge = safeFrame >= hitFrame ? safeFrame - hitFrame : -1;
+        hexStatuses.set(k, { isAffected: true, hitFrame, isSweptNow, hitAge });
+      }
+    }
+
+    // 1. Draw 19-hex tactical showcase grid
+    for (const h of ALL_SHOWCASE_HEXES) {
+      const center = hexToPixel(h, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+      const pts = getHexPolygonPoints(center, SHOWCASE_HEX_RADIUS - 1.8);
+      const dist = hexDistance({ q: 0, r: 0 }, h);
+      const key = hexKey(h);
+      const status = hexStatuses.get(key);
+      const isAffected = Boolean(status?.isAffected);
+      const isMageOrigin = isTargetAnchor && !isShadowSlash && key === mageKey && showCaster;
+      const isShadowEntry = isShadowSlash && key === shadowEntryKey && showCaster;
+      const isShadowBehind = isShadowSlash && key === shadowBehindKey && showCaster;
+
+      ctx.beginPath();
+      pts.forEach((pt, idx) =>
+        idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)
+      );
+      ctx.closePath();
+
+      if (dist === 0) {
+        if (isTargetAnchor && showHexOverlay) {
+          if (isShadowSlash) {
+            ctx.fillStyle =
+              safeFrame >= 6 && safeFrame <= 9
+                ? 'rgba(239, 68, 68, 0.28)'
+                : 'rgba(168, 85, 247, 0.14)';
+          } else if (isGlacier) {
+            ctx.fillStyle =
+              safeFrame >= 6 || inFrozenZonePhase
+                ? 'rgba(56, 189, 248, 0.28)'
+                : safeFrame >= 2
+                ? 'rgba(14, 165, 233, 0.14)'
+                : 'rgba(15, 23, 42, 0.0)';
+          } else {
+            ctx.fillStyle = safeFrame <= 3 ? 'rgba(249, 115, 22, 0.30)' : 'rgba(239, 68, 68, 0.16)';
+          }
+        } else {
+          ctx.fillStyle = '#1f2c33';
+        }
+      } else if (isMageOrigin || isShadowEntry) {
+        ctx.fillStyle = '#1b2936';
+      } else if (isShadowBehind) {
+        ctx.fillStyle = showHexOverlay ? 'rgba(168, 85, 247, 0.14)' : '#151b26';
+      } else if (dist === 1 && showHexOverlay && isAffected) {
+        if (isGlacier) {
+          ctx.fillStyle = status?.isSweptNow
+            ? 'rgba(56, 189, 248, 0.24)'
+            : 'rgba(14, 165, 233, 0.11)';
+        } else if (status?.isSweptNow) {
+          ctx.fillStyle = 'rgba(249, 115, 22, 0.28)';
+        } else if (status && status.hitAge >= 0 && safeFrame <= 10) {
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
+        } else {
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.10)';
+        }
+      } else {
+        ctx.fillStyle = '#151b26';
+      }
+      ctx.fill();
+
+      ctx.lineWidth =
+        dist === 0 || isMageOrigin || isShadowEntry || isShadowBehind
+          ? 2
+          : dist === 1 && showHexOverlay && isAffected
+          ? 1.8
+          : 1.2;
+      if (dist === 0) {
+        ctx.strokeStyle = isShadowSlash
+          ? safeFrame >= 6 && safeFrame <= 9
+            ? 'rgba(248, 113, 113, 0.92)'
+            : 'rgba(192, 132, 252, 0.72)'
+          : isGlacier
+          ? safeFrame >= 6 || inFrozenZonePhase
+            ? 'rgba(186, 230, 253, 0.92)'
+            : safeFrame >= 2
+            ? 'rgba(56, 189, 248, 0.65)'
+            : 'rgba(148, 163, 184, 0.28)'
+          : isTargetAnchor
+          ? safeFrame <= 3
+            ? 'rgba(251, 191, 36, 0.92)'
+            : 'rgba(244, 63, 94, 0.72)'
+          : 'rgba(52, 211, 153, 0.65)';
+      } else if (isMageOrigin || isShadowEntry) {
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
+      } else if (isShadowBehind) {
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.68)';
+      } else if (dist === 1 && showHexOverlay && isAffected) {
+        ctx.strokeStyle = isGlacier
+          ? status?.isSweptNow
+            ? 'rgba(125, 211, 252, 0.88)'
+            : 'rgba(56, 189, 248, 0.45)'
+          : status?.isSweptNow
+          ? 'rgba(251, 191, 36, 0.92)'
+          : 'rgba(249, 115, 22, 0.50)';
+      } else {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+      }
+      ctx.stroke();
+
+      // Subtle inner tactical AoE label on empty affected hexes
+      if (dist === 1 && showHexOverlay && isAffected && (!showTargets || !activeTargets[key])) {
+        ctx.fillStyle = isGlacier
+          ? status?.isSweptNow
+            ? 'rgba(224, 242, 254, 0.88)'
+            : 'rgba(125, 211, 252, 0.52)'
+          : status?.isSweptNow
+          ? 'rgba(254, 240, 138, 0.82)'
+          : 'rgba(251, 146, 60, 0.48)';
+        ctx.font = '600 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          isGlacier
+            ? inFrozenZonePhase
+              ? 'FROZEN'
+              : 'SPIKES'
+            : isTargetAnchor
+            ? 'SPREAD'
+            : 'AOE',
+          center.x,
+          center.y + 4
+        );
+      }
+    }
+
+    // 2. Collect renderable units (caster + primary/ring-1 targets), sorted back-to-front by Y
+    interface ShowcaseActor {
+      key: string;
+      x: number;
+      y: number;
+      unit: UnitDef;
+      facing: Direction8;
+      animState: 'idle' | 'attack' | 'super' | 'hit';
+      animFrame: number;
+      isCaster: boolean;
+      hitAge: number;
+      dmgText: string;
+      isSweptNow: boolean;
+    }
+
+    const actors: ShowcaseActor[] = [];
+
+    if (showCaster) {
+      if (!isTargetAnchor) {
+        actors.push({
+          key: 'caster',
+          x: BOARD_ORIGIN.x,
+          y: BOARD_ORIGIN.y,
+          unit: casterUnit,
+          facing: direction,
+          animState: 'super',
+          animFrame: safeFrame,
+          isCaster: true,
+          hitAge: -1,
+          dmgText: '',
+          isSweptNow: false,
+        });
+      } else if (isShadowSlash && shadowPair) {
+        const activeHex = safeFrame <= 4 ? shadowPair.entryHex : shadowPair.behindHex;
+        const activePt = hexToPixel(activeHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+        const facingTarget = getHexFacingDirection(activeHex, { q: 0, r: 0 }, SHOWCASE_HEX_RADIUS);
+        actors.push({
+          key: 'caster',
+          x: activePt.x,
+          y: activePt.y,
+          unit: casterUnit,
+          facing: facingTarget,
+          animState: 'super',
+          animFrame: safeFrame,
+          isCaster: true,
+          hitAge: -1,
+          dmgText: '',
+          isSweptNow: false,
+        });
+      } else if (mageHex) {
+        const magePt = hexToPixel(mageHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+        const mageFacing = getHexFacingDirection(mageHex, { q: 0, r: 0 }, SHOWCASE_HEX_RADIUS);
+        const isMageSuper = isGlacier;
+        actors.push({
+          key: 'caster',
+          x: magePt.x,
+          y: magePt.y,
+          unit: casterUnit,
+          facing: mageFacing,
+          animState: isMageSuper ? (inFrozenZonePhase ? 'idle' : 'super') : safeFrame <= 5 ? 'attack' : 'idle',
+          animFrame: isMageSuper
+            ? inFrozenZonePhase
+              ? Math.floor(zoneElapsedMs / 120) % 8
+              : safeFrame
+            : safeFrame <= 5
+            ? Math.min(7, safeFrame + 2)
+            : safeFrame % 8,
+          isCaster: true,
+          hitAge: -1,
+          dmgText: '',
+          isSweptNow: false,
+        });
+      }
+    }
+
+    if (showTargets) {
+      // Primary target at (0, 0) for target-anchored skills (Mage attacks & Assassin X-Slash)
+      if (isTargetAnchor) {
+        const primaryHitStart = isGlacier || isShadowSlash ? 6 : 0;
+        const primaryHitAge = safeFrame >= primaryHitStart ? safeFrame - primaryHitStart : -1;
+        const primaryHitAnim = primaryHitAge >= 0 && primaryHitAge <= 5 && !inFrozenZonePhase;
+        const primaryUnit = unitMap['knight'] ?? BATTLER_UNITS[0];
+        const joltX =
+          !isGlacier && !isShadowSlash && safeFrame <= 2
+            ? Math.cos((DIRECTION_MAP[direction].degrees * Math.PI) / 180) * (3 - safeFrame) * 1.4
+            : 0;
+        const joltY =
+          !isGlacier && !isShadowSlash && safeFrame <= 2
+            ? Math.sin((DIRECTION_MAP[direction].degrees * Math.PI) / 180) * (3 - safeFrame) * 1.4
+            : (isGlacier || isShadowSlash) && primaryHitAge >= 0 && primaryHitAge <= 2
+            ? (3 - primaryHitAge) * 1.1
+            : 0;
+        actors.push({
+          key: 'primary_target',
+          x: BOARD_ORIGIN.x + joltX,
+          y: BOARD_ORIGIN.y + joltY,
+          unit: primaryUnit,
+          facing: getHexFacingDirection(
+            { q: 0, r: 0 },
+            (isShadowSlash ? shadowPair?.entryHex : mageHex) ?? { q: -1, r: 0 },
+            SHOWCASE_HEX_RADIUS
+          ),
+          animState: primaryHitAnim ? 'hit' : 'idle',
+          animFrame: primaryHitAnim ? Math.min(7, primaryHitAge + 1) : safeFrame % 8,
+          isCaster: false,
+          hitAge: inFrozenZonePhase ? -1 : primaryHitAge,
+          dmgText: isShadowSlash ? '-195' : isGlacier ? '-145' : '-58',
+          isSweptNow: isShadowSlash
+            ? safeFrame >= 6 && safeFrame <= 8
+            : isGlacier
+            ? safeFrame === 6
+            : safeFrame <= 3,
+        });
+      }
+
+      RING_1_HEXES.forEach((h, idx) => {
+        const k = hexKey(h);
+        if (!activeTargets[k]) return;
+        if (isShadowSlash && (k === shadowEntryKey || k === shadowBehindKey)) return;
+        const pt = hexToPixel(h, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+        const status = hexStatuses.get(k);
+        const hitAge = inFrozenZonePhase ? -1 : status?.hitAge ?? -1;
+        const hitAnim = hitAge >= 0 && hitAge <= 6;
+        const targetUnit =
+          unitMap[TARGET_UNIT_POOL[idx % TARGET_UNIT_POOL.length]] ?? BATTLER_UNITS[0];
+        const facing = getHexFacingDirection(h, { q: 0, r: 0 }, SHOWCASE_HEX_RADIUS);
+
+        // Micro knockback jolt away from center on hit frames 0..3
+        let joltX = 0;
+        let joltY = 0;
+        if (hitAge >= 0 && hitAge <= 3) {
+          const dx = pt.x - BOARD_ORIGIN.x;
+          const dy = pt.y - BOARD_ORIGIN.y;
+          const mag = Math.hypot(dx, dy) || 1;
+          const push = (4 - hitAge) * 1.4;
+          joltX = (dx / mag) * push;
+          joltY = (dy / mag) * push;
+        }
+
+        actors.push({
+          key: k,
+          x: pt.x + joltX,
+          y: pt.y + joltY,
+          unit: targetUnit,
+          facing,
+          animState: hitAnim ? 'hit' : 'idle',
+          animFrame: hitAnim ? Math.min(7, hitAge + 1) : safeFrame % 8,
+          isCaster: false,
+          hitAge,
+          dmgText: !isTargetAnchor
+            ? '-165'
+            : isGlacier
+            ? '-85'
+            : effect.spreadTier === 2
+            ? '-35'
+            : '-26',
+          isSweptNow: Boolean(status?.isSweptNow),
+        });
+      });
+    }
+
+    actors.sort((a, b) => a.y - b.y);
+
+    ctx.imageSmoothingEnabled = false;
+    const unitScale = 0.72;
+
+    for (const actor of actors) {
+      // Team ring
+      ctx.beginPath();
+      ctx.ellipse(actor.x, actor.y + 13, 18, 7, 0, 0, Math.PI * 2);
+      ctx.fillStyle = actor.isCaster
+        ? 'rgba(52, 211, 153, 0.30)'
+        : 'rgba(244, 63, 94, 0.25)';
+      ctx.fill();
+
+      const sprite = actor.unit.drawFn(actor.facing, actor.animState, actor.animFrame);
+      const dw = Math.round(sprite.width * unitScale);
+      const dh = Math.round(sprite.height * unitScale);
+      const drawX = Math.round(actor.x - dw / 2);
+      const drawY = Math.round(actor.y - dh * 0.64);
+      ctx.drawImage(sprite, drawX, drawY, dw, dh);
+
+      // Mini HP bar on enemy targets reacting to impact
+      if (!actor.isCaster) {
+        const barW = 34;
+        const bx = Math.round(actor.x - barW / 2);
+        const by = Math.round(drawY - 5);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(bx - 1, by - 1, barW + 2, 5);
+        const hpRatio = actor.hitAge >= 0 ? (actor.key === 'primary_target' ? 0.52 : 0.72) : 1.0;
+        ctx.fillStyle = actor.hitAge >= 0 && actor.hitAge <= 1 ? '#ffffff' : '#ef4444';
+        ctx.fillRect(bx, by, Math.round(barW * hpRatio), 3);
+      }
+    }
+
+    // 3. Firebolt incoming streak on frame 0 for fireball attacks
+    if (effect.effectKind === 'fireball' && showCaster && mageHex && safeFrame === 0) {
+      const magePt = hexToPixel(mageHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+      const sx = magePt.x + (BOARD_ORIGIN.x - magePt.x) * 0.35;
+      const sy = magePt.y - 10 + (BOARD_ORIGIN.y - 4 - (magePt.y - 10)) * 0.35;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.65)';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(BOARD_ORIGIN.x, BOARD_ORIGIN.y - 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(sx + (BOARD_ORIGIN.x - sx) * 0.4, sy + (BOARD_ORIGIN.y - 2 - sy) * 0.4);
+      ctx.lineTo(BOARD_ORIGIN.x, BOARD_ORIGIN.y - 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. Draw the 200x200 Board Effect Sprite (or persistent Tier 3 Frozen Zone loop) centered on (0, 0)
+    const isGlacierFallingOnBoard =
+      !inFrozenZonePhase &&
+      effect.effectKind === 'glacier' &&
+      (safeFrame === 4 || safeFrame === 5);
+    const effectSprite = inFrozenZonePhase
+      ? drawFrozenZoneBoardEffect(Math.floor(zoneElapsedMs / 140) % 8)
+      : effect.effectKind === 'glacier'
+      ? drawGlacierImpactBoardEffect(
+          safeFrame,
+          effect.spreadTier === 3 ? 3 : 1,
+          direction,
+          !isGlacierFallingOnBoard
+        )
+      : effect.drawFn(safeFrame, direction);
+    const effectDrawSize = Math.round(SHOWCASE_HEX_RADIUS * 5.3); // ~233px spanning full Ring-1 AoE
+    ctx.drawImage(
+      effectSprite,
+      Math.round(BOARD_ORIGIN.x - effectDrawSize / 2),
+      Math.round(BOARD_ORIGIN.y - effectDrawSize / 2),
+      effectDrawSize,
+      effectDrawSize
+    );
+
+    // High-altitude slanted glacier descent from high sky above the board into target hex
+    if (isGlacierFallingOnBoard) {
+      const fallingSprite = drawFallingGlacierSprite(direction);
+      const fallDirRad = (DIRECTION_MAP[direction].degrees * Math.PI) / 180;
+      const fallCos = Math.cos(fallDirRad);
+      const fallSide = Math.abs(fallCos) > 0.25 ? Math.sign(fallCos) : 1;
+      const fw = Math.round(effectDrawSize * (40 / BOARD_EFFECT_BLUEPRINT));
+      const fh = Math.round(effectDrawSize * (48 / BOARD_EFFECT_BLUEPRINT));
+      const skyLiftY = safeFrame === 4 ? SHOWCASE_HEX_RADIUS * 3.7 : SHOWCASE_HEX_RADIUS * 1.75;
+      const skyShiftX =
+        -fallSide * (safeFrame === 4 ? SHOWCASE_HEX_RADIUS * 1.05 : SHOWCASE_HEX_RADIUS * 0.45);
+      const gx = Math.round(BOARD_ORIGIN.x + skyShiftX - fw / 2);
+      const gy = Math.round(BOARD_ORIGIN.y - skyLiftY - fh * 0.85);
+      ctx.drawImage(fallingSprite, gx, gy, fw, fh);
+    }
+
+    // 5. Floating Damage & Skill Callout
+    if (inFrozenZonePhase) {
+      const remSec = ((zoneDurationMs - zoneElapsedMs) / 1000).toFixed(1);
+      ctx.save();
+      ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(0,0,0,0.8)';
+      ctx.fillText(`FROZEN ZONE · ${remSec}s`, BOARD_ORIGIN.x + 1, BOARD_ORIGIN.y - 51);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillText(`FROZEN ZONE · ${remSec}s`, BOARD_ORIGIN.x, BOARD_ORIGIN.y - 52);
+      ctx.restore();
+    } else if (effect.effectKind === 'glacier' && safeFrame >= 1 && safeFrame <= 3) {
+      ctx.save();
+      ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillText('CASTING GLACIAL NOVA...', BOARD_ORIGIN.x + 1, BOARD_ORIGIN.y - 43);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillText('CASTING GLACIAL NOVA...', BOARD_ORIGIN.x, BOARD_ORIGIN.y - 44);
+      ctx.restore();
+    } else if (isShadowSlash && safeFrame >= 1 && safeFrame <= 5) {
+      ctx.save();
+      ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillText('SHADOW TELEPORT...', BOARD_ORIGIN.x + 1, BOARD_ORIGIN.y - 43);
+      ctx.fillStyle = '#c084fc';
+      ctx.fillText('SHADOW TELEPORT...', BOARD_ORIGIN.x, BOARD_ORIGIN.y - 44);
+      ctx.restore();
+    } else if (safeFrame >= (isGlacier ? 4 : isShadowSlash ? 6 : 1) && safeFrame <= 10) {
+      const baseFrame = isGlacier ? 4 : isShadowSlash ? 6 : 1;
+      const lift = (safeFrame - baseFrame) * 1.3;
+      const callout =
+        effect.effectKind === 'whirlwind'
+          ? 'WHIRLWIND CLEAVE!'
+          : effect.effectKind === 'shadow_x_slash'
+          ? safeFrame === 6
+            ? 'SLASH 1!'
+            : 'SHADOW X-SLASH!'
+          : effect.effectKind === 'glacier'
+          ? effect.spreadTier === 3
+            ? 'GLACIAL NOVA III!'
+            : 'GLACIAL NOVA!'
+          : effect.spreadTier === 2
+          ? 'FIERY CASCADE II!'
+          : 'FIERY CASCADE!';
+      ctx.save();
+      ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillText(callout, BOARD_ORIGIN.x + 1, BOARD_ORIGIN.y - 43 - lift);
+      ctx.fillStyle =
+        effect.effectKind === 'whirlwind'
+          ? '#fbbf24'
+          : effect.effectKind === 'shadow_x_slash'
+          ? '#e879f9'
+          : effect.effectKind === 'glacier'
+          ? '#bae6fd'
+          : '#fb923c';
+      ctx.fillText(callout, BOARD_ORIGIN.x, BOARD_ORIGIN.y - 44 - lift);
+      ctx.restore();
+    }
+
+    for (const actor of actors) {
+      if (actor.isCaster || actor.hitAge < 0 || actor.hitAge > 5) continue;
+      const lift = actor.hitAge * 2.5;
+      const alpha = Math.max(0, 1 - actor.hitAge / 6);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(0,0,0,0.85)';
+      ctx.fillText(actor.dmgText, actor.x + 1, actor.y - 31 - lift);
+      ctx.fillStyle = isShadowSlash
+        ? actor.hitAge <= 1
+          ? '#fef2f2'
+          : '#e879f9'
+        : isGlacier
+        ? actor.hitAge <= 1
+          ? '#e0f2fe'
+          : '#7dd3fc'
+        : actor.hitAge <= 1
+        ? '#fef08a'
+        : '#fb923c';
+      ctx.fillText(actor.dmgText, actor.x, actor.y - 32 - lift);
+      ctx.restore();
+    }
+  }, [
+    isCalloutMode,
+    calloutEffect,
+    safeFrame,
+    direction,
+    boardEffect,
+    casterUnit,
+    affectedKeySet,
+    showCaster,
+    showTargets,
+    showHexOverlay,
+    activeTargets,
+    unitMap,
+    inFrozenZonePhase,
+    zoneElapsedMs,
+    zoneDurationMs,
+  ]);
+
+  const handleBoardClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = boardCanvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * BOARD_W;
+    const py = ((e.clientY - rect.top) / rect.height) * BOARD_H;
+    const clicked = pixelToHex({ x: px, y: py }, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+    if (hexDistance({ q: 0, r: 0 }, clicked) === 1) {
+      const k = hexKey(clicked);
+      setShowTargets(true);
+      setActiveTargets((prev) => ({ ...prev, [k]: !prev[k] }));
+    }
+  };
+
+  const handleCopyColor = (hexCode: string) => {
+    navigator.clipboard?.writeText(hexCode);
+    setCopiedColor(hexCode);
+    window.setTimeout(() => {
+      setCopiedColor((curr) => (curr === hexCode ? null : curr));
+    }, 1400);
+  };
+
+  const handleExportEffectZip = async () => {
+    if (packingZip) return;
+    setPackingZip(true);
+    try {
+      const zip = new JSZip();
+      const folder1x = zip.folder('sheets_1x');
+      const folder4x = zip.folder('sheets_4x');
+      const framesFolder = zip.folder('frames_1x');
+
+      const blob1x = await canvasToPngBlob(fullSheet, 1);
+      const blob4x = await canvasToPngBlob(fullSheet, 4);
+      const suffix = isCalloutMode ? `${activeFramesCount}f` : `${direction}_${activeFramesCount}f`;
+
+      if (blob1x && folder1x) {
+        folder1x.file(`${activeId}_${suffix}_1x.png`, blob1x);
+      }
+      if (blob4x && folder4x) {
+        folder4x.file(`${activeId}_${suffix}_4x.png`, blob4x);
+      }
+
+      for (let f = 0; f < activeFramesCount; f++) {
+        const frameCanvas = isCalloutMode
+          ? calloutEffect.drawFn(f)
+          : boardEffect.drawFn(f, direction);
+        const frameBlob = await canvasToPngBlob(frameCanvas, 1);
+        if (frameBlob && framesFolder) {
+          framesFolder.file(
+            `${activeId}_${isCalloutMode ? 'f' : `${direction}_f`}${String(f + 1).padStart(2, '0')}.png`,
+            frameBlob
+          );
+        }
+      }
+
+      zip.file(
+        'manifest.json',
+        JSON.stringify(
+          isCalloutMode
+            ? {
+                effectType: 'callout',
+                effectId: calloutEffect.id,
+                name: calloutEffect.name,
+                sourceUnit: calloutEffect.sourceUnitName,
+                ability: calloutEffect.abilityName,
+                framesPerAnim: calloutEffect.framesPerAnim,
+                cellW: calloutEffect.cellW,
+                cellH: calloutEffect.cellH,
+                tipAnchor: CALLOUT_TIP_ANCHOR,
+              }
+            : {
+                effectType: 'board',
+                effectId: boardEffect.id,
+                name: boardEffect.name,
+                sourceUnit: boardEffect.sourceUnitName,
+                ability: boardEffect.abilityName,
+                hexCount: boardEffect.hexCount,
+                startDirection: direction,
+                framesPerAnim: boardEffect.framesPerAnim,
+                cellW: boardEffect.cellW,
+                cellH: boardEffect.cellH,
+              },
+          null,
+          2
+        )
+      );
+
+      const archiveBlob = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(archiveBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${activeId}-${isCalloutMode ? 'callout' : 'board'}-effect.zip`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } finally {
+      setPackingZip(false);
+    }
+  };
+
+  return (
+    <div className="max-w-[1440px] mx-auto px-6 py-8 space-y-6">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#262e40] pb-6">
+        <div className="space-y-1.5">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f1f5f9] text-balance">
+            {isCalloutMode ? 'Callout Effects Studio' : 'Board Skill Effects Studio'}
+          </h1>
+          <p className="text-sm text-[#94a3b8]">
+            {isCalloutMode
+              ? 'Inspect crisp head-anchored unit callouts triggered by Taunt status and Barbarian Passive activation, showcased live on the hex board.'
+              : 'Inspect board-scale pixel art effects triggered by unit skills, showcased live on a tactical hex board with multi-hex impact preview and PNG/ZIP export.'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[#94a3b8] font-mono tabular-nums">
+          <span className={isCalloutMode ? 'text-rose-300 font-semibold' : 'text-amber-300 font-semibold'}>
+            {isCalloutMode ? 'Callout Effect' : 'Board Effect'}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>{activeCellW}×{activeCellH} px</span>
+          <span aria-hidden="true">·</span>
+          <span>{activeFramesCount} Frames</span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {isCalloutMode ? 'Unit Head Anchor' : `${boardEffect.hexCount}-Hex AoE`}
+          </span>
+        </div>
+      </div>
+
+      {/* Main 3-Column Studio Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left: Board Effects + Callout Effects Rosters & Controls */}
+        <aside className="lg:col-span-3 space-y-4">
+          {/* Effect Type Switcher */}
+          <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-1.5 grid grid-cols-2 gap-1.5 text-xs">
+            <button
+              onClick={() => {
+                setEffectCategory('board');
+                setFrame(0);
+                setZoneElapsedMs(0);
+              }}
+              className={`px-3 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
+                !isCalloutMode
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'bg-[#12161f] text-[#94a3b8] hover:text-white'
+              }`}
+            >
+              Board Effects ({BOARD_EFFECTS.length})
+            </button>
+            <button
+              onClick={() => {
+                setEffectCategory('callout');
+                setFrame(0);
+                setZoneElapsedMs(0);
+              }}
+              className={`px-3 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
+                isCalloutMode
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'bg-[#12161f] text-[#94a3b8] hover:text-white'
+              }`}
+            >
+              Callout Effects ({CALLOUT_EFFECTS.length})
+            </button>
+          </div>
+
+          {/* Board Skill Effects Section */}
+          <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-3 space-y-2">
+            <div className="px-2 py-1 flex items-center justify-between text-xs font-semibold text-[#cbd5e1]">
+              <span>Board Effects</span>
+              <span className="font-mono text-[#64748b] tabular-nums">
+                {BOARD_EFFECTS.length} effects
+              </span>
+            </div>
+            <div className="space-y-1.5">
+              {BOARD_EFFECTS.map((item) => (
+                <EffectRosterRow
+                  key={item.id}
+                  effect={item}
+                  active={!isCalloutMode && item.id === boardEffect.id}
+                  onSelect={() => {
+                    setEffectCategory('board');
+                    setSelectedEffectId(item.id);
+                    setFrame(0);
+                    setZoneElapsedMs(0);
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Callout Effects Section */}
+          <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-3 space-y-2">
+            <div className="px-2 py-1 flex items-center justify-between text-xs font-semibold text-[#cbd5e1]">
+              <span>Callout Effects</span>
+              <span className="font-mono text-[#64748b] tabular-nums">
+                {CALLOUT_EFFECTS.length} callouts
+              </span>
+            </div>
+            <div className="space-y-1.5">
+              {CALLOUT_EFFECTS.map((item) => (
+                <CalloutRosterRow
+                  key={item.id}
+                  effect={item}
+                  active={isCalloutMode && item.id === calloutEffect.id}
+                  onSelect={() => {
+                    setEffectCategory('callout');
+                    setSelectedCalloutId(item.id);
+                    setFrame(0);
+                    setZoneElapsedMs(0);
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Showcase Board Options */}
+          <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-[#cbd5e1] flex items-center gap-1.5">
+                <Hexagon className="w-3.5 h-3.5 text-amber-400" />
+                <span>Board Showcase Layers</span>
+              </span>
+              <span className="font-mono text-[11px] text-[#64748b]">
+                {enabledAffectedCount}/{affectedHexes.length} in AoE
+              </span>
+            </div>
+
+            <div className="space-y-1.5 text-xs">
+              <button
+                onClick={() => setShowCaster((v) => !v)}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border transition-colors cursor-pointer ${
+                  showCaster
+                    ? 'bg-[#1f293d] border-emerald-500/50 text-white'
+                    : 'bg-[#12161f] border-[#232a3b] text-[#94a3b8]'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Swords className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Caster Unit ({casterUnit.name})</span>
+                </span>
+                <span className="font-mono text-[11px]">{showCaster ? 'ON' : 'OFF'}</span>
+              </button>
+
+              <button
+                onClick={() => setShowTargets((v) => !v)}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border transition-colors cursor-pointer ${
+                  showTargets
+                    ? 'bg-[#1f293d] border-rose-500/50 text-white'
+                    : 'bg-[#12161f] border-[#232a3b] text-[#94a3b8]'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Users className="w-3.5 h-3.5 text-rose-400" />
+                  <span>Enemy Targets</span>
+                </span>
+                <span className="font-mono text-[11px]">{showTargets ? 'ON' : 'OFF'}</span>
+              </button>
+
+              <button
+                onClick={() => setShowHexOverlay((v) => !v)}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border transition-colors cursor-pointer ${
+                  showHexOverlay
+                    ? 'bg-[#1f293d] border-amber-500/50 text-white'
+                    : 'bg-[#12161f] border-[#232a3b] text-[#94a3b8]'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Eye className="w-3.5 h-3.5 text-amber-400" />
+                  <span>AoE Hex Highlights</span>
+                </span>
+                <span className="font-mono text-[11px]">{showHexOverlay ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 pt-1">
+              <button
+                onClick={() => {
+                  const next: Record<string, boolean> = {};
+                  RING_1_HEXES.forEach((h) => {
+                    next[hexKey(h)] = true;
+                  });
+                  setShowTargets(true);
+                  setActiveTargets(next);
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-[11px] font-medium text-[#cbd5e1] cursor-pointer"
+              >
+                Fill All 6 Hexes
+              </button>
+              <button
+                onClick={() => {
+                  setActiveTargets({});
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-[11px] font-medium text-[#94a3b8] hover:text-white cursor-pointer"
+              >
+                Clear Targets
+              </button>
+            </div>
+
+            {/* Direction */}
+            <div className="space-y-1.5 pt-2 border-t border-[#262e40]">
+              <span className="text-[11px] font-medium text-[#94a3b8]">
+                {isCalloutMode
+                  ? 'Unit Showcase Facing'
+                  : boardEffect.effectKind === 'fireball'
+                  ? 'Fireball Impact Direction'
+                  : boardEffect.effectKind === 'glacier'
+                  ? 'Mage Cast Direction'
+                  : boardEffect.effectKind === 'shadow_x_slash'
+                  ? 'Assassin Approach Direction'
+                  : 'Caster Starting Facing'}
+              </span>
+              <div className="grid grid-cols-4 gap-1">
+                {DIRECTIONS_8.map((d) => (
+                  <button
+                    key={d.id}
+                    onClick={() => setDirection(d.id)}
+                    className={`px-1.5 py-1 rounded border text-[11px] font-mono cursor-pointer transition-colors ${
+                      direction === d.id
+                        ? 'bg-emerald-500 border-emerald-400 text-slate-950 font-semibold'
+                        : 'bg-[#12161f] border-[#262e40] text-[#94a3b8] hover:text-white'
+                    }`}
+                  >
+                    {d.arrow} {d.id}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Effect Palette */}
+          <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-[#cbd5e1]">Effect Palette</span>
+              <span className="font-mono text-[#64748b]">
+                {copiedColor ?? `${palette.length} colors`}
+              </span>
+            </div>
+            <div className="grid grid-cols-6 gap-1.5">
+              {palette.slice(0, 18).map((hexCode) => (
+                <button
+                  key={hexCode}
+                  onClick={() => handleCopyColor(hexCode)}
+                  title={`Copy ${hexCode}`}
+                  className="h-6 rounded border border-black/40 hover:scale-110 transition-transform cursor-pointer flex items-center justify-center"
+                  style={{ backgroundColor: hexCode }}
+                >
+                  {copiedColor === hexCode && (
+                    <Check className="w-3 h-3 text-white drop-shadow" />
+                  )}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-[#64748b]">
+              Click any swatch to copy hex color code.
+            </p>
+          </div>
+        </aside>
+
+        {/* Center: Live Hex Board Showcase + 12-Frame Strip + Full Sheet */}
+        <div className="lg:col-span-6 space-y-6">
+          <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-5 space-y-4">
+            {/* Playback Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setPlaying((p) => !p)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] text-xs font-medium text-[#e2e8f0] hover:border-[#3b4761] cursor-pointer"
+                >
+                  {playing ? (
+                    <>
+                      <Pause className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Pause</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Play</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={() => {
+                    setFrame(0);
+                    setZoneElapsedMs(0);
+                    setPlaying(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/50 hover:bg-amber-500/25 text-xs font-semibold text-amber-300 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>
+                    {isCalloutMode
+                      ? 'Replay Callout'
+                      : boardEffect.effectKind === 'fireball'
+                      ? 'Replay Skill'
+                      : 'Replay Super'}
+                  </span>
+                </button>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => {
+                      setPlaying(false);
+                      setZoneElapsedMs(0);
+                      setFrame((f) => (f - 1 + activeFramesCount) % activeFramesCount);
+                    }}
+                    title="Previous Frame"
+                    className="p-1.5 rounded-lg bg-[#12161f] border border-[#262e40] text-[#94a3b8] hover:text-white cursor-pointer"
+                  >
+                    <SkipBack className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => {
+                      setPlaying(false);
+                      setZoneElapsedMs(0);
+                      setFrame((f) => (f + 1) % activeFramesCount);
+                    }}
+                    title="Next Frame"
+                    className="p-1.5 rounded-lg bg-[#12161f] border border-[#262e40] text-[#94a3b8] hover:text-white cursor-pointer"
+                  >
+                    <SkipForward className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-[#94a3b8]">
+                <span>FPS</span>
+                <input
+                  type="range"
+                  min={4}
+                  max={16}
+                  value={fps}
+                  onChange={(e) => setFps(Number(e.target.value))}
+                  className="w-20 accent-emerald-500 cursor-pointer"
+                />
+                <span className="font-mono tabular-nums text-[#e2e8f0] w-5">
+                  {fps}
+                </span>
+              </label>
+            </div>
+
+            {/* Hex Board Showcase Canvas */}
+            <div className="rounded-xl border border-[#252d3f] bg-[#0f131c] overflow-hidden">
+              <canvas
+                ref={boardCanvasRef}
+                width={BOARD_W}
+                height={BOARD_H}
+                onClick={handleBoardClick}
+                className="w-full h-auto block cursor-pointer"
+              />
+              <div className="px-4 py-2.5 bg-[#12161f] border-t border-[#252d3f] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-[#94a3b8]">
+                  Click any of the <span className="text-amber-300 font-medium">6 surrounding hexes</span> to toggle enemy targets.
+                </span>
+                <span className="font-mono tabular-nums text-emerald-400">
+                  {inFrozenZonePhase
+                    ? `Frozen Zone · ${((zoneDurationMs - zoneElapsedMs) / 1000).toFixed(1)}s / 4.0s`
+                    : `Frame ${safeFrame + 1}/${activeFramesCount} · ${activeFrameLabels[safeFrame]}`}
+                </span>
+              </div>
+            </div>
+
+            {/* Raw Effect Frame Strip */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs text-[#94a3b8]">
+                <span>{activeFramesCount}-Frame Effect Sequence ({activeName})</span>
+                <span className="font-mono tabular-nums">
+                  Click frame to pause &amp; inspect
+                </span>
+              </div>
+              <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
+                {animFrames.map((fc, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => {
+                      setPlaying(false);
+                      setZoneElapsedMs(0);
+                      setFrame(idx);
+                    }}
+                    className={`checker-bg rounded-lg border p-1.5 flex flex-col items-center gap-1 transition-colors cursor-pointer ${
+                      safeFrame === idx
+                        ? 'border-emerald-500'
+                        : 'border-[#252d3f] hover:border-[#3b4761]'
+                    }`}
+                  >
+                    <DirectCanvas source={fc} scale={isCalloutMode ? 1.8 : 0.38} />
+                    <span className="text-[10px] font-mono tabular-nums text-[#cbd5e1] truncate max-w-full">
+                      {idx + 1}. {activeFrameLabels[idx]}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Full Effect Sprite Sheet Card */}
+          <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-[#f1f5f9]">
+                  1×{activeFramesCount} {isCalloutMode ? 'Callout' : 'Board Effect'} Strip — {activeName}
+                  {!isCalloutMode ? ` (${direction})` : ''}
+                </h2>
+                <p className="text-xs text-[#94a3b8]">
+                  {activeFramesCount} frames × {activeCellW}×{activeCellH}px · {fullSheet.width}×{fullSheet.height}px native
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setShowGrid((g) => !g)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer ${
+                    showGrid
+                      ? 'bg-[#1f293d] border-emerald-500/50 text-emerald-300'
+                      : 'bg-[#12161f] border-[#262e40] text-[#94a3b8]'
+                  }`}
+                >
+                  <Grid3X3 className="w-3.5 h-3.5" />
+                  <span>Grid</span>
+                </button>
+                <button
+                  onClick={() =>
+                    downloadCanvasPng(
+                      fullSheet,
+                      `${activeId}_${isCalloutMode ? '' : `${direction}_`}${activeFramesCount}f_1x.png`,
+                      1
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#e2e8f0] cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>1× PNG</span>
+                </button>
+                <button
+                  onClick={() =>
+                    downloadCanvasPng(
+                      fullSheet,
+                      `${activeId}_${isCalloutMode ? '' : `${direction}_`}${activeFramesCount}f_4x.png`,
+                      4
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>4× PNG</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="checker-bg rounded-xl border border-[#252d3f] p-4 overflow-x-auto">
+              <SheetCanvas
+                sheet={fullSheet}
+                cellW={activeCellW}
+                cellH={activeCellH}
+                scale={isCalloutMode ? 2.4 : 0.34}
+                showGrid={showGrid}
+                activeRow={0}
+                activeCol={safeFrame}
+                onSelectCell={(_, col) => {
+                  setPlaying(false);
+                  setFrame(col);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Skill Effect Specs & Pack Export */}
+        <aside className="lg:col-span-3 space-y-4">
+          <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-5 space-y-5">
+            <div className="space-y-1 border-b border-[#262e40] pb-4">
+              <h2 className="text-lg font-bold text-[#f1f5f9]">{activeName}</h2>
+              <div className="flex items-center gap-2 text-xs text-[#94a3b8]">
+                <span>
+                  {isCalloutMode ? calloutEffect.sourceUnitName : boardEffect.sourceUnitName}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {isCalloutMode ? calloutEffect.abilityName : boardEffect.abilityName}
+                </span>
+              </div>
+            </div>
+
+            {/* Stats */}
+            <dl className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="bg-[#12161f] border border-[#232a3b] rounded-lg p-3 space-y-0.5">
+                <dt className="text-[#64748b]">
+                  {isCalloutMode ? 'Anchor' : 'AoE Footprint'}
+                </dt>
+                <dd className="text-sm font-mono font-semibold tabular-nums text-amber-400">
+                  {isCalloutMode ? 'Unit Head' : `${boardEffect.hexCount} Hexes`}
+                </dd>
+              </div>
+              <div className="bg-[#12161f] border border-[#232a3b] rounded-lg p-3 space-y-0.5">
+                <dt className="text-[#64748b]">
+                  {isCalloutMode ? 'Callout Type' : 'Impact Damage'}
+                </dt>
+                <dd className="text-sm font-mono font-semibold tabular-nums text-rose-400">
+                  {isCalloutMode
+                    ? calloutEffect.effectKind === 'taunted'
+                      ? 'Status (!)'
+                      : 'Passive (💢)'
+                    : boardEffect.damageText}
+                </dd>
+              </div>
+              <div className="bg-[#12161f] border border-[#232a3b] rounded-lg p-3 space-y-0.5">
+                <dt className="text-[#64748b]">Duration</dt>
+                <dd className="text-sm font-mono font-semibold tabular-nums text-emerald-400">
+                  {activeFramesCount} Frames
+                </dd>
+              </div>
+              <div className="bg-[#12161f] border border-[#232a3b] rounded-lg p-3 space-y-0.5">
+                <dt className="text-[#64748b]">Native Cell</dt>
+                <dd className="text-sm font-mono font-semibold tabular-nums text-[#f1f5f9]">
+                  {activeCellW}×{activeCellH}
+                </dd>
+              </div>
+            </dl>
+
+            {/* Trigger & Pattern Card */}
+            <div className="bg-[#12161f] border border-[#232a3b] rounded-xl p-4 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400">
+                <Flame className="w-3.5 h-3.5" />
+                <span>
+                  {isCalloutMode
+                    ? calloutEffect.targetDescription
+                    : boardEffect.hexRadiusPattern}
+                </span>
+              </div>
+              <p className="text-xs text-[#94a3b8] leading-relaxed">
+                {isCalloutMode ? calloutEffect.summary : boardEffect.summary}
+              </p>
+              <p className="text-[11px] font-mono text-[#64748b] pt-1">
+                Trigger: {isCalloutMode ? calloutEffect.trigger : boardEffect.trigger}
+              </p>
+            </div>
+
+            {/* Design Specs */}
+            <div className="space-y-2 pt-2 border-t border-[#262e40] text-xs">
+              <span className="font-semibold text-[#cbd5e1] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                <span>{isCalloutMode ? 'Callout VFX Spec' : 'Board VFX Spec'}</span>
+              </span>
+              <ul className="space-y-1 text-[#94a3b8] leading-relaxed">
+                {(isCalloutMode ? calloutEffect.designSpecs : boardEffect.designSpecs).map(
+                  (spec) => (
+                    <li key={spec}>· {spec}</li>
+                  )
+                )}
+              </ul>
+            </div>
+
+            {/* Export ZIP */}
+            <button
+              onClick={handleExportEffectZip}
+              disabled={packingZip}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>
+                {packingZip
+                  ? 'Packing Effect ZIP...'
+                  : isCalloutMode
+                  ? 'Export Callout Pack (ZIP)'
+                  : 'Export Effect Pack (ZIP)'}
+              </span>
+            </button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+};
+
+const EffectRosterRow: React.FC<{
+  effect: BoardEffectDef;
+  active: boolean;
+  onSelect: () => void;
+}> = ({ effect, active, onSelect }) => {
+  const thumb = useMemo(
+    () => effect.drawFn(effect.effectKind === 'shadow_x_slash' ? 7 : 5, 'SE'),
+    [effect]
+  );
+
+  return (
+    <button
+      onClick={onSelect}
+      className={`w-full flex items-center gap-3 p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+        active
+          ? 'bg-[#1f293d] border-emerald-500/60 text-white'
+          : 'bg-[#12161f] border-[#232a3b] text-[#cbd5e1] hover:border-[#384561]'
+      }`}
+    >
+      <div className="w-12 h-12 rounded-md checker-bg border border-[#262e40] flex items-center justify-center shrink-0 overflow-hidden">
+        <DirectCanvas source={thumb} scale={0.22} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold truncate">{effect.name}</span>
+          <span className="text-[11px] font-mono tabular-nums text-amber-400 shrink-0">
+            {effect.hexCount}H
+          </span>
+        </div>
+        <div className="text-[11px] text-[#64748b] truncate">
+          {effect.sourceUnitName} · {effect.abilityName}
+        </div>
+      </div>
+    </button>
+  );
+};
+
+const CalloutRosterRow: React.FC<{
+  effect: CalloutEffectDef;
+  active: boolean;
+  onSelect: () => void;
+}> = ({ effect, active, onSelect }) => {
+  const thumb = useMemo(() => effect.drawFn(1), [effect]);
+
+  return (
+    <button
+      onClick={onSelect}
+      className={`w-full flex items-center gap-3 p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+        active
+          ? 'bg-[#1f293d] border-emerald-500/60 text-white'
+          : 'bg-[#12161f] border-[#232a3b] text-[#cbd5e1] hover:border-[#384561]'
+      }`}
+    >
+      <div className="w-12 h-12 rounded-md checker-bg border border-[#262e40] flex items-center justify-center shrink-0 overflow-hidden">
+        <DirectCanvas source={thumb} scale={1.15} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold truncate">{effect.name}</span>
+          <span className="text-[11px] font-mono tabular-nums text-rose-400 shrink-0">
+            {effect.effectKind === 'taunted' ? '(!)' : '(💢)'}
+          </span>
+        </div>
+        <div className="text-[11px] text-[#64748b] truncate">
+          {effect.sourceUnitName} · {effect.abilityName}
+        </div>
+      </div>
+    </button>
+  );
+};

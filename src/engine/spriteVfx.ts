@@ -1160,75 +1160,143 @@ export function drawMageOrbFlameCascade(
 }
 
 /**
- * Glacial Nova super VFX: frost-blue charge glints around the raised orb,
- * slam impact shockwave, and swirling cold mist clouds around the Mage.
+ * Draws a crisp faceted pixel-art ice shard rotated along `angleRad` in native pixel resolution.
  */
-export function drawMageGlacialMist(
+function drawFacetedOrbitIceShard(
+  target: DrawTarget,
+  cxBp: number,
+  cyBp: number,
+  angleRad: number,
+  lengthBp: number,
+  halfWidthBp: number,
+  alphaScale = 1.0
+): void {
+  const isScaled = target instanceof ScaledPixelGrid;
+  const grid = isScaled ? target.grid : target;
+  const s = isScaled ? target.scale : 1;
+
+  const px0 = cxBp * s;
+  const py0 = cyBp * s;
+  const ux = Math.cos(angleRad);
+  const uy = Math.sin(angleRad);
+  const nx = -uy;
+  const ny = ux;
+  const L = Math.max(2, lengthBp * s);
+  const W = Math.max(1.4, halfWidthBp * s);
+  const aScale = Math.max(0.25, Math.min(1, alphaScale));
+
+  const xMin = Math.floor(px0 - L - W - 1);
+  const xMax = Math.ceil(px0 + L + W + 1);
+  const yMin = Math.floor(py0 - L - W - 1);
+  const yMax = Math.ceil(py0 + L + W + 1);
+
+  for (let y = yMin; y <= yMax; y++) {
+    for (let x = xMin; x <= xMax; x++) {
+      const dx = x - px0;
+      const dy = y - py0;
+      const u = (dx * ux + dy * uy) / L;
+      const v = (dx * nx + dy * ny) / W;
+
+      if (u > 1.0 || u < -0.68) continue;
+      const env = u >= 0 ? 1.0 - u : 1.0 + u / 0.68;
+      if (env <= 0 || Math.abs(v) > env) continue;
+
+      let col: ColorRGBA;
+      if (u > 0.68 || (v < -env * 0.42 && u > -0.15)) {
+        col = [255, 255, 255, Math.round(248 * aScale)];
+      } else if (Math.abs(v) > env * 0.66) {
+        col = v < 0
+          ? [224, 242, 254, Math.round(238 * aScale)]
+          : [2, 132, 199, Math.round(232 * aScale)];
+      } else if (v < 0) {
+        col = [186, 230, 253, Math.round(228 * aScale)];
+      } else {
+        col = [56, 189, 248, Math.round(218 * aScale)];
+      }
+      grid.blend(x, y, col);
+    }
+  }
+}
+
+/**
+ * Glacial Nova super VFX: frost-blue orb charge and crisp faceted ice shards circling
+ * around the floating Mage during casting and impact.
+ */
+export function drawMageGlacialShards(
   bg: DrawTarget,
   fx: DrawTarget,
   cx: number,
   cy: number,
-  groundY: number,
+  _groundY: number,
   orbX: number,
   orbY: number,
   frame: number
 ): void {
   const f = ((frame % 12) + 12) % 12;
 
-  // Frost-blue orb glow while levitating & channeling Glacial Nova (frames 0..10)
+  // Frost-blue orb charge glints around raised staff orb (frames 0..10)
   if (f <= 10) {
     const isHoverPeak = f >= 3 && f <= 8;
-    const r = isHoverPeak ? 2.85 : 2.1;
+    const r = isHoverPeak ? 2.55 : 1.9;
     fx.ellipse(orbX, orbY, r, r, MAGE_FROST_PAL.iceDeep, true);
-    fx.ring(orbX, orbY, r + 0.7, r + 0.7, 0.7, MAGE_FROST_PAL.iceHi, true);
+    fx.ring(orbX, orbY, r + 0.55, r + 0.55, 0.6, MAGE_FROST_PAL.iceHi, true);
     if (isHoverPeak) {
-      // Twinkling frost star spikes around raised orb while awaiting Glacial Nova
       const spin = f * 0.45;
       for (let k = 0; k < 4; k++) {
         const a = spin + (k * Math.PI) / 2;
         fx.line(
-          orbX + Math.cos(a) * 1.4,
-          orbY + Math.sin(a) * 1.4,
-          orbX + Math.cos(a) * 3.3,
-          orbY + Math.sin(a) * 3.3,
+          orbX + Math.cos(a) * 1.2,
+          orbY + Math.sin(a) * 1.2,
+          orbX + Math.cos(a) * 3.1,
+          orbY + Math.sin(a) * 3.1,
           MAGE_FROST_PAL.core
         );
       }
     }
   }
 
-  // Swirling cold mist puffs around the floating Mage (builds 1..2, swirls 3..9; no ground circle on landing 10..11)
+  // Faceted ice shards circling around the levitating Mage (gather 1..2, peak orbit 3..8, dissipate 9..10)
   if (f >= 1 && f <= 9) {
-    const isPeak = f >= 4 && f <= 8;
-    const intensity = isPeak ? 1.0 : f === 3 || f === 9 ? 0.74 : f === 2 ? 0.56 : 0.4;
+    const isPeak = f >= 3 && f <= 8;
+    const shardCount = isPeak ? 7 : 5;
+    const orbitRx = isPeak ? 10.2 : f === 2 || f === 9 ? 8.8 : 7.6;
+    const orbitRy = isPeak ? 3.4 : 2.8;
+    const alphaScale = isPeak ? 1.0 : f === 2 ? 0.85 : f === 9 ? 0.72 : 0.65;
 
-    const puffCount = isPeak ? 8 : 5;
-    for (let i = 0; i < puffCount; i++) {
-      const a = (i / puffCount) * Math.PI * 2 + f * 0.48;
-      const distX = (isPeak ? 6.3 + ((i + f) % 3) * 1.15 : 5.0) * Math.cos(a);
-      const liftY = (i % 3) * 2.1 + (isPeak ? 1.8 : 0.7);
-      const px = cx + distX;
-      const py = groundY - 1.2 - liftY;
-      const target = Math.sin(a) > 0 ? fx : bg;
-      target.ellipse(
-        px,
-        py,
-        1.45 * intensity + 0.35,
-        0.85 * intensity + 0.25,
-        i % 2 === 0 ? MAGE_FROST_PAL.iceLit : MAGE_FROST_PAL.mistSoft,
-        true
-      );
-      if (isPeak && i % 2 === 0) {
-        fx.blend(px + Math.cos(a) * 1.0, py - 1.8 - (f % 2) * 0.7, MAGE_FROST_PAL.core);
+    for (let i = 0; i < shardCount; i++) {
+      const a = (i / shardCount) * Math.PI * 2 + f * 0.58;
+      const cosA = Math.cos(a);
+      const sinA = Math.sin(a);
+      const sx = cx + cosA * orbitRx;
+      const tierY = (i % 3 - 1) * 1.65;
+      const sy = cy + 0.6 + sinA * orbitRy + tierY + Math.sin(f * 0.8 + i) * 0.45;
+      const target = sinA >= 0 ? fx : bg;
+
+      // Tilt shard slightly along swirl direction while pointing skyward
+      const shardAngle = Math.atan2(-1.15 + sinA * 0.16, cosA * 0.35 - sinA * 0.45);
+      const len = isPeak ? 2.65 + (i % 2) * 0.45 : 2.15;
+      const hw = isPeak ? 0.78 : 0.64;
+
+      drawFacetedOrbitIceShard(target, sx, sy, shardAngle, len, hw, alphaScale);
+
+      if (isPeak && i % 2 === (f % 2)) {
+        target.blend(sx + Math.cos(shardAngle) * (len * 0.9), sy + Math.sin(shardAngle) * (len * 0.9), MAGE_FROST_PAL.core);
       }
     }
+  } else if (f === 0) {
+    // Frame 0: Tiny initial crystal sparkles forming at sides as she gathers power
+    bg.blend(cx - 5.2, cy + 1.4, MAGE_FROST_PAL.iceHi);
+    fx.blend(cx + 5.2, cy + 0.8, MAGE_FROST_PAL.core);
   } else if (f === 10) {
-    // Subtle dissipating frost flecks on landing without any ground circle
-    fx.blend(cx - 4.2, groundY - 1.4, MAGE_FROST_PAL.iceLit);
-    fx.blend(cx + 4.4, groundY - 1.1, MAGE_FROST_PAL.mistSoft);
-    fx.blend(cx - 1.8, cy + 2.2, MAGE_FROST_PAL.core);
+    // Frame 10: Crisp dissipating crystal glints on landing without any ground circle
+    fx.blend(cx - 4.6, cy + 2.2, MAGE_FROST_PAL.iceHi);
+    fx.blend(cx + 4.8, cy + 1.6, MAGE_FROST_PAL.iceLit);
+    fx.blend(cx - 1.6, cy - 1.2, MAGE_FROST_PAL.core);
   }
 }
+
+export const drawMageGlacialMist = drawMageGlacialShards;
+
 
 
 

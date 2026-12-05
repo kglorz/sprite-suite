@@ -10,14 +10,14 @@
  * - Lower Mask: crimson red mask with bright red upper edge, clearly separated from the scarf collar
  * - Scarf: flowy layered red fabric scarf drifting to one side with gentle shading & crisp seams
  * - Outfit: charcoal-navy tunic with wrap lapel & trousers, red belt with brown buckle, slim cuffed dark navy boots
- * - Props: two short silver daggers with a red glint on the cutting edge (blue edge glint in Vanish frames 2 & 6)
+ * - Props: two short silver daggers with a red glint on the cutting edge (flowing purple edge aura during Vanish invisibility)
  * - 10 Animations (8 frames each) sharing Knight's breathing, hopping leap, head-droop pendulum float, & drop mechanics
  */
 
 import { Direction8, DIRECTION_MAP } from './directions';
 import type { AnimState } from './directionalSprites';
 import { ColorRGBA, PixelGrid, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
-import { drawMeleeSwipeArc, drawSharpRedSpinSmear, mirrorCanvasX } from './spriteVfx';
+import { drawMeleeSwipeArc, mirrorCanvasX } from './spriteVfx';
 
 const ASSASSIN_PAL = {
   outline: hex('#161922'),
@@ -1056,66 +1056,80 @@ function getAssassinSuperLungePose(
       : base === 'E'
       ? 1
       : fSign;
-  const fwdY = base === 'N' || base === 'NE' ? -0.85 : base === 'E' || base === 'W' ? 0 : 0.85;
 
   if (frame >= 1 && frame <= 4) {
-    // Diving head-first downward into the ground shadow with daggers swept cleanly along the dive
+    // Tucked front-flip dive into the ground shadow with twin daggers swept smoothly along the torso
     return {
-      vlHx: bx - 3.6 + fwdX * 0.6,
-      vlHy: cy + 0.8,
-      vlDx: -0.45 + fwdX * 0.25,
-      vlDy: 0.88,
+      vlHx: bx - 3.4 + fwdX * 0.5,
+      vlHy: cy + 0.9,
+      vlDx: -0.5 + fwdX * 0.2,
+      vlDy: 0.85,
       vlBehind: base === 'N',
-      vrHx: bx + 3.6 + fwdX * 0.6,
-      vrHy: cy + 0.8,
-      vrDx: 0.45 + fwdX * 0.25,
-      vrDy: 0.88,
+      vrHx: bx + 3.4 + fwdX * 0.5,
+      vrHy: cy + 0.9,
+      vrDx: 0.5 + fwdX * 0.2,
+      vrDy: 0.85,
       vrBehind: base === 'N',
     };
   }
   if (frame === 5) {
-    // Jumping out of the ground: coiled mid-air with twin daggers flared out to begin 360° spin
+    // Resurface burst: springing out of shadow with twin daggers flared back ready for backflip slash
     return {
-      vlHx: bx - 4.9,
-      vlHy: cy - 0.6,
+      vlHx: bx - 4.4,
+      vlHy: cy - 0.5,
       vlDx: -0.92,
       vlDy: -0.38,
       vlBehind: base === 'N' || base === 'E',
-      vrHx: bx + 4.9,
-      vrHy: cy - 0.6,
+      vrHx: bx + 4.4,
+      vrHy: cy - 0.5,
       vrDx: 0.92,
       vrDy: -0.38,
       vrBehind: base === 'N' || base === 'W',
     };
   }
-  if (frame === 6 || frame === 8) {
-    // Rotating slash phase 1 / 3: opposing tangential dagger sweep during mid-air spin
+  if (frame === 6) {
+    // First diagonal slash: lead dagger whips diagonally across target while off-hand cocks high for the cross
     return {
-      vlHx: bx - 5.2,
-      vlHy: cy + 1.2,
-      vlDx: -0.85,
-      vlDy: 0.52,
-      vlBehind: base === 'N' || base === 'NE' || base === 'E',
-      vrHx: bx + 5.2,
-      vrHy: cy - 1.1,
-      vrDx: 0.85,
-      vrDy: -0.52,
-      vrBehind: base === 'N' || base === 'W',
+      vlHx: bx + fwdX * 4.5 + (fwdX === 0 ? -2.8 : 0),
+      vlHy: cy - 1.2,
+      vlDx: fwdX !== 0 ? fwdX * 0.92 : -0.82,
+      vlDy: 0.72,
+      vlBehind: base === 'N',
+      vrHx: bx - fwdX * 2.2 + 2.8,
+      vrHy: cy - 2.4,
+      vrDx: -0.45,
+      vrDy: -0.85,
+      vrBehind: base === 'N',
     };
   }
   if (frame === 7) {
-    // Rotating slash phase 2: reversed opposite-side spin sweep during 225° mid-air spin
+    // Second diagonal slash forming the X: off-hand dagger carves the counter-diagonal across the target
     return {
-      vlHx: bx - 4.9,
-      vlHy: cy - 1.0,
+      vlHx: bx - fwdX * 2.0 - 2.4,
+      vlHy: cy + 1.8,
+      vlDx: -0.55,
+      vlDy: 0.82,
+      vlBehind: base === 'N',
+      vrHx: bx + fwdX * 4.8 + (fwdX === 0 ? 2.8 : 0),
+      vrHy: cy + 0.6,
+      vrDx: fwdX !== 0 ? fwdX * 0.95 : 0.84,
+      vrDy: -0.68,
+      vrBehind: base === 'N',
+    };
+  }
+  if (frame === 8) {
+    // Kick-back flip separation with twin daggers flared symmetrically after completing the X
+    return {
+      vlHx: bx - 3.8 + fwdX * 1.1,
+      vlHy: cy + 0.6,
       vlDx: -0.78,
-      vlDy: -0.62,
-      vlBehind: base === 'N' || base === 'E',
-      vrHx: bx + 4.9,
-      vrHy: cy + 1.4,
-      vrDx: 0.78,
-      vrDy: 0.62,
-      vrBehind: base === 'N' || base === 'NE' || base === 'W',
+      vlDy: 0.48,
+      vlBehind: base === 'N',
+      vrHx: bx + 3.8 + fwdX * 1.1,
+      vrHy: cy - 0.6,
+      vrDx: 0.82,
+      vrDy: -0.48,
+      vrBehind: base === 'N',
     };
   }
   return getAssassinCrouchedReadyPose(base, bx, cy, flipLookX);
@@ -1410,70 +1424,155 @@ function drawStandingAssassin(
   }
 }
 
-function drawGhostWispTendril(
-  grid: ScaledPixelGrid,
-  startX: number,
-  startY: number,
-  driftX: number,
-  riseH: number,
-  phase: number,
-  colRoot: ColorRGBA,
-  colTip: ColorRGBA
+function rotatePixelGridNearest(
+  grid: PixelGrid,
+  pivotPxX: number,
+  pivotPxY: number,
+  angleRad: number
 ) {
-  const steps = 16;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const wave = Math.sin(t * Math.PI * 1.9 + phase) * (0.6 + t * 0.8);
-    const px = startX + driftX * t + wave;
-    const py = startY - riseH * t;
-    const w = 0.65 * (1 - t * 0.78);
-    const col = t < 0.55 ? colRoot : colTip;
-    const alphaScale = 1 - t * 0.45;
-    const blended: ColorRGBA = [col[0], col[1], col[2], Math.round(col[3] * alphaScale)];
-    grid.ellipse(px, py, w, w * 0.85, blended, true);
+  if (Math.abs(angleRad) < 0.001) return;
+  const w = grid.w;
+  const h = grid.h;
+  const src = new Uint8ClampedArray(grid.data);
+  grid.data.fill(0);
+  const cos = Math.cos(angleRad);
+  const sin = Math.sin(angleRad);
+
+  for (let dy = 0; dy < h; dy++) {
+    const ry = dy - pivotPxY;
+    for (let dx = 0; dx < w; dx++) {
+      const rx = dx - pivotPxX;
+      const sx = Math.round(pivotPxX + rx * cos + ry * sin);
+      const sy = Math.round(pivotPxY - rx * sin + ry * cos);
+      if (sx >= 0 && sx < w && sy >= 0 && sy < h) {
+        const si = (sy * w + sx) * 4;
+        if (src[si + 3] > 0) {
+          const di = (dy * w + dx) * 4;
+          grid.data[di] = src[si];
+          grid.data[di + 1] = src[si + 1];
+          grid.data[di + 2] = src[si + 2];
+          grid.data[di + 3] = src[si + 3];
+        }
+      }
+    }
   }
 }
 
-function drawGhostShadowWisps(
+function drawNinjaCloudPuff(
+  grid: ScaledPixelGrid,
+  cx: number,
+  cy: number,
+  radius: number,
+  alphaScale: number,
+  variant: 0 | 1 | 2 = 0
+) {
+  const scaleA = (c: ColorRGBA, mult = 1.0): ColorRGBA => [
+    c[0],
+    c[1],
+    c[2],
+    Math.max(8, Math.min(255, Math.round(c[3] * alphaScale * mult))),
+  ];
+
+  // Crisp shinobi jutsu "poof" cloud palette: light lavender-slate smoke (airy, not thick/muddy)
+  const rimCol: ColorRGBA = [98, 88, 138, 165];
+  const shadowCol: ColorRGBA = [144, 134, 182, 185];
+  const midCol: ColorRGBA = [202, 196, 228, 200];
+  const hiCol: ColorRGBA = [244, 242, 253, 220];
+
+  const r = radius;
+  const lobes =
+    variant === 0
+      ? [
+          { ox: -0.56 * r, oy: 0.14 * r, lr: 0.62 * r },
+          { ox: 0.56 * r, oy: 0.12 * r, lr: 0.58 * r },
+          { ox: -0.14 * r, oy: -0.34 * r, lr: 0.7 * r },
+          { ox: 0.24 * r, oy: -0.18 * r, lr: 0.54 * r },
+          { ox: 0, oy: 0.06 * r, lr: 0.76 * r },
+        ]
+      : variant === 1
+      ? [
+          { ox: -0.5 * r, oy: 0.06 * r, lr: 0.58 * r },
+          { ox: 0.52 * r, oy: 0.16 * r, lr: 0.54 * r },
+          { ox: 0.08 * r, oy: -0.32 * r, lr: 0.68 * r },
+          { ox: 0, oy: 0.1 * r, lr: 0.72 * r },
+        ]
+      : [
+          { ox: -0.44 * r, oy: -0.12 * r, lr: 0.56 * r },
+          { ox: 0.44 * r, oy: 0.08 * r, lr: 0.62 * r },
+          { ox: 0, oy: 0.14 * r, lr: 0.7 * r },
+        ];
+
+  for (const lb of lobes) {
+    grid.ellipse(cx + lb.ox, cy + lb.oy + 0.15 * r, lb.lr * 1.05, lb.lr * 0.96, scaleA(rimCol, 0.85), true);
+  }
+  for (const lb of lobes) {
+    grid.ellipse(cx + lb.ox, cy + lb.oy + 0.05 * r, lb.lr * 0.96, lb.lr * 0.9, scaleA(shadowCol), true);
+  }
+  for (const lb of lobes) {
+    grid.ellipse(cx + lb.ox, cy + lb.oy - 0.1 * r, lb.lr * 0.86, lb.lr * 0.8, scaleA(midCol), true);
+  }
+  grid.ellipse(cx - 0.16 * r, cy - 0.36 * r, 0.42 * r, 0.32 * r, scaleA(hiCol), true);
+  grid.ellipse(cx + 0.26 * r, cy - 0.22 * r, 0.26 * r, 0.2 * r, scaleA(hiCol, 0.85), true);
+}
+
+function drawShadowNinjaClouds(
   bg: ScaledPixelGrid,
   fx: ScaledPixelGrid,
   cx: number,
   groundY: number,
   intensity: number,
-  frame: number
+  frame: number,
+  expandFrac = 0.5
 ) {
   const a = ASSASSIN_PAL;
-  const f = frame % 8;
+  const f = frame % 12;
 
-  // Sleek shadow fissure pool on the ground (non-bubbly, flat shadow slit)
-  const poolRx = 6.2 + intensity * 4.2;
-  const poolRy = 1.6 + intensity * 0.9;
-  bg.ellipse(cx, groundY, poolRx + 0.8, poolRy + 0.3, a.purpleAuraDeep, true);
-  bg.ellipse(cx, groundY, poolRx, poolRy, a.shadowPoolDeep, true);
+  // Slim shadow entry/exit ripple (kept subtle so ninja clouds stay airy and never thick)
+  if (intensity >= 0.45) {
+    const poolRx = 4.6 + intensity * 3.0;
+    const poolRy = 1.0 + intensity * 0.45;
+    bg.ellipse(cx, groundY + 0.15, poolRx, poolRy, [a.purpleAuraDeep[0], a.purpleAuraDeep[1], a.purpleAuraDeep[2], 125], true);
+  }
 
-  // Tapered, curling ghostly shadowy tendrils rising from the shadow pool
-  const tendrilSpecs = [
-    { ox: -5.4, oy: -0.2, dx: -1.8, h: 6.2, p: 0.4, front: false },
-    { ox: -2.8, oy: -0.5, dx: -0.8, h: 7.8, p: 1.7, front: true },
-    { ox: 0.2, oy: -0.4, dx: 0.5, h: 8.6, p: 2.9, front: false },
-    { ox: 3.1, oy: -0.5, dx: 1.0, h: 7.4, p: 4.1, front: true },
-    { ox: 5.5, oy: -0.1, dx: 1.9, h: 5.8, p: 5.3, front: false },
+  // Light, well-spaced shinobi cloud puffs popping outward around ground level
+  const cloudSpecs: Array<{
+    ox: number;
+    oy: number;
+    r: number;
+    driftX: number;
+    lift: number;
+    front: boolean;
+    variant: 0 | 1 | 2;
+  }> = [
+    { ox: -4.2, oy: -0.9, r: 1.55, driftX: -2.5, lift: 1.2, front: false, variant: 0 },
+    { ox: 4.3, oy: -0.8, r: 1.5, driftX: 2.5, lift: 1.1, front: false, variant: 1 },
+    { ox: -2.0, oy: -1.5, r: 1.7, driftX: -1.3, lift: 1.9, front: true, variant: 1 },
+    { ox: 2.1, oy: -1.4, r: 1.65, driftX: 1.3, lift: 1.8, front: true, variant: 0 },
+    { ox: -5.4, oy: -2.1, r: 1.05, driftX: -2.8, lift: 2.4, front: false, variant: 2 },
+    { ox: 5.5, oy: -2.0, r: 1.0, driftX: 2.8, lift: 2.3, front: false, variant: 2 },
   ];
-  for (let i = 0; i < tendrilSpecs.length; i++) {
-    const sp = tendrilSpecs[i];
-    const wobble = Math.sin(f * 0.95 + sp.p) * 0.8;
-    const h = sp.h * (0.45 + intensity * 0.65);
+
+  for (let i = 0; i < cloudSpecs.length; i++) {
+    const sp = cloudSpecs[i];
     const layer = sp.front ? fx : bg;
-    drawGhostWispTendril(
-      layer,
-      cx + sp.ox * (0.7 + intensity * 0.35),
-      groundY + sp.oy,
-      sp.dx + wobble,
-      h,
-      sp.p + f * 0.85,
-      a.purpleAuraDeep,
-      i % 2 === 0 ? a.purpleAuraMid : a.purpleAuraLit
-    );
+    const sizeScale = 0.72 + intensity * 0.34;
+    const px = cx + sp.ox * (0.72 + expandFrac * 0.44) + sp.driftX * expandFrac;
+    const py =
+      groundY +
+      sp.oy -
+      sp.lift * expandFrac -
+      Math.sin(f * 0.7 + i * 1.4) * 0.2;
+    const alphaScale = Math.min(0.84, 0.28 + intensity * 0.56);
+    drawNinjaCloudPuff(layer, px, py, sp.r * sizeScale, alphaScale, sp.variant);
+  }
+
+  // Tiny detached ninja puff beads popping outward for an airy shinobi "poof" read
+  if (intensity >= 0.35) {
+    const beadAlpha = Math.round(165 * Math.min(0.85, intensity));
+    const beadCol: ColorRGBA = [232, 228, 248, beadAlpha];
+    const spread = 5.8 + expandFrac * 3.4;
+    fx.ellipse(cx - spread, groundY - 2.9 - expandFrac * 1.4, 0.52, 0.52, beadCol, true);
+    fx.ellipse(cx + spread, groundY - 2.7 - expandFrac * 1.3, 0.48, 0.48, beadCol, true);
   }
 }
 
@@ -1521,6 +1620,7 @@ export function drawAssassinDirectional(
   let bodyAlphaScale = 1.0;
   let shadowDissolveTint = 0;
   let clipGroundY: number | null = null;
+  let bodyRotateDeg = 0;
   const pose: AssassinPoseOpts = {
     crouch: 1.05,
   };
@@ -1625,8 +1725,8 @@ export function drawAssassinDirectional(
       offX = -0.4;
     }
   } else if (state === 'passive') {
-    // Vanish: slouched crouched stealth stance, enters a steady semi-transparent invisible state (no flicker, no circle),
-    // dark blue smoke wisps at feet, blue glint on dagger edge in frames 2 & 6 (0-idx 1 & 5)
+    // Vanish: slouched crouched stealth stance, enters a steady semi-transparent invisible state
+    // with a flowing purple aura along all silhouette edges (no blue blade shine)
     const slouchedBreathe = [0, 0, -0.15, -0.25, -0.25, -0.15, 0, 0];
     const smoothScarf = [-0.45, -0.25, 0.05, 0.3, 0.4, 0.2, -0.1, -0.35];
     pose.crouch = 1.95;
@@ -1634,124 +1734,164 @@ export function drawAssassinDirectional(
     pose.slouch = true;
     pose.scarfSway = smoothScarf[frame];
     pose.scarfTrail = 0.45;
-    pose.blueDaggerGlint = frame === 1 || frame === 5;
-    const alphaPattern = [0.78, 0.62, 0.50, 0.46, 0.46, 0.46, 0.46, 0.46];
+    pose.blueDaggerGlint = false;
+    const alphaPattern = [0.76, 0.60, 0.48, 0.44, 0.44, 0.44, 0.46, 0.50];
     bodyAlphaScale = alphaPattern[frame];
-    shadowAlpha = Math.round(88 * (bodyAlphaScale * 0.7 + 0.3));
+    shadowAlpha = Math.round(84 * (bodyAlphaScale * 0.7 + 0.3));
     offY = 0.55 + slouchedBreathe[frame];
   } else if (state === 'super') {
-    // 12-frame Shadow Slash: smooth 5-frame dive fade -> leap out + 360° rotating twin-dagger crimson smear -> solid land
+    // 12-frame Shadow Slash:
+    // Frames 0-4: Front-flip dive head-first into his shadow + light ninja smoke poofs
+    // Frame 5: Resurface leap out of shadow
+    // Frames 6-9: Backflip while slashing the enemy with crimson crescent arcs
+    // Frames 10-11: Clean ninja landing & crouch recovery
+    const flipSign = dir === 'W' || dir === 'SW' || dir === 'NW' || dir === 'N' ? -1 : 1;
     pose.superFrame = frame;
-    pose.scarfTrail = 1.9;
-    pose.scarfSway = Math.sin(frame * 1.15);
+    pose.scarfTrail = 1.05;
+    pose.scarfSway = Math.sin(frame * 1.1);
     if (frame === 0) {
       pose.superPhase = 'dissolve';
       pose.crouch = 1.75;
       pose.squash = true;
       pose.slouch = true;
-      offY = 0.9;
-      bodyAlphaScale = 0.88;
-      shadowDissolveTint = 0.14;
-      shadowRx = 7.2;
-      shadowAlpha = 135;
+      offY = 0.85;
+      bodyRotateDeg = 0;
+      bodyAlphaScale = 0.96;
+      shadowDissolveTint = 0.08;
+      shadowRx = 7.0;
+      shadowAlpha = 125;
     } else if (frame === 1) {
+      // Spring up & pitch forward into front-flip dive
       pose.superPhase = 'dissolve';
       pose.divePose = true;
-      pose.crouch = 1.85;
+      pose.crouch = 1.75;
       pose.squash = true;
-      offX = 1.2;
-      offY = 3.0;
-      clipGroundY = GROUND_Y + 0.4;
-      bodyAlphaScale = 0.65;
-      shadowDissolveTint = 0.36;
-      shadowRx = 8.2;
-      shadowAlpha = 170;
+      offX = 0.9;
+      offY = -2.2;
+      bodyRotateDeg = 72 * flipSign;
+      bodyAlphaScale = 0.94;
+      shadowDissolveTint = 0.14;
+      shadowRx = 5.6;
+      shadowAlpha = 100;
     } else if (frame === 2) {
+      // Inverted mid-flip diving head-first into shadow pool
       pose.superPhase = 'dissolve';
       pose.divePose = true;
-      pose.crouch = 1.95;
+      pose.crouch = 1.8;
       pose.squash = true;
-      offX = 1.7;
-      offY = 5.4;
-      clipGroundY = GROUND_Y + 0.35;
-      bodyAlphaScale = 0.42;
-      shadowDissolveTint = 0.58;
-      shadowRx = 9.0;
-      shadowAlpha = 200;
+      offX = 1.6;
+      offY = 1.8;
+      bodyRotateDeg = 142 * flipSign;
+      clipGroundY = GROUND_Y + 0.4;
+      bodyAlphaScale = 0.82;
+      shadowDissolveTint = 0.34;
+      shadowRx = 8.2;
+      shadowAlpha = 175;
     } else if (frame === 3) {
+      // Head/torso submerged in shadow, legs & boots plunging down
       pose.superPhase = 'dissolve';
       pose.divePose = true;
-      pose.crouch = 2.0;
+      pose.crouch = 1.8;
       pose.squash = true;
       offX = 2.0;
-      offY = 7.4;
+      offY = 5.2;
+      bodyRotateDeg = 172 * flipSign;
       clipGroundY = GROUND_Y + 0.35;
-      bodyAlphaScale = 0.22;
-      shadowDissolveTint = 0.76;
-      shadowRx = 9.6;
-      shadowAlpha = 220;
+      bodyAlphaScale = 0.54;
+      shadowDissolveTint = 0.62;
+      shadowRx = 9.0;
+      shadowAlpha = 205;
     } else if (frame === 4) {
+      // Final boots disappearing beneath the shadow pool
       pose.superPhase = 'dissolve';
       pose.divePose = true;
-      pose.crouch = 2.0;
+      pose.crouch = 1.8;
       pose.squash = true;
       offX = 2.1;
-      offY = 8.8;
+      offY = 8.2;
+      bodyRotateDeg = 180 * flipSign;
       clipGroundY = GROUND_Y + 0.35;
-      bodyAlphaScale = 0.10;
-      shadowDissolveTint = 0.88;
-      shadowRx = 10.0;
-      shadowAlpha = 235;
+      bodyAlphaScale = 0.22;
+      shadowDissolveTint = 0.84;
+      shadowRx = 9.4;
+      shadowAlpha = 215;
     } else if (frame === 5) {
-      // Materialize Leap out of shadow!
+      // Resurface burst out of shadow behind enemy, springing upward toward target hex
       pose.superPhase = 'lunge';
-      pose.crouch = 0.25;
+      pose.crouch = 0.35;
       pose.stretch = true;
-      pose.dangling = true;
-      offX = 2.3;
-      offY = -4.9;
-      bodyAlphaScale = 0.42;
-      shadowDissolveTint = 0.50;
-      shadowRx = 7.8;
+      offX = 2.0;
+      offY = -3.4;
+      bodyRotateDeg = -20 * flipSign;
+      bodyAlphaScale = 0.86;
+      shadowDissolveTint = 0.2;
+      shadowRx = 7.0;
       shadowAlpha = 130;
-    } else if (frame >= 6 && frame <= 8) {
-      // Rotating twin-dagger slash across frames 6..8, rapidly solidifying
+    } else if (frame === 6) {
+      // Beat 1: Lunge-twist into backflip carving the first diagonal slash across the target hex
       pose.superPhase = 'slash';
-      const yArc = [-3.4, -1.6, 0.2][frame - 6];
-      const xArc = [2.7, 2.8, 2.4][frame - 6];
-      const aArc = [0.66, 0.84, 0.94][frame - 6];
-      const tArc = [0.28, 0.12, 0.04][frame - 6];
-      pose.crouch = frame === 6 ? 0.6 : frame === 7 ? 0.95 : 1.3;
-      pose.squash = frame === 8;
-      offX = xArc;
-      offY = yArc;
-      bodyAlphaScale = aArc;
-      shadowDissolveTint = tArc;
-      shadowRx = frame === 6 ? 6.6 : frame === 7 ? 7.2 : 7.8;
-      shadowAlpha = frame === 6 ? 90 : frame === 7 ? 105 : 118;
-    } else if (frame === 9) {
-      // Solid 360° landing impact
-      pose.superPhase = 'recover';
-      pose.crouch = 1.5;
+      pose.crouch = 1.2;
       pose.squash = true;
-      offX = 1.8;
-      offY = 0.8;
+      offX = 2.7;
+      offY = -4.6;
+      bodyRotateDeg = -88 * flipSign;
+      bodyAlphaScale = 0.98;
+      shadowDissolveTint = 0.05;
+      shadowRx = 5.4;
+      shadowAlpha = 85;
+    } else if (frame === 7) {
+      // Beat 2: Inverted apex counter-twist carving the second diagonal slash to form the huge X
+      pose.superPhase = 'slash';
+      pose.crouch = 1.35;
+      pose.squash = true;
+      offX = 2.8;
+      offY = -5.2;
+      bodyRotateDeg = -188 * flipSign;
       bodyAlphaScale = 1.0;
       shadowDissolveTint = 0;
-      shadowRx = 8.0;
-      shadowAlpha = 115;
-    } else if (frame === 10) {
+      shadowRx = 4.6;
+      shadowAlpha = 70;
+    } else if (frame === 8) {
+      // Kick-off flip separation as the huge X blazes across the target hex
+      pose.superPhase = 'slash';
+      pose.crouch = 1.1;
+      offX = 1.3;
+      offY = -3.4;
+      bodyRotateDeg = -278 * flipSign;
+      bodyAlphaScale = 1.0;
+      shadowDissolveTint = 0;
+      shadowRx = 5.8;
+      shadowAlpha = 88;
+    } else if (frame === 9) {
+      // Completing full backflip upright as feet touch down
       pose.superPhase = 'recover';
-      pose.crouch = 1.25;
-      offX = 0.9;
-      offY = 0.2;
+      pose.crouch = 1.3;
+      offX = 0.2;
+      offY = -0.6;
+      bodyRotateDeg = -342 * flipSign;
       bodyAlphaScale = 1.0;
       shadowDissolveTint = 0;
+      shadowRx = 7.0;
+      shadowAlpha = 105;
+    } else if (frame === 10) {
+      // Cushioned ninja landing absorb
+      pose.superPhase = 'recover';
+      pose.crouch = 1.55;
+      pose.squash = true;
+      offX = 0;
+      offY = 1.0;
+      bodyRotateDeg = 0;
+      bodyAlphaScale = 1.0;
+      shadowDissolveTint = 0;
+      shadowRx = 7.8;
+      shadowAlpha = 115;
     } else {
+      // Frame 11: Clean crouch-ready recovery
       pose.superPhase = 'recover';
       pose.crouch = 1.15;
       offX = 0;
       offY = 0;
+      bodyRotateDeg = 0;
       bodyAlphaScale = 1.0;
       shadowDissolveTint = 0;
     }
@@ -1930,19 +2070,20 @@ export function drawAssassinDirectional(
 
   shadowGrid.ellipse(16 + dx, GROUND_Y, shadowRx, 2.1, [12, 14, 20, shadowAlpha], true);
 
-  const spinDirOrder: Direction8[] = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
-  const spinIdx0 = spinDirOrder.indexOf(dir);
-  let effectiveDir = dir;
-  if (state === 'super') {
-    // Rotate cleanly around all 360° across frames 5-9 (+45°, +135°, +225°, +315°, +360°)
-    const stepMap = [0, 0, 0, 0, 0, 1, 3, 5, 7, 0, 0, 0];
-    effectiveDir = spinDirOrder[(spinIdx0 + stepMap[frame] + 8) % 8];
-  }
+  const effectiveDir = dir;
   const effectiveBase = DIRECTION_MAP[effectiveDir].baseSide;
   const effectiveFlip = effectiveDir === 'SW' || effectiveDir === 'NW';
 
   if (bodyAlphaScale > 0) {
     drawStandingAssassin(fg, effectiveBase, 16 + dx, BASE_CY + dy, pose, effectiveFlip);
+    if (Math.abs(bodyRotateDeg) > 0.5) {
+      rotatePixelGridNearest(
+        fg.grid,
+        (16 + dx) * fg.scale,
+        (BASE_CY + dy - 0.8) * fg.scale,
+        (bodyRotateDeg * Math.PI) / 180
+      );
+    }
     if (whiteFlash) {
       fg.applyFlash([255, 255, 255, 255], 0.92);
     }
@@ -1962,6 +2103,9 @@ export function drawAssassinDirectional(
           fg.grid.data[(y * fg.grid.w + x) * 4 + 3] = 0;
         }
       }
+    }
+    if (state === 'passive') {
+      applyFlowingPurpleEdgeAura(fg.grid, bgAura.grid, fx.grid, frame, 1.0);
     }
     if (shadowDissolveTint > 0) {
       fg.applyFlash([32, 14, 62, 255], shadowDissolveTint);
@@ -1988,82 +2132,79 @@ export function drawAssassinDirectional(
         spread: 1.32,
         forwardShift: 2.3,
         sharpness: 1.55,
-        palette: {
-          core: [254, 220, 220, 250],
-          mid: [239, 68, 68, 244],
-          edge: [153, 27, 27, 180],
-        },
       });
     }
   }
 
   if (state === 'passive') {
-    // Dark blue smoke wisps curling softly at his feet (no circle, no flicker)
+    // Soft purple shadow wisps curling at his feet to match the flowing purple edge aura
     const wispDrift = Math.sin((frame / 8) * Math.PI * 2) * 0.7;
-    bgAura.ellipse(acx - 4.0 + wispDrift, GROUND_Y - 0.9, 2.5, 1.2, a.smokeDeep, true);
-    bgAura.ellipse(acx + 4.0 - wispDrift, GROUND_Y - 0.8, 2.4, 1.1, a.smokeDark, true);
-    fx.ellipse(acx - 3.2 + wispDrift * 0.7, GROUND_Y - 1.3 - (frame % 3) * 0.4, 1.9, 0.9, a.smokeDark, true);
-    fx.ellipse(acx + 3.1 - wispDrift * 0.7, GROUND_Y - 1.1 - ((frame + 1) % 3) * 0.4, 1.8, 0.85, a.smokeMid, true);
-    fx.blend(acx - 4.7 + wispDrift, GROUND_Y - 2.3 - (frame % 3) * 0.6, a.smokeLit);
-    fx.blend(acx + 4.5 - wispDrift, GROUND_Y - 2.0 - ((frame + 2) % 3) * 0.6, a.smokeLit);
-
-    // Blue glint on both dagger cutting edges in frames 2 & 6 (0-indexed 1 & 5)
-    if (frame === 1 || frame === 5) {
-      const rp = getAssassinCrouchedReadyPose(effectiveBase, acx, acy + (pose.crouch ?? 1.95) * 0.5 + 1, effectiveFlip);
-      const vlMag = Math.hypot(rp.vlDx, rp.vlDy) || 1;
-      const vlUx = rp.vlDx / vlMag;
-      const vlUy = rp.vlDy / vlMag;
-      const vlTipX = rp.vlHx + vlUx * 4.4 - vlUy * 0.7;
-      const vlTipY = rp.vlHy + vlUy * 4.4 + vlUx * 0.7;
-
-      const vrMag = Math.hypot(rp.vrDx, rp.vrDy) || 1;
-      const vrUx = rp.vrDx / vrMag;
-      const vrUy = rp.vrDy / vrMag;
-      const vrTipX = rp.vrHx + vrUx * 4.4 - vrUy * 0.7;
-      const vrTipY = rp.vrHy + vrUy * 4.4 + vrUx * 0.7;
-
-      drawDaggerEdgeGlintStar(fx, vlTipX, vlTipY, a.blueGlintCore, a.blueGlintEdge);
-      drawDaggerEdgeGlintStar(fx, vrTipX, vrTipY, a.blueGlintCore, a.blueGlintEdge);
-    }
+    bgAura.ellipse(acx - 4.0 + wispDrift, GROUND_Y - 0.9, 2.3, 1.1, a.purpleAuraDeep, true);
+    bgAura.ellipse(acx + 4.0 - wispDrift, GROUND_Y - 0.8, 2.2, 1.0, a.purpleAuraDark, true);
+    fx.ellipse(acx - 3.2 + wispDrift * 0.7, GROUND_Y - 1.3 - (frame % 3) * 0.4, 1.7, 0.8, a.purpleAuraDark, true);
+    fx.ellipse(acx + 3.1 - wispDrift * 0.7, GROUND_Y - 1.1 - ((frame + 1) % 3) * 0.4, 1.6, 0.8, a.purpleAuraMid, true);
+    fx.blend(acx - 4.7 + wispDrift, GROUND_Y - 2.3 - (frame % 3) * 0.6, a.purpleAuraLit);
+    fx.blend(acx + 4.5 - wispDrift, GROUND_Y - 2.0 - ((frame + 2) % 3) * 0.6, a.purpleAuraLit);
   }
 
   if (state === 'super') {
+    const crimsonSlashPalette = {
+      core: [254, 226, 226, 250] as ColorRGBA,
+      mid: [239, 68, 68, 240] as ColorRGBA,
+      edge: [153, 27, 27, 175] as ColorRGBA,
+    };
+
     if (frame <= 4) {
-      // Ghost shadowy wisps curling from the ground shadow slit as he turns incorporeal & dives
-      const intensity = 0.35 + frame * 0.22;
-      drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, intensity, frame);
-      if (frame >= 1 && frame <= 3) {
-        drawGhostWispTendril(fx, acx - 2.4, GROUND_Y, -1.6, 5.4, frame * 1.3, a.purpleAuraDark, a.purpleAuraLit);
-        drawGhostWispTendril(fx, acx + 2.4, GROUND_Y, 1.6, 5.4, frame * 1.3 + 2.1, a.purpleAuraDark, a.purpleAuraLit);
-      } else if (frame === 4) {
-        drawGhostWispTendril(fx, acx - 1.2, GROUND_Y - 0.5, -0.7, 7.8, 1.2, a.purpleAuraMid, a.purpleAuraLit);
-        drawGhostWispTendril(fx, acx + 1.2, GROUND_Y - 0.5, 0.7, 7.8, 3.8, a.purpleAuraMid, a.purpleAuraLit);
-        fx.blend(acx, GROUND_Y - 1.8, a.purpleSparkCore);
+      // Light, airy shinobi ninja clouds popping around the ground shadow as he front-flips in
+      const intensity = 0.42 + frame * 0.13;
+      const expand = frame * 0.2;
+      drawShadowNinjaClouds(bgAura, fx, acx, GROUND_Y, intensity, frame, expand);
+      if (frame >= 3) {
+        drawNinjaCloudPuff(bgAura, acx - 1.5, GROUND_Y - 1.7, 1.45, 0.56, 0);
+        drawNinjaCloudPuff(bgAura, acx + 1.6, GROUND_Y - 1.6, 1.4, 0.52, 1);
       }
     } else if (frame === 5) {
-      // Jumps straight out of the ground with upward ghost shadowy wisp trails & sharp red spin windup flicks
-      drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, 0.85, frame);
-      drawGhostWispTendril(bgAura, acx - 2.6, GROUND_Y - 0.5, -0.8, 10.5, 0.8, a.purpleAuraDark, a.purpleAuraLit);
-      drawGhostWispTendril(bgAura, acx + 2.6, GROUND_Y - 0.5, 0.8, 10.5, 2.7, a.purpleAuraDark, a.purpleAuraLit);
-      drawGhostWispTendril(fx, acx, GROUND_Y - 0.5, 0, 8.2, 4.0, a.purpleAuraMid, a.purpleSparkCore);
-      fx.blend(acx + Math.cos(effAngle) * 9.5, acy + Math.sin(effAngle) * 3.8, a.slashCrimson);
-      fx.blend(acx + Math.cos(effAngle - 0.25) * 8.6, acy + Math.sin(effAngle - 0.25) * 3.4, a.slashRedTrail);
-      fx.blend(acx - Math.cos(effAngle) * 9.5, acy - Math.sin(effAngle) * 3.8, a.slashCrimson);
-    } else if (frame >= 6 && frame <= 8) {
-      // Sharper crimson-red version of Barbarian's spin smear synchronized with Assassin's 360° body spin
-      drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, frame === 6 ? 0.55 : frame === 7 ? 0.45 : 0.35, frame);
-      const sweepLead = frame === 6 ? 2.15 : frame === 7 ? 2.0 : 1.75;
-      const sweepTrail = frame === 6 ? 1.7 : frame === 7 ? 1.55 : 1.3;
-      const scaleLead = frame === 6 ? 1.0 : frame === 7 ? 0.96 : 0.88;
-      const scaleTrail = frame === 6 ? 0.82 : frame === 7 ? 0.78 : 0.7;
-      drawSharpRedSpinSmear(bgAura, fx, acx, acy - 0.3, effAngle, sweepLead, 0.4, scaleLead);
-      drawSharpRedSpinSmear(bgAura, fx, acx, acy - 0.3, effAngle + Math.PI, sweepTrail, 0.4, scaleTrail);
+      // Resurface ninja poof ring + crimson windup sparks
+      drawShadowNinjaClouds(bgAura, fx, acx, GROUND_Y, 0.78, frame, 0.75);
+      drawNinjaCloudPuff(bgAura, acx - 3.6, GROUND_Y - 3.0, 1.35, 0.54, 1);
+      drawNinjaCloudPuff(bgAura, acx + 3.6, GROUND_Y - 2.9, 1.35, 0.54, 0);
+      fx.blend(acx + Math.cos(fwdAngle) * 7.8, acy + Math.sin(fwdAngle) * 4.2, a.slashCrimson);
+      fx.blend(acx + Math.cos(fwdAngle - 0.35) * 6.8, acy + Math.sin(fwdAngle - 0.35) * 3.8, a.slashRedTrail);
+    } else if (frame === 6) {
+      // Beat 1: Focused diagonal blade flash + light ninja cloud drift (huge X slash rendered by board effect)
+      drawShadowNinjaClouds(bgAura, fx, acx, GROUND_Y, 0.46, frame, 0.92);
+      const ix = acx + Math.cos(fwdAngle) * 7.4;
+      const iy = acy + Math.sin(fwdAngle) * 4.4;
+      fx.line(ix - 3.6, iy - 3.4, ix + 3.6, iy + 3.4, a.slashCrimson);
+      fx.line(ix - 2.4, iy - 2.2, ix + 2.4, iy + 2.2, a.slashWhite);
+    } else if (frame === 7) {
+      // Beat 2: Counter-diagonal blade flash completing the X + airy clouds
+      drawShadowNinjaClouds(bgAura, fx, acx, GROUND_Y, 0.32, frame, 1.05);
+      const ix = acx + Math.cos(fwdAngle) * 7.8;
+      const iy = acy + Math.sin(fwdAngle) * 4.6;
+      fx.line(ix - 3.6, iy + 3.4, ix + 3.6, iy - 3.4, a.slashCrimson);
+      fx.line(ix - 2.4, iy + 2.2, ix + 2.4, iy - 2.2, a.slashWhite);
+      fx.set(ix, iy, a.slashWhite);
+    } else if (frame === 8) {
+      // Kick-back separation sparks while X blazes on target hex
+      drawShadowNinjaClouds(bgAura, fx, acx, GROUND_Y, 0.22, frame, 1.15);
+      const ix = acx + Math.cos(fwdAngle) * 7.0;
+      const iy = acy + Math.sin(fwdAngle) * 4.2;
+      fx.blend(ix - 2.2, iy - 1.8, a.slashShadowEdge);
+      fx.blend(ix + 2.2, iy + 1.8, a.slashCrimson);
     } else if (frame === 9) {
-      // Crisp fading crimson follow-through smear on 360° landing + settling ghost wisps
-      drawSharpRedSpinSmear(bgAura, fx, acx, acy - 0.2, effAngle, 1.0, 0.38, 0.72);
-      drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, 0.28, frame);
+      // Touchdown crimson slash fade + faint drifting ninja cloud beads
+      const tipX = acx + Math.cos(fwdAngle) * 8.4;
+      const tipY = acy + Math.sin(fwdAngle) * 5.2;
+      fx.blend(tipX, tipY, a.slashCrimson);
+      fx.blend(tipX - Math.cos(fwdAngle) * 1.4, tipY - Math.sin(fwdAngle) * 1.0, a.slashRedTrail);
+      drawNinjaCloudPuff(bgAura, acx - 5.2, GROUND_Y - 1.6, 1.15, 0.36, 2);
+      drawNinjaCloudPuff(bgAura, acx + 5.2, GROUND_Y - 1.5, 1.15, 0.34, 2);
     } else {
-      drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, 0.16, frame);
+      // Frames 10..11: Light landing ninja smoke beads dissipating at the sides
+      const alphaFade = frame === 10 ? 0.34 : 0.16;
+      drawNinjaCloudPuff(bgAura, acx - 5.8 - (frame - 9) * 0.9, GROUND_Y - 1.5, 1.1, alphaFade, 2);
+      drawNinjaCloudPuff(bgAura, acx + 5.8 + (frame - 9) * 0.9, GROUND_Y - 1.4, 1.1, alphaFade, 2);
     }
   }
 
@@ -2098,5 +2239,157 @@ export function drawAssassinDirectional(
     ctx.drawImage(fg.toCanvas(), 0, 0);
     ctx.drawImage(fx.toCanvas(), 0, 0);
   }
+  return out;
+}
+
+function applyFlowingPurpleEdgeAura(
+  fgGrid: ScaledPixelGrid['grid'],
+  bgGrid: ScaledPixelGrid['grid'],
+  fxGrid: ScaledPixelGrid['grid'],
+  frame: number,
+  intensity = 1.0
+): void {
+  const w = fgGrid.w;
+  const h = fgGrid.h;
+  const data = fgGrid.data;
+  const phase = (frame / 8) * Math.PI * 2;
+  const deep: ColorRGBA = [88, 28, 135, 195];
+  const mid: ColorRGBA = [147, 51, 234, 215];
+  const lit: ColorRGBA = [192, 132, 252, 232];
+  const spark: ColorRGBA = [243, 232, 255, 240];
+
+  for (let y = 2; y < h - 2; y++) {
+    for (let x = 2; x < w - 2; x++) {
+      const idx = (y * w + x) * 4;
+      if (data[idx + 3] > 60) continue;
+
+      let minDistSq = 99;
+      for (let oy = -3; oy <= 3; oy++) {
+        for (let ox = -3; ox <= 3; ox++) {
+          const d2 = ox * ox + oy * oy;
+          if (d2 === 0 || d2 > 10 || d2 >= minDistSq) continue;
+          const nIdx = ((y + oy) * w + (x + ox)) * 4;
+          if (data[nIdx + 3] > 140) {
+            minDistSq = d2;
+          }
+        }
+      }
+      if (minDistSq > 10) continue;
+
+      const dist = Math.sqrt(minDistSq);
+      const flow =
+        Math.sin(y * 0.24 + phase + Math.sin(x * 0.14 - phase) * 1.4) * 0.55 +
+        Math.cos(x * 0.26 - y * 0.14 + phase) * 0.45;
+      const wispGate = flow + (3.2 - dist) * 0.42;
+      if (wispGate <= 0.25) continue;
+
+      if (dist <= 1.55) {
+        const aScale = Math.min(1, (0.68 + 0.32 * flow) * intensity);
+        const col: ColorRGBA =
+          flow > 0.38
+            ? [lit[0], lit[1], lit[2], Math.round(lit[3] * aScale)]
+            : [mid[0], mid[1], mid[2], Math.round(mid[3] * aScale)];
+        bgGrid.blend(x, y, col);
+        if (flow > 0.62 && (x + y + frame) % 5 === 0) {
+          fxGrid.blend(x, y, [spark[0], spark[1], spark[2], Math.round(165 * intensity)]);
+        }
+      } else if (wispGate > 0.52) {
+        const edgeFade = Math.max(0.25, 1 - (dist - 1.5) / 2.0) * intensity;
+        const col: ColorRGBA =
+          wispGate > 0.92
+            ? [mid[0], mid[1], mid[2], Math.round(mid[3] * edgeFade * 0.85)]
+            : [deep[0], deep[1], deep[2], Math.round(deep[3] * edgeFade * 0.75)];
+        bgGrid.blend(x, y, col);
+      }
+    }
+  }
+}
+
+const stealthAuraCanvasCache = new Map<string, HTMLCanvasElement>();
+
+/**
+ * Wraps any Assassin sprite frame with the translucent stealth fade and flowing purple edge aura
+ * for live board rendering while invisible.
+ */
+export function getAssassinStealthAuraSprite(
+  baseCanvas: HTMLCanvasElement,
+  cacheKey: string,
+  rawTick: number
+): HTMLCanvasElement {
+  const tick = ((rawTick % 8) + 8) % 8;
+  const fullKey = `${cacheKey}_${tick}`;
+  const cached = stealthAuraCanvasCache.get(fullKey);
+  if (cached) return cached;
+
+  const w = baseCanvas.width;
+  const h = baseCanvas.height;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext('2d');
+  if (!ctx) return baseCanvas;
+
+  ctx.drawImage(baseCanvas, 0, 0);
+  const srcImg = ctx.getImageData(0, 0, w, h);
+  const srcData = srcImg.data;
+  const dstImg = ctx.createImageData(w, h);
+  const dst = dstImg.data;
+  const phase = (tick / 8) * Math.PI * 2;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const aVal = srcData[i + 3];
+      if (aVal > 0) {
+        // Semi-transparent stealth body (keep ground shadow region subtle)
+        const fade = y > h * 0.78 && srcData[i] < 30 ? 0.85 : 0.46;
+        dst[i] = srcData[i];
+        dst[i + 1] = srcData[i + 1];
+        dst[i + 2] = srcData[i + 2];
+        dst[i + 3] = Math.round(aVal * fade);
+        continue;
+      }
+
+      if (x < 2 || y < 2 || x >= w - 2 || y >= h - 2 || y > h * 0.82) continue;
+      let minDistSq = 99;
+      for (let oy = -3; oy <= 3; oy++) {
+        for (let ox = -3; ox <= 3; ox++) {
+          const d2 = ox * ox + oy * oy;
+          if (d2 === 0 || d2 > 10 || d2 >= minDistSq) continue;
+          const nIdx = ((y + oy) * w + (x + ox)) * 4;
+          if (srcData[nIdx + 3] > 160) {
+            minDistSq = d2;
+          }
+        }
+      }
+      if (minDistSq > 10) continue;
+
+      const dist = Math.sqrt(minDistSq);
+      const flow =
+        Math.sin(y * 0.24 + phase + Math.sin(x * 0.14 - phase) * 1.4) * 0.55 +
+        Math.cos(x * 0.26 - y * 0.14 + phase) * 0.45;
+      const wispGate = flow + (3.2 - dist) * 0.42;
+      if (wispGate <= 0.25) continue;
+
+      if (dist <= 1.55) {
+        const bright = flow > 0.38;
+        dst[i] = bright ? 192 : 147;
+        dst[i + 1] = bright ? 132 : 51;
+        dst[i + 2] = bright ? 252 : 234;
+        dst[i + 3] = Math.round(225 * (0.68 + 0.32 * flow));
+      } else if (wispGate > 0.52) {
+        const edgeFade = Math.max(0.25, 1 - (dist - 1.5) / 2.0);
+        const midCol = wispGate > 0.92;
+        dst[i] = midCol ? 147 : 88;
+        dst[i + 1] = midCol ? 51 : 28;
+        dst[i + 2] = midCol ? 234 : 135;
+        dst[i + 3] = Math.round((midCol ? 190 : 155) * edgeFade);
+      }
+    }
+  }
+
+  ctx.putImageData(dstImg, 0, 0);
+  if (stealthAuraCanvasCache.size > 320) stealthAuraCanvasCache.clear();
+  stealthAuraCanvasCache.set(fullKey, out);
   return out;
 }

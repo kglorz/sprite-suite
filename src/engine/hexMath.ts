@@ -216,3 +216,36 @@ export function findHexPath(
   }
   return path;
 }
+
+/**
+ * Finds the best unoccupied hex directly behind `targetHex` relative to `attackerHex`.
+ * Falls back to empty flanking neighbors if the exact rear hex is blocked or out of bounds.
+ */
+export function findEmptyHexBehindTarget(
+  targetHex: HexCoord,
+  attackerHex: HexCoord,
+  isOccupied: (h: HexCoord) => boolean,
+  isValidHex: (h: HexCoord) => boolean
+): HexCoord | null {
+  const attackerPt = hexToPixel(attackerHex, 1);
+  const targetPt = hexToPixel(targetHex, 1);
+  const dx = targetPt.x - attackerPt.x;
+  const dy = targetPt.y - attackerPt.y;
+  const behindAngle = dx === 0 && dy === 0 ? 0 : Math.atan2(dy, dx);
+
+  const candidates = getHexNeighbors(targetHex)
+    .filter((n) => isValidHex(n) && !isOccupied(n))
+    .map((n) => {
+      const nPt = hexToPixel(n, 1);
+      const nAngle = Math.atan2(nPt.y - targetPt.y, nPt.x - targetPt.x);
+      const diff = Math.abs(
+        Math.atan2(Math.sin(nAngle - behindAngle), Math.cos(nAngle - behindAngle))
+      );
+      const isSameHexPenalty = hexEquals(n, attackerHex) ? 10 : 0;
+      return { hex: n, score: diff + isSameHexPenalty };
+    })
+    .sort((a, b) => a.score - b.score);
+
+  return candidates.length > 0 ? candidates[0].hex : null;
+}
+

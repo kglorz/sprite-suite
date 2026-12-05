@@ -10,7 +10,7 @@ import {
   Trash2,
   Trophy,
 } from 'lucide-react';
-import { DIRECTION_MAP, Direction8 } from '../engine/directions';
+import { DIRECTION_MAP, Direction8, vectorToDirection8 } from '../engine/directions';
 import {
   AnimState,
   BATTLER_UNITS,
@@ -19,12 +19,28 @@ import {
   drawBlueBarrierBubble,
   getUnitAnimFrameCount,
 } from '../engine/directionalSprites';
+import { getAssassinStealthAuraSprite } from '../engine/assassinSprites';
 import {
   drawArcherRapidWispSprites,
   drawBarbarianRageFlameSprites,
 } from '../engine/spriteVfx';
 import {
+  BOARD_EFFECT_BLUEPRINT,
+  drawAssassinShadowSlashBoardEffect,
+  drawBarbarianWhirlwindBoardEffect,
+  drawFallingGlacierSprite,
+  drawFireballSpreadBoardEffect,
+  drawGlacierImpactBoardEffect,
+  getFireballSpreadHexes,
+} from '../engine/boardEffects';
+import {
+  CALLOUT_TIP_ANCHOR,
+  drawAngryCalloutEffect,
+  drawTauntedCalloutEffect,
+} from '../engine/calloutEffects';
+import {
   HexCoord,
+  findEmptyHexBehindTarget,
   findHexPath,
   getHexFacingDirection,
   getHexPolygonPoints,
@@ -107,13 +123,15 @@ interface CombatUnit extends PlacedUnit {
   deathDone: boolean;
   barrierBreakTimer: number;
   rageActive: boolean;
-  roarAnnounced: boolean;
+  angryCalloutTimer: number;
   wispTimer: number;
   provokeCooldown: number;
   provokedThisCast: boolean;
+  aegisSlamPending: boolean;
   vanishCooldown: number;
   vanishActiveTimer: number;
   stealthEmpowered: boolean;
+  shadowTeleportPending: boolean;
   shadowSlashPending: boolean;
   shadowSlashTargetUid: string | null;
   rapidStacks: number;
@@ -124,6 +142,7 @@ interface CombatUnit extends PlacedUnit {
   fireBoltPending: boolean;
   fireBoltTargetUid: string | null;
   glacialNovaPending: boolean;
+  glacialNovaTargetUid: string | null;
   tauntedByUid: string | null;
   tauntTimer: number;
   alive: boolean;
@@ -173,26 +192,24 @@ interface FlameWispParticle {
   life: number;
   maxLife: number;
   color: string;
+  groundDust?: boolean;
 }
 
-interface RoarCallout {
-  unitUid: string;
-  x: number;
-  y: number;
-  life: number;
-  maxLife: number;
+interface HexPulseWave {
+  originHex: HexCoord;
+  age: number;
+  duration: number;
+  maxRing: number;
 }
 
-interface ShockwaveRing {
+interface BoardEffectInstance {
+  kind: 'fireball' | 'glacier';
   x: number;
   y: number;
-  rx: number;
-  ry: number;
-  maxRx: number;
-  maxRy: number;
-  life: number;
-  maxLife: number;
-  color: string;
+  dir: Direction8;
+  tier: 1 | 2 | 3;
+  frame: number;
+  timer: number;
 }
 
 function generateEnemyWave(wave: number): PlacedUnit[] {
@@ -270,8 +287,8 @@ export const HexAutobattler: React.FC = () => {
   const projectilesRef = useRef<RangedProjectile[]>([]);
   const swipesRef = useRef<SlashSwipeEffect[]>([]);
   const wispsRef = useRef<FlameWispParticle[]>([]);
-  const roarCalloutsRef = useRef<RoarCallout[]>([]);
-  const shockwavesRef = useRef<ShockwaveRing[]>([]);
+  const hexPulsesRef = useRef<HexPulseWave[]>([]);
+  const boardEffectsRef = useRef<BoardEffectInstance[]>([]);
   const phaseRef = useRef<Phase>(phase);
   const speedRef = useRef<1 | 2>(speedMult);
   const prepAnimFrameRef = useRef(0);
@@ -380,13 +397,15 @@ export const HexAutobattler: React.FC = () => {
         deathDone: false,
         barrierBreakTimer: 0,
         rageActive: false,
-        roarAnnounced: false,
+        angryCalloutTimer: 0,
         wispTimer: 0,
         provokeCooldown: 6.5,
         provokedThisCast: false,
+        aegisSlamPending: false,
         vanishCooldown: 6.0,
         vanishActiveTimer: isAssassin ? 1.8 : 0,
         stealthEmpowered: isAssassin,
+        shadowTeleportPending: false,
         shadowSlashPending: false,
         shadowSlashTargetUid: null,
         rapidStacks: u.def.id === 'archer' ? 1 : 0,
@@ -397,6 +416,7 @@ export const HexAutobattler: React.FC = () => {
         fireBoltPending: false,
         fireBoltTargetUid: null,
         glacialNovaPending: false,
+        glacialNovaTargetUid: null,
         tauntedByUid: null,
         tauntTimer: 0,
         alive: true,
@@ -411,8 +431,8 @@ export const HexAutobattler: React.FC = () => {
     projectilesRef.current = [];
     swipesRef.current = [];
     wispsRef.current = [];
-    roarCalloutsRef.current = [];
-    shockwavesRef.current = [];
+    hexPulsesRef.current = [];
+    boardEffectsRef.current = [];
     setSelectedUid(null);
     setPhase('COMBAT');
     setBattleLog(`Wave ${wave} duel underway!`);
@@ -427,8 +447,8 @@ export const HexAutobattler: React.FC = () => {
     projectilesRef.current = [];
     swipesRef.current = [];
     wispsRef.current = [];
-    roarCalloutsRef.current = [];
-    shockwavesRef.current = [];
+    hexPulsesRef.current = [];
+    boardEffectsRef.current = [];
     setPhase('PREP');
     setBattleLog(`Wave ${nextW} Prep — +4 gold earned.`);
   };
@@ -439,8 +459,8 @@ export const HexAutobattler: React.FC = () => {
     projectilesRef.current = [];
     swipesRef.current = [];
     wispsRef.current = [];
-    roarCalloutsRef.current = [];
-    shockwavesRef.current = [];
+    hexPulsesRef.current = [];
+    boardEffectsRef.current = [];
     setPhase('PREP');
     setBattleLog(`Regrouped for Wave ${wave} (+2 bonus gold).`);
   };
@@ -457,8 +477,8 @@ export const HexAutobattler: React.FC = () => {
     projectilesRef.current = [];
     swipesRef.current = [];
     wispsRef.current = [];
-    roarCalloutsRef.current = [];
-    shockwavesRef.current = [];
+    hexPulsesRef.current = [];
+    boardEffectsRef.current = [];
     setSelectedUid(null);
     setPhase('PREP');
     setBattleLog('New arena session ready.');
@@ -728,38 +748,54 @@ export const HexAutobattler: React.FC = () => {
           continue;
         }
 
-        // Barbarian passive: roar first on frame 0 with floating angry-icon callout, then ignite red rage aura on frame 1+
+        // Barbarian passive: primal scream/roar (frames 1-4) triggers angry callout & ignites red rage aura
         if (u.def.id === 'barbarian' && u.animState === 'passive') {
-          if (!u.roarAnnounced) {
-            u.roarAnnounced = true;
-            roarCalloutsRef.current.push({
-              unitUid: u.uid,
-              x: u.visualX,
-              y: u.visualY - 46,
-              life: 0.9,
-              maxLife: 0.9,
-            });
-          }
           if (u.animFrame >= 1 && !u.rageActive) {
             u.rageActive = true;
+            u.angryCalloutTimer = 1.15;
+            const roarCols = ['#fef08a', '#f97316', '#ef4444', '#dc2626'];
+            for (let k = 0; k < 6; k++) {
+              const ang = (k / 6) * Math.PI * 2;
+              wispsRef.current.push({
+                x: u.visualX + Math.cos(ang) * 10,
+                y: u.visualY - 12 + Math.sin(ang) * 6,
+                vx: Math.cos(ang) * 32,
+                vy: -16 + Math.sin(ang) * 16,
+                size: 2.8,
+                life: 0.38,
+                maxLife: 0.38,
+                color: roarCols[k % roarCols.length],
+              });
+            }
           }
         }
 
-        // Knight Provocation passive: bellow on frame 6 (0-indexed 5) emits ground shockwave & taunts nearby foes
+        // Knight Provocation passive: bangs sword & shield on frame 6 (0-indexed 5), pulsing 1-hex ground & dust outward while taunting adjacent foes (0 damage)
         if (u.def.id === 'knight' && u.animState === 'passive') {
           if (u.animFrame >= 5 && !u.provokedThisCast) {
             u.provokedThisCast = true;
-            shockwavesRef.current.push({
-              x: u.visualX,
-              y: u.visualY + 11,
-              rx: 18,
-              ry: 7,
-              maxRx: 66,
-              maxRy: 26,
-              life: 0.42,
-              maxLife: 0.42,
-              color: '#38bdf8',
+            hexPulsesRef.current.push({
+              originHex: u.hex,
+              age: 0,
+              duration: 0.72,
+              maxRing: 1,
             });
+            const dustCols = ['#cbd5e1', '#94a3b8', '#e2e8f0', '#bae6fd'];
+            for (let k = 0; k < 14; k++) {
+              const ang = (k / 14) * Math.PI * 2 + (k % 2) * 0.12;
+              const spd = 72 + (k % 3) * 26;
+              wispsRef.current.push({
+                x: u.visualX + Math.cos(ang) * 10,
+                y: u.visualY + 8 + Math.sin(ang) * 5.5,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd * 0.56 - 6,
+                size: k % 3 === 0 ? 3.8 : 2.8,
+                life: 0.52,
+                maxLife: 0.52,
+                color: dustCols[k % dustCols.length],
+                groundDust: true,
+              });
+            }
             floatersRef.current.push({
               x: u.visualX,
               y: u.visualY - 32,
@@ -768,19 +804,7 @@ export const HexAutobattler: React.FC = () => {
               life: 0.9,
             });
             const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
-            const inRadius = foes.filter((opp) => hexDistance(u.hex, opp.hex) <= 3);
-            const provokedFoes =
-              inRadius.length > 0
-                ? inRadius
-                : foes.length > 0
-                ? [
-                    foes.reduce((best, opp) =>
-                      hexDistance(u.hex, opp.hex) < hexDistance(u.hex, best.hex)
-                        ? opp
-                        : best
-                    ),
-                  ]
-                : [];
+            const provokedFoes = foes.filter((opp) => hexDistance(u.hex, opp.hex) <= 1);
             for (const opp of provokedFoes) {
               opp.tauntedByUid = u.uid;
               opp.tauntTimer = 3.0;
@@ -795,7 +819,44 @@ export const HexAutobattler: React.FC = () => {
           }
         }
 
-        // Assassin Vanish timer + dark blue smoke wisps at feet
+        // Knight Aegis Slam super: triggers on slam frame 7 (0-indexed 6), pulsing 1-hex ground & dust outward while forming shield bubble (0 damage)
+        if (u.def.id === 'knight' && u.animState === 'super') {
+          if (u.animFrame >= 6 && u.aegisSlamPending) {
+            u.aegisSlamPending = false;
+            u.shield = u.maxShield;
+            hexPulsesRef.current.push({
+              originHex: u.hex,
+              age: 0,
+              duration: 0.65,
+              maxRing: 1,
+            });
+            const dustCols = ['#bae6fd', '#cbd5e1', '#94a3b8', '#e2e8f0'];
+            for (let k = 0; k < 14; k++) {
+              const ang = (k / 14) * Math.PI * 2 + (k % 2) * 0.14;
+              const spd = 68 + (k % 3) * 24;
+              wispsRef.current.push({
+                x: u.visualX + Math.cos(ang) * 10,
+                y: u.visualY + 8 + Math.sin(ang) * 5.5,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd * 0.56 - 5,
+                size: k % 3 === 0 ? 3.8 : 2.8,
+                life: 0.48,
+                maxLife: 0.48,
+                color: dustCols[k % dustCols.length],
+                groundDust: true,
+              });
+            }
+            floatersRef.current.push({
+              x: u.visualX,
+              y: u.visualY - 32,
+              text: 'AEGIS BARRIER!',
+              color: '#38bdf8',
+              life: 0.9,
+            });
+          }
+        }
+
+        // Assassin Vanish timer + flowing purple shadow wisps at feet
         if (u.def.id === 'assassin') {
           if (u.vanishActiveTimer > 0) {
             u.vanishActiveTimer = Math.max(0, u.vanishActiveTimer - dt);
@@ -804,7 +865,7 @@ export const HexAutobattler: React.FC = () => {
             u.wispTimer -= dt;
             if (u.wispTimer <= 0) {
               u.wispTimer = 0.06;
-              const smokeCols = ['#1e3a8a', '#1d4ed8', '#3b82f6', '#172554'];
+              const smokeCols = ['#581c87', '#7e22ce', '#a855f7', '#c084fc'];
               wispsRef.current.push({
                 x: u.visualX + (Math.random() - 0.5) * 16,
                 y: u.visualY + 8 + (Math.random() - 0.5) * 5,
@@ -818,7 +879,7 @@ export const HexAutobattler: React.FC = () => {
             }
           }
 
-          // Shadow Slash Super timing: dark purple shadow aura on dissolve/leap (frames 0..5), rotating twin-dagger slash on frame 6
+          // Shadow Slash Super timing: dark purple shadow aura on dissolve/leap (frames 0..5), single-target X double slash (frames 6..7)
           if (u.animState === 'super' && u.animFrame <= 5) {
             u.wispTimer -= dt;
             if (u.wispTimer <= 0) {
@@ -836,6 +897,41 @@ export const HexAutobattler: React.FC = () => {
               });
             }
           }
+          if (
+            u.shadowTeleportPending &&
+            u.animState === 'super' &&
+            u.animFrame >= 5
+          ) {
+            u.shadowTeleportPending = false;
+            const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
+            const tgt =
+              foes.find((f) => f.uid === u.shadowSlashTargetUid) ??
+              (foes.length > 0 ? foes[0] : undefined);
+            if (tgt && tgt.alive) {
+              u.shadowSlashTargetUid = tgt.uid;
+              const tpHex = findEmptyHexBehindTarget(tgt.hex, u.hex, isBlocked, isValidBoardHex);
+              if (tpHex) {
+                const tpPt = hexToPixel(tpHex, HEX_RADIUS, BOARD_ORIGIN);
+                u.hex = tpHex;
+                u.visualX = tpPt.x;
+                u.visualY = tpPt.y;
+                u.facing = getHexFacingDirection(tpHex, tgt.hex, HEX_RADIUS);
+                const purpleCols = ['#581c87', '#7e22ce', '#c084fc', '#f3e8ff'];
+                for (let k = 0; k < 6; k++) {
+                  wispsRef.current.push({
+                    x: tpPt.x + (Math.random() - 0.5) * 16,
+                    y: tpPt.y + 6 + (Math.random() - 0.5) * 6,
+                    vx: (Math.random() - 0.5) * 26,
+                    vy: -18 - Math.random() * 14,
+                    size: 2.6 + Math.random() * 1.8,
+                    life: 0.38,
+                    maxLife: 0.38,
+                    color: purpleCols[k % purpleCols.length],
+                  });
+                }
+              }
+            }
+          }
           if (u.animState === 'super' && u.animFrame >= 6 && u.shadowSlashPending) {
             u.shadowSlashPending = false;
             const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
@@ -843,37 +939,30 @@ export const HexAutobattler: React.FC = () => {
               foes.find((f) => f.uid === u.shadowSlashTargetUid) ??
               (foes.length > 0 ? foes[0] : undefined);
             if (tgt && tgt.alive) {
-              const slashAngle = Math.atan2(tgt.visualY - u.visualY, tgt.visualX - u.visualX);
-              swipesRef.current.push(
-                {
-                  x: u.visualX + Math.cos(slashAngle) * 16,
-                  y: u.visualY - 4 + Math.sin(slashAngle) * 13,
-                  angle: slashAngle,
-                  life: 0.3,
-                  maxLife: 0.3,
-                  color: '#ef4444',
-                },
-                {
-                  x: u.visualX + Math.cos(slashAngle + Math.PI) * 16,
-                  y: u.visualY - 4 + Math.sin(slashAngle + Math.PI) * 13,
-                  angle: slashAngle + Math.PI,
-                  life: 0.3,
-                  maxLife: 0.3,
-                  color: '#dc2626',
-                }
-              );
+              u.facing = getHexFacingDirection(u.hex, tgt.hex, HEX_RADIUS);
+              const impactCols = ['#ffffff', '#fecaca', '#ef4444', '#a855f7'];
+              for (let k = 0; k < 10; k++) {
+                const ang = (k / 10) * Math.PI * 2;
+                wispsRef.current.push({
+                  x: tgt.visualX + Math.cos(ang) * 8,
+                  y: tgt.visualY - 6 + Math.sin(ang) * 6,
+                  vx: Math.cos(ang) * (42 + (k % 3) * 18),
+                  vy: Math.sin(ang) * 28 - 10,
+                  size: k % 2 === 0 ? 3.2 : 2.4,
+                  life: 0.34,
+                  maxLife: 0.34,
+                  color: impactCols[k % impactCols.length],
+                });
+              }
               floatersRef.current.push({
-                x: u.visualX,
-                y: u.visualY - 34,
-                text: 'SHADOW SLASH!',
-                color: '#c084fc',
+                x: tgt.visualX,
+                y: tgt.visualY - 34,
+                text: 'SHADOW X-SLASH!',
+                color: '#e879f9',
                 life: 0.9,
               });
-              const adjacentFoes = foes.filter((opp) => hexDistance(u.hex, opp.hex) <= 1);
-              const hitTargets = adjacentFoes.length > 0 ? adjacentFoes : [tgt];
-              for (const opp of hitTargets) {
-                applyDamage(opp, 195, u, { isRanged: false });
-              }
+              // Single-target X double slash on the target hex only (no AoE cleave)
+              applyDamage(tgt, 195, u, { isRanged: false });
             }
           }
         }
@@ -1004,51 +1093,50 @@ export const HexAutobattler: React.FC = () => {
               }
             }
           }
-          if (u.animState === 'super' && u.animFrame >= 8 && u.glacialNovaPending) {
+          if (u.animState === 'super' && u.animFrame >= 5 && u.glacialNovaPending) {
             u.glacialNovaPending = false;
+            const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
+            const primaryTarget =
+              foes.find((opp) => opp.uid === u.glacialNovaTargetUid) ??
+              (foes.length > 0
+                ? foes.reduce((best, opp) =>
+                    hexDistance(u.hex, opp.hex) < hexDistance(u.hex, best.hex) ? opp : best
+                  )
+                : undefined);
+            const impactHex = primaryTarget ? primaryTarget.hex : u.hex;
+            const impactPt = hexToPixel(impactHex, HEX_RADIUS, BOARD_ORIGIN);
+
+            boardEffectsRef.current.push({
+              kind: 'glacier',
+              x: impactPt.x,
+              y: impactPt.y,
+              dir: u.facing,
+              tier: 1,
+              frame: 4,
+              timer: 0,
+            });
+
             floatersRef.current.push({
-              x: u.visualX,
-              y: u.visualY - 36,
+              x: impactPt.x,
+              y: impactPt.y - 38,
               text: 'GLACIAL NOVA!',
               color: '#bae6fd',
               life: 1.0,
             });
-            const frostCols = ['#bae6fd', '#7dd3fc', '#38bdf8', '#e0f2fe'];
-            for (let k = 0; k < 10; k++) {
-              const a = (k / 10) * Math.PI * 2;
-              wispsRef.current.push({
-                x: u.visualX + Math.cos(a) * 14,
-                y: u.visualY + 6 + Math.sin(a) * 6,
-                vx: Math.cos(a) * 28,
-                vy: Math.sin(a) * 12 - 10,
-                size: 3.0 + Math.random() * 1.5,
-                life: 0.55,
-                maxLife: 0.55,
-                color: frostCols[k % frostCols.length],
-              });
-            }
-            const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
-            const novaTargets = foes.filter((opp) => hexDistance(u.hex, opp.hex) <= 2);
-            const hitTargets =
-              novaTargets.length > 0
-                ? novaTargets
-                : foes.length > 0
-                ? [
-                    foes.reduce((best, opp) =>
-                      hexDistance(u.hex, opp.hex) < hexDistance(u.hex, best.hex) ? opp : best
-                    ),
-                  ]
-                : [];
-            for (const opp of hitTargets) {
-              applyDamage(opp, 145, u, { isRanged: true });
-              opp.atkCooldown += 0.85;
-              floatersRef.current.push({
-                x: opp.visualX,
-                y: opp.visualY - 28,
-                text: 'CHILLED',
-                color: '#7dd3fc',
-                life: 0.8,
-              });
+
+            for (const opp of foes) {
+              if (hexDistance(impactHex, opp.hex) <= 1) {
+                const isDirectHit = hexEquals(impactHex, opp.hex);
+                applyDamage(opp, isDirectHit ? 145 : 85, u, { isRanged: true });
+                opp.atkCooldown += 0.85;
+                floatersRef.current.push({
+                  x: opp.visualX,
+                  y: opp.visualY - 28,
+                  text: 'CHILLED',
+                  color: '#7dd3fc',
+                  life: 0.8,
+                });
+              }
             }
           }
         }
@@ -1087,7 +1175,9 @@ export const HexAutobattler: React.FC = () => {
         // Step animation (8f standard, 12f super)
         u.animTimer += dt;
         const frameDuration =
-          u.animState === 'attack' || u.animState === 'super'
+          u.def.id === 'mage' && u.animState === 'super'
+            ? 0.115
+            : u.animState === 'attack' || u.animState === 'super'
             ? 0.08
             : u.animState === 'move'
             ? 0.075
@@ -1116,6 +1206,10 @@ export const HexAutobattler: React.FC = () => {
 
         const opponents = u.team === 'player' ? aliveEnemies : alivePlayers;
         if (opponents.length === 0) continue;
+
+        if (u.angryCalloutTimer > 0) {
+          u.angryCalloutTimer = Math.max(0, u.angryCalloutTimer - dt);
+        }
 
         if (u.tauntTimer > 0) {
           u.tauntTimer = Math.max(0, u.tauntTimer - dt);
@@ -1151,7 +1245,7 @@ export const HexAutobattler: React.FC = () => {
             u.provokeCooldown <= 0 &&
             u.animState === 'idle' &&
             u.atkCooldown <= 0.15 &&
-            bestDist <= 2
+            bestDist <= 1
           ) {
             u.animState = 'passive';
             u.animFrame = 0;
@@ -1181,7 +1275,7 @@ export const HexAutobattler: React.FC = () => {
               x: u.visualX,
               y: u.visualY - 30,
               text: 'VANISH!',
-              color: '#60a5fa',
+              color: '#c084fc',
               life: 0.85,
             });
             continue;
@@ -1211,7 +1305,8 @@ export const HexAutobattler: React.FC = () => {
                   }
                 }
               } else if (u.def.id === 'assassin') {
-                // Shadow Slash: dissolves into dark purple shadow frames 1-5, leaps frame 6 & slashes 7-9
+                // Shadow Slash: front-flips into shadow frames 0-4, teleports to an empty hex behind target at frame 5 & backflip-slashes
+                u.shadowTeleportPending = true;
                 u.shadowSlashPending = true;
                 u.shadowSlashTargetUid = nearest.uid;
                 u.vanishActiveTimer = 0.7;
@@ -1220,16 +1315,10 @@ export const HexAutobattler: React.FC = () => {
                 u.triVolleyTargetUid = nearest.uid;
               } else if (u.def.id === 'mage') {
                 u.glacialNovaPending = true;
+                u.glacialNovaTargetUid = nearest.uid;
               } else {
-                // SUPER: Slam shield into ground -> Blue Barrier Bubble!
-                u.shield = u.maxShield;
-                floatersRef.current.push({
-                  x: u.visualX,
-                  y: u.visualY - 32,
-                  text: 'AEGIS BARRIER!',
-                  color: '#38bdf8',
-                  life: 0.9,
-                });
+                // SUPER: Hoists & charges buckler (frames 0-5), slams ground at frame 6 -> outward hex pulse & Blue Barrier Bubble
+                u.aegisSlamPending = true;
               }
             } else {
               // ATTACK
@@ -1259,7 +1348,7 @@ export const HexAutobattler: React.FC = () => {
                   angle: atkAngle,
                   life: 0.2,
                   maxLife: 0.2,
-                  color: u.def.id === 'assassin' ? '#ef4444' : '#f1f5f9',
+                  color: '#f1f5f9',
                 });
                 applyDamage(nearest, Math.round(u.def.attackDmg * critMult), u, {
                   isRanged: u.def.attackRange > 1,
@@ -1322,23 +1411,24 @@ export const HexAutobattler: React.FC = () => {
               originX: pr.startX,
               originY: pr.startY,
             });
-            // Mage passive (Fiery Cascade): flames spread to enemies on nearby hexes
+            // Mage passive (Fiery Cascade Tier 1): flames spread to the next 2 hexes behind the target
             if (pr.isFireBolt && pr.team) {
-              shockwavesRef.current.push({
-                x: tgt.visualX,
-                y: tgt.visualY + 6,
-                rx: 10,
-                ry: 5,
-                maxRx: 52,
-                maxRy: 24,
-                life: 0.34,
-                maxLife: 0.34,
-                color: '#f97316',
+              const travelDir = vectorToDirection8(pr.vx, pr.vy);
+              const tgtAnchor = hexToPixel(tgt.hex, HEX_RADIUS, BOARD_ORIGIN);
+              boardEffectsRef.current.push({
+                kind: 'fireball',
+                x: tgtAnchor.x,
+                y: tgtAnchor.y,
+                dir: travelDir,
+                tier: 1,
+                frame: 0,
+                timer: 0,
               });
+              const spreadHexes = getFireballSpreadHexes(tgt.hex, travelDir, 1);
               const spreadDmg = Math.round(pr.dmg * 0.45);
               for (const opp of units) {
                 if (!opp.alive || opp.team === pr.team || opp.uid === tgt.uid) continue;
-                if (hexDistance(tgt.hex, opp.hex) <= 1) {
+                if (spreadHexes.some((sh) => hexEquals(opp.hex, sh))) {
                   applyDamage(opp, spreadDmg, undefined, {
                     isRanged: true,
                     originX: tgt.visualX,
@@ -1374,36 +1464,27 @@ export const HexAutobattler: React.FC = () => {
           ...w,
           x: w.x + w.vx * dt,
           y: w.y + w.vy * dt,
-          vx: w.vx * Math.pow(0.25, dt),
-          vy: w.vy - 18 * dt,
+          vx: w.vx * Math.pow(w.groundDust ? 0.18 : 0.25, dt),
+          vy: w.groundDust ? w.vy * Math.pow(0.18, dt) : w.vy - 18 * dt,
           life: w.life - dt,
         }))
         .filter((w) => w.life > 0);
 
-      roarCalloutsRef.current = roarCalloutsRef.current
-        .map((rc) => {
-          const owner = units.find((u) => u.uid === rc.unitUid);
-          return {
-            ...rc,
-            x: owner ? owner.visualX : rc.x,
-            y: (owner ? owner.visualY - 48 : rc.y) - (1 - rc.life / rc.maxLife) * 8,
-            life: rc.life - dt,
-          };
-        })
-        .filter((rc) => rc.life > 0);
+      hexPulsesRef.current = hexPulsesRef.current
+        .map((hp) => ({ ...hp, age: hp.age + dt }))
+        .filter((hp) => hp.age < hp.duration);
 
-      shockwavesRef.current = shockwavesRef.current
-        .map((sw) => {
-          const nextLife = sw.life - dt;
-          const progress = 1 - Math.max(0, nextLife) / sw.maxLife;
-          return {
-            ...sw,
-            rx: 18 + (sw.maxRx - 18) * progress,
-            ry: 7 + (sw.maxRy - 7) * progress,
-            life: nextLife,
-          };
+      boardEffectsRef.current = boardEffectsRef.current
+        .map((eff) => {
+          let nextTimer = eff.timer + dt;
+          let nextFrame = eff.frame;
+          while (nextTimer >= 0.065) {
+            nextTimer -= 0.065;
+            nextFrame++;
+          }
+          return { ...eff, frame: nextFrame, timer: nextTimer };
         })
-        .filter((sw) => sw.life > 0);
+        .filter((eff) => eff.frame < 12);
     };
 
     const renderArena = (now: number) => {
@@ -1490,6 +1571,50 @@ export const HexAutobattler: React.FC = () => {
               ? 'rgba(244, 63, 94, 0.22)'
               : 'rgba(148, 163, 184, 0.18)';
             ctx.stroke();
+
+            // Outward color pulse across ground hexes from Knight's Provocation taunt
+            if (phaseRef.current === 'COMBAT' && hexPulsesRef.current.length > 0) {
+              let bestPulse = 0;
+              let bestScale = 0.72;
+              for (const hp of hexPulsesRef.current) {
+                const d = hexDistance(hp.originHex, h);
+                if (d > hp.maxRing) continue;
+                const waveR = (hp.age / hp.duration) * (hp.maxRing + 0.9);
+                const diff = Math.abs(waveR - d);
+                if (diff < 1.05) {
+                  const fade = 1 - Math.max(0, hp.age / hp.duration - 0.55) / 0.45;
+                  const strength = (1 - diff / 1.05) * Math.max(0, fade);
+                  if (strength > bestPulse) {
+                    bestPulse = strength;
+                    bestScale = 0.56 + (1 - diff / 1.05) * 0.34;
+                  }
+                }
+              }
+              if (bestPulse > 0.04) {
+                ctx.save();
+                ctx.beginPath();
+                pts.forEach((pt, idx) =>
+                  idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)
+                );
+                ctx.closePath();
+                ctx.fillStyle = `rgba(56, 189, 248, ${(bestPulse * 0.36).toFixed(2)})`;
+                ctx.fill();
+                ctx.lineWidth = 1.6 + bestPulse * 1.4;
+                ctx.strokeStyle = `rgba(186, 230, 253, ${(bestPulse * 0.85).toFixed(2)})`;
+                ctx.stroke();
+
+                const innerPts = getHexPolygonPoints(center, (HEX_RADIUS - 1.5) * bestScale);
+                ctx.beginPath();
+                innerPts.forEach((pt, idx) =>
+                  idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)
+                );
+                ctx.closePath();
+                ctx.lineWidth = 1.4;
+                ctx.strokeStyle = `rgba(224, 242, 254, ${(bestPulse * 0.65).toFixed(2)})`;
+                ctx.stroke();
+                ctx.restore();
+              }
+            }
           }
 
           // 2. Units (sorted back-to-front by Y, dragged unit drawn on top)
@@ -1538,13 +1663,15 @@ export const HexAutobattler: React.FC = () => {
                     deathDone: false,
                     barrierBreakTimer: 0,
                     rageActive: false,
-                    roarAnnounced: false,
+                    angryCalloutTimer: 0,
                     wispTimer: 0,
                     provokeCooldown: 0,
                     provokedThisCast: false,
+                    aegisSlamPending: false,
                     vanishCooldown: 0,
                     vanishActiveTimer: 0,
                     stealthEmpowered: false,
+                    shadowTeleportPending: false,
                     shadowSlashPending: false,
                     shadowSlashTargetUid: null,
                     rapidStacks: 0,
@@ -1555,6 +1682,7 @@ export const HexAutobattler: React.FC = () => {
                     fireBoltPending: false,
                     fireBoltTargetUid: null,
                     glacialNovaPending: false,
+                    glacialNovaTargetUid: null,
                     tauntedByUid: null,
                     tauntTimer: 0,
                     alive: true,
@@ -1570,26 +1698,6 @@ export const HexAutobattler: React.FC = () => {
             if (a.alive !== b.alive) return a.alive ? 1 : -1;
             return a.visualY - b.visualY;
           });
-
-          // 1b. Ground Shockwave Rings on hex board (from Knight's Provocation bellow)
-          for (const sw of shockwavesRef.current) {
-            const alpha = Math.max(0, sw.life / sw.maxLife);
-            ctx.save();
-            ctx.globalAlpha = alpha * 0.8;
-            ctx.strokeStyle = sw.color;
-            ctx.lineWidth = 2.6;
-            ctx.beginPath();
-            ctx.ellipse(sw.x, sw.y, sw.rx, sw.ry, 0, 0, Math.PI * 2);
-            ctx.stroke();
-
-            ctx.globalAlpha = alpha * 0.5;
-            ctx.strokeStyle = '#bae6fd';
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.ellipse(sw.x, sw.y, sw.rx * 0.72, sw.ry * 0.72, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-          }
 
           for (const u of drawUnits) {
             if (u.alive) {
@@ -1669,10 +1777,12 @@ export const HexAutobattler: React.FC = () => {
               u.animState !== 'passive' &&
               u.animState !== 'super';
             if (isStealthInvisible) {
-              ctx.save();
-              ctx.globalAlpha = 0.48;
-              ctx.drawImage(sprite, drawX, drawY, dw, dh);
-              ctx.restore();
+              const stealthSprite = getAssassinStealthAuraSprite(
+                sprite,
+                `${u.def.id}_${u.facing}_${u.animState}_${u.animFrame}`,
+                Math.floor(now / 95) % 8
+              );
+              ctx.drawImage(stealthSprite, drawX, drawY, dw, dh);
             } else {
               ctx.drawImage(sprite, drawX, drawY, dw, dh);
             }
@@ -1722,6 +1832,98 @@ export const HexAutobattler: React.FC = () => {
               const manaPct = Math.max(0, Math.min(1, u.mana / u.maxMana));
               ctx.fillStyle = '#38bdf8';
               ctx.fillRect(bx, by + 4, Math.round(barW * manaPct), 2);
+
+              // Unit Callout Effects (Taunted ! or Angry Barbarian Passive) pointing to unit head
+              if (u.tauntTimer > 0) {
+                const callout = drawTauntedCalloutEffect(Math.floor(now / 110) % 8);
+                const tipX = Math.round(u.visualX + 9);
+                const tipY = Math.round(u.visualY - 26);
+                ctx.drawImage(
+                  callout,
+                  tipX - CALLOUT_TIP_ANCHOR.x,
+                  tipY - CALLOUT_TIP_ANCHOR.y
+                );
+              } else if (u.angryCalloutTimer > 0) {
+                const callout = drawAngryCalloutEffect(Math.floor(now / 100) % 8);
+                const tipX = Math.round(u.visualX + 9);
+                const tipY = Math.round(u.visualY - 27);
+                ctx.drawImage(
+                  callout,
+                  tipX - CALLOUT_TIP_ANCHOR.x,
+                  tipY - CALLOUT_TIP_ANCHOR.y
+                );
+              }
+            }
+          }
+
+          // 2b. Multi-Hex Board Skill Effects (Barbarian Whirlwind, Mage Fireball Cascade & Glacial Nova)
+          const effSize = Math.round(HEX_RADIUS * 5.3);
+          for (const eff of boardEffectsRef.current) {
+            const isGlacierFalling = eff.kind === 'glacier' && (eff.frame === 4 || eff.frame === 5);
+            const effCanvas =
+              eff.kind === 'glacier'
+                ? drawGlacierImpactBoardEffect(
+                    eff.frame,
+                    eff.tier === 3 ? 3 : 1,
+                    eff.dir,
+                    !isGlacierFalling
+                  )
+                : drawFireballSpreadBoardEffect(eff.frame, eff.dir, eff.tier === 2 ? 2 : 1);
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(
+              effCanvas,
+              Math.round(eff.x - effSize / 2),
+              Math.round(eff.y - effSize / 2),
+              effSize,
+              effSize
+            );
+            if (isGlacierFalling) {
+              const fallingSprite = drawFallingGlacierSprite(eff.dir);
+              const fallDirRad = (DIRECTION_MAP[eff.dir].degrees * Math.PI) / 180;
+              const fallCos = Math.cos(fallDirRad);
+              const fallSide = Math.abs(fallCos) > 0.25 ? Math.sign(fallCos) : 1;
+              const fw = Math.round(effSize * (40 / BOARD_EFFECT_BLUEPRINT));
+              const fh = Math.round(effSize * (48 / BOARD_EFFECT_BLUEPRINT));
+              const skyLiftY = eff.frame === 4 ? HEX_RADIUS * 3.7 : HEX_RADIUS * 1.75;
+              const skyShiftX = -fallSide * (eff.frame === 4 ? HEX_RADIUS * 1.05 : HEX_RADIUS * 0.45);
+              ctx.drawImage(
+                fallingSprite,
+                Math.round(eff.x + skyShiftX - fw / 2),
+                Math.round(eff.y - skyLiftY - fh * 0.85),
+                fw,
+                fh
+              );
+            }
+          }
+          for (const u of drawUnits) {
+            if (u.alive && u.def.id === 'barbarian' && u.animState === 'super') {
+              const effCanvas = drawBarbarianWhirlwindBoardEffect(u.animFrame, u.facing);
+              ctx.imageSmoothingEnabled = false;
+              ctx.drawImage(
+                effCanvas,
+                Math.round(u.visualX - effSize / 2),
+                Math.round(u.visualY - effSize / 2),
+                effSize,
+                effSize
+              );
+            } else if (
+              u.alive &&
+              u.def.id === 'assassin' &&
+              u.animState === 'super' &&
+              u.animFrame >= 4
+            ) {
+              const tgtUnit = drawUnits.find((c) => c.uid === u.shadowSlashTargetUid);
+              const effX = tgtUnit ? tgtUnit.visualX : u.visualX;
+              const effY = tgtUnit ? tgtUnit.visualY : u.visualY;
+              const effCanvas = drawAssassinShadowSlashBoardEffect(u.animFrame, u.facing);
+              ctx.imageSmoothingEnabled = false;
+              ctx.drawImage(
+                effCanvas,
+                Math.round(effX - effSize / 2),
+                Math.round(effY - effSize / 2),
+                effSize,
+                effSize
+              );
             }
           }
 
@@ -1835,83 +2037,25 @@ export const HexAutobattler: React.FC = () => {
             ctx.restore();
           }
 
-          // 5. Shield Aura Ranged Deflection Spark Particles & Barbarian Red Rage Aura Wisps
+          // 5. Shield Aura Ranged Deflection Spark Particles, Ground Dust Puffs & Barbarian Rage Wisps
           for (const w of wispsRef.current) {
             const t = Math.max(0, w.life / w.maxLife);
-            const sz = Math.max(1, Math.round(w.size * t));
+            const sz = Math.max(1, Math.round(w.size * (w.groundDust ? 0.55 + t * 0.65 : t)));
             ctx.save();
-            ctx.globalAlpha = t * 0.88;
+            ctx.globalAlpha = t * (w.groundDust ? 0.78 : 0.88);
             ctx.fillStyle = w.color;
-            ctx.fillRect(Math.round(w.x - sz / 2), Math.round(w.y - sz / 2), sz, sz);
-            ctx.fillStyle = '#fecaca';
-            ctx.fillRect(Math.round(w.x), Math.round(w.y - sz / 2), 1, 1);
-            ctx.restore();
-          }
-
-          // 5b. Floating Angry-Icon Roar Callout Bubbles (visible on passive activation, disappears after)
-          for (const rc of roarCalloutsRef.current) {
-            const elapsed = rc.maxLife - rc.life;
-            const popIn = Math.min(1, elapsed / 0.12);
-            const fadeOut = Math.min(1, rc.life / 0.2);
-            const scale = 0.7 + 0.3 * popIn;
-            ctx.save();
-            ctx.globalAlpha = popIn * fadeOut;
-            ctx.translate(rc.x, rc.y);
-            ctx.scale(scale, scale);
-
-            // Speech callout pill with downward pointer tail
-            const bw = 30;
-            const bh = 22;
-            const rx = -bw / 2;
-            const ry = -bh;
-            ctx.fillStyle = '#fef2f2';
-            ctx.strokeStyle = '#dc2626';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.roundRect(rx, ry, bw, bh, 6);
-            ctx.fill();
-            ctx.stroke();
-
-            // Pointer triangle tail
-            ctx.beginPath();
-            ctx.moveTo(-4, 0);
-            ctx.lineTo(0, 6);
-            ctx.lineTo(4, 0);
-            ctx.closePath();
-            ctx.fillStyle = '#fef2f2';
-            ctx.fill();
-            ctx.strokeStyle = '#dc2626';
-            ctx.stroke();
-            ctx.fillRect(-3, -2, 6, 3);
-
-            // Crisp 4-quadrant angry mark icon inside bubble
-            ctx.strokeStyle = '#dc2626';
-            ctx.lineWidth = 2.2;
-            ctx.lineCap = 'round';
-            const iconCx = 0;
-            const iconCy = ry + bh / 2;
-            const rIn = 2.5;
-            const rOut = 6.5;
-            const corners: Array<[number, number]> = [
-              [-1, -1],
-              [1, -1],
-              [-1, 1],
-              [1, 1],
-            ];
-            for (const [sx, sy] of corners) {
+            if (w.groundDust) {
               ctx.beginPath();
-              ctx.moveTo(iconCx + sx * rOut, iconCy + sy * rIn);
-              ctx.quadraticCurveTo(
-                iconCx + sx * rIn,
-                iconCy + sy * rIn,
-                iconCx + sx * rIn,
-                iconCy + sy * rOut
-              );
-              ctx.stroke();
+              ctx.ellipse(Math.round(w.x), Math.round(w.y), sz * 1.2, sz * 0.75, 0, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              ctx.fillRect(Math.round(w.x - sz / 2), Math.round(w.y - sz / 2), sz, sz);
+              ctx.fillStyle = '#fecaca';
+              ctx.fillRect(Math.round(w.x), Math.round(w.y - sz / 2), 1, 1);
             }
-
             ctx.restore();
           }
+
           ctx.globalAlpha = 1;
 
           // 5. Floating Combat Text

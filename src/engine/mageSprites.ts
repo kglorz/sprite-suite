@@ -17,7 +17,7 @@
 import { Direction8, DIRECTION_MAP } from './directions';
 import type { AnimState } from './directionalSprites';
 import { ColorRGBA, PixelGrid, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
-import { drawMageGlacialMist, mirrorCanvasX } from './spriteVfx';
+import { drawMageGlacialShards, mirrorCanvasX } from './spriteVfx';
 
 const MAGE_PAL = {
   outline: hex('#161922'),
@@ -109,6 +109,7 @@ interface MagePoseOpts {
   squash?: boolean;
   stretch?: boolean;
   faceMood?: 'normal' | 'surprised' | 'scared';
+  deferHat?: boolean;
 }
 
 function drawWavyRedHairLock(
@@ -121,7 +122,8 @@ function drawWavyRedHairLock(
   waveAmp: number,
   wavePhase: number,
   lit = true,
-  taper = 0.76
+  taper = 0.76,
+  waveSign = 1
 ) {
   const p = MAGE_PAL;
   const dx = tipX - rootX;
@@ -134,7 +136,7 @@ function drawWavyRedHairLock(
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const hw = Math.max(0.75, halfWidthPx * (1 - t * taper));
-    const wave = Math.sin(t * Math.PI * 1.8 + wavePhase) * waveAmp * Math.sin(t * Math.PI);
+    const wave = Math.sin(t * Math.PI * 1.8 + wavePhase) * waveAmp * waveSign * Math.sin(t * Math.PI);
     const cx = rootX + dx * t + nx * wave;
     const cy = rootY + dy * t + ny * wave;
     // Smooth cel-shaded lock body with dark under-edge and clean directional highlight
@@ -175,35 +177,37 @@ function drawMageArm(
   const sleeveMid = shaded ? p.purpleDark : p.purpleMid;
   const sleeveLit = shaded ? p.purpleMid : p.purpleLit;
 
-  const scaleR = thickMode === 'grab' ? 1.85 : thickMode === 'dangle' ? 1.32 : 1.0;
+  const scaleR = thickMode === 'grab' ? 2.15 : thickMode === 'dangle' ? 1.6 : 1.28;
 
   const drawSeg = (x0: number, y0: number, x1: number, y1: number, r0: number, r1: number, hasCuff: boolean) => {
-    const steps = Math.max(4, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 0.95));
+    const steps = Math.max(5, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.15));
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const cx = x0 + (x1 - x0) * t;
       const cy = y0 + (y1 - y0) * t;
       const r = (r0 + (r1 - r0) * t) * scaleR;
-      const shOff = thickMode === 'grab' ? 0.4 : 0.25;
-      g.ellipse(cx + shOff, cy + shOff, r + 0.14, r + 0.14, sleeveDark);
+      const shOff = thickMode === 'grab' ? 0.45 : 0.3;
+      g.ellipse(cx + shOff, cy + shOff, r + 0.2, r + 0.2, sleeveDark);
       g.ellipse(cx, cy, r, r, sleeveMid);
-      if (hasCuff && t >= 0.72 && t <= 0.88) {
-        g.ellipse(cx, cy, r * 0.96, r * 0.96, shaded ? p.creamMid : p.creamLit);
+      if (hasCuff && t >= 0.68 && t <= 0.92) {
+        g.ellipse(cx, cy, r * 1.05, r * 1.05, shaded ? p.creamMid : p.creamLit);
+        g.ellipse(cx - 0.2, cy - 0.2, r * 0.82, r * 0.82, shaded ? p.creamDark : p.creamHi);
       } else if (!shaded) {
-        g.set(cx - 0.3 * scaleR, cy - 0.3 * scaleR, sleeveLit);
+        g.set(cx - 0.35 * scaleR, cy - 0.35 * scaleR, sleeveLit);
       }
     }
   };
 
-  drawSeg(sx0, sy0, ex0, ey0, 1.25, 1.2, false);
-  drawSeg(ex0, ey0, hx0, hy0, 1.2, 1.05, true);
+  // Flowing wizard bell sleeves (tapers smoothly at shoulder, flares majestically toward wide draped cuff)
+  drawSeg(sx0, sy0, ex0, ey0, 1.85, 2.05, false);
+  drawSeg(ex0, ey0, hx0, hy0, 2.05, 2.65, true);
 
   const hDark = shaded ? p.skinDark : p.skinMid;
   const hLit = shaded ? p.skinMid : p.skinLit;
-  const handScale = thickMode === 'grab' ? 1.75 : thickMode === 'dangle' ? 1.28 : 1.0;
-  g.ellipse(hx0 + 0.15 * handScale, hy0 + 0.15 * handScale, 1.35 * handScale, 1.3 * handScale, hDark);
-  g.ellipse(hx0, hy0, 1.2 * handScale, 1.15 * handScale, hLit);
-  if (!shaded) g.set(hx0 - 0.3 * handScale, hy0 - 0.3 * handScale, p.skinHi);
+  const handScale = thickMode === 'grab' ? 2.05 : thickMode === 'dangle' ? 1.48 : 1.3;
+  g.ellipse(hx0 + 0.15 * handScale, hy0 + 0.15 * handScale, 1.65 * handScale, 1.55 * handScale, hDark);
+  g.ellipse(hx0, hy0, 1.45 * handScale, 1.38 * handScale, hLit);
+  if (!shaded) g.set(hx0 - 0.35 * handScale, hy0 - 0.35 * handScale, p.skinHi);
 }
 
 function drawTwistedMageStaff(
@@ -225,35 +229,35 @@ function drawTwistedMageStaff(
   const px = -uy;
   const py = ux;
 
-  // Twisted wooden staff running from bottom tip past hand up to cradle prongs
+  // Sturdy twisted wooden staff running from bottom tip past hand up to cradle prongs
   const botX = handX - ux * belowLen;
   const botY = handY - uy * belowLen;
   const topX = handX + ux * aboveLen;
   const topY = handY + uy * aboveLen;
 
   const totalLen = aboveLen + belowLen;
-  const steps = Math.max(14, Math.ceil(totalLen * 3.6));
+  const steps = Math.max(16, Math.ceil(totalLen * 3.8));
 
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    const twist = Math.sin(t * Math.PI * 2.0) * 0.26;
+    const twist = Math.sin(t * Math.PI * 2.0) * 0.32;
     const sx = botX + (topX - botX) * t + px * twist;
     const sy = botY + (topY - botY) * t + py * twist;
     const sxp = fg.sx(sx);
     const syp = fg.sy(sy);
-    const r = t > 0.88 ? 1.25 : 0.98;
-    g.ellipse(sxp + 0.25, syp + 0.25, r, r, p.staffDark);
-    g.ellipse(sxp, syp, r * 0.84, r * 0.84, shaded ? p.staffDark : p.staffMid);
+    const r = t > 0.88 ? 1.6 : 1.35;
+    g.ellipse(sxp + 0.3, syp + 0.3, r, r, p.staffDark);
+    g.ellipse(sxp, syp, r * 0.85, r * 0.85, shaded ? p.staffDark : p.staffMid);
     if (!shaded) {
-      g.set(sxp - 0.32, syp - 0.22, p.staffLit);
+      g.set(sxp - 0.38, syp - 0.28, p.staffLit);
     }
   }
 
   // Forked wooden cradle prongs clutching the orb at staff head
-  const orbX = topX + ux * 1.1;
-  const orbY = topY + uy * 1.1;
-  fg.line(topX - px * 0.35, topY - py * 0.35, orbX - px * 1.0 + ux * 0.2, orbY - py * 1.0 + uy * 0.2, p.staffDark);
-  fg.line(topX + px * 0.35, topY + py * 0.35, orbX + px * 1.0 + ux * 0.2, orbY + py * 1.0 + uy * 0.2, p.staffMid);
+  const orbX = topX + ux * 1.3;
+  const orbY = topY + uy * 1.3;
+  fg.line(topX - px * 0.45, topY - py * 0.45, orbX - px * 1.3 + ux * 0.25, orbY - py * 1.3 + uy * 0.25, p.staffDark);
+  fg.line(topX + px * 0.45, topY + py * 0.45, orbX + px * 1.3 + ux * 0.25, orbY + py * 1.3 + uy * 0.25, p.staffMid);
 
   // Orb palette (lavender default, frost blue for Glacial Nova, fiery orange for Fiery Cascade)
   const cDark = orbMode === 'frost' ? p.frostDark : orbMode === 'fire' ? p.fireDark : p.orbDark;
@@ -263,12 +267,12 @@ function drawTwistedMageStaff(
 
   const ox = fg.sx(orbX);
   const oy = fg.sy(orbY);
-  const orbR = orbMode === 'lavender' ? 4.0 : 4.4;
+  const orbR = orbMode === 'lavender' ? 5.2 : 5.6;
   g.ellipse(ox, oy, orbR, orbR, cDark);
-  g.ellipse(ox - 0.3, oy - 0.3, orbR * 0.82, orbR * 0.82, cMid);
-  g.ellipse(ox - 0.68, oy - 0.78, orbR * 0.56, orbR * 0.56, cLit);
-  g.ellipse(ox - 1.0, oy - 1.1, orbR * 0.32, orbR * 0.32, cHi);
-  g.set(ox - 1.25, oy - 1.35, p.orbCore);
+  g.ellipse(ox - 0.35, oy - 0.35, orbR * 0.84, orbR * 0.84, cMid);
+  g.ellipse(ox - 0.8, oy - 0.9, orbR * 0.58, orbR * 0.58, cLit);
+  g.ellipse(ox - 1.2, oy - 1.3, orbR * 0.34, orbR * 0.34, cHi);
+  g.set(ox - 1.45, oy - 1.55, p.orbCore);
 
   return { orbX, orbY };
 }
@@ -286,31 +290,31 @@ function drawWitchHatBack(
   const fSign = flipLookX ? -1 : 1;
   const brimY = fg.sy(hy - 1.55);
   const brimX = fg.sx(hx + (base === 'E' ? -0.2 : base === 'W' ? 0.2 : base === 'SE' ? -0.05 * fSign : 0));
-  const brimRx = base === 'E' || base === 'W' ? 15.2 : base === 'SE' ? 16.0 : 16.6;
+  const brimRx = base === 'E' || base === 'W' ? 19.0 : base === 'SE' ? 20.2 : 21.4;
 
-  // Back/underside rim wrapping behind cheeks and back hair (dips lower in back due to backward tilt)
-  const steps = 22;
+  // Back/underside rim wrapping behind cheeks and back hair (dips much lower over the back of the head)
+  const steps = 28;
   const backDroop = (u: number) => {
-    if (base === 'S') return u * u * 1.9 + 1.0;
+    if (base === 'S') return u * u * 3.2 + 2.2;
     if (base === 'SE') {
       const backWeight = (1 - u * fSign) * 0.5;
-      return backWeight * 3.1 + (1 - backWeight) * 0.2;
+      return backWeight * 6.8 + (1 - backWeight) * 0.3 + (1 - u * u) * 1.0;
     }
     const pDir = base === 'E' ? 1 : -1;
     const backWeight = (1 - u * pDir) * 0.5;
-    return backWeight * 3.7 - 0.1;
+    return backWeight * 7.8 - 0.2 + (1 - u * u) * 1.3;
   };
   for (let i = 0; i <= steps; i++) {
     const u = (i / steps) * 2 - 1;
-    const bx = brimX + u * (brimRx - 1.7);
-    const by = brimY + backDroop(u) + 1.1;
-    g.ellipse(bx, by + 0.45, 2.3, 1.25, p.creamDark);
+    const bx = brimX + u * (brimRx - 2.0);
+    const by = brimY + backDroop(u) + 1.25;
+    g.ellipse(bx, by + 0.6, 2.7, 1.5, p.creamDark);
   }
   for (let i = 0; i <= steps; i++) {
     const u = (i / steps) * 2 - 1;
-    const bx = brimX + u * (brimRx - 1.7);
-    const by = brimY + backDroop(u) + 1.1;
-    g.ellipse(bx, by, 2.1, 1.05, p.purpleDeep);
+    const bx = brimX + u * (brimRx - 2.0);
+    const by = brimY + backDroop(u) + 1.25;
+    g.ellipse(bx, by, 2.45, 1.3, p.purpleDeep);
   }
 }
 
@@ -325,200 +329,191 @@ function drawWitchHat(
   const p = MAGE_PAL;
   const g = fg.grid;
   const fSign = flipLookX ? -1 : 1;
-  // Slightly tilted backward on the head so front brim lifts and reveals the shaded inner rim
-  const brimY = fg.sy(hy - 1.55);
+  const brimY = fg.sy(hy - 1.45);
   const brimX = fg.sx(hx + (base === 'E' ? -0.2 : base === 'W' ? 0.2 : base === 'SE' || base === 'NE' ? -0.05 * fSign : 0));
 
-  const brimRx = base === 'E' || base === 'W' ? 15.2 : base === 'SE' || base === 'NE' ? 16.0 : 16.6;
+  const brimRx = base === 'E' || base === 'W' ? 19.0 : base === 'SE' || base === 'NE' ? 20.2 : 21.4;
 
-  // Front/top edge of the tilted-back brim
   const brimArchY = (u: number): number => {
     if (base === 'S') {
-      // Raised front arch exposing 3-4px of shaded inner rim underneath, curving down at outer sides
-      return brimY - 3.65 + u * u * 5.4;
+      return brimY - 4.5 + u * u * 6.8;
     }
     if (base === 'N') {
-      // Tilted low across the back of the head toward the nape
-      return brimY + 2.05 - u * u * 0.45;
+      return brimY + 8.2 - u * u * 7.6;
     }
     if (base === 'SE') {
       const backWeight = (1 - u * fSign) * 0.5;
-      return brimY - 3.35 + backWeight * 5.4 + u * u * 0.55;
+      return brimY - 4.2 + backWeight * 9.6 + u * u * 0.7;
     }
     if (base === 'NE') {
       const backWeight = (1 - u * fSign) * 0.5;
-      return brimY + 0.35 + backWeight * 2.25;
+      return brimY + 3.8 + backWeight * 5.1 - u * u * 4.6;
     }
-    // Profile E / W: tilted back — front brim raised high over forehead, back brim dipped toward neck
     const pDir = base === 'E' ? 1 : -1;
     const backWeight = (1 - u * pDir) * 0.5;
-    return brimY - 3.45 + backWeight * 6.45;
+    return brimY - 4.4 + backWeight * 11.2 + (1 - u * u) * 1.5;
   };
 
-  // Where head/forehead/bangs enter the underside of the hat (defines bottom lip of visible inner rim)
   const innerHoleY = (u: number): number => {
     if (base === 'S') {
-      return brimY - 0.15 + u * u * 2.15;
+      return brimY - 0.2 + u * u * 2.8;
     }
     if (base === 'SE') {
       const backWeight = (1 - u * fSign) * 0.5;
-      return brimY - 0.2 + backWeight * 2.55 + u * u * 0.35;
+      return brimY - 0.3 + backWeight * 5.2 + u * u * 0.5;
     }
     const pDir = base === 'E' ? 1 : -1;
     const backWeight = (1 - u * pDir) * 0.5;
-    return brimY - 0.35 + backWeight * 3.45;
+    return brimY - 0.5 + backWeight * 6.5;
   };
 
   const isBackView = base === 'N' || base === 'NE';
 
   const drawBrimFlange = (mode: 'backCream' | 'front') => {
-    const brimSteps = 26;
+    const brimSteps = 30;
     if (mode === 'backCream') {
       for (let i = 0; i <= brimSteps; i++) {
         const u = (i / brimSteps) * 2 - 1;
-        const cx = brimX + u * (brimRx - 2.65);
-        const cy = brimArchY(u) - 0.85;
-        g.ellipse(cx, cy, 2.05, 0.85, p.purpleDark);
-      }
-      for (let i = 0; i <= brimSteps; i++) {
-        const u = (i / brimSteps) * 2 - 1;
-        const cx = brimX + u * (brimRx - 2.65);
+        const cx = brimX + u * (brimRx - 3.0);
         const cy = brimArchY(u) - 1.0;
-        g.ellipse(cx - 0.3, cy, 1.75, 0.65, p.purpleMid);
+        g.ellipse(cx, cy, 2.4, 1.05, p.purpleDark);
       }
       for (let i = 0; i <= brimSteps; i++) {
         const u = (i / brimSteps) * 2 - 1;
-        const cx = brimX + u * (brimRx - 2.0);
-        const cy = brimArchY(u);
-        g.ellipse(cx, cy + 0.28, 2.15, 0.72, p.creamDark);
+        const cx = brimX + u * (brimRx - 3.0);
+        const cy = brimArchY(u) - 1.2;
+        g.ellipse(cx - 0.35, cy, 2.05, 0.85, p.purpleMid);
       }
       for (let i = 0; i <= brimSteps; i++) {
         const u = (i / brimSteps) * 2 - 1;
-        const cx = brimX + u * (brimRx - 2.0);
+        const cx = brimX + u * (brimRx - 2.4);
         const cy = brimArchY(u);
-        g.ellipse(cx, cy - 0.05, 2.05, 0.62, p.creamLit);
+        g.ellipse(cx, cy + 0.32, 2.5, 0.9, p.creamDark);
+      }
+      for (let i = 0; i <= brimSteps; i++) {
+        const u = (i / brimSteps) * 2 - 1;
+        const cx = brimX + u * (brimRx - 2.4);
+        const cy = brimArchY(u);
+        g.ellipse(cx, cy - 0.06, 2.4, 0.78, p.creamLit);
       }
       return;
     }
 
-    // Front/side views: crisp 1.5px cream front-rim lip separating upper cone/brim from dark inner rim below
     for (let i = 0; i <= brimSteps; i++) {
       const u = (i / brimSteps) * 2 - 1;
-      const cx = brimX + u * (brimRx - 2.65);
-      const cy = brimArchY(u) - 0.72;
-      g.ellipse(cx, cy, 2.05, 0.85, p.purpleDark);
+      const cx = brimX + u * (brimRx - 3.0);
+      const cy = brimArchY(u) - 0.85;
+      g.ellipse(cx, cy, 2.4, 1.0, p.purpleDark);
     }
     for (let i = 0; i <= brimSteps; i++) {
       const u = (i / brimSteps) * 2 - 1;
       if (Math.abs(u) > 0.35 || base !== 'S') {
-        const cx = brimX + u * (brimRx - 2.65);
-        const cy = brimArchY(u) - 0.88;
-        g.ellipse(cx - 0.3, cy, 1.75, 0.65, p.purpleMid);
+        const cx = brimX + u * (brimRx - 3.0);
+        const cy = brimArchY(u) - 1.05;
+        g.ellipse(cx - 0.35, cy, 2.05, 0.78, p.purpleMid);
       }
     }
     for (let i = 0; i <= brimSteps; i++) {
       const u = (i / brimSteps) * 2 - 1;
-      const cx = brimX + u * (brimRx - 2.0);
+      const cx = brimX + u * (brimRx - 2.4);
       const cy = brimArchY(u);
-      g.ellipse(cx, cy + 0.25, 2.15, 0.78, p.creamDark);
+      g.ellipse(cx, cy + 0.3, 2.5, 0.92, p.creamDark);
     }
     for (let i = 0; i <= brimSteps; i++) {
       const u = (i / brimSteps) * 2 - 1;
-      const cx = brimX + u * (brimRx - 2.0);
+      const cx = brimX + u * (brimRx - 2.4);
       const cy = brimArchY(u);
-      g.ellipse(cx, cy - 0.08, 2.05, 0.7, p.creamLit);
+      g.ellipse(cx, cy - 0.1, 2.4, 0.82, p.creamLit);
     }
   };
 
   if (!isBackView) {
-    // 1. Shaded purpleDeep inner rim visible cleanly beneath the lifted front brim arch (S, SE, E, W)
-    const innerSteps = 26;
+    const innerSteps = 30;
     for (let i = 0; i <= innerSteps; i++) {
       const u = (i / innerSteps) * 2 - 1;
       const topY = brimArchY(u) - 0.1;
       const botY = innerHoleY(u);
       if (botY <= topY + 0.3) continue;
-      const cx = brimX + u * (brimRx - 2.7);
+      const cx = brimX + u * (brimRx - 3.1);
       const midY = (topY + botY) * 0.5;
-      const hh = (botY - topY) * 0.5 + 0.25;
-      g.ellipse(cx, midY, 2.0, hh, p.purpleDeep);
+      const hh = (botY - topY) * 0.5 + 0.3;
+      g.ellipse(cx, midY, 2.35, hh, p.purpleDeep);
     }
   }
 
-  // 2. Full skull-width purple witch hat crown & curved cone slanting back like Assassin's hood apex
+  // 2. Full skull-width purple witch hat crown & rounded tall curved cone slanting back over the nape
   const tipLeanBase =
     base === 'S'
-      ? -5.8
+      ? -6.6
       : base === 'N'
-      ? 4.6
+      ? 5.2
       : base === 'E'
-      ? -15.0
+      ? -15.8
       : base === 'W'
-      ? 15.0
+      ? 15.8
       : base === 'SE'
-      ? -12.4 * fSign
-      : -13.2 * fSign;
+      ? -13.2 * fSign
+      : -13.8 * fSign;
   const coneBaseX =
     base === 'E'
-      ? brimX - 1.35
+      ? brimX - 1.5
       : base === 'W'
-      ? brimX + 1.35
+      ? brimX + 1.5
       : base === 'SE'
-      ? brimX - 0.85 * fSign
+      ? brimX - 1.0 * fSign
       : base === 'NE'
-      ? brimX - 0.7 * fSign
+      ? brimX - 0.8 * fSign
       : brimX;
   const coneBaseY =
     base === 'S'
-      ? brimY - 3.65
+      ? brimY - 4.2
       : base === 'SE'
-      ? brimY - 1.95
+      ? brimY - 1.6
       : base === 'E' || base === 'W'
-      ? brimY - 1.55
+      ? brimY - 1.1
       : base === 'NE'
-      ? brimY - 0.35
-      : brimY - 0.45;
-  const tipX = coneBaseX + tipLeanBase + hatSway * 3.0;
+      ? brimY + 1.35
+      : brimY + 1.55;
+  const tipX = coneBaseX + tipLeanBase + hatSway * 3.4;
   const tipY =
     coneBaseY -
-    (base === 'S' ? 12.0 : base === 'SE' ? 11.2 : base === 'E' || base === 'W' ? 10.2 : base === 'NE' ? 9.8 : 9.8) +
-    Math.abs(hatSway) * 1.1;
-  const midX = coneBaseX + tipLeanBase * 0.48 + hatSway * 1.2;
-  const midY = coneBaseY - (isBackView ? 5.6 : 6.4);
+    (base === 'S' ? 14.8 : base === 'SE' ? 14.2 : base === 'E' || base === 'W' ? 13.5 : base === 'NE' ? 13.4 : 13.6) +
+    Math.abs(hatSway) * 1.2;
+  const midX = coneBaseX + tipLeanBase * 0.44 + hatSway * 1.4;
+  const midY = coneBaseY - (isBackView ? 8.6 : 8.8);
 
   const coneSlopeOffset = (u: number): number => {
     if (base === 'S') {
-      return (u * u - 0.25) * 3.1;
+      return (u * u - 0.25) * 3.6;
     }
     if (base === 'N') {
-      return (1 - u * u) * 1.1 - 0.45;
+      return (1 - u * u) * 6.0 - 2.1;
     }
     if (base === 'SE') {
       const backWeight = (1 - u * fSign) * 0.5;
-      return (backWeight - 0.5) * 4.0 + u * u * 0.25;
+      return (backWeight - 0.5) * 8.0 + u * u * 0.4;
     }
     if (base === 'NE') {
       const backWeight = (1 - u * fSign) * 0.5;
-      return (backWeight - 0.5) * 2.5 + (1 - u * u) * 0.4;
+      return (backWeight - 0.5) * 4.4 + (1 - u * u) * 3.9 - 1.1;
     }
     const pDir = base === 'E' ? 1 : -1;
     const backWeight = (1 - u * pDir) * 0.5;
-    return (backWeight - 0.5) * 5.2;
+    return (backWeight - 0.5) * 9.6 + (1 - u * u) * 1.2 - 0.4;
   };
 
-  const baseRx = base === 'E' || base === 'W' ? 11.3 : base === 'SE' || base === 'NE' ? 12.0 : 12.5;
+  const baseRx = base === 'E' || base === 'W' ? 13.8 : base === 'SE' || base === 'NE' ? 14.6 : 15.2;
   const conePoint = (t: number) => {
     const mt = 1 - t;
     const cx = mt * mt * coneBaseX + 2 * mt * t * midX + t * t * tipX;
     const cy = mt * mt * coneBaseY + 2 * mt * t * midY + t * t * tipY;
-    const rx = Math.max(0.85, baseRx * (1 - t * 0.91));
-    const ry = Math.max(0.68, (isBackView ? 1.12 : 1.2) * (1 - t * 0.62));
+    const rx = Math.max(0.95, baseRx * (1 - t * 0.91));
+    const ry = Math.max(0.85, (isBackView ? 1.7 : 1.55) * (1 - t * 0.58));
     return { cx, cy, rx, ry };
   };
 
-  // Smooth slanted purple crown & swept-back apex
-  const coneSteps = 26;
-  const uSteps = 16;
+  const coneSteps = 30;
+  const uSteps = 18;
   for (let i = 0; i <= coneSteps; i++) {
     const t = i / coneSteps;
     const { cx, cy, rx, ry } = conePoint(t);
@@ -527,43 +522,40 @@ function drawWitchHat(
 
     for (let j = 0; j <= subSteps; j++) {
       const u = (j / subSteps) * 2 - 1;
-      const px = cx + u * rx * 0.9;
+      const px = cx + u * rx * 0.92;
       const py = cy + coneSlopeOffset(u) * slopeScale;
-      const segRx = Math.max(0.9, (rx * 1.05) / subSteps + 0.55);
+      const segRx = Math.max(1.0, (rx * 1.05) / subSteps + 0.65);
 
-      g.ellipse(px, py + 0.3, segRx, ry, p.purpleDark);
+      g.ellipse(px, py + 0.35, segRx, ry, p.purpleDark);
       g.ellipse(px - rx * 0.04, py, segRx * 0.92, ry * 0.84, p.purpleMid);
       if (t < 0.86 && u > -0.75 && u < 0.35) {
-        g.ellipse(px - 0.3, py - 0.16, segRx * 0.72, ry * 0.46, p.purpleLit);
+        g.ellipse(px - 0.35, py - 0.2, segRx * 0.74, ry * 0.48, p.purpleLit);
       }
     }
   }
 
-  // Clean slanted back-pointing apex tip
-  g.ellipse(tipX, tipY, 1.35, 1.15, p.purpleDark);
-  g.ellipse(tipX - 0.25, tipY - 0.2, 0.85, 0.75, p.purpleLit);
+  g.ellipse(tipX, tipY, 1.55, 1.35, p.purpleDark);
+  g.ellipse(tipX - 0.3, tipY - 0.25, 1.0, 0.88, p.purpleLit);
 
-  // Slanted orange-brown hat band curving smoothly parallel to the tilted brim across all views
+  // Slanted orange-brown hat band
   for (let i = 0; i <= 4; i++) {
     const t = 0.08 + (i / 4) * 0.09;
     const { cx, cy, rx, ry } = conePoint(t);
     const slopeScale = 1 - t * 1.05;
-    for (let j = 0; j <= 18; j++) {
-      const u = (j / 18) * 2 - 1;
+    for (let j = 0; j <= 20; j++) {
+      const u = (j / 20) * 2 - 1;
       const px = cx + u * (rx * 0.94);
       const py = cy + coneSlopeOffset(u) * slopeScale;
-      g.ellipse(px, py + 0.2, 1.4, ry * 0.62, p.bandDark);
-      g.ellipse(px, py, 1.3, ry * 0.52, p.bandMid);
+      g.ellipse(px, py + 0.25, 1.6, ry * 0.65, p.bandDark);
+      g.ellipse(px, py, 1.5, ry * 0.55, p.bandMid);
       if (i >= 2 && u > -0.7 && u < 0.45) {
-        g.ellipse(px - 0.2, py - 0.12, 1.0, ry * 0.3, p.bandLit);
+        g.ellipse(px - 0.25, py - 0.15, 1.15, ry * 0.32, p.bandLit);
       }
     }
   }
 
-  // 3. Draw crisp cream brim edge cleanly over the cone base (exposing inner rim underneath on front/side views)
   drawBrimFlange(isBackView ? 'backCream' : 'front');
 
-  // Slanted square gold buckle seated cleanly ON the tilted orange-brown band (front, side & 3/4 back views)
   if (base !== 'N') {
     const bandT = 0.135;
     const { cx: bandCx, cy: bandCy, rx: bandRx } = conePoint(bandT);
@@ -583,8 +575,8 @@ function drawWitchHat(
     const dSlope =
       ((coneSlopeOffset(Math.min(1, uBk + 0.15)) - coneSlopeOffset(Math.max(-1, uBk - 0.15))) * slopeScale) /
       (Math.max(0.15, (Math.min(1, uBk + 0.15) - Math.max(-1, uBk - 0.15)) * (bandRx * 0.94)));
-    const bw = base === 'E' || base === 'W' ? 3.2 : 4.2;
-    const bh = base === 'S' ? 2.7 : 3.0;
+    const bw = base === 'E' || base === 'W' ? 3.8 : 5.0;
+    const bh = base === 'S' ? 3.2 : 3.6;
     const hw = bw * 0.5;
     const hh = bh * 0.5;
 
@@ -593,8 +585,8 @@ function drawWitchHat(
       const yShift = dx * dSlope;
       for (let dy = -Math.ceil(hh); dy <= Math.ceil(hh); dy += 0.5) {
         if (Math.abs(dy) > hh) continue;
-        const innerX = Math.abs(dx) <= hw - 0.55 && Math.abs(dy) <= hh - 0.45;
-        const hole = bw >= 3.8 && Math.abs(dx) <= 0.75 && Math.abs(dy) <= 0.75;
+        const innerX = Math.abs(dx) <= hw - 0.65 && Math.abs(dy) <= hh - 0.55;
+        const hole = bw >= 4.2 && Math.abs(dx) <= 0.9 && Math.abs(dy) <= 0.9;
         const col = hole ? p.bandDark : innerX ? p.goldLit : p.goldDark;
         g.set(bkX + dx, bkY + dy + yShift, col);
       }
@@ -618,27 +610,27 @@ function drawBackHairBehindTorso(
 
   // Long wavy red hair flowing freely behind torso & shoulders (no cape)
   if (base === 'E') {
-    drawWavyRedHairLock(g, fg.sx(bx - 1.9), fg.sy(cy - 4.1), fg.sx(bx - 4.7 - hairSway * 0.45), fg.sy(cy + 1.85 + bob * 0.45), 3.3, 1.05, 0.25, false, 0.48);
-    drawWavyRedHairLock(g, fg.sx(bx - 1.3), fg.sy(cy - 3.9), fg.sx(bx - 3.9 - hairSway * 0.4), fg.sy(cy + 1.65 + bob * 0.45), 2.9, 0.95, 0.7, true, 0.52);
+    drawWavyRedHairLock(g, fg.sx(bx - 2.2), fg.sy(cy - 4.4), fg.sx(bx - 5.5 - hairSway * 0.45), fg.sy(cy + 2.2 + bob * 0.45), 4.0, 1.25, 0.25, false, 0.48, -1);
+    drawWavyRedHairLock(g, fg.sx(bx - 1.5), fg.sy(cy - 4.1), fg.sx(bx - 4.5 - hairSway * 0.4), fg.sy(cy + 1.95 + bob * 0.45), 3.5, 1.1, 0.7, true, 0.52, -1);
   } else if (base === 'W') {
-    drawWavyRedHairLock(g, fg.sx(bx + 1.9), fg.sy(cy - 4.1), fg.sx(bx + 4.7 + hairSway * 0.45), fg.sy(cy + 1.85 + bob * 0.45), 3.3, 1.05, 0.25, false, 0.48);
-    drawWavyRedHairLock(g, fg.sx(bx + 1.3), fg.sy(cy - 3.9), fg.sx(bx + 3.9 + hairSway * 0.4), fg.sy(cy + 1.65 + bob * 0.45), 2.9, 0.95, 0.7, true, 0.52);
+    drawWavyRedHairLock(g, fg.sx(bx + 2.2), fg.sy(cy - 4.4), fg.sx(bx + 5.5 + hairSway * 0.45), fg.sy(cy + 2.2 + bob * 0.45), 4.0, 1.25, 0.25, false, 0.48, 1);
+    drawWavyRedHairLock(g, fg.sx(bx + 1.5), fg.sy(cy - 4.1), fg.sx(bx + 4.5 + hairSway * 0.4), fg.sy(cy + 1.95 + bob * 0.45), 3.5, 1.1, 0.7, true, 0.52, 1);
   } else if (base === 'SE') {
     drawWavyRedHairLock(
       g,
-      fg.sx(bx - 2.6 * fSign),
-      fg.sy(cy - 4.0),
-      fg.sx(bx - 4.8 * fSign),
-      fg.sy(cy + 1.8 + bob * 0.45),
-      3.1,
-      1.1,
+      fg.sx(bx - 3.0 * fSign),
+      fg.sy(cy - 4.3),
+      fg.sx(bx - 5.6 * fSign),
+      fg.sy(cy + 2.2 + bob * 0.45),
+      3.8,
+      1.3,
       0.3,
       true,
       0.52
     );
   } else if (base === 'S') {
-    drawWavyRedHairLock(g, fg.sx(bx - 3.4), fg.sy(cy - 3.2), fg.sx(bx - 4.5), fg.sy(cy + 1.9 + bob * 0.4), 2.4, 1.0, 0.4, false);
-    drawWavyRedHairLock(g, fg.sx(bx + 3.4), fg.sy(cy - 3.2), fg.sx(bx + 4.5), fg.sy(cy + 1.9 + bob * 0.4), 2.4, 1.0, 2.0, false);
+    drawWavyRedHairLock(g, fg.sx(bx - 4.2), fg.sy(cy - 3.5), fg.sx(bx - 5.6), fg.sy(cy + 2.3 + bob * 0.4), 3.2, 1.2, 0.4, false);
+    drawWavyRedHairLock(g, fg.sx(bx + 4.2), fg.sy(cy - 3.5), fg.sx(bx + 5.6), fg.sy(cy + 2.3 + bob * 0.4), 3.2, 1.2, 2.0, false);
   }
 }
 
@@ -666,128 +658,134 @@ function drawMageHead(
 
   if (base === 'S') {
     // Long wavy red hair emerging cleanly from under the tilted-back brim and framing shoulders
-    drawWavyRedHairLock(g, hpx - 8.6, hpy - 2.4, hpx - 11.4, hpy + 14.5 + bob, 2.7, 1.45, 0.2, false);
-    drawWavyRedHairLock(g, hpx + 8.6, hpy - 2.4, hpx + 11.4, hpy + 14.5 + bob, 2.7, 1.45, 1.8, false);
-    drawWavyRedHairLock(g, hpx - 7.8, hpy - 1.6, hpx - 9.8, hpy + 10.6 + bob, 2.2, 1.15, 0.9, true);
-    drawWavyRedHairLock(g, hpx + 7.8, hpy - 1.6, hpx + 9.8, hpy + 10.6 + bob, 2.2, 1.15, 2.5, true);
+    drawWavyRedHairLock(g, hpx - 10.4, hpy - 2.8, hpx - 13.8, hpy + 16.5 + bob, 3.5, 1.65, 0.2, false);
+    drawWavyRedHairLock(g, hpx + 10.4, hpy - 2.8, hpx + 13.8, hpy + 16.5 + bob, 3.5, 1.65, 1.8, false);
+    drawWavyRedHairLock(g, hpx - 9.4, hpy - 2.0, hpx - 11.8, hpy + 12.2 + bob, 2.8, 1.35, 0.9, true);
+    drawWavyRedHairLock(g, hpx + 9.4, hpy - 2.0, hpx + 11.8, hpy + 12.2 + bob, 2.8, 1.35, 2.5, true);
 
     // Lower hair crown tucked strictly below the lifted front rim opening
-    g.squircle(hpx, hpy - 0.5, 11.2, 5.4, p.hairMid, 2.9);
-    g.squircle(hpx, hpy - 1.2, 9.8, 4.0, p.hairLit, 2.8);
+    g.squircle(hpx, hpy - 1.0, 13.2, 7.6, p.hairMid, 2.9);
+    g.squircle(hpx, hpy - 1.8, 11.5, 5.8, p.hairLit, 2.8);
 
-    // Sculpted fair face matching Archer's clear proportions & tapered chin
-    g.taperedJaw(hpx, hpy - 2.6, 9.4, 4.5, 10.5, p.skinMid);
-    g.taperedJaw(hpx, hpy - 2.3, 8.8, 4.0, 9.8, p.skinLit);
-    g.taperedJaw(hpx, hpy + 0.4, 6.8, 3.2, 6.1, p.skinHi);
+    // Sculpted fair face matching Archer's & Knight's full chibi proportions & tapered chin
+    g.taperedJaw(hpx, hpy - 2.8, 10.4, 4.8, 11.6, p.skinMid);
+    g.taperedJaw(hpx, hpy - 2.4, 9.7, 4.3, 10.8, p.skinLit);
+    g.taperedJaw(hpx, hpy + 0.4, 7.5, 3.4, 6.8, p.skinHi);
 
     // Expressive violet mage eyes + crisp brows
     const eyeY = hpy + 2.0;
-    const eyeH = surprised ? 4.2 : 3.4;
-    g.line(hpx - 6.2, eyeY - 2.4, hpx - 2.5, eyeY - 2.4, p.hairDark);
-    g.line(hpx + 2.5, eyeY - 2.4, hpx + 6.2, eyeY - 2.4, p.hairDark);
-    g.rect(hpx - 6.2, eyeY - 1.2, 3.8, eyeH, p.eyeWhite);
-    g.rect(hpx - 4.9, eyeY - 1.2, 2.4, eyeH, p.eyeIris);
-    g.set(hpx - 3.8, eyeY, p.eyeDark);
-    g.set(hpx - 5.0, eyeY - 1.2, p.eyeWhite);
+    const eyeH = surprised ? 4.5 : 3.6;
+    g.line(hpx - 7.0, eyeY - 2.6, hpx - 2.8, eyeY - 2.6, p.hairDark);
+    g.line(hpx + 2.8, eyeY - 2.6, hpx + 7.0, eyeY - 2.6, p.hairDark);
+    g.rect(hpx - 6.8, eyeY - 1.3, 4.2, eyeH, p.eyeWhite);
+    g.rect(hpx - 5.4, eyeY - 1.3, 2.6, eyeH, p.eyeIris);
+    g.set(hpx - 4.2, eyeY, p.eyeDark);
+    g.set(hpx - 5.6, eyeY - 1.3, p.eyeWhite);
 
-    g.rect(hpx + 2.5, eyeY - 1.2, 3.8, eyeH, p.eyeWhite);
-    g.rect(hpx + 2.5, eyeY - 1.2, 2.4, eyeH, p.eyeIris);
-    g.set(hpx + 3.8, eyeY, p.eyeDark);
-    g.set(hpx + 2.5, eyeY - 1.2, p.eyeWhite);
+    g.rect(hpx + 2.6, eyeY - 1.3, 4.2, eyeH, p.eyeWhite);
+    g.rect(hpx + 2.8, eyeY - 1.3, 2.6, eyeH, p.eyeIris);
+    g.set(hpx + 4.2, eyeY, p.eyeDark);
+    g.set(hpx + 2.8, eyeY - 1.3, p.eyeWhite);
 
     // Subtle cheek blush & smile/surprise mouth
-    g.set(hpx - 6.2, eyeY + 3.6, p.skinMid);
-    g.set(hpx + 6.2, eyeY + 3.6, p.skinMid);
+    g.set(hpx - 6.8, eyeY + 3.8, p.skinMid);
+    g.set(hpx + 6.8, eyeY + 3.8, p.skinMid);
     if (surprised) {
-      g.ellipse(hpx, hpy + 6.2, 1.6, 1.7, p.skinDark);
+      g.ellipse(hpx, hpy + 6.6, 1.8, 1.9, p.skinDark);
     } else {
-      g.line(hpx - 1.3, hpy + 6.1, hpx + 1.3, hpy + 6.1, p.skinDark);
+      g.line(hpx - 1.5, hpy + 6.5, hpx + 1.5, hpy + 6.5, p.skinDark);
     }
 
     // Swept red bangs & cheek locks emerging neatly out from inside the shaded inner rim
-    drawWavyRedHairLock(g, hpx - 7.8, hpy - 3.6, hpx - 9.2, hpy + 4.5, 2.0, 0.8, 0.4, true);
-    drawWavyRedHairLock(g, hpx + 7.8, hpy - 3.6, hpx + 9.2, hpy + 4.5, 2.0, 0.8, 2.0, true);
-    drawWavyRedHairLock(g, hpx - 4.6, hpy - 4.0, hpx - 7.2, hpy - 0.8, 2.0, 0.55, 0.1, true);
-    drawWavyRedHairLock(g, hpx + 2.5, hpy - 4.0, hpx + 5.6, hpy - 0.9, 2.0, 0.55, 1.2, true);
+    drawWavyRedHairLock(g, hpx - 9.0, hpy - 4.0, hpx - 10.6, hpy + 5.2, 2.4, 0.9, 0.4, true);
+    drawWavyRedHairLock(g, hpx + 9.0, hpy - 4.0, hpx + 10.6, hpy + 5.2, 2.4, 0.9, 2.0, true);
+    drawWavyRedHairLock(g, hpx - 5.2, hpy - 4.4, hpx - 8.2, hpy - 0.7, 2.3, 0.6, 0.1, true);
+    drawWavyRedHairLock(g, hpx + 2.8, hpy - 4.4, hpx + 6.4, hpy - 0.8, 2.3, 0.6, 1.2, true);
   } else if (base === 'SE') {
     const backDir = -fSign;
-    drawWavyRedHairLock(g, hpx + backDir * 3.8, hpy - 2.3, hpx + backDir * 10.0, hpy + 20.0 + bob, 3.2, 1.45, 0.6, false, 0.56);
-    drawWavyRedHairLock(g, hpx + backDir * 2.4, hpy - 1.9, hpx + backDir * 7.6, hpy + 21.5 + bob, 2.9, 1.3, 2.0, true, 0.56);
+    drawWavyRedHairLock(g, hpx + backDir * 4.4, hpy - 2.5, hpx + backDir * 11.6, hpy + 21.5 + bob, 3.8, 1.6, 0.6, false, 0.56);
+    drawWavyRedHairLock(g, hpx + backDir * 2.8, hpy - 2.1, hpx + backDir * 8.8, hpy + 23.0 + bob, 3.4, 1.45, 2.0, true, 0.56);
 
-    g.squircle(hpx - 0.6 * fSign, hpy - 0.5, 10.9, 5.4, p.hairMid, 2.9);
-    g.squircle(hpx - 0.4 * fSign, hpy - 1.2, 9.5, 4.0, p.hairLit, 2.8);
+    g.squircle(hpx - 0.7 * fSign, hpy - 1.0, 12.6, 7.6, p.hairMid, 2.9);
+    g.squircle(hpx - 0.5 * fSign, hpy - 1.8, 11.0, 5.8, p.hairLit, 2.8);
 
-    const fCx = hpx + 3.5 * fSign;
-    g.taperedJaw(fCx + 0.5 * fSign, hpy - 2.4, 8.0, 3.7, 10.3, p.skinMid);
-    g.taperedJaw(fCx + 0.6 * fSign, hpy - 2.2, 7.4, 3.2, 9.6, p.skinLit);
-    g.taperedJaw(fCx + 0.9 * fSign, hpy + 0.4, 5.5, 2.5, 5.8, p.skinHi);
+    const fCx = hpx + 3.6 * fSign;
+    g.taperedJaw(fCx + 0.4 * fSign, hpy - 2.6, 9.2, 4.2, 11.4, p.skinMid);
+    g.taperedJaw(fCx + 0.5 * fSign, hpy - 2.3, 8.5, 3.7, 10.6, p.skinLit);
+    g.taperedJaw(fCx + 0.8 * fSign, hpy + 0.4, 6.4, 2.8, 6.4, p.skinHi);
 
     const eyeY = hpy + 1.9;
-    const eyeH = surprised ? 4.2 : 3.4;
-    const nearEyeX = fCx + 2.9 * fSign;
-    const farEyeX = fCx - 3.6 * fSign;
-    g.line(nearEyeX - 1.7, eyeY - 2.4, nearEyeX + 1.7, eyeY - 2.4, p.hairDark);
-    g.line(farEyeX - 1.7, eyeY - 2.4, farEyeX + 1.7, eyeY - 2.4, p.hairDark);
-    g.rect(nearEyeX - 1.7, eyeY - 1.2, 3.5, eyeH, p.eyeWhite);
-    g.rect(nearEyeX - (flipLookX ? 1.7 : 0), eyeY - 1.2, 2.0, eyeH, p.eyeIris);
-    g.set(nearEyeX - (flipLookX ? 1.1 : -0.5), eyeY - 1.2, p.eyeWhite);
-    g.rect(farEyeX - 1.7, eyeY - 1.2, 3.5, eyeH, p.eyeWhite);
-    g.rect(farEyeX - (flipLookX ? 1.7 : 0), eyeY - 1.2, 2.0, eyeH, p.eyeIris);
-    g.set(farEyeX - (flipLookX ? 1.1 : -0.5), eyeY - 1.2, p.eyeWhite);
+    const eyeH = surprised ? 4.5 : 3.6;
+    const nearEyeX = fCx + 3.2 * fSign;
+    const farEyeX = fCx - 3.4 * fSign;
 
-    if (surprised) {
-      g.ellipse(fCx + 1.4 * fSign, hpy + 6.1, 1.35, 1.6, p.skinDark);
-    } else {
-      g.line(fCx + 0.25 * fSign, hpy + 6.0, fCx + 2.1 * fSign, hpy + 6.0, p.skinDark);
+    g.line(nearEyeX - 1.9, eyeY - 2.6, nearEyeX + 1.9, eyeY - 2.6, p.hairDark);
+    g.line(farEyeX - 1.9, eyeY - 2.6, farEyeX + 1.9, eyeY - 2.6, p.hairDark);
+
+    for (const ex of [nearEyeX, farEyeX]) {
+      g.rect(ex - 2.0, eyeY - 1.3, 4.0, eyeH, p.eyeWhite);
+      g.rect(ex + (flipLookX ? -2.0 : -0.5), eyeY - 1.3, 2.5, eyeH, p.eyeIris);
+      g.set(ex + (flipLookX ? -0.8 : 0.7), eyeY, p.eyeDark);
+      g.set(ex + (flipLookX ? -1.3 : 0.1), eyeY - 1.3, p.eyeWhite);
     }
 
-    drawWavyRedHairLock(g, hpx - 4.1 * fSign, hpy - 3.6, hpx - 5.4 * fSign, hpy + 6.5 + bob * 0.4, 2.1, 0.9, 0.9, true);
-    drawWavyRedHairLock(g, fCx - 1.8 * fSign, hpy - 4.0, fCx - 3.7 * fSign, hpy - 0.8, 2.0, 0.55, 0.3, true);
+    g.set(nearEyeX + 0.7 * fSign, eyeY + 3.8, p.skinMid);
+    g.set(farEyeX - 0.6 * fSign, eyeY + 3.8, p.skinMid);
+    if (surprised) {
+      g.ellipse(fCx + 1.1 * fSign, hpy + 6.6, 1.5, 1.8, p.skinDark);
+    } else {
+      g.line(fCx - 0.2 * fSign, hpy + 6.5, fCx + 1.9 * fSign, hpy + 6.5, p.skinDark);
+    }
+
+    drawWavyRedHairLock(g, hpx - 5.0 * fSign, hpy - 4.0, hpx - 6.4 * fSign, hpy + 7.5 + bob * 0.4, 2.3, 0.95, 0.9, true);
+    drawWavyRedHairLock(g, fCx - 2.4 * fSign, hpy - 4.8, fCx - 5.0 * fSign, hpy - 2.0, 1.9, 0.45, 0.3, true);
+    drawWavyRedHairLock(g, fCx + 1.6 * fSign, hpy - 4.8, fCx + 4.3 * fSign, hpy - 2.2, 1.8, 0.4, 1.1, true);
   } else if (base === 'E' || base === 'W') {
     const pDir = base === 'E' ? 1 : -1;
-    drawWavyRedHairLock(g, hpx - 2.8 * pDir, hpy - 1.5, hpx - 8.4 * pDir, hpy + 21.8 + bob, 3.4, 1.15, 0.35, false, 0.50);
-    drawWavyRedHairLock(g, hpx - 2.0 * pDir, hpy - 1.4, hpx - 7.1 * pDir, hpy + 22.6 + bob, 3.1, 1.05, 1.05, true, 0.52);
+    const waveSign = base === 'E' ? -1 : 1;
+    drawWavyRedHairLock(g, hpx - 3.2 * pDir, hpy - 1.7, hpx - 11.2 * pDir, hpy + 23.5 + bob, 4.2, 1.3, 0.35, false, 0.48, waveSign);
+    drawWavyRedHairLock(g, hpx - 2.3 * pDir, hpy - 1.5, hpx - 8.8 * pDir, hpy + 24.5 + bob, 3.8, 1.2, 1.05, true, 0.50, waveSign);
 
-    g.squircle(hpx - 1.5 * pDir, hpy - 0.5, 10.4, 5.4, p.hairMid, 2.9);
-    g.squircle(hpx - 1.0 * pDir, hpy - 1.2, 9.0, 4.0, p.hairLit, 2.8);
+    g.squircle(hpx - 1.7 * pDir, hpy - 1.0, 11.8, 7.6, p.hairMid, 2.9);
+    g.squircle(hpx - 1.1 * pDir, hpy - 1.8, 10.2, 5.8, p.hairLit, 2.8);
 
-    const fCx = hpx + 5.8 * pDir;
-    g.taperedJaw(fCx - 0.75 * pDir, hpy - 2.4, 6.1, 2.9, 10.1, p.skinMid);
-    g.taperedJaw(fCx - 0.75 * pDir, hpy - 2.2, 5.6, 2.5, 9.5, p.skinLit);
+    const fCx = hpx + 6.5 * pDir;
+    g.taperedJaw(fCx - 0.85 * pDir, hpy - 2.6, 7.0, 3.3, 11.2, p.skinMid);
+    g.taperedJaw(fCx - 0.85 * pDir, hpy - 2.3, 6.4, 2.8, 10.5, p.skinLit);
 
     const eyeY = hpy + 1.9;
-    const eyeX = fCx + 0.4 * pDir;
-    g.line(eyeX - 1.6, eyeY - 2.4, eyeX + 1.6, eyeY - 2.4, p.hairDark);
-    g.rect(eyeX - 1.6, eyeY - 1.2, 3.2, surprised ? 4.2 : 3.4, p.eyeWhite);
-    g.rect(eyeX + (pDir > 0 ? -0.1 : -1.5), eyeY - 1.2, 1.75, surprised ? 4.2 : 3.4, p.eyeIris);
-    g.set(eyeX + (pDir > 0 ? 0 : -1.1), eyeY - 1.2, p.eyeWhite);
+    const eyeX = fCx + 0.5 * pDir;
+    g.line(eyeX - 1.8, eyeY - 2.6, eyeX + 1.8, eyeY - 2.6, p.hairDark);
+    g.rect(eyeX - 1.8, eyeY - 1.3, 3.6, surprised ? 4.5 : 3.6, p.eyeWhite);
+    g.rect(eyeX + (pDir > 0 ? -0.1 : -1.7), eyeY - 1.3, 2.0, surprised ? 4.5 : 3.6, p.eyeIris);
+    g.set(eyeX + (pDir > 0 ? 0.7 : -0.7), eyeY, p.eyeDark);
+    g.set(eyeX + (pDir > 0 ? 0 : -1.2), eyeY - 1.3, p.eyeWhite);
 
-    drawWavyRedHairLock(g, hpx - 1.3 * pDir, hpy - 3.6, hpx - 2.2 * pDir, hpy + 5.7, 2.1, 0.8, 0.7, true);
-    drawWavyRedHairLock(g, fCx - 1.4 * pDir, hpy - 3.9, fCx + 1.8 * pDir, hpy - 1.2, 1.9, 0.45, 0.2, true);
+    drawWavyRedHairLock(g, hpx - 1.5 * pDir, hpy - 4.0, hpx - 2.6 * pDir, hpy + 6.5, 2.4, 0.9, 0.7, true, 0.76, waveSign);
+    drawWavyRedHairLock(g, fCx - 1.6 * pDir, hpy - 4.4, fCx + 2.1 * pDir, hpy - 1.2, 2.2, 0.5, 0.2, true, 0.76, waveSign);
   } else if (base === 'NE') {
     const backDir = -fSign;
-    g.squircle(hpx - 0.5 * fSign, hpy - 0.6, 11.2, 6.0, p.hairMid, 2.9);
-    g.squircle(hpx - 0.6 * fSign, hpy - 1.4, 9.6, 4.4, p.hairLit, 2.8);
-    // Cohesive, lush wavy back-of-head hair draping cleanly down the cape above the cream hem
-    drawWavyRedHairLock(g, hpx + backDir * 1.2, hpy - 1.2, hpx + backDir * 3.0, hpy + 22.0 + bob, 5.4, 0.9, 0.8, false, 0.38);
-    drawWavyRedHairLock(g, hpx + backDir * 4.2, hpy - 1.6, hpx + backDir * 7.6, hpy + 21.4 + bob, 3.8, 1.25, 0.4, false, 0.50);
-    drawWavyRedHairLock(g, hpx + backDir * 1.6, hpy - 1.8, hpx + backDir * 3.6, hpy + 23.8 + bob, 4.0, 1.15, 1.0, true, 0.52);
-    drawWavyRedHairLock(g, hpx - backDir * 1.4, hpy - 1.6, hpx - backDir * 0.6, hpy + 22.6 + bob, 3.7, 1.1, 1.5, true, 0.52);
-    drawWavyRedHairLock(g, hpx - backDir * 3.8, hpy - 1.4, hpx - backDir * 4.2, hpy + 20.2 + bob, 3.3, 1.05, 2.0, true, 0.54);
+    g.squircle(hpx - 0.6 * fSign, hpy - 1.0, 12.8, 8.2, p.hairMid, 2.9);
+    g.squircle(hpx - 0.7 * fSign, hpy - 1.8, 11.0, 6.2, p.hairLit, 2.8);
+    drawWavyRedHairLock(g, hpx + backDir * 1.4, hpy - 1.4, hpx + backDir * 3.5, hpy + 24.2 + bob, 6.0, 1.0, 0.8, false, 0.38);
+    drawWavyRedHairLock(g, hpx + backDir * 4.8, hpy - 1.8, hpx + backDir * 8.6, hpy + 23.5 + bob, 4.4, 1.4, 0.4, false, 0.50);
+    drawWavyRedHairLock(g, hpx + backDir * 1.8, hpy - 2.0, hpx + backDir * 4.1, hpy + 26.0 + bob, 4.6, 1.3, 1.0, true, 0.52);
+    drawWavyRedHairLock(g, hpx - backDir * 1.6, hpy - 1.8, hpx - backDir * 0.7, hpy + 24.8 + bob, 4.2, 1.25, 1.5, true, 0.52);
+    drawWavyRedHairLock(g, hpx - backDir * 4.3, hpy - 1.6, hpx - backDir * 4.8, hpy + 22.2 + bob, 3.8, 1.15, 2.0, true, 0.54);
   } else {
-    g.squircle(hpx, hpy - 0.6, 11.6, 6.0, p.hairMid, 2.9);
-    g.squircle(hpx, hpy - 1.4, 10.2, 4.4, p.hairLit, 2.8);
-    // Lush cohesive wavy red hair draping all the way down the back cape while keeping the cream hem clear
-    drawWavyRedHairLock(g, hpx, hpy - 1.0, hpx, hpy + 21.8 + bob, 5.6, 0.85, 1.1, false, 0.35);
-    drawWavyRedHairLock(g, hpx - 5.2, hpy - 1.5, hpx - 6.4, hpy + 20.8 + bob, 4.2, 1.2, 0.4, false, 0.48);
-    drawWavyRedHairLock(g, hpx + 5.2, hpy - 1.5, hpx + 6.4, hpy + 20.8 + bob, 4.2, 1.2, 2.0, false, 0.48);
-    drawWavyRedHairLock(g, hpx - 3.0, hpy - 1.8, hpx - 3.6, hpy + 23.0 + bob, 4.0, 1.15, 0.7, true, 0.52);
-    drawWavyRedHairLock(g, hpx + 0.5, hpy - 1.8, hpx + 0.6, hpy + 23.8 + bob, 4.1, 1.05, 1.3, true, 0.52);
-    drawWavyRedHairLock(g, hpx + 3.4, hpy - 1.8, hpx + 4.0, hpy + 22.6 + bob, 3.9, 1.15, 2.2, true, 0.52);
+    g.squircle(hpx, hpy - 1.0, 13.2, 8.2, p.hairMid, 2.9);
+    g.squircle(hpx, hpy - 1.8, 11.6, 6.2, p.hairLit, 2.8);
+    drawWavyRedHairLock(g, hpx, hpy - 1.2, hpx, hpy + 24.0 + bob, 6.2, 0.95, 1.1, false, 0.35);
+    drawWavyRedHairLock(g, hpx - 5.8, hpy - 1.7, hpx - 7.2, hpy + 23.0 + bob, 4.8, 1.35, 0.4, false, 0.48);
+    drawWavyRedHairLock(g, hpx + 5.8, hpy - 1.7, hpx + 7.2, hpy + 23.0 + bob, 4.8, 1.35, 2.0, false, 0.48);
+    drawWavyRedHairLock(g, hpx - 3.4, hpy - 2.0, hpx - 4.1, hpy + 25.2 + bob, 4.6, 1.3, 0.7, true, 0.52);
+    drawWavyRedHairLock(g, hpx + 0.6, hpy - 2.0, hpx + 0.7, hpy + 26.0 + bob, 4.7, 1.15, 1.3, true, 0.52);
+    drawWavyRedHairLock(g, hpx + 3.8, hpy - 2.0, hpx + 4.5, hpy + 24.8 + bob, 4.5, 1.3, 2.2, true, 0.52);
   }
 
-  // Tilted-back witch hat with visible shaded inner rim underneath the lifted front brim
-  drawWitchHat(fg, base, hx, hy + hTilt, hatSway, flipLookX);
+  if (!opts.deferHat) {
+    drawWitchHat(fg, base, hx, hy + hTilt, hatSway, flipLookX);
+  }
 }
 
 interface StaffHandPose {
@@ -840,49 +838,49 @@ function getMageStaffPose(
   // Canonical hand side holding staff (viewer right on S, front/right on 3/4, front side on E/W)
   const staffHxBase =
     base === 'S'
-      ? bx + 5.2
+      ? bx + 5.8
       : base === 'N'
-      ? bx - 5.2
+      ? bx - 5.8
       : base === 'E'
-      ? bx + 3.8
+      ? bx + 4.4
       : base === 'W'
-      ? bx - 3.8
-      : bx + 4.8 * fSign;
+      ? bx - 4.4
+      : bx + 5.4 * fSign;
   const freeHxBase =
     base === 'S'
-      ? bx - 4.7
+      ? bx - 5.4
       : base === 'N'
-      ? bx + 4.7
+      ? bx + 5.4
       : base === 'E'
-      ? bx - 2.4
+      ? bx - 2.8
       : base === 'W'
-      ? bx + 2.4
-      : bx - 4.0 * fSign;
+      ? bx + 2.8
+      : bx - 4.7 * fSign;
 
   const isNorth = base === 'N' || base === 'NE';
 
   if (mode === 'novaRaise' || mode === 'novaHold') {
     // Glacial Nova frames 0-3: raises the twisted staff high overhead!
-    const liftY = mode === 'novaHold' ? torsoY - 5.2 : torsoY - 4.0;
+    const liftY = mode === 'novaHold' ? torsoY - 5.8 : torsoY - 4.4;
     const raiseHx =
       base === 'S'
-        ? bx + 3.6
+        ? bx + 4.2
         : base === 'N'
-        ? bx - 3.6
+        ? bx - 4.2
         : base === 'E'
-        ? bx + 2.4
+        ? bx + 3.0
         : base === 'W'
-        ? bx - 2.4
-        : bx + 3.4 * fSign;
+        ? bx - 3.0
+        : bx + 4.0 * fSign;
     return {
       staffHx: raiseHx,
       staffHy: liftY,
       dirX: base === 'E' ? 0.12 : base === 'W' ? -0.12 : 0.05 * fSign,
       dirY: -1.0,
-      aboveLen: 4.5,
-      belowLen: 4.8,
+      aboveLen: 5.6,
+      belowLen: 5.4,
       freeHx: freeHxBase,
-      freeHy: torsoY - 2.0,
+      freeHy: torsoY - 2.2,
       staffBehind: false, // Raised high overhead so frost-blue orb shines visibly on all views!
       freeBehind: isNorth,
     };
@@ -892,23 +890,23 @@ function getMageStaffPose(
     // Glacial Nova frames 4-7: slams the staff firmly downward to the ground!
     const slamX =
       base === 'S'
-        ? bx + 4.6
+        ? bx + 5.2
         : base === 'N'
-        ? bx - 4.6
+        ? bx - 5.2
         : base === 'E'
-        ? bx + 4.5
+        ? bx + 5.0
         : base === 'W'
-        ? bx - 4.5
-        : bx + 4.9 * fSign;
+        ? bx - 5.0
+        : bx + 5.4 * fSign;
     return {
       staffHx: slamX,
-      staffHy: torsoY + 1.7,
+      staffHy: torsoY + 2.0,
       dirX: base === 'E' ? 0.22 : base === 'W' ? -0.22 : 0.14 * fSign,
       dirY: -0.98,
-      aboveLen: 5.5,
-      belowLen: 3.6,
+      aboveLen: 6.2,
+      belowLen: 4.2,
       freeHx: freeHxBase,
-      freeHy: torsoY + 1.4,
+      freeHy: torsoY + 1.6,
       staffBehind: isNorth,
       freeBehind: isNorth,
     };
@@ -916,14 +914,14 @@ function getMageStaffPose(
 
   if (mode === 'flickWindup') {
     return {
-      staffHx: staffHxBase - fwdX * 0.9,
+      staffHx: staffHxBase - fwdX * 1.0,
       staffHy: torsoY + 0.1,
       dirX: -fwdX * 0.35 + (base === 'S' ? 0.2 : base === 'N' ? -0.2 : 0),
       dirY: -0.94,
-      aboveLen: 5.3,
-      belowLen: 4.0,
+      aboveLen: 6.0,
+      belowLen: 4.5,
       freeHx: freeHxBase,
-      freeHy: torsoY + 1.2,
+      freeHy: torsoY + 1.4,
       staffBehind: isNorth,
       freeBehind: isNorth,
     };
@@ -943,14 +941,14 @@ function getMageStaffPose(
         : 0.68 * fSign;
     const flickDy = base === 'S' ? -0.45 : base === 'N' ? -0.92 : -0.62;
     return {
-      staffHx: staffHxBase + fwdX * 1.4,
+      staffHx: staffHxBase + fwdX * 1.6,
       staffHy: torsoY + 0.4 + fwdY * 0.5,
       dirX: flickDx,
       dirY: flickDy,
-      aboveLen: 5.6,
-      belowLen: 3.9,
+      aboveLen: 6.3,
+      belowLen: 4.4,
       freeHx: freeHxBase - fwdX * 0.4,
-      freeHy: torsoY + 1.4,
+      freeHy: torsoY + 1.6,
       staffBehind: isNorth,
       freeBehind: isNorth,
     };
@@ -958,55 +956,55 @@ function getMageStaffPose(
 
   if (mode === 'flickRecover') {
     return {
-      staffHx: staffHxBase + fwdX * 0.5,
-      staffHy: torsoY + 0.8,
+      staffHx: staffHxBase + fwdX * 0.6,
+      staffHy: torsoY + 0.9,
       dirX: fwdX * 0.35,
       dirY: -0.93,
-      aboveLen: 5.4,
-      belowLen: 4.0,
+      aboveLen: 6.0,
+      belowLen: 4.5,
       freeHx: freeHxBase,
-      freeHy: torsoY + 1.4,
+      freeHy: torsoY + 1.5,
       staffBehind: isNorth,
       freeBehind: isNorth,
     };
   }
 
   if (mode === 'cascade') {
-    // Fiery Cascade: staff braced slightly forward so orange flames & embers trail backward off orb
+    // Fiery Cascade: staff angled forward so orange flames & embers trail backward off orb
     const leanX =
       base === 'S'
-        ? 0.18
+        ? 0.54
         : base === 'N'
-        ? -0.18
+        ? -0.54
         : base === 'E'
-        ? 0.42
+        ? 0.60
         : base === 'W'
-        ? -0.42
-        : 0.36 * fSign;
+        ? -0.60
+        : 0.56 * fSign;
     return {
-      staffHx: staffHxBase + (base === 'E' ? 0.8 : base === 'W' ? -0.8 : 0.4 * fSign),
-      staffHy: torsoY + 0.7,
+      staffHx: staffHxBase + (base === 'E' ? 0.9 : base === 'W' ? -0.9 : 0.45 * fSign),
+      staffHy: torsoY + 0.8,
       dirX: leanX,
-      dirY: -0.92,
-      aboveLen: 5.5,
-      belowLen: 4.0,
+      dirY: -0.83,
+      aboveLen: 6.2,
+      belowLen: 4.5,
       freeHx: freeHxBase,
-      freeHy: torsoY + 1.0,
+      freeHy: torsoY + 1.2,
       staffBehind: isNorth,
       freeBehind: isNorth,
     };
   }
 
-  // Default upright idle/move stance: staff held upright beside Mage, butt resting cleanly at boot level
+  // Default angled idle/move stance: staff held diagonally at a comfortable caster angle
   return {
     staffHx: staffHxBase,
     staffHy: torsoY + 0.9,
-    dirX: base === 'S' ? 0.1 : base === 'N' ? -0.1 : base === 'E' ? 0.15 : base === 'W' ? -0.15 : 0.13 * fSign,
-    dirY: -0.99,
-    aboveLen: 5.4,
-    belowLen: 4.0,
+    dirX: base === 'S' ? 0.50 : base === 'N' ? -0.50 : base === 'E' ? 0.54 : base === 'W' ? -0.54 : 0.52 * fSign,
+    dirY: -0.86,
+    aboveLen: 6.2,
+    belowLen: 4.6,
     freeHx: freeHxBase,
-    freeHy: torsoY + 1.4,
+    freeHy: torsoY + 1.6,
     staffBehind: isNorth,
     freeBehind: isNorth,
   };
@@ -1039,14 +1037,14 @@ function drawStandingMage(
   const headDrop = drooping ? 2 : grab ? 1 : 0;
   const bx = cx + hangDx + bodySway;
 
-  const torsoY = cy + squashOffset;
-  const legTopY = torsoY + 2.2;
+  const torsoY = cy - 0.2 + squashOffset;
+  const legTopY = torsoY + 2.4;
   const orbMode: OrbMode = opts.orbMode ?? 'lavender';
 
   const staffPose = getMageStaffPose(base, bx, torsoY, opts, flipLookX);
-  const shLeftX = base === 'E' || base === 'W' ? bx - 0.5 : bx - 3.5;
-  const shRightX = base === 'E' || base === 'W' ? bx + 0.5 : bx + 3.5;
-  const shY = torsoY - 1.0;
+  const shLeftX = base === 'E' || base === 'W' ? bx - 0.7 : bx - 4.2;
+  const shRightX = base === 'E' || base === 'W' ? bx + 0.7 : bx + 4.2;
+  const shY = torsoY - 1.2;
 
   const staffIsViewerLeft = staffPose.staffHx <= bx;
   const staffShX = staffIsViewerLeft ? shLeftX : shRightX;
@@ -1055,9 +1053,9 @@ function drawStandingMage(
   const isNorthView = base === 'N' || base === 'NE';
   const outSign = base === 'E' ? 1 : base === 'W' ? -1 : leftOnViewerLeft ? 1 : -1;
   const grabOffShX =
-    base === 'E' ? bx + 0.5 : base === 'W' ? bx - 0.5 : leftOnViewerLeft ? bx + 3.5 : bx - 3.5;
+    base === 'E' ? bx + 0.7 : base === 'W' ? bx - 0.7 : leftOnViewerLeft ? bx + 4.2 : bx - 4.2;
   const grabOffHandX = grabOffShX + legSwing * 1.25 + outSign * 0.7;
-  const grabOffHandY = cy + 3.8;
+  const grabOffHandY = cy + 4.2;
   const grabStaffHx = grabOffHandX + outSign * 0.2 + sw * 0.45;
   const grabStaffHy = grabOffHandY + 0.35;
 
@@ -1069,165 +1067,144 @@ function drawStandingMage(
   // 1. LONG WAVY RED HAIR FLOWING BEHIND TORSO
   drawBackHairBehindTorso(fg, base, bx, torsoY, cloakShift, hairBob, flipLookX);
 
-  // 2. BACK-LAYER ARMS / TWISTED STAFF (drawn before feet & body in N/NE/NW)
-  if (grab && isNorthView) {
-    drawMageArm(fg, grabOffShX, shY, grabOffHandX, grabOffHandY, outSign * 0.35, true, 'dangle');
-    trackedOrb = drawTwistedMageStaff(
-      fg,
-      grabStaffHx,
-      grabStaffHy,
-      outSign * 0.65 + sw * 0.45,
-      0.76,
-      4.8,
-      3.5,
-      orbMode,
-      true
-    );
-  } else if (opts.armsUp && isNorthView) {
-    drawMageArm(fg, bx - 3.5, shY, bx - 5.1, torsoY - 6.3, -0.5, true);
-    drawMageArm(fg, bx + 3.5, shY, bx + 5.1, torsoY - 6.3, 0.5, true);
-    trackedOrb = drawTwistedMageStaff(fg, bx + 5.1, torsoY - 6.3, 0.45, -0.88, 4.5, 3.8, orbMode, true);
-  } else if (!grab && !opts.armsUp) {
-    if (staffPose.staffBehind) {
-      drawMageArm(fg, staffShX, shY, staffPose.staffHx, staffPose.staffHy, staffIsViewerLeft ? -0.45 : 0.45, true);
-      trackedOrb = drawTwistedMageStaff(
-        fg,
-        staffPose.staffHx,
-        staffPose.staffHy,
-        staffPose.dirX,
-        staffPose.dirY,
-        staffPose.aboveLen,
-        staffPose.belowLen,
-        orbMode,
-        true
-      );
-    }
-    if (staffPose.freeBehind) {
-      drawMageArm(fg, freeShX, shY, staffPose.freeHx, staffPose.freeHy, staffIsViewerLeft ? 0.45 : -0.45, true);
-    }
-  }
+  // 2. BACK-LAYER ARMS / TWISTED STAFF (skipped when hair must stay strictly behind the hands)
 
   // 3. SLIM TIGHTS & CUFFED BROWN BOOTS (Knight/Archer 2-unit leg & boot proportions)
   if (opts.dangling) {
-    const legEnd = grab ? 5 : 6;
+    const legEnd = grab ? 6.0 : 7.2;
     if (base === 'S' || base === 'N') {
-      fg.rect(bx - 3 + legSwing, cy + 3, 2, legEnd - 2.3, p.purpleDark);
-      fg.rect(bx - 3 + legSwing, cy + legEnd - 0.6, 2, 0.7, p.bootCuff);
-      fg.rect(bx - 3 + legSwing, cy + legEnd, 2, 1.3, p.bootDark);
-      fg.rect(bx + 2 + legSwing, cy + 3, 2, legEnd - 2.3, p.purpleDeep);
-      fg.rect(bx + 2 + legSwing, cy + legEnd - 0.6, 2, 0.7, p.bootCuff);
-      fg.rect(bx + 2 + legSwing, cy + legEnd, 2, 1.3, p.bootDark);
+      fg.rect(bx - 3.4 + legSwing, cy + 3, 2.2, legEnd - 2.2, p.purpleDark);
+      fg.rect(bx - 3.4 + legSwing, cy + legEnd - 0.6, 2.2, 0.7, p.bootCuff);
+      fg.rect(bx - 3.4 + legSwing, cy + legEnd, 2.4, 1.3, p.bootDark);
+      fg.rect(bx + 2.0 + legSwing, cy + 3, 2.2, legEnd - 2.2, p.purpleDeep);
+      fg.rect(bx + 2.0 + legSwing, cy + legEnd - 0.6, 2.2, 0.7, p.bootCuff);
+      fg.rect(bx + 2.0 + legSwing, cy + legEnd, 2.4, 1.3, p.bootDark);
     } else if (base === 'W') {
-      fg.rect(bx + legSwing, cy + 3, 2, legEnd - 2.3, p.purpleDeep);
-      fg.rect(bx + legSwing, cy + legEnd, 2, 1.3, p.bootDark);
-      fg.rect(bx - 3 + legSwing, cy + 3, 2, legEnd - 2.3, p.purpleDark);
-      fg.rect(bx - 3 + legSwing, cy + legEnd - 0.6, 2, 0.7, p.bootCuff);
-      fg.rect(bx - 3 + legSwing, cy + legEnd, 2, 1.3, p.bootMid);
+      fg.rect(bx + legSwing, cy + 3, 2.2, legEnd - 2.2, p.purpleDeep);
+      fg.rect(bx + legSwing, cy + legEnd, 2.4, 1.3, p.bootDark);
+      fg.rect(bx - 3.4 + legSwing, cy + 3, 2.2, legEnd - 2.2, p.purpleDark);
+      fg.rect(bx - 3.4 + legSwing, cy + legEnd - 0.6, 2.2, 0.7, p.bootCuff);
+      fg.rect(bx - 3.4 + legSwing, cy + legEnd, 2.4, 1.3, p.bootMid);
     } else {
-      fg.rect(bx - 2 + legSwing, cy + 3, 2, legEnd - 2.3, p.purpleDeep);
-      fg.rect(bx - 2 + legSwing, cy + legEnd, 2, 1.3, p.bootDark);
-      fg.rect(bx + 1 + legSwing, cy + 3, 2, legEnd - 2.3, p.purpleDark);
-      fg.rect(bx + 1 + legSwing, cy + legEnd - 0.6, 2, 0.7, p.bootCuff);
-      fg.rect(bx + 1 + legSwing, cy + legEnd, 2, 1.3, p.bootMid);
+      fg.rect(bx - 2.4 + legSwing, cy + 3, 2.2, legEnd - 2.2, p.purpleDeep);
+      fg.rect(bx - 2.4 + legSwing, cy + legEnd, 2.4, 1.3, p.bootDark);
+      fg.rect(bx + 1.2 + legSwing, cy + 3, 2.2, legEnd - 2.2, p.purpleDark);
+      fg.rect(bx + 1.2 + legSwing, cy + legEnd - 0.6, 2.2, 0.7, p.bootCuff);
+      fg.rect(bx + 1.2 + legSwing, cy + legEnd, 2.4, 1.3, p.bootMid);
     }
   } else if (opts.squash) {
-    fg.rect(bx - 3.5, legTopY, 2, 1.8, p.purpleDark);
-    fg.rect(bx - 3.5, legTopY + 1.3, 2, 0.6, p.bootCuff);
-    fg.rect(bx - 3.5, legTopY + 1.8, 2, 1.2, p.bootMid);
-    fg.rect(bx + 1.8, legTopY, 2, 1.8, p.purpleDeep);
-    fg.rect(bx + 1.8, legTopY + 1.3, 2, 0.6, p.bootCuff);
-    fg.rect(bx + 1.8, legTopY + 1.8, 2, 1.2, p.bootDark);
+    fg.rect(bx - 3.6, legTopY, 2.2, 2.2, p.purpleDark);
+    fg.rect(bx - 3.6, legTopY + 1.6, 2.2, 0.7, p.bootCuff);
+    fg.rect(bx - 3.6, legTopY + 2.2, 2.4, 1.3, p.bootMid);
+    fg.rect(bx + 1.8, legTopY, 2.2, 2.2, p.purpleDeep);
+    fg.rect(bx + 1.8, legTopY + 1.6, 2.2, 0.7, p.bootCuff);
+    fg.rect(bx + 1.8, legTopY + 2.2, 2.4, 1.3, p.bootDark);
   } else if (base === 'S' || base === 'N') {
-    const lFootY = Math.min(26.4, legTopY + 2.8 + Math.min(0, legL));
-    const rFootY = Math.min(26.4, legTopY + 2.8 + Math.min(0, legR));
-    fg.rect(bx - 3, legTopY, 2, Math.max(1.5, lFootY - legTopY - 0.9), p.purpleDark);
-    fg.rect(bx - 3, lFootY - 1.1, 2, 0.7, p.bootCuff);
-    fg.rect(bx - 3, lFootY - 0.5, 2, 1.3, p.bootMid);
+    const lFootY = Math.min(27.0, legTopY + 4.2 + Math.min(0, legL));
+    const rFootY = Math.min(27.0, legTopY + 4.2 + Math.min(0, legR));
+    fg.rect(bx - 3.4, legTopY, 2.2, Math.max(1.5, lFootY - legTopY - 1.2), p.purpleDark);
+    fg.rect(bx - 3.4, lFootY - 1.3, 2.2, 0.7, p.bootCuff);
+    fg.rect(bx - 3.4, lFootY - 0.6, 2.4, 1.2, p.bootMid);
+    fg.set(bx - 3.4, lFootY + 0.3, p.bootLit);
 
-    fg.rect(bx + 2, legTopY, 2, Math.max(1.5, rFootY - legTopY - 0.9), p.purpleDeep);
-    fg.rect(bx + 2, rFootY - 1.1, 2, 0.7, p.bootCuff);
-    fg.rect(bx + 2, rFootY - 0.5, 2, 1.3, p.bootDark);
+    fg.rect(bx + 1.8, legTopY, 2.2, Math.max(1.5, rFootY - legTopY - 1.2), p.purpleDeep);
+    fg.rect(bx + 1.8, rFootY - 1.3, 2.2, 0.7, p.bootCuff);
+    fg.rect(bx + 1.8, rFootY - 0.6, 2.4, 1.2, p.bootDark);
   } else if (base === 'W') {
-    const lx = bx - 3 + legL;
-    const rx = bx + legR;
-    fg.rect(rx, legTopY, 2, 2.0, p.purpleDeep);
-    fg.rect(rx, legTopY + 1.7, 2, 1.3, p.bootDark);
-    fg.rect(lx, legTopY, 2, 2.0, p.purpleDark);
-    fg.rect(lx, legTopY + 1.2, 2, 0.6, p.bootCuff);
-    fg.rect(lx, legTopY + 1.7, 2, 1.3, p.bootMid);
-    fg.set(lx - 0.6, legTopY + 2.5, p.bootLit);
+    const lFootY = Math.min(27.0, legTopY + 4.2 + Math.min(0, legL));
+    const rFootY = Math.min(27.0, legTopY + 4.2 + Math.min(0, legR));
+    const lx = bx - 3.2 + legL;
+    const rx = bx + 0.8 + legR;
+    fg.rect(rx, legTopY, 2.2, Math.max(1.5, rFootY - legTopY - 1.2), p.purpleDeep);
+    fg.rect(rx, rFootY - 1.3, 2.2, 0.7, p.bootCuff);
+    fg.rect(rx, rFootY - 0.6, 2.3, 1.2, p.bootDark);
+
+    fg.rect(lx, legTopY, 2.2, Math.max(1.5, lFootY - legTopY - 1.2), p.purpleDark);
+    fg.rect(lx, lFootY - 1.3, 2.2, 0.7, p.bootCuff);
+    fg.rect(lx, lFootY - 0.6, 2.4, 1.2, p.bootMid);
+    fg.set(lx - 0.5, lFootY + 0.2, p.bootLit);
   } else {
-    const lx = bx - 2 + legL;
-    const rx = bx + 1 + legR;
-    fg.rect(lx, legTopY, 2, 2.0, p.purpleDeep);
-    fg.rect(lx, legTopY + 1.7, 2, 1.3, p.bootDark);
-    fg.rect(rx, legTopY, 2, 2.0, p.purpleDark);
-    fg.rect(rx, legTopY + 1.2, 2, 0.6, p.bootCuff);
-    fg.rect(rx, legTopY + 1.7, 2, 1.3, p.bootMid);
-    fg.set(rx + 1.6, legTopY + 2.5, p.bootLit);
+    const lFootY = Math.min(27.0, legTopY + 4.2 + Math.min(0, legL));
+    const rFootY = Math.min(27.0, legTopY + 4.2 + Math.min(0, legR));
+    const lx = bx - 2.8 + legL;
+    const rx = bx + 1.2 + legR;
+    fg.rect(lx, legTopY, 2.2, Math.max(1.5, lFootY - legTopY - 1.2), p.purpleDeep);
+    fg.rect(lx, lFootY - 1.3, 2.2, 0.7, p.bootCuff);
+    fg.rect(lx, lFootY - 0.6, 2.3, 1.2, p.bootDark);
+
+    fg.rect(rx, legTopY, 2.2, Math.max(1.5, rFootY - legTopY - 1.2), p.purpleDark);
+    fg.rect(rx, rFootY - 1.3, 2.2, 0.7, p.bootCuff);
+    fg.rect(rx, rFootY - 0.6, 2.4, 1.2, p.bootMid);
+    fg.set(rx + 1.8, rFootY + 0.2, p.bootLit);
   }
 
-  // 4. COMPACT CHIBI PURPLE ROBE WITH CRISP CREAM TRIM, BROWN BELT & PURPLE COLLAR
-  const robeH = opts.squash ? 2.4 : opts.stretch ? 3.0 : 2.7;
+  // 4. GRAND FLOWING WIZARD ROBE WITH CRISP CREAM TRIM, WIDE LEATHER WAISTBELT & FITTED COLLAR
+  const robeH = opts.squash ? 2.8 : opts.stretch ? 3.8 : 3.5;
   if (base === 'S' || base === 'N') {
-    const robeW = opts.squash ? 4.8 : 4.3;
-    fg.ellipse(bx, torsoY + 0.25, robeW, robeH, p.purpleDark);
-    fg.ellipse(bx, torsoY - 0.05, robeW - 0.3, robeH - 0.2, p.purpleMid);
-    fg.ellipse(bx - 0.5, torsoY - 0.55, robeW - 1.5, robeH - 1.1, p.purpleLit);
-    // Crisp 1px cream trim right at bottom edge of robe hem
-    g.line(fg.sx(bx - robeW + 0.9), fg.sy(torsoY + 2.7), fg.sx(bx + robeW - 0.9), fg.sy(torsoY + 2.7), p.creamLit);
+    const robeW = opts.squash ? 6.2 : 5.5;
+    fg.ellipse(bx, torsoY + 0.35, robeW, robeH, p.purpleDark);
+    fg.ellipse(bx, torsoY - 0.05, robeW - 0.4, robeH - 0.3, p.purpleMid);
+    fg.ellipse(bx - 0.6, torsoY - 0.65, robeW - 1.8, robeH - 1.3, p.purpleLit);
+    // Crisp 2px cream trim right at bottom edge of robe hem
+    g.line(fg.sx(bx - robeW + 0.9), fg.sy(torsoY + 3.4), fg.sx(bx + robeW - 0.9), fg.sy(torsoY + 3.4), p.creamLit);
+    g.line(fg.sx(bx - robeW + 1.2), fg.sy(torsoY + 3.7), fg.sx(bx + robeW - 1.2), fg.sy(torsoY + 3.7), p.creamMid);
     if (base === 'S') {
-      // Crisp 1px cream V-neck trim & subtle front robe seam
-      g.line(fg.sx(bx - 1.5), fg.sy(torsoY - 1.6), fg.sx(bx), fg.sy(torsoY - 0.3), p.creamLit);
-      g.line(fg.sx(bx + 1.5), fg.sy(torsoY - 1.6), fg.sx(bx), fg.sy(torsoY - 0.3), p.creamLit);
-      g.line(fg.sx(bx), fg.sy(torsoY - 0.2), fg.sx(bx), fg.sy(torsoY + 2.65), p.creamMid);
+      // Crisp cream V-neck trim & subtle front robe seam
+      g.line(fg.sx(bx - 1.8), fg.sy(torsoY - 1.8), fg.sx(bx), fg.sy(torsoY - 0.2), p.creamLit);
+      g.line(fg.sx(bx + 1.8), fg.sy(torsoY - 1.8), fg.sx(bx), fg.sy(torsoY - 0.2), p.creamLit);
+      g.line(fg.sx(bx), fg.sy(torsoY - 0.1), fg.sx(bx), fg.sy(torsoY + 3.35), p.creamMid);
     }
-    // Brown belt wrapping around purple robe waist (S and N)
-    fg.rect(bx - 3.9, torsoY + 1.12, 7.8, 1.05, p.beltLit);
-    fg.rect(bx - 3.8, torsoY + 1.75, 7.6, 0.35, p.beltDark);
+    // Wide brown belt wrapping around purple robe waist (S and N)
+    fg.rect(bx - 5.0, torsoY + 1.2, 10.0, 1.2, p.beltLit);
+    fg.rect(bx - 4.9, torsoY + 1.9, 9.8, 0.4, p.beltDark);
     if (base === 'S') {
-      fg.rect(bx - 0.65, torsoY + 1.12, 1.3, 0.95, p.goldDark);
-      fg.rect(bx - 0.35, torsoY + 1.32, 0.7, 0.55, p.goldLit);
+      fg.rect(bx - 0.9, torsoY + 1.2, 1.8, 1.15, p.goldDark);
+      fg.rect(bx - 0.5, torsoY + 1.4, 1.0, 0.75, p.goldLit);
     }
   } else if (base === 'SE' || base === 'NE') {
     const fSign = flipLookX ? -1 : 1;
-    fg.ellipse(bx, torsoY + 0.25, 4.1, robeH, p.purpleDark);
-    fg.ellipse(bx + 0.3 * fSign, torsoY - 0.05, 3.8, robeH - 0.2, p.purpleMid);
-    fg.ellipse(bx - 0.2 * fSign, torsoY - 0.55, 2.7, 1.6, p.purpleLit);
-    g.line(fg.sx(bx - 3.2), fg.sy(torsoY + 2.7), fg.sx(bx + 3.2), fg.sy(torsoY + 2.7), p.creamLit);
+    const robeW = opts.squash ? 5.6 : 4.9;
+    fg.ellipse(bx, torsoY + 0.35, robeW, robeH, p.purpleDark);
+    fg.ellipse(bx + 0.4 * fSign, torsoY - 0.05, robeW - 0.4, robeH - 0.3, p.purpleMid);
+    fg.ellipse(bx - 0.3 * fSign, torsoY - 0.65, robeW - 1.6, robeH - 1.3, p.purpleLit);
+    g.line(fg.sx(bx - robeW + 0.8), fg.sy(torsoY + 3.4), fg.sx(bx + robeW - 0.8), fg.sy(torsoY + 3.4), p.creamLit);
+    g.line(fg.sx(bx - robeW + 1.1), fg.sy(torsoY + 3.7), fg.sx(bx + robeW - 1.1), fg.sy(torsoY + 3.7), p.creamMid);
     if (base === 'SE') {
-      g.line(fg.sx(bx + 1.2 * fSign), fg.sy(torsoY - 1.3), fg.sx(bx + 1.4 * fSign), fg.sy(torsoY + 2.65), p.creamMid);
+      g.line(fg.sx(bx + 1.5 * fSign), fg.sy(torsoY - 1.4), fg.sx(bx + 1.7 * fSign), fg.sy(torsoY + 3.35), p.creamMid);
     }
-    fg.rect(bx - 3.5, torsoY + 1.12, 7.0, 1.05, p.beltLit);
-    fg.rect(bx - 3.4, torsoY + 1.75, 6.8, 0.35, p.beltDark);
+    fg.rect(bx - 4.4, torsoY + 1.2, 8.8, 1.2, p.beltLit);
+    fg.rect(bx - 4.3, torsoY + 1.9, 8.6, 0.4, p.beltDark);
     if (base === 'SE') {
-      fg.rect(bx + 0.75 * fSign, torsoY + 1.12, 1.2, 0.95, p.goldDark);
-      fg.rect(bx + 1.05 * fSign, torsoY + 1.32, 0.65, 0.55, p.goldLit);
+      fg.rect(bx + 0.9 * fSign, torsoY + 1.2, 1.5, 1.15, p.goldDark);
+      fg.rect(bx + 1.2 * fSign, torsoY + 1.4, 0.8, 0.75, p.goldLit);
     }
   } else {
     const pDir = base === 'E' ? 1 : -1;
-    fg.ellipse(bx, torsoY + 0.25, 3.5, robeH, p.purpleDark);
-    fg.ellipse(bx + 0.3 * pDir, torsoY - 0.05, 3.2, robeH - 0.2, p.purpleMid);
-    fg.ellipse(bx + 0.2 * pDir, torsoY - 0.55, 2.3, 1.6, p.purpleLit);
-    g.line(fg.sx(bx - 2.9), fg.sy(torsoY + 2.7), fg.sx(bx + 2.9), fg.sy(torsoY + 2.7), p.creamLit);
+    const robeW = opts.squash ? 5.0 : 4.4;
+    fg.ellipse(bx, torsoY + 0.35, robeW, robeH, p.purpleDark);
+    fg.ellipse(bx + 0.4 * pDir, torsoY - 0.05, robeW - 0.4, robeH - 0.3, p.purpleMid);
+    fg.ellipse(bx + 0.3 * pDir, torsoY - 0.65, robeW - 1.6, robeH - 1.3, p.purpleLit);
+    g.line(fg.sx(bx - robeW + 0.8), fg.sy(torsoY + 3.4), fg.sx(bx + robeW - 0.8), fg.sy(torsoY + 3.4), p.creamLit);
+    g.line(fg.sx(bx - robeW + 1.1), fg.sy(torsoY + 3.7), fg.sx(bx + robeW - 1.1), fg.sy(torsoY + 3.7), p.creamMid);
     if (base === 'E' || base === 'W') {
-      g.line(fg.sx(bx + 2.2 * pDir), fg.sy(torsoY - 1.1), fg.sx(bx + 2.3 * pDir), fg.sy(torsoY + 2.65), p.creamMid);
+      g.line(fg.sx(bx + 2.5 * pDir), fg.sy(torsoY - 1.2), fg.sx(bx + 2.6 * pDir), fg.sy(torsoY + 3.35), p.creamMid);
     }
-    fg.rect(bx - 3.1, torsoY + 1.12, 6.2, 1.05, p.beltLit);
-    fg.rect(bx - 3.0, torsoY + 1.75, 6.0, 0.35, p.beltDark);
+    fg.rect(bx - 3.8, torsoY + 1.2, 7.6, 1.2, p.beltLit);
+    fg.rect(bx - 3.7, torsoY + 1.9, 7.4, 0.4, p.beltDark);
   }
 
   // Fitted purple robe collar (no cape)
-  const collarY = torsoY - 1.9 + stretchOffset * 0.5;
-  fg.ellipse(bx, collarY, base === 'E' || base === 'W' ? 3.0 : 3.6, 0.95, p.purpleDark);
-  fg.ellipse(bx, collarY - 0.15, base === 'E' || base === 'W' ? 2.4 : 3.0, 0.65, p.purpleMid);
+  const collarY = torsoY - 2.1 + stretchOffset * 0.5;
+  fg.ellipse(bx, collarY, base === 'E' || base === 'W' ? 3.6 : 4.4, 1.15, p.purpleDark);
+  fg.ellipse(bx, collarY - 0.2, base === 'E' || base === 'W' ? 3.0 : 3.7, 0.85, p.purpleMid);
 
-  // 5. LONG WAVY RED HAIR + FACE + PROPORTIONAL PURPLE WITCH HAT
-  const headY = torsoY - 5.75 + stretchOffset + headDrop;
+  // 5. LONG WAVY RED HAIR + FACE (+ HAT ON FRONT/SIDE VIEWS)
+  const headY = torsoY - 5.9 + stretchOffset + headDrop;
   const hTilt = opts.faceMood === 'surprised' || opts.faceMood === 'scared' ? -1 : drooping ? 1 : 0;
-  drawMageHead(fg, base, bx, headY, hTilt, hairBob, hatSway, opts, flipLookX);
+  const deferHat = isNorthView;
+  drawMageHead(fg, base, bx, headY, hTilt, hairBob, hatSway, { ...opts, deferHat }, flipLookX);
 
-  // 6. FOREGROUND ARMS & TWISTED WOODEN STAFF
+  // 6. FOREGROUND ARMS, HANDS & TWISTED WOODEN STAFF (drawn AFTER all hair so hands always render in front of hair)
   if (grab) {
     const handY = Math.max(1, cy - 15);
     const handX =
@@ -1236,45 +1213,79 @@ function drawStandingMage(
         : base === 'W'
         ? cx + 1
         : leftOnViewerLeft
-        ? cx + hangDx - 4.5
-        : cx + hangDx + 4.5;
+        ? cx + hangDx - 5.4
+        : cx + hangDx + 5.4;
     const grabShoulderX =
-      base === 'E' ? bx - 0.5 : base === 'W' ? bx + 0.5 : leftOnViewerLeft ? bx - 3.5 : bx + 3.5;
+      base === 'E' ? bx - 0.7 : base === 'W' ? bx + 0.7 : leftOnViewerLeft ? bx - 4.2 : bx + 4.2;
     drawMageArm(fg, grabShoulderX, shY - 0.5, handX, handY, 0, base === 'E', 'grab');
 
-    if (!isNorthView) {
-      drawMageArm(fg, grabOffShX, shY, grabOffHandX, grabOffHandY, outSign * 0.35, false, 'dangle');
-      trackedOrb = drawTwistedMageStaff(
-        fg,
-        grabStaffHx,
-        grabStaffHy,
-        outSign * 0.65 + sw * 0.45,
-        0.76,
-        4.8,
-        3.5,
-        orbMode,
-        false
-      );
-    }
+    drawMageArm(fg, grabOffShX, shY, grabOffHandX, grabOffHandY, outSign * 0.35, isNorthView, 'dangle');
+    trackedOrb = drawTwistedMageStaff(
+      fg,
+      grabStaffHx,
+      grabStaffHy,
+      outSign * 0.65 + sw * 0.45,
+      0.76,
+      5.4,
+      3.9,
+      orbMode,
+      isNorthView
+    );
   } else if (opts.armsUp) {
-    if (!isNorthView) {
-      drawMageArm(fg, bx - 3.5, shY, bx - 5.1, torsoY - 6.3, -0.5, false);
-      drawMageArm(fg, bx + 3.5, shY, bx + 5.1, torsoY - 6.3, 0.5, false);
-      trackedOrb = drawTwistedMageStaff(fg, bx + 5.1, torsoY - 6.3, 0.45, -0.88, 4.5, 3.8, orbMode, false);
-    }
+    drawMageArm(fg, bx - 4.2, shY, bx - 5.8, torsoY - 6.8, -0.5, isNorthView);
+    drawMageArm(fg, bx + 4.2, shY, bx + 5.8, torsoY - 6.8, 0.5, isNorthView);
+    trackedOrb = drawTwistedMageStaff(fg, bx + 5.8, torsoY - 6.8, 0.45, -0.88, 5.2, 4.2, orbMode, isNorthView);
   } else {
-    if (!staffPose.staffBehind) {
-      const staffShaded =
-        base === 'SE' && ((staffIsViewerLeft && flipLookX) || (!staffIsViewerLeft && !flipLookX));
-      drawMageArm(
-        fg,
-        staffShX,
-        shY,
-        staffPose.staffHx,
-        staffPose.staffHy,
-        staffIsViewerLeft ? -0.45 : 0.45,
-        staffShaded
-      );
+    const staffShaded =
+      isNorthView ||
+      (base === 'SE' && ((staffIsViewerLeft && flipLookX) || (!staffIsViewerLeft && !flipLookX)));
+    drawMageArm(
+      fg,
+      staffShX,
+      shY,
+      staffPose.staffHx,
+      staffPose.staffHy,
+      staffIsViewerLeft ? -0.45 : 0.45,
+      staffShaded
+    );
+    trackedOrb = drawTwistedMageStaff(
+      fg,
+      staffPose.staffHx,
+      staffPose.staffHy,
+      staffPose.dirX,
+      staffPose.dirY,
+      staffPose.aboveLen,
+      staffPose.belowLen,
+      orbMode,
+      staffShaded
+    );
+
+    const freeShaded =
+      isNorthView ||
+      (base === 'SE' && ((!staffIsViewerLeft && flipLookX) || (staffIsViewerLeft && !flipLookX)));
+    drawMageArm(
+      fg,
+      freeShX,
+      shY,
+      staffPose.freeHx,
+      staffPose.freeHy,
+      staffIsViewerLeft ? 0.45 : -0.45,
+      freeShaded
+    );
+  }
+
+  // On back views (N, NE, NW), draw the witch hat over head & nape after side hands unless arms are raised overhead
+  if (deferHat && !opts.armsUp && opts.staffMode !== 'novaRaise' && opts.staffMode !== 'novaHold') {
+    drawWitchHat(fg, base, bx, headY + hTilt, hatSway, flipLookX);
+  } else if (deferHat && (opts.armsUp || opts.staffMode === 'novaRaise' || opts.staffMode === 'novaHold')) {
+    drawWitchHat(fg, base, bx, headY + hTilt, hatSway, flipLookX);
+    // Re-draw raised staff & hands above the hat crown when raised overhead
+    if (opts.armsUp) {
+      drawMageArm(fg, bx - 4.2, shY, bx - 5.8, torsoY - 6.8, -0.5, true);
+      drawMageArm(fg, bx + 4.2, shY, bx + 5.8, torsoY - 6.8, 0.5, true);
+      trackedOrb = drawTwistedMageStaff(fg, bx + 5.8, torsoY - 6.8, 0.45, -0.88, 5.2, 4.2, orbMode, true);
+    } else {
+      drawMageArm(fg, staffShX, shY, staffPose.staffHx, staffPose.staffHy, staffIsViewerLeft ? -0.45 : 0.45, false);
       trackedOrb = drawTwistedMageStaff(
         fg,
         staffPose.staffHx,
@@ -1284,20 +1295,7 @@ function drawStandingMage(
         staffPose.aboveLen,
         staffPose.belowLen,
         orbMode,
-        staffShaded
-      );
-    }
-    if (!staffPose.freeBehind) {
-      const freeShaded =
-        base === 'SE' && ((!staffIsViewerLeft && flipLookX) || (staffIsViewerLeft && !flipLookX));
-      drawMageArm(
-        fg,
-        freeShX,
-        shY,
-        staffPose.freeHx,
-        staffPose.freeHy,
-        staffIsViewerLeft ? 0.45 : -0.45,
-        freeShaded
+        false
       );
     }
   }
@@ -1329,7 +1327,7 @@ export function drawMageDirectional(
   let offX = 0;
   let offY = 0;
   let whiteFlash = false;
-  let shadowRx = 5.6;
+  let shadowRx = 7.0;
   let shadowAlpha = 88;
   let showSuperHoverGlow = false;
   const pose: MagePoseOpts = {};
@@ -1357,45 +1355,45 @@ export function drawMageDirectional(
       offX = -3;
       offY = 1;
       pose.squash = true;
-      shadowRx = 6.6;
+      shadowRx = 8.0;
       shadowAlpha = 88;
     } else if (frame === 1) {
       offX = -2;
       offY = -1;
       pose.stretch = true;
-      shadowRx = 5.0;
+      shadowRx = 6.4;
       shadowAlpha = 68;
     } else if (frame === 2) {
       offX = -0.5;
       offY = -3.2;
       pose.stretch = true;
       pose.dangling = true;
-      shadowRx = 4.0;
+      shadowRx = 5.2;
       shadowAlpha = 48;
     } else if (frame === 3) {
       offX = 1.2;
       offY = -4.2;
       pose.stretch = true;
       pose.dangling = true;
-      shadowRx = 3.4;
+      shadowRx = 4.6;
       shadowAlpha = 36;
     } else if (frame === 4) {
       offX = 2.0;
       offY = -1.6;
       pose.dangling = true;
-      shadowRx = 5.0;
+      shadowRx = 6.4;
       shadowAlpha = 65;
     } else if (frame === 5) {
       offX = 2.4;
       offY = 1.8;
       pose.squash = true;
-      shadowRx = 7.4;
+      shadowRx = 8.8;
       shadowAlpha = 98;
     } else if (frame === 6) {
       offX = 3;
       offY = -0.8;
       pose.stretch = true;
-      shadowRx = 5.8;
+      shadowRx = 7.2;
       shadowAlpha = 78;
     } else {
       offX = 3;
@@ -1432,14 +1430,14 @@ export function drawMageDirectional(
       pose.squash = true;
       pose.staffMode = 'novaRaise';
       pose.hatSway = -0.2;
-      shadowRx = 6.2;
+      shadowRx = 7.8;
       shadowAlpha = 96;
     } else if (frame === 1) {
       offY = -1.1;
       pose.stretch = true;
       pose.staffMode = 'novaRaise';
       pose.hatSway = -0.35;
-      shadowRx = 5.1;
+      shadowRx = 6.5;
       shadowAlpha = 74;
     } else if (frame === 2) {
       offY = -2.4;
@@ -1447,7 +1445,7 @@ export function drawMageDirectional(
       pose.staffMode = 'novaHold';
       pose.hatSway = -0.4;
       pose.cloakSway = 0.55;
-      shadowRx = 4.4;
+      shadowRx = 5.6;
       shadowAlpha = 56;
     } else if (frame >= 3 && frame <= 8) {
       const hoverFloat = [0, 0, 0, -3.1, -3.4, -3.2, -3.45, -3.25, -2.9][frame];
@@ -1456,14 +1454,14 @@ export function drawMageDirectional(
       pose.stretch = frame <= 5;
       pose.hatSway = frame % 2 === 0 ? -0.45 : -0.18;
       pose.cloakSway = 0.65;
-      shadowRx = 4.0;
+      shadowRx = 5.2;
       shadowAlpha = 46;
     } else if (frame === 9) {
       offY = -1.1;
       pose.staffMode = 'upright';
       pose.hatSway = 0.25;
       pose.cloakSway = 0.6;
-      shadowRx = 5.1;
+      shadowRx = 6.5;
       shadowAlpha = 72;
     } else if (frame === 10) {
       offY = 0.75;
@@ -1471,7 +1469,7 @@ export function drawMageDirectional(
       pose.staffMode = 'upright';
       pose.hatSway = 0.35;
       pose.cloakSway = 0.45;
-      shadowRx = 6.5;
+      shadowRx = 8.2;
       shadowAlpha = 98;
     } else {
       offY = 0;
@@ -1506,7 +1504,7 @@ export function drawMageDirectional(
     if (frame === 0) {
       offY = 1;
       pose.squash = true;
-      shadowRx = 6.8;
+      shadowRx = 8.2;
       shadowAlpha = 98;
     } else if (frame === 1) {
       offY = -0.4;
@@ -1516,14 +1514,14 @@ export function drawMageDirectional(
       pose.stretch = true;
       pose.oneHandGrab = true;
       pose.faceMood = 'surprised';
-      shadowRx = 5.2;
+      shadowRx = 6.6;
       shadowAlpha = 78;
     } else if (frame === 3) {
       offY = -1.8;
       pose.stretch = true;
       pose.oneHandGrab = true;
       pose.faceMood = 'surprised';
-      shadowRx = 4.8;
+      shadowRx = 6.0;
       shadowAlpha = 70;
     } else if (frame === 4) {
       offY = -2.2;
@@ -1531,28 +1529,28 @@ export function drawMageDirectional(
       pose.oneHandGrab = true;
       pose.dangleSway = -1;
       pose.faceMood = 'surprised';
-      shadowRx = 4.4;
+      shadowRx = 5.5;
       shadowAlpha = 65;
     } else if (frame === 5) {
       offY = -2.8;
       pose.dangling = true;
       pose.oneHandGrab = true;
       pose.dangleSway = 1;
-      shadowRx = 3.8;
+      shadowRx = 4.8;
       shadowAlpha = 52;
     } else if (frame === 6) {
       offY = -3;
       pose.dangling = true;
       pose.oneHandGrab = true;
       pose.dangleSway = -0.5;
-      shadowRx = 3.5;
+      shadowRx = 4.4;
       shadowAlpha = 46;
     } else if (frame === 7) {
       offY = -3;
       pose.dangling = true;
       pose.oneHandGrab = true;
       pose.dangleSway = 0;
-      shadowRx = 3.4;
+      shadowRx = 4.4;
       shadowAlpha = 44;
     }
   } else if (state === 'float') {
@@ -1566,7 +1564,7 @@ export function drawMageDirectional(
     pose.hairBob = swayMap[frame] * 0.45;
     pose.cloakSway = 0.6;
     pose.orbPulse = 0.5;
-    shadowRx = 3.5;
+    shadowRx = 4.4;
     shadowAlpha = 44;
   } else if (state === 'drop') {
     pose.cloakSway = frame === 1 || frame === 2 ? 1.1 : 0.4;
@@ -1574,7 +1572,7 @@ export function drawMageDirectional(
       offY = -3;
       pose.dangling = true;
       pose.oneHandGrab = true;
-      shadowRx = 3.4;
+      shadowRx = 4.4;
       shadowAlpha = 44;
     } else if (frame === 1) {
       offY = -2.5;
@@ -1582,7 +1580,7 @@ export function drawMageDirectional(
       pose.faceMood = 'surprised';
       pose.dangling = true;
       pose.hatSway = -0.55;
-      shadowRx = 4.0;
+      shadowRx = 5.2;
       shadowAlpha = 56;
     } else if (frame === 2) {
       offY = -1.6;
@@ -1590,21 +1588,21 @@ export function drawMageDirectional(
       pose.faceMood = 'scared';
       pose.dangling = true;
       pose.hatSway = 0.55;
-      shadowRx = 4.8;
+      shadowRx = 6.2;
       shadowAlpha = 72;
     } else if (frame === 3) {
       offY = 1.6;
       pose.squash = true;
-      shadowRx = 7.2;
+      shadowRx = 8.8;
       shadowAlpha = 96;
     } else if (frame === 4) {
       offY = -0.2;
-      shadowRx = 6.0;
+      shadowRx = 7.6;
       shadowAlpha = 82;
     } else if (frame === 5) {
       offY = -1.0;
       pose.stretch = true;
-      shadowRx = 5.4;
+      shadowRx = 6.8;
       shadowAlpha = 78;
     } else {
       offY = 0;
@@ -1695,11 +1693,6 @@ export function drawMageDirectional(
   const fwdX = Math.cos(fwdAngle);
   const fwdY = Math.sin(fwdAngle);
 
-  // Subtle frost-arcane levitation shimmer under boots ONLY while levitating during Glacial Nova (super frames 1-5)
-  if (showSuperHoverGlow) {
-    bgAura.ellipse(16 + dx, GROUND_Y - 0.3, shadowRx * 0.8, 1.2, [125, 211, 252, 75], true);
-  }
-
   // IDLE FLAVOR VFX: Soft glowing lavender orb pulse
   if (state === 'idle' || (state === 'float' && frame % 2 === 0)) {
     const glowR = 2.0 + (pose.orbPulse ?? 0.5) * 0.85;
@@ -1727,9 +1720,9 @@ export function drawMageDirectional(
     }
   }
 
-  // SUPER (Glacial Nova) VFX: levitating frost-blue orb charge + swirling cold mist while awaiting nova
+  // SUPER (Glacial Nova) VFX: levitating frost-blue orb charge + circling ice shards while casting nova
   if (state === 'super') {
-    drawMageGlacialMist(bgAura, fx, acx, acy, GROUND_Y, orbX, orbY, frame);
+    drawMageGlacialShards(bgAura, fx, acx, acy, GROUND_Y, orbX, orbY, frame);
   }
 
   // LIFT surprise glint on Frame 2 (0-indexed 1)

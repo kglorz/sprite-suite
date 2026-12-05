@@ -14,14 +14,18 @@ import {
 import { DirectionalInspector } from './components/DirectionalInspector';
 import { AnimationMatrixView } from './components/AnimationMatrixView';
 import { ProjectileStudio } from './components/ProjectileStudio';
+import { EffectsStudio } from './components/EffectsStudio';
+import { SkillsStudio } from './components/SkillsStudio';
 import { HexAutobattler } from './components/HexAutobattler';
 import {
   PROJECTILES,
   PROJECTILE_ANIM_META,
   makeProjectile8DirectionSheet,
 } from './engine/projectileSprites';
+import { BOARD_EFFECTS, makeBoardEffectSheet } from './engine/boardEffects';
+import { CALLOUT_EFFECTS, makeCalloutEffectSheet } from './engine/calloutEffects';
 
-type ActiveTab = 'studio' | 'matrix' | 'projectiles' | 'arena';
+type ActiveTab = 'units' | 'skills' | 'effects' | 'matrix' | 'projectiles' | 'arena';
 
 function canvasToPngBlob(source: HTMLCanvasElement, scale = 1): Promise<Blob | null> {
   return new Promise((resolve) => {
@@ -40,7 +44,7 @@ function canvasToPngBlob(source: HTMLCanvasElement, scale = 1): Promise<Blob | n
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('studio');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('units');
   const [exporting, setExporting] = useState(false);
 
   const handleExportZip = async () => {
@@ -52,9 +56,13 @@ export default function App() {
       const folder4x = zip.folder('sheets_4x');
       const proj1x = zip.folder('projectiles_1x');
       const proj4x = zip.folder('projectiles_4x');
+      const effects1x = zip.folder('effects_1x');
+      const effects4x = zip.folder('effects_4x');
+      const callouts1x = zip.folder('callouts_1x');
+      const callouts4x = zip.folder('callouts_4x');
 
       const manifest: Array<{
-        category: 'unit' | 'projectile';
+        category: 'unit' | 'projectile' | 'effect' | 'callout';
         id: string;
         name: string;
         animation: string;
@@ -117,6 +125,54 @@ export default function App() {
         }
       }
 
+      for (const eff of BOARD_EFFECTS) {
+        const sheet = makeBoardEffectSheet(eff, 'SE');
+        const blob1x = await canvasToPngBlob(sheet, 1);
+        const blob4x = await canvasToPngBlob(sheet, 4);
+
+        if (blob1x && effects1x) {
+          effects1x.file(`${eff.id}_SE_${eff.framesPerAnim}f_1x.png`, blob1x);
+        }
+        if (blob4x && effects4x) {
+          effects4x.file(`${eff.id}_SE_${eff.framesPerAnim}f_4x.png`, blob4x);
+        }
+
+        manifest.push({
+          category: 'effect',
+          id: eff.id,
+          name: eff.name,
+          animation: eff.abilityName,
+          directions: ['SE'],
+          framesPerAnim: eff.framesPerAnim,
+          cellW: eff.cellW,
+          cellH: eff.cellH,
+        });
+      }
+
+      for (const callout of CALLOUT_EFFECTS) {
+        const sheet = makeCalloutEffectSheet(callout);
+        const blob1x = await canvasToPngBlob(sheet, 1);
+        const blob4x = await canvasToPngBlob(sheet, 4);
+
+        if (blob1x && callouts1x) {
+          callouts1x.file(`${callout.id}_${callout.framesPerAnim}f_1x.png`, blob1x);
+        }
+        if (blob4x && callouts4x) {
+          callouts4x.file(`${callout.id}_${callout.framesPerAnim}f_4x.png`, blob4x);
+        }
+
+        manifest.push({
+          category: 'callout',
+          id: callout.id,
+          name: callout.name,
+          animation: callout.abilityName,
+          directions: ['HEAD'],
+          framesPerAnim: callout.framesPerAnim,
+          cellW: callout.cellW,
+          cellH: callout.cellH,
+        });
+      }
+
       zip.file('manifest.json', JSON.stringify(manifest, null, 2));
 
       const archiveBlob = await zip.generateAsync({ type: 'blob' });
@@ -143,7 +199,7 @@ export default function App() {
             href="#top"
               onClick={(e) => {
               e.preventDefault();
-              setActiveTab('studio');
+              setActiveTab('units');
             }}
             className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0 flex items-center gap-2"
           >
@@ -157,9 +213,11 @@ export default function App() {
           >
             {(
               [
-                { id: 'studio', label: '8-Dir Studio' },
-                { id: 'matrix', label: 'Animation Matrix' },
+                { id: 'units', label: 'Units' },
+                { id: 'skills', label: 'Skills' },
+                { id: 'effects', label: 'Effects' },
                 { id: 'projectiles', label: 'Projectiles' },
+                { id: 'matrix', label: 'Animation Matrix' },
                 { id: 'arena', label: 'Hex Arena' },
               ] as const
             ).map((tab) => {
@@ -196,9 +254,11 @@ export default function App() {
 
       {/* Main Workspace */}
       <main className="flex-1">
-        {activeTab === 'studio' && <DirectionalInspector />}
-        {activeTab === 'matrix' && <AnimationMatrixView />}
+        {activeTab === 'units' && <DirectionalInspector />}
+        {activeTab === 'skills' && <SkillsStudio />}
+        {activeTab === 'effects' && <EffectsStudio />}
         {activeTab === 'projectiles' && <ProjectileStudio />}
+        {activeTab === 'matrix' && <AnimationMatrixView />}
         {activeTab === 'arena' && <HexAutobattler />}
       </main>
 

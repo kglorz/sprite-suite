@@ -18,7 +18,6 @@ import { Direction8, DIRECTION_MAP } from './directions';
 import type { AnimState } from './directionalSprites';
 import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
 import {
-  drawAngryRoarCallout,
   drawBarbarianRageFlames,
   drawHeavyAxeSpinSmear,
   drawMeleeSwipeArc,
@@ -231,6 +230,7 @@ interface BarbPoseOpts {
   chestPound?: boolean;
   rageFace?: boolean;
   roarPose?: boolean;
+  roarPeak?: boolean;
   dangling?: boolean;
   oneHandGrab?: boolean;
   dangleSway?: number;
@@ -628,12 +628,13 @@ function drawRefinedBarbarianFace(
     g.taperedJaw(hpx, hpy + 6.0, 2.6, 1.2, 4.7, b.beardHi);
 
     if (opts.roarPose) {
-      g.ellipse(hpx, hpy + 5.1, 4.2, 3.0, b.mouthDark);
-      g.ellipse(hpx, hpy + 6.2, 2.3, 1.4, b.tongueRed);
-      g.set(hpx - 2.4, hpy + 3.5, b.snarlWhite);
-      g.set(hpx + 2.4, hpy + 3.5, b.snarlWhite);
-      g.set(hpx - 2.4, hpy + 6.9, b.snarlWhite);
-      g.set(hpx + 2.4, hpy + 6.9, b.snarlWhite);
+      g.ellipse(hpx, hpy + 5.2, 4.9, 3.8, b.mouthDark);
+      g.ellipse(hpx, hpy + 6.7, 2.8, 1.7, b.tongueRed);
+      g.set(hpx - 2.8, hpy + 3.1, b.snarlWhite);
+      g.set(hpx, hpy + 3.0, b.snarlWhite);
+      g.set(hpx + 2.8, hpy + 3.1, b.snarlWhite);
+      g.set(hpx - 2.6, hpy + 7.4, b.snarlWhite);
+      g.set(hpx + 2.6, hpy + 7.4, b.snarlWhite);
     } else if (opts.rageFace) {
       g.ellipse(hpx, hpy + 4.4, 3.8, 1.5, b.mouthDark);
       g.line(hpx - 2.4, hpy + 4.6, hpx + 2.4, hpy + 4.6, b.snarlWhite);
@@ -698,10 +699,11 @@ function drawRefinedBarbarianFace(
     g.taperedJaw(fCenter + 0.6 * fSign, hpy + 6.0, 2.4, 1.1, 4.3, b.beardHi);
 
     if (opts.roarPose) {
-      g.ellipse(fCenter + fSign, hpy + 4.9, 3.5, 2.8, b.mouthDark);
-      g.ellipse(fCenter + fSign, hpy + 6.0, 2.1, 1.3, b.tongueRed);
-      g.set(fCenter + 2.4 * fSign, hpy + 3.5, b.snarlWhite);
-      g.set(fCenter + 2.4 * fSign, hpy + 6.9, b.snarlWhite);
+      g.ellipse(fCenter + 1.2 * fSign, hpy + 5.1, 4.2, 3.4, b.mouthDark);
+      g.ellipse(fCenter + 1.2 * fSign, hpy + 6.5, 2.5, 1.5, b.tongueRed);
+      g.set(fCenter + 2.6 * fSign, hpy + 3.1, b.snarlWhite);
+      g.set(fCenter + 0.4 * fSign, hpy + 3.1, b.snarlWhite);
+      g.set(fCenter + 2.6 * fSign, hpy + 7.2, b.snarlWhite);
     } else if (opts.rageFace) {
       g.ellipse(fCenter + fSign, hpy + 4.4, 3.3, 1.4, b.mouthDark);
       g.line(fCenter - 1.2, hpy + 4.6, fCenter + 2.4, hpy + 4.6, b.snarlWhite);
@@ -764,9 +766,10 @@ function drawRefinedBarbarianFace(
     g.taperedJaw(hpx + 6.5 * pDir, hpy + 6.0, 1.9, 0.95, 4.0, b.beardHi);
 
     if (opts.roarPose) {
-      g.ellipse(hpx + 7.7 * pDir, hpy + 4.7, 2.8, 2.4, b.mouthDark);
-      g.ellipse(hpx + 8.3 * pDir, hpy + 5.7, 1.7, 1.2, b.tongueRed);
-      g.set(hpx + 9.4 * pDir, hpy + 3.5, b.snarlWhite);
+      g.ellipse(hpx + 8.1 * pDir, hpy + 4.9, 3.4, 3.0, b.mouthDark);
+      g.ellipse(hpx + 8.6 * pDir, hpy + 6.1, 2.0, 1.4, b.tongueRed);
+      g.set(hpx + 9.8 * pDir, hpy + 3.2, b.snarlWhite);
+      g.set(hpx + 9.7 * pDir, hpy + 6.8, b.snarlWhite);
     } else if (opts.rageFace) {
       g.ellipse(hpx + 7.7 * pDir, hpy + 4.2, 2.6, 1.3, b.mouthDark);
       g.line(hpx + 6.0 * pDir, hpy + 4.6, hpx + 9.4 * pDir, hpy + 4.6, b.snarlWhite);
@@ -817,9 +820,8 @@ function drawRefinedBarbarianFace(
     g.ellipse(hpx + 15.2 * fDir, hpy - 8.2, 2.1, 1.55, b.wolfNose);
     g.set(hpx + 14.3 * fDir, hpy - 8.9, b.wolfNoseHi);
 
-    // Two curved wolf fangs hanging under the protruding muzzle
+    // Single curved wolf fang visible under the protruding muzzle in NW / NE view
     drawWolfFang(g, hpx + 13.0 * fDir, hpy - 6.0, 8.4, 1.85, fDir, -0.6 * fDir);
-    drawWolfFang(g, hpx + 7.4 * fDir, hpy - 6.0, 6.8, 1.55, fDir, 0);
   } else {
     // N: pure back view — thick bushy wolf-pelt mane completely covering the neck with short curved locks
     g.ellipse(hpx, hpy + 3.6 + napeDrop * 0.5, 14.4, 9.4 + napeDrop * 0.5, b.wolfDark);
@@ -1397,7 +1399,7 @@ function drawStandingBarbarian(
 
   // 7. REFINED 100x100 HEAD: WOLF-HEAD HELMET & SMOOTH FACE + GREY BEARD
   const hy = cy - 6.2 + stretchOffset + squashOffset + headDrop;
-  const hTilt = opts.faceMood === 'surprised' || opts.roarPose ? -1 : drooping ? 1 : 0;
+  const hTilt = opts.roarPeak ? -2.0 : opts.faceMood === 'surprised' || opts.roarPose ? -1.2 : drooping ? 1 : 0;
   const hpx = fg.sx(bx);
   const hpy = fg.sy(hy + hTilt);
 
@@ -1743,19 +1745,35 @@ export function drawBarbarianDirectional(
       offX = -0.4;
     }
   } else if (state === 'passive') {
-    // Frame 0: roar activation + angry-icon callout; Frames 1-7: heaving snarl, chest pound (frame 3), flickering red rage aura
+    // Frame 0: crouch inhale coil; Frames 1-4: full head-back, arms-up primal scream/roar; Frame 5: chest pound; Frames 6-7: rage snarl
     if (frame === 0) {
-      offY = -1;
+      offY = 1.0;
+      pose.squash = true;
+      pose.rageFace = true;
+      pose.axeWindup = -0.6;
+      shadowRx = 7.4;
+      shadowAlpha = 104;
+    } else if (frame >= 1 && frame <= 4) {
+      const peak = frame === 2 || frame === 3;
+      offY = peak ? -1.4 : -0.8;
+      offX = frame === 2 ? -0.45 : frame === 3 ? 0.45 : 0;
       pose.roarPose = true;
+      pose.roarPeak = peak;
       pose.rageFace = true;
       pose.stretch = true;
+      pose.armsUp = frame <= 3;
+      pose.axeWindup = 1.6;
+      shadowRx = peak ? 7.6 : 7.0;
+      shadowAlpha = 112;
+    } else if (frame === 5) {
+      offY = -0.3;
+      pose.rageFace = true;
+      pose.chestPound = true;
       pose.axeWindup = 1;
     } else {
-      const heaveBob = [0, -0.5, -1, -1, 0, -1, -0.5, 0];
-      offY = heaveBob[frame];
+      offY = frame === 6 ? -0.6 : 0;
       pose.rageFace = true;
-      pose.chestPound = frame === 3;
-      pose.axeWindup = frame >= 2 && frame <= 4 ? 1 : 0;
+      pose.axeWindup = frame === 6 ? 0.5 : 0;
     }
   } else if (state === 'super') {
     // 12-frame grounded 360° whirlwind spin hitting all 45° compass steps cleanly
@@ -2001,25 +2019,57 @@ export function drawBarbarianDirectional(
     }
   }
 
-  // PASSIVE VFX: Frame 0 roar + angry callout; Frames 1-7 flickering red rage aura + steam puffs
+  // PASSIVE VFX: Inhale coil (0) -> Expanding sonic roar shockwaves + erupting rage flames (1-4) -> Chest pound & simmering rage (5-7)
   if (state === 'passive') {
     const cx = 16 + dx;
     const cy = BASE_CY - 2 + dy;
     if (frame === 0) {
-      fx.line(cx - 5, cy - 11, cx - 7, cy - 13, b.rageSpark);
-      fx.line(cx + 5, cy - 11, cx + 7, cy - 13, b.rageSpark);
-      fx.set(cx, cy - 13, b.rageSpark);
-      fx.ellipse(cx - 5, cy - 9, 1.8, 1.2, b.steamHi, true);
-      fx.ellipse(cx + 5, cy - 9, 1.8, 1.2, b.steamHi, true);
-      const calloutOnRight = base === 'S' || base === 'SE';
-      drawAngryRoarCallout(fx, calloutOnRight ? 22 : 1, 1, calloutOnRight ? -1 : 1);
-      bgAura.set(cx - 5.2, cy + 7.5, b.rageMid);
-      bgAura.set(cx + 5.2, cy + 7.5, b.rageMid);
-      bgAura.set(cx - 7.4, cy + 5.6, b.rageSpark);
-      bgAura.set(cx + 7.4, cy + 5.6, b.rageSpark);
+      bgAura.set(cx - 4.8, cy + 7.5, b.rageMid);
+      bgAura.set(cx + 4.8, cy + 7.5, b.rageMid);
+      fx.ellipse(cx - 4.2, cy - 5, 1.5, 1.0, b.steamHi, true);
+      fx.ellipse(cx + 4.2, cy - 5, 1.5, 1.0, b.steamHi, true);
+    } else if (frame >= 1 && frame <= 4) {
+      drawBarbarianRageFlames(bgAura, fx, cx, cy, frame);
+      // Expanding sonic scream shockwave arcs radiating around the roaring head (no cloud callout)
+      const roarOriginX = cx + Math.cos(rad) * 2.2;
+      const roarOriginY = cy - 6.8 + Math.sin(rad) * 1.4;
+      const roarGold: ColorRGBA = [254, 240, 138, 225];
+      const roarWhite: ColorRGBA = [255, 255, 255, 235];
+      const waveBaseR = 4.6 + (frame - 1) * 1.85;
+      const waveCount = frame >= 2 ? 2 : 1;
+      for (let w = 0; w < waveCount; w++) {
+        const r = Math.min(13.5, waveBaseR - w * 2.9);
+        if (r < 3.5) continue;
+        const arcCenter = base === 'N' || base === 'S' ? rad : rad;
+        const span = 1.05;
+        for (let i = 0; i <= 18; i++) {
+          const u = i / 18;
+          const a = arcCenter - span + u * span * 2;
+          const px = roarOriginX + Math.cos(a) * r;
+          const py = roarOriginY + Math.sin(a) * r * 0.85;
+          if (px >= 0.8 && px <= 31.2 && py >= 0.8 && py <= 31.2) {
+            const col = w === 0 && u > 0.25 && u < 0.75 ? roarWhite : w === 0 ? roarGold : b.rageSpark;
+            fx.blend(px, py, col);
+          }
+        }
+        // Mirror side sonic pulse for primal omnidirectional howl feel
+        if (frame === 2 || frame === 3) {
+          for (let i = 0; i <= 10; i++) {
+            const u = i / 10;
+            const a = arcCenter + Math.PI - 0.65 + u * 1.3;
+            const px = roarOriginX + Math.cos(a) * (r * 0.88);
+            const py = roarOriginY + Math.sin(a) * (r * 0.74);
+            if (px >= 0.8 && px <= 31.2 && py >= 0.8 && py <= 31.2) {
+              fx.blend(px, py, roarGold);
+            }
+          }
+        }
+      }
+      fx.line(cx - 5.5, cy - 11.5, cx - 7.5, cy - 13.5, b.rageSpark);
+      fx.line(cx + 5.5, cy - 11.5, cx + 7.5, cy - 13.5, b.rageSpark);
     } else {
       drawBarbarianRageFlames(bgAura, fx, cx, cy, frame);
-      if (frame === 3) {
+      if (frame === 5) {
         fx.set(cx - 2, cy, b.rageSpark);
         fx.set(cx + 2, cy, b.rageSpark);
         fx.set(cx, cy - 1, b.rageSpark);

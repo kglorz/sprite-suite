@@ -892,6 +892,7 @@ function getArcherBowPose(
     }
     if (base === 'E' || base === 'W') {
       const pDir = base === 'E' ? 1 : -1;
+      const isWest = base === 'W';
       return {
         bowHx: bx + 3.8 * pDir,
         bowHy: torsoY + 1.4,
@@ -899,8 +900,8 @@ function getArcherBowPose(
         aimDy: 0.52,
         drawHx: bx - 1.4 * pDir,
         drawHy: torsoY + 1.8,
-        bowBehind: false,
-        drawBehind: true,
+        bowBehind: isWest,
+        drawBehind: !isWest,
         drawPull: 0,
         nockedCount: 0,
         heldIdleArrow: false,
@@ -987,7 +988,7 @@ function getArcherBowPose(
     aimDy,
     drawHx,
     drawHy,
-    bowBehind: base === 'N' || base === 'NE',
+    bowBehind: base === 'N' || base === 'NE' || base === 'W',
     drawBehind: base === 'N' || base === 'NE',
     drawPull: isRelease ? 0 : pull,
     nockedCount: isRelease ? 0 : mode === 'raise' ? 1 : isTri ? 3 : 1,
@@ -1053,8 +1054,8 @@ function drawStandingArcher(
   // 1b. BACK CLOAK CAPE
   drawBackHairAndCloak(fg, base, bx, torsoY, cloakShift, hairBob, flipLookX);
 
-  // 2. BACK-LAYER ARMS / BOW (drawn before legs/boots, torso, cloak & quiver so body and feet block the bow in N/NE/NW)
-  if (grab && isNorthView) {
+  // 2. BACK-LAYER ARMS / BOW (drawn before legs/boots, torso, cloak & quiver so body and feet block the bow in N/NE/NW and W)
+  if (grab && (isNorthView || base === 'W')) {
     drawArcherArm(fg, grabOffShX, shY, grabOffHandX, grabOffHandY, outSign * 0.35, true, 'dangle');
     drawWoodenLongbow(
       fg,
@@ -1070,14 +1071,23 @@ function drawStandingArcher(
         nockedCount: 0,
       }
     );
-  } else if (opts.armsUp && isNorthView) {
-    drawArcherArm(fg, bx - 3.5, shY, bx - 5.1, torsoY - 6.5, -0.5, true);
-    drawArcherArm(fg, bx + 3.5, shY, bx + 5.1, torsoY - 6.5, 0.5, true);
-    drawWoodenLongbow(fg, bx - 5.1, torsoY - 6.5, -0.5, -0.86, bx - 5.1, torsoY - 6.5, {
-      bowScale: 0.92,
-      drawPull: 0,
-      nockedCount: 0,
-    });
+  } else if (opts.armsUp && (isNorthView || base === 'W')) {
+    if (base === 'W') {
+      drawArcherArm(fg, bx - 0.5, shY, bx - 4.4, torsoY - 6.5, -0.5, true);
+      drawWoodenLongbow(fg, bx - 4.4, torsoY - 6.5, -0.5, -0.86, bx - 4.4, torsoY - 6.5, {
+        bowScale: 0.92,
+        drawPull: 0,
+        nockedCount: 0,
+      });
+    } else {
+      drawArcherArm(fg, bx - 3.5, shY, bx - 5.1, torsoY - 6.5, -0.5, true);
+      drawArcherArm(fg, bx + 3.5, shY, bx + 5.1, torsoY - 6.5, 0.5, true);
+      drawWoodenLongbow(fg, bx - 5.1, torsoY - 6.5, -0.5, -0.86, bx - 5.1, torsoY - 6.5, {
+        bowScale: 0.92,
+        drawPull: 0,
+        nockedCount: 0,
+      });
+    }
   } else if (!grab && !opts.armsUp) {
     if (bowPose.bowBehind) {
       drawArcherArm(fg, bowShX, shY, bowPose.bowHx, bowPose.bowHy, bowIsViewerLeft ? -0.5 : 0.5, true);
@@ -1256,7 +1266,7 @@ function drawStandingArcher(
       base === 'E' ? bx - 0.5 : base === 'W' ? bx + 0.5 : leftOnViewerLeft ? bx - 3.5 : bx + 3.5;
     drawArcherArm(fg, grabShoulderX, shY - 0.5, handX, handY, 0, base === 'E', 'grab');
 
-    if (!isNorthView) {
+    if (!isNorthView && base !== 'W') {
       drawArcherArm(fg, grabOffShX, shY, grabOffHandX, grabOffHandY, outSign * 0.35, false, 'dangle');
       drawWoodenLongbow(
         fg,
@@ -1274,7 +1284,9 @@ function drawStandingArcher(
       );
     }
   } else if (opts.armsUp) {
-    if (!isNorthView) {
+    if (base === 'W') {
+      drawArcherArm(fg, bx + 0.5, shY, bx + 4.4, torsoY - 6.5, 0.5, false);
+    } else if (!isNorthView) {
       drawArcherArm(fg, bx - 3.5, shY, bx - 5.1, torsoY - 6.5, -0.5, false);
       drawArcherArm(fg, bx + 3.5, shY, bx + 5.1, torsoY - 6.5, 0.5, false);
       drawWoodenLongbow(fg, bx - 5.1, torsoY - 6.5, -0.5, -0.86, bx - 5.1, torsoY - 6.5, {
