@@ -43,7 +43,9 @@ import {
   drawGlacierImpactBoardEffect,
   drawRzrSawstormBoardEffect,
   drawStriderPlasmaVolleyBoardEffect,
+  drawZ4pCasterSignalBeam,
   drawZ4pChainLightningBoardEffect,
+  drawZ4pSkyPillarExtension,
   drawZ4pThunderSignalBoardEffect,
   getFireballSpreadHexes,
   maskBoardEffectBehindBody,
@@ -53,6 +55,10 @@ import {
   drawAngryCalloutEffect,
   drawTauntedCalloutEffect,
 } from '../engine/calloutEffects';
+import {
+  drawFrozenStatusSprites,
+  drawParalyzedStatusSprites,
+} from '../engine/statusEffects';
 import {
   HexCoord,
   findEmptyHexBehindTarget,
@@ -160,6 +166,8 @@ interface CombatUnit extends PlacedUnit {
   glacialNovaTargetUid: string | null;
   tauntedByUid: string | null;
   tauntTimer: number;
+  frozenTimer: number;
+  paralyzedTimer: number;
   rzrFrenzyTimer: number;
   rzrHealDone: boolean;
   rzrSlamPending: boolean;
@@ -232,7 +240,7 @@ interface HexPulseWave {
 }
 
 interface BoardEffectInstance {
-  kind: 'fireball' | 'glacier' | 'exe_bsod' | 'chain_lightning';
+  kind: 'fireball' | 'glacier' | 'exe_bsod' | 'chain_lightning' | 'thunder_signal';
   x: number;
   y: number;
   dir: Direction8;
@@ -476,6 +484,8 @@ export const HexAutobattler: React.FC = () => {
         glacialNovaTargetUid: null,
         tauntedByUid: null,
         tauntTimer: 0,
+        frozenTimer: 0,
+        paralyzedTimer: 0,
         rzrFrenzyTimer: 0,
         rzrHealDone: false,
         rzrSlamPending: false,
@@ -856,6 +866,9 @@ export const HexAutobattler: React.FC = () => {
             u.rzrFrenzyTimer = Math.max(0, u.rzrFrenzyTimer - dt);
           }
           if (u.animState === 'passive') {
+            if (u.animFrame >= 1 && u.angryCalloutTimer <= 0 && !u.rzrHealDone) {
+              u.angryCalloutTimer = 1.15;
+            }
             if (u.animFrame >= 1 && u.animFrame <= 4 && Math.random() < 0.4) {
               wispsRef.current.push({
                 x: u.visualX + (Math.random() > 0.5 ? 10 : -10),
@@ -1394,13 +1407,14 @@ export const HexAutobattler: React.FC = () => {
               if (hexDistance(impactHex, opp.hex) <= 1) {
                 const isDirectHit = hexEquals(impactHex, opp.hex);
                 applyDamage(opp, isDirectHit ? 145 : 85, u, { isRanged: true });
+                opp.frozenTimer = 2.2;
                 opp.atkCooldown += 0.85;
                 floatersRef.current.push({
                   x: opp.visualX,
                   y: opp.visualY - 28,
-                  text: 'CHILLED',
-                  color: '#7dd3fc',
-                  life: 0.8,
+                  text: 'FROZEN!',
+                  color: '#bae6fd',
+                  life: 0.85,
                 });
               }
             }
@@ -1449,7 +1463,7 @@ export const HexAutobattler: React.FC = () => {
                   size: 2.2,
                   life: 0.25,
                   maxLife: 0.25,
-                  color: k % 2 === 0 ? '#ffffff' : '#3b82f6',
+                  color: k % 2 === 0 ? '#ffffff' : '#22d3ee',
                 });
               }
             };
@@ -1465,44 +1479,64 @@ export const HexAutobattler: React.FC = () => {
           if (u.animState === 'super' && u.animFrame >= 5 && u.z4pThunderPending) {
             u.z4pThunderPending = false;
             const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
-            const tgt =
+            const primaryTarget =
               foes.find((f) => f.uid === u.z4pThunderTargetUid) ??
-              (foes.length > 0 ? foes[0] : undefined);
-            if (tgt && tgt.alive) {
-              u.facing = getHexFacingDirection(u.hex, tgt.hex, HEX_RADIUS);
-              const dirRad = (DIRECTION_MAP[u.facing].degrees * Math.PI) / 180;
-              for (const opp of foes) {
-                if (!opp.alive) continue;
-                const distHex = hexDistance(u.hex, opp.hex);
-                if (distHex > 4.5) continue;
-                const angToOpp = Math.atan2(opp.visualY - u.visualY, opp.visualX - u.visualX);
-                let angDiff = (angToOpp - dirRad) % (Math.PI * 2);
-                if (angDiff > Math.PI) angDiff -= Math.PI * 2;
-                if (angDiff < -Math.PI) angDiff += Math.PI * 2;
-                if (Math.abs(angDiff) <= 0.36 || opp.uid === tgt.uid) {
-                  applyDamage(opp, 135, u, { isRanged: true });
-                  for (let k = 0; k < 6; k++) {
-                    const ang = (k / 6) * Math.PI * 2;
-                    wispsRef.current.push({
-                      x: opp.visualX + Math.cos(ang) * 7,
-                      y: opp.visualY - 6 + Math.sin(ang) * 5,
-                      vx: Math.cos(ang) * 40,
-                      vy: Math.sin(ang) * 24 - 10,
-                      size: k % 2 === 0 ? 2.8 : 2.1,
-                      life: 0.34,
-                      maxLife: 0.34,
-                      color: k % 2 === 0 ? '#ffffff' : '#60a5fa',
-                    });
-                  }
+              (foes.length > 0
+                ? foes.reduce((best, opp) =>
+                    hexDistance(u.hex, opp.hex) < hexDistance(u.hex, best.hex) ? opp : best
+                  )
+                : undefined);
+            const impactHex = primaryTarget ? primaryTarget.hex : u.hex;
+            const impactPt = hexToPixel(impactHex, HEX_RADIUS, BOARD_ORIGIN);
+            if (primaryTarget) {
+              u.facing = getHexFacingDirection(u.hex, primaryTarget.hex, HEX_RADIUS);
+            }
+
+            boardEffectsRef.current.push({
+              kind: 'thunder_signal',
+              x: impactPt.x,
+              y: impactPt.y,
+              dir: u.facing,
+              tier: 1,
+              frame: 5,
+              timer: 0,
+            });
+
+            floatersRef.current.push({
+              x: impactPt.x,
+              y: impactPt.y - 38,
+              text: 'THUNDER SIGNAL!',
+              color: '#67e8f9',
+              life: 1.0,
+            });
+
+            for (const opp of foes) {
+              if (!opp.alive) continue;
+              if (hexDistance(impactHex, opp.hex) <= 1) {
+                const isDirectHit = hexEquals(impactHex, opp.hex);
+                applyDamage(opp, isDirectHit ? 135 : 80, u, { isRanged: true });
+                opp.paralyzedTimer = 1.8;
+                floatersRef.current.push({
+                  x: opp.visualX,
+                  y: opp.visualY - 28,
+                  text: 'PARALYZED!',
+                  color: '#67e8f9',
+                  life: 0.85,
+                });
+                for (let k = 0; k < (isDirectHit ? 8 : 5); k++) {
+                  const ang = (k / (isDirectHit ? 8 : 5)) * Math.PI * 2;
+                  wispsRef.current.push({
+                    x: opp.visualX + Math.cos(ang) * 7,
+                    y: opp.visualY - 6 + Math.sin(ang) * 5,
+                    vx: Math.cos(ang) * 40,
+                    vy: Math.sin(ang) * 24 - 10,
+                    size: k % 2 === 0 ? 2.8 : 2.1,
+                    life: 0.34,
+                    maxLife: 0.34,
+                    color: k % 2 === 0 ? '#ffffff' : '#22d3ee',
+                  });
                 }
               }
-              floatersRef.current.push({
-                x: u.visualX,
-                y: u.visualY - 36,
-                text: 'THUNDER SIGNAL!',
-                color: '#93c5fd',
-                life: 0.95,
-              });
             }
           }
         }
@@ -1564,52 +1598,54 @@ export const HexAutobattler: React.FC = () => {
           }
         }
 
-        // Step animation (8f standard, 12f super)
-        u.animTimer += dt;
-        const frameDuration =
-          u.def.id === 'mage' && u.animState === 'super'
-            ? 0.115
-            : u.animState === 'attack' || u.animState === 'super'
-            ? 0.08
-            : u.animState === 'move'
-            ? 0.075
-            : u.animState === 'hit'
-            ? 0.065
-            : 0.115;
-        if (u.animTimer >= frameDuration) {
-          u.animTimer = 0;
-          const nextF = u.animFrame + 1;
-          const maxAnimFrames = getUnitAnimFrameCount(u.def, u.animState);
-          if (nextF >= maxAnimFrames) {
-            u.animFrame = 0;
-            if (
-              u.animState === 'attack' ||
-              u.animState === 'hit' ||
-              u.animState === 'super' ||
-              u.animState === 'passive' ||
-              u.animState === 'move'
-            ) {
-              if (u.animState === 'attack') {
-                u.exeOriginHex = null;
-                u.exeAttackTargetUid = null;
-                u.exeHitDone = false;
+        // Step animation (paused while encased in Frozen ice)
+        if (u.frozenTimer <= 0) {
+          u.animTimer += dt;
+          const frameDuration =
+            u.def.id === 'mage' && u.animState === 'super'
+              ? 0.115
+              : u.animState === 'attack' || u.animState === 'super'
+              ? 0.08
+              : u.animState === 'move'
+              ? 0.075
+              : u.animState === 'hit'
+              ? 0.065
+              : 0.115;
+          if (u.animTimer >= frameDuration) {
+            u.animTimer = 0;
+            const nextF = u.animFrame + 1;
+            const maxAnimFrames = getUnitAnimFrameCount(u.def, u.animState);
+            if (nextF >= maxAnimFrames) {
+              u.animFrame = 0;
+              if (
+                u.animState === 'attack' ||
+                u.animState === 'hit' ||
+                u.animState === 'super' ||
+                u.animState === 'passive' ||
+                u.animState === 'move'
+              ) {
+                if (u.animState === 'attack') {
+                  u.exeOriginHex = null;
+                  u.exeAttackTargetUid = null;
+                  u.exeHitDone = false;
+                }
+                if (u.def.id === 'exe' && u.animState === 'super') {
+                  const tgtUnit = units.find((c) => c.uid === u.shadowSlashTargetUid);
+                  boardEffectsRef.current.push({
+                    kind: 'exe_bsod',
+                    x: tgtUnit ? tgtUnit.visualX : u.visualX,
+                    y: tgtUnit ? tgtUnit.visualY : u.visualY,
+                    dir: u.facing,
+                    tier: 1,
+                    frame: 8,
+                    timer: 0,
+                  });
+                }
+                u.animState = 'idle';
               }
-              if (u.def.id === 'exe' && u.animState === 'super') {
-                const tgtUnit = units.find((c) => c.uid === u.shadowSlashTargetUid);
-                boardEffectsRef.current.push({
-                  kind: 'exe_bsod',
-                  x: tgtUnit ? tgtUnit.visualX : u.visualX,
-                  y: tgtUnit ? tgtUnit.visualY : u.visualY,
-                  dir: u.facing,
-                  tier: 1,
-                  frame: 8,
-                  timer: 0,
-                });
-              }
-              u.animState = 'idle';
+            } else {
+              u.animFrame = nextF;
             }
-          } else {
-            u.animFrame = nextF;
           }
         }
 
@@ -1623,6 +1659,16 @@ export const HexAutobattler: React.FC = () => {
         if (u.tauntTimer > 0) {
           u.tauntTimer = Math.max(0, u.tauntTimer - dt);
           if (u.tauntTimer <= 0) u.tauntedByUid = null;
+        }
+
+        if (u.frozenTimer > 0) {
+          u.frozenTimer = Math.max(0, u.frozenTimer - dt);
+        }
+        if (u.paralyzedTimer > 0) {
+          u.paralyzedTimer = Math.max(0, u.paralyzedTimer - dt);
+        }
+        if (u.frozenTimer > 0 || u.paralyzedTimer > 0) {
+          continue;
         }
 
         let nearest = opponents[0];
@@ -1911,7 +1957,7 @@ export const HexAutobattler: React.FC = () => {
                     x: opp.visualX,
                     y: opp.visualY - 24,
                     text: 'CHAIN!',
-                    color: '#93c5fd',
+                    color: '#67e8f9',
                     life: 0.65,
                   });
                 }
@@ -2228,6 +2274,8 @@ export const HexAutobattler: React.FC = () => {
                     glacialNovaTargetUid: null,
                     tauntedByUid: null,
                     tauntTimer: 0,
+                    frozenTimer: 0,
+                    paralyzedTimer: 0,
                     rzrFrenzyTimer: 0,
                     rzrHealDone: false,
                     rzrSlamPending: false,
@@ -2367,11 +2415,28 @@ export const HexAutobattler: React.FC = () => {
               ? drawArcherRapidWispSprites(u.rapidStacks, Math.floor(now / 85) % 8)
               : null;
 
+            const frozenSprites =
+              u.alive && u.frozenTimer > 0
+                ? drawFrozenStatusSprites(Math.floor(now / 120) % 8)
+                : null;
+            const paralyzedSprites =
+              u.alive && u.paralyzedTimer > 0
+                ? drawParalyzedStatusSprites(Math.floor(now / 75) % 8)
+                : null;
+            const statusJitterX =
+              paralyzedSprites && Math.floor(now / 55) % 2 === 0 ? 1 : paralyzedSprites ? -1 : 0;
+
             if (rageFlameSprites) {
               ctx.drawImage(rageFlameSprites.bg, drawX, drawY, dw, dh);
             }
             if (archerWispSprites) {
               ctx.drawImage(archerWispSprites.bg, drawX, drawY, dw, dh);
+            }
+            if (frozenSprites) {
+              ctx.drawImage(frozenSprites.bg, drawX, drawY, dw, dh);
+            }
+            if (paralyzedSprites) {
+              ctx.drawImage(paralyzedSprites.bg, drawX, drawY, dw, dh);
             }
 
             const isStealthInvisible =
@@ -2393,9 +2458,9 @@ export const HexAutobattler: React.FC = () => {
                       `${u.def.id}_${u.facing}_${u.animState}_${u.animFrame}`,
                       Math.floor(now / 95) % 8
                     );
-              ctx.drawImage(stealthSprite, drawX, drawY, dw, dh);
+              ctx.drawImage(stealthSprite, drawX + statusJitterX, drawY, dw, dh);
             } else {
-              ctx.drawImage(sprite, drawX, drawY, dw, dh);
+              ctx.drawImage(sprite, drawX + statusJitterX, drawY, dw, dh);
             }
 
             if (rageFlameSprites) {
@@ -2403,6 +2468,12 @@ export const HexAutobattler: React.FC = () => {
             }
             if (archerWispSprites) {
               ctx.drawImage(archerWispSprites.fg, drawX, drawY, dw, dh);
+            }
+            if (frozenSprites) {
+              ctx.drawImage(frozenSprites.fg, drawX, drawY, dw, dh);
+            }
+            if (paralyzedSprites) {
+              ctx.drawImage(paralyzedSprites.fg, drawX, drawY, dw, dh);
             }
 
             // Active Barrier Bubble around Knight / E-403 while shield > 0 (and not already drawn inside super frames)
@@ -2530,6 +2601,8 @@ export const HexAutobattler: React.FC = () => {
                 ? drawExeCyberSlashBoardEffect(eff.frame, eff.dir)
                 : eff.kind === 'chain_lightning'
                 ? drawZ4pChainLightningBoardEffect(eff.frame, eff.dir, eff.tier === 2 ? 2 : 1)
+                : eff.kind === 'thunder_signal'
+                ? drawZ4pThunderSignalBoardEffect(eff.frame, eff.dir, eff.tier === 3 ? 3 : 1)
                 : eff.kind === 'glacier'
                 ? drawGlacierImpactBoardEffect(
                     eff.frame,
@@ -2538,14 +2611,24 @@ export const HexAutobattler: React.FC = () => {
                     !isGlacierFalling
                   )
                 : drawFireballSpreadBoardEffect(eff.frame, eff.dir, eff.tier === 2 ? 2 : 1);
+            const drawX = Math.round(eff.x - effSize / 2);
+            const drawY = Math.round(eff.y - effSize / 2);
             ctx.imageSmoothingEnabled = false;
-            ctx.drawImage(
-              effCanvas,
-              Math.round(eff.x - effSize / 2),
-              Math.round(eff.y - effSize / 2),
-              effSize,
-              effSize
-            );
+            ctx.drawImage(effCanvas, drawX, drawY, effSize, effSize);
+
+            if (eff.kind === 'thunder_signal' && eff.frame >= 4 && eff.frame <= 8) {
+              const skySprite = drawZ4pSkyPillarExtension(eff.frame, eff.tier === 3 ? 3 : 1);
+              const sw = Math.round(effSize * (32 / BOARD_EFFECT_BLUEPRINT));
+              const sh = Math.round(effSize * (56 / BOARD_EFFECT_BLUEPRINT));
+              ctx.drawImage(
+                skySprite,
+                Math.round(eff.x - sw / 2),
+                Math.round(drawY - sh + 3),
+                sw,
+                sh
+              );
+            }
+
             if (isGlacierFalling) {
               const fallingSprite = drawFallingGlacierSprite(eff.dir);
               const fallDirRad = (DIRECTION_MAP[eff.dir].degrees * Math.PI) / 180;
@@ -2662,21 +2745,24 @@ export const HexAutobattler: React.FC = () => {
                 volleyEffSize,
                 volleyEffSize
               );
-            } else if (u.alive && u.def.id === 'z4p' && u.animState === 'super') {
-              const volleyEffSize = Math.round(HEX_RADIUS * 6.4);
-              const dirRad = (DIRECTION_MAP[u.facing].degrees * Math.PI) / 180;
+            } else if (
+              u.alive &&
+              u.def.id === 'z4p' &&
+              u.animState === 'super' &&
+              u.animFrame >= 3 &&
+              u.animFrame <= 9
+            ) {
               const tipOff = getZ4pSuperTipOffset(u.facing, u.animFrame, 0.62, 0.65);
-              const bpToPx = volleyEffSize / BOARD_EFFECT_BLUEPRINT;
-              const effX = u.visualX + tipOff.dxPx + Math.cos(dirRad) * 23.2 * bpToPx;
-              const effY = u.visualY + tipOff.dyPx + (Math.sin(dirRad) * 23.2 + 3.6) * bpToPx;
-              const effCanvas = drawZ4pThunderSignalBoardEffect(u.animFrame, u.facing, 1);
+              const beamCanvas = drawZ4pCasterSignalBeam(u.animFrame);
+              const bw = Math.round(effSize * (24 / BOARD_EFFECT_BLUEPRINT));
+              const bh = Math.round(effSize * (48 / BOARD_EFFECT_BLUEPRINT));
               ctx.imageSmoothingEnabled = false;
               ctx.drawImage(
-                effCanvas,
-                Math.round(effX - volleyEffSize / 2),
-                Math.round(effY - volleyEffSize / 2),
-                volleyEffSize,
-                volleyEffSize
+                beamCanvas,
+                Math.round(u.visualX + tipOff.dxPx - bw / 2),
+                Math.round(u.visualY + tipOff.dyPx - bh + 4),
+                bw,
+                bh
               );
             }
           }

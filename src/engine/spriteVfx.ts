@@ -750,11 +750,17 @@ export function drawAngryRoarCallout(
   grid.set(tailX, y + bh + 2, fill);
   grid.set(tailX, y + bh + 1, fill);
 
-  // Crisp 4-quadrant angry mark icon inside bubble
+  // Crisp rotated (~28 deg) 4-quadrant angry mark icon inside bubble
   const icx = x + Math.floor(bw / 2);
   const icy = y + Math.floor(bh / 2);
-  const rIn = Math.max(2, Math.round(s * 0.7));
+  const rIn = Math.max(2, Math.round(s * 0.72));
   const rOut = Math.max(4, Math.round(s * 1.9));
+  const cosA = Math.cos(0.49);
+  const sinA = Math.sin(0.49);
+  const rot = (lx: number, ly: number): [number, number] => [
+    Math.round(icx + lx * cosA - ly * sinA),
+    Math.round(icy + lx * sinA + ly * cosA),
+  ];
   const corners: Array<[number, number]> = [
     [-1, -1],
     [1, -1],
@@ -762,9 +768,13 @@ export function drawAngryRoarCallout(
     [1, 1],
   ];
   for (const [cxDir, cyDir] of corners) {
-    grid.line(icx + cxDir * rOut, icy + cyDir * rIn, icx + cxDir * rIn, icy + cyDir * rIn, red);
-    grid.line(icx + cxDir * rIn, icy + cyDir * rIn, icx + cxDir * rIn, icy + cyDir * rOut, red);
-    grid.set(icx + cxDir * (rIn + 1), icy + cyDir * (rIn + 1), hiRed);
+    const [vx, vy] = rot(cxDir * rIn, cyDir * rIn);
+    const [ax, ay] = rot(cxDir * rOut, cyDir * rIn * 0.75);
+    const [bx, by] = rot(cxDir * rIn * 0.75, cyDir * rOut);
+    grid.line(ax, ay, vx, vy, red);
+    grid.line(vx, vy, bx, by, red);
+    const [hx, hy] = rot(cxDir * (rIn + 0.8), cyDir * (rIn + 0.8));
+    grid.set(hx, hy, hiRed);
   }
 }
 
@@ -1338,6 +1348,127 @@ export function drawMageGlacialShards(
 
 export const drawMageGlacialMist = drawMageGlacialShards;
 
+export function drawLevelUpGlow(
+  bg: DrawTarget,
+  cx: number,
+  cy: number,
+  intensity: number,
+  theme: 'gold' | 'teal'
+): void {
+  if (intensity <= 0.02) return;
+  const k = Math.max(0, Math.min(1, intensity));
+  const outerCol: ColorRGBA =
+    theme === 'gold'
+      ? [245, 158, 11, Math.round(42 * k)]
+      : [20, 184, 166, Math.round(44 * k)];
+  const midCol: ColorRGBA =
+    theme === 'gold'
+      ? [250, 204, 21, Math.round(68 * k)]
+      : [45, 212, 191, Math.round(70 * k)];
+  const innerCol: ColorRGBA =
+    theme === 'gold'
+      ? [254, 240, 138, Math.round(92 * k)]
+      : [204, 251, 241, Math.round(94 * k)];
 
+  bg.ellipse(cx, cy - 0.5, 6.2 + k * 1.8, 7.2 + k * 2.0, outerCol, true);
+  bg.ellipse(cx, cy - 0.5, 4.5 + k * 1.2, 5.4 + k * 1.4, midCol, true);
+  bg.ellipse(cx, cy - 0.8, 2.8 + k * 0.7, 3.6 + k * 0.9, innerCol, true);
+}
 
+function drawFourPointSparkle(
+  target: DrawTarget,
+  x: number,
+  y: number,
+  arm: number,
+  col: ColorRGBA,
+  coreCol: ColorRGBA
+): void {
+  target.line(x - arm, y, x + arm, y, col);
+  target.line(x, y - arm, x, y + arm, col);
+  target.blend(x, y, coreCol);
+}
 
+export function drawLevelUpSparkles(
+  fx: DrawTarget,
+  cx: number,
+  cy: number,
+  frame: number,
+  theme: 'gold' | 'teal'
+): void {
+  const edgeCol: ColorRGBA =
+    theme === 'gold' ? [250, 204, 21, 240] : [45, 212, 191, 240];
+  const brightCol: ColorRGBA =
+    theme === 'gold' ? [254, 249, 195, 255] : [204, 251, 241, 255];
+  const coreCol: ColorRGBA = [255, 255, 255, 255];
+
+  if (frame === 5) {
+    drawFourPointSparkle(fx, cx - 7.5, cy - 7.5, 1.4, edgeCol, coreCol);
+    drawFourPointSparkle(fx, cx + 8.0, cy - 5.5, 1.6, brightCol, coreCol);
+    drawFourPointSparkle(fx, cx - 8.2, cy + 3.8, 1.2, brightCol, coreCol);
+    drawFourPointSparkle(fx, cx + 6.8, cy + 5.2, 1.3, edgeCol, coreCol);
+    drawFourPointSparkle(fx, cx + 0.5, cy - 10.5, 1.2, brightCol, coreCol);
+    fx.blend(cx - 4.2, cy - 1.5, coreCol);
+    fx.blend(cx + 4.0, cy - 8.5, brightCol);
+  } else if (frame === 6) {
+    drawFourPointSparkle(fx, cx - 6.4, cy - 4.8, 0.9, edgeCol, brightCol);
+    drawFourPointSparkle(fx, cx + 6.8, cy - 2.2, 0.9, edgeCol, brightCol);
+    fx.blend(cx + 3.2, cy - 7.2, brightCol);
+  }
+}
+
+export function drawValorLightMotes(
+  bg: DrawTarget,
+  fx: DrawTarget,
+  cx: number,
+  cy: number,
+  targetX: number,
+  targetY: number,
+  frame: number
+): void {
+  if (frame < 2 || frame > 4) return;
+  const goldDeep: ColorRGBA = [245, 158, 11, 215];
+  const goldMid: ColorRGBA = [250, 204, 21, 240];
+  const goldCore: ColorRGBA = [255, 251, 215, 255];
+  const t = (frame - 2) / 2;
+
+  const offsets = [
+    { ox: -4.2, oy: -10.5, tx: -1.6, ty: -2.0 },
+    { ox: 4.0, oy: -11.0, tx: 1.8, ty: -1.5 },
+    { ox: -1.4, oy: -12.2, tx: -0.4, ty: -0.5 },
+    { ox: 1.8, oy: -9.8, tx: 0.9, ty: 0.6 },
+  ];
+
+  offsets.forEach((m, idx) => {
+    const prog = Math.min(1, t * 0.85 + (idx % 2) * 0.14);
+    const sx = cx + m.ox + (targetX + m.tx - (cx + m.ox)) * prog;
+    const sy = cy + m.oy + (targetY + m.ty - (cy + m.oy)) * prog;
+    const target = idx % 2 === 0 ? fx : bg;
+    target.blend(sx, sy - 0.8, goldDeep);
+    target.blend(sx, sy, idx === 2 ? goldCore : goldMid);
+    if (frame === 3) {
+      target.blend(sx + 0.5, sy - 0.4, goldCore);
+    }
+  });
+}
+
+export function drawNanoChipset(
+  fx: DrawTarget,
+  x: number,
+  y: number,
+  phase = 0,
+  scale = 1
+): void {
+  const hw = 1.25 * scale;
+  const hh = 0.95 * scale;
+  const darkSlate: ColorRGBA = [15, 23, 42, 245];
+  const rimTeal: ColorRGBA = [20, 184, 166, 250];
+  const coreBright: ColorRGBA =
+    phase % 2 === 0 ? [94, 234, 212, 255] : [204, 251, 241, 255];
+  const pinGold: ColorRGBA = [167, 243, 208, 240];
+
+  fx.rect(x - hw - 0.35, y - hh * 0.6, hw * 2 + 0.7, hh * 1.2, pinGold);
+  fx.rect(x - hw, y - hh, hw * 2, hh * 2, darkSlate);
+  fx.ring(x, y, hw, hh, 0.35 * scale, rimTeal, true);
+  fx.rect(x - hw * 0.45, y - hh * 0.45, hw * 0.9, hh * 0.9, coreBright);
+  fx.blend(x, y, [255, 255, 255, 245]);
+}

@@ -20,7 +20,10 @@ import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
 import {
   drawBarbarianRageFlames,
   drawHeavyAxeSpinSmear,
+  drawLevelUpGlow,
+  drawLevelUpSparkles,
   drawMeleeSwipeArc,
+  drawValorLightMotes,
   mirrorCanvasX,
 } from './spriteVfx';
 
@@ -228,6 +231,7 @@ interface BarbPoseOpts {
   axeWindup?: number;
   attackFrame?: number;
   chestPound?: boolean;
+  bothFistsChest?: boolean;
   rageFace?: boolean;
   roarPose?: boolean;
   roarPeak?: boolean;
@@ -1209,8 +1213,13 @@ function drawStandingBarbarian(
     drawSpinArmsAndAxe('behind');
   }
 
+  // Axe strapped cleanly behind back during double-fist chest pound
+  if (opts.bothFistsChest && base !== 'N' && base !== 'NE') {
+    drawBarbarianAxe(fg, bx - 4.0, cy + 3.0, 0.72, -0.69, 10.5);
+  }
+
   // Far-side arm & back-view forearms rendered behind torso
-  if (!grab && !opts.chestPound && opts.spinAxeAngle === undefined) {
+  if (!grab && !opts.chestPound && !opts.bothFistsChest && opts.spinAxeAngle === undefined) {
     if (base === 'E') {
       const eTarget = attackPose
         ? getTwoHandGripPoints(
@@ -1418,8 +1427,25 @@ function drawStandingBarbarian(
     g.set(fg.sx(buckleX) - 1, fg.sy(beltY + 1.5) - 1, b.fangWhite);
   }
 
-  // 6. CHEST POUND ARM
-  if (opts.chestPound) {
+  // 6. CHEST POUND ARM(S)
+  if (opts.bothFistsChest) {
+    if (base === 'S') {
+      drawBarbArm(fg, bx - 3.6, cy - 1, bx - 4.4, cy + 0.6, bx - 1.5, cy - 0.6, false);
+      drawBarbArm(fg, bx + 3.6, cy - 1, bx + 4.4, cy + 0.6, bx + 1.5, cy - 0.6, false);
+    } else if (base === 'SE') {
+      drawBarbArm(fg, bx - 3.4, cy - 1, bx - 4.2, cy + 0.5, bx - 0.5 * fSign, cy - 0.7, flipLookX);
+      drawBarbArm(fg, bx + 3.4, cy - 1, bx + 4.2, cy + 0.5, bx + 1.8 * fSign, cy - 0.6, !flipLookX);
+    } else if (base === 'E') {
+      drawBarbArm(fg, bx + 0.7, cy - 1, bx + 2.2, cy + 0.3, bx + 2.4, cy - 0.9, false);
+      drawBarbArm(fg, bx - 0.4, cy - 1, bx + 1.2, cy + 0.6, bx + 1.6, cy - 0.3, true);
+    } else if (base === 'W') {
+      drawBarbArm(fg, bx - 0.7, cy - 1, bx - 2.2, cy + 0.3, bx - 2.4, cy - 0.9, false);
+      drawBarbArm(fg, bx + 0.4, cy - 1, bx - 1.2, cy + 0.6, bx - 1.6, cy - 0.3, true);
+    } else {
+      drawBarbArm(fg, bx - 3.5, cy - 1, bx - 4.4, cy + 0.4, bx - 2.6, cy - 0.5, false);
+      drawBarbArm(fg, bx + 3.5, cy - 1, bx + 4.4, cy + 0.4, bx + 2.6, cy - 0.5, false);
+    }
+  } else if (opts.chestPound) {
     if (base === 'W') {
       drawBarbArm(fg, bx + 0.4, cy - 1, bx + 1.1, cy + 0.5, bx - 1.2, cy - 0.6, false);
     } else if (base === 'E') {
@@ -1493,12 +1519,16 @@ function drawStandingBarbarian(
   }
 
   // 9. FOREGROUND ARMS & TWO-HANDED GREATAXE
-  if (!grab && !opts.chestPound && opts.spinAxeAngle === undefined && base === 'NE' && !flipLookX && !(attackPose && attackPose.behind)) {
+  if (!grab && !opts.chestPound && !opts.bothFistsChest && opts.spinAxeAngle === undefined && base === 'NE' && !flipLookX && !(attackPose && attackPose.behind)) {
     // Near-side left shoulder cap & elbow on NE so the arm wraps forward around the torso
     drawBarbUpperArm(fg, bx - 3.4, cy - 1 + squashOffset, bx - 4.3, cy + 0.6 + squashOffset, false);
   }
 
-  if (opts.spinAxeAngle !== undefined) {
+  if (opts.bothFistsChest) {
+    if (base === 'N' || base === 'NE') {
+      drawBarbarianAxe(fg, bx - 4.0, cy + 3.0, 0.72, -0.69, 10.5);
+    }
+  } else if (opts.spinAxeAngle !== undefined) {
     drawSpinArmsAndAxe('front');
   } else if (opts.armsUp) {
     if (base === 'E') {
@@ -1682,6 +1712,9 @@ export function drawBarbarianDirectional(
   let offX = 0;
   let offY = 0;
   let whiteFlash = false;
+  let flashColor: ColorRGBA = [255, 255, 255, 255];
+  let flashMix = 0.92;
+  let levelUpGlow = 0;
   let shadowRx = 6.2;
   let shadowAlpha = 95;
   const pose: BarbPoseOpts = {};
@@ -1942,6 +1975,66 @@ export function drawBarbarianDirectional(
       shadowRx = 5.8;
       shadowAlpha = 85;
     }
+  } else if (state === 'level_up') {
+    if (frame === 0) {
+      offY = 1.0;
+      pose.squash = true;
+      shadowRx = 7.0;
+      shadowAlpha = 100;
+    } else if (frame === 1) {
+      offY = -3.4;
+      pose.stretch = true;
+      shadowRx = 4.5;
+      shadowAlpha = 56;
+      levelUpGlow = 0.36;
+    } else if (frame === 2) {
+      // Roars + golden Valor light flowing from above
+      offY = -4.2;
+      pose.roarPose = true;
+      pose.roarPeak = true;
+      pose.rageFace = true;
+      pose.armsUp = true;
+      pose.axeWindup = 1.4;
+      shadowRx = 4.2;
+      shadowAlpha = 48;
+      levelUpGlow = 0.68;
+    } else if (frame === 3) {
+      // Peak glow: surges golden Valor light through muscles & bangs chest with both fists
+      offY = -4.5;
+      pose.stretch = true;
+      pose.roarPose = true;
+      pose.rageFace = true;
+      pose.bothFistsChest = true;
+      shadowRx = 4.0;
+      shadowAlpha = 44;
+      levelUpGlow = 1.0;
+    } else if (frame === 4) {
+      // Follows through chest thump & steam puffs off body
+      offY = -4.0;
+      pose.rageFace = true;
+      pose.bothFistsChest = true;
+      shadowRx = 4.3;
+      shadowAlpha = 48;
+      levelUpGlow = 0.72;
+    } else if (frame === 5) {
+      offY = -3.6;
+      pose.axeWindup = 0.4;
+      shadowRx = 4.6;
+      shadowAlpha = 54;
+      levelUpGlow = 0.85;
+      whiteFlash = true;
+      flashColor = [255, 250, 224, 255];
+      flashMix = 0.82;
+    } else if (frame === 6) {
+      offY = -1.6;
+      shadowRx = 5.4;
+      shadowAlpha = 74;
+      levelUpGlow = 0.3;
+    } else {
+      offY = 0.3;
+      shadowRx = 6.3;
+      shadowAlpha = 95;
+    }
   }
 
   // DEATH ANIMATION (8 frames)
@@ -2036,7 +2129,7 @@ export function drawBarbarianDirectional(
   drawStandingBarbarian(fg, effectiveBase, 16 + dx, BASE_CY + dy, pose, effectiveFlip);
 
   if (whiteFlash) {
-    fg.applyFlash([255, 255, 255, 255], 0.92);
+    fg.applyFlash(flashColor, flashMix);
   }
 
   fg.outline(b.outline);
@@ -2161,6 +2254,29 @@ export function drawBarbarianDirectional(
       fx.set(6, GROUND_Y - 2, b.dustMid);
       fx.set(26, GROUND_Y - 2, b.dustMid);
     }
+  }
+
+  if (state === 'level_up') {
+    const bcx = 16 + dx;
+    const bcy = BASE_CY + dy;
+    drawLevelUpGlow(bgAura, bcx, bcy - 1, levelUpGlow, 'gold');
+    if (frame >= 2 && frame <= 4) {
+      drawValorLightMotes(bgAura, fx, bcx, bcy - 2, bcx, bcy - 1, frame);
+    }
+    if (frame === 3 || frame === 4) {
+      // Golden Valor shimmer surges through chest/shoulders + steam puffs off body
+      const puffLift = frame === 4 ? 1.4 : 0.4;
+      fx.blend(bcx - 3.6, bcy - 1.2, b.surpriseGold);
+      fx.blend(bcx + 3.6, bcy - 1.2, b.surpriseGold);
+      fx.ellipse(bcx - 6.2, bcy - 3.6 - puffLift, 1.7, 1.15, b.steamHi, true);
+      fx.set(bcx - 7.3, bcy - 5.2 - puffLift, b.steamMid);
+      fx.ellipse(bcx + 6.2, bcy - 3.2 - puffLift, 1.7, 1.15, b.steamHi, true);
+      fx.set(bcx + 7.3, bcy - 4.8 - puffLift, b.steamMid);
+      if (frame === 3) {
+        fx.set(bcx, bcy - 1.0, [255, 251, 215, 240]);
+      }
+    }
+    drawLevelUpSparkles(fx, bcx, bcy - 1.5, frame, 'gold');
   }
 
   const out = shadowGrid.toCanvas();

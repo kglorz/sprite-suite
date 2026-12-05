@@ -1494,6 +1494,61 @@ function drawHexColorPulse(
   }
 }
 
+/**
+ * Paints a unified 7-hex zone where the entire inside is a single solid color
+ * (zero interior borders or seams) and outlines appear strictly along the outside
+ * edges of the outer perimeter hexes.
+ */
+function drawZoneHexUnionFloor(
+  g: ScaledPixelGrid,
+  centerPoint: { x: number; y: number },
+  adjPoints: Array<{ hx: number; hy: number }>,
+  fillCol: ColorRGBA,
+  borderCol?: ColorRGBA,
+  hexRadBp = 12.1
+): void {
+  const allPts = [
+    { x: centerPoint.x, y: centerPoint.y },
+    ...adjPoints.map((a) => ({ x: a.hx, y: a.hy })),
+  ];
+  const apothem = hexRadBp * (Math.sqrt(3) / 2);
+  const probeDist = 1.45;
+  const probeOffsets: Array<[number, number]> = [
+    [probeDist, 0],
+    [-probeDist, 0],
+    [probeDist * 0.5, probeDist * 0.866],
+    [-probeDist * 0.5, probeDist * 0.866],
+    [probeDist * 0.5, -probeDist * 0.866],
+    [-probeDist * 0.5, -probeDist * 0.866],
+  ];
+
+  const isInsideUnion = (px: number, py: number): boolean => {
+    for (let i = 0; i < allPts.length; i++) {
+      const dx = Math.abs(px - allPts[i].x);
+      const dy = Math.abs(py - allPts[i].y);
+      const distNorm = Math.max(dx / apothem, (dx * 0.5 + dy * (Math.sqrt(3) / 2)) / apothem);
+      if (distNorm <= 1.0) return true;
+    }
+    return false;
+  };
+
+  for (let y = 1; y <= 63; y++) {
+    for (let x = 1; x <= 63; x++) {
+      if (!isInsideUnion(x, y)) continue;
+      let isOuterEdge = false;
+      if (borderCol) {
+        for (let p = 0; p < probeOffsets.length; p++) {
+          if (!isInsideUnion(x + probeOffsets[p][0], y + probeOffsets[p][1])) {
+            isOuterEdge = true;
+            break;
+          }
+        }
+      }
+      g.blend(x, y, isOuterEdge && borderCol ? borderCol : fillCol);
+    }
+  }
+}
+
 function drawPixelGlacierMonolith(
   g: ScaledPixelGrid,
   cx: number,
@@ -1681,23 +1736,14 @@ function paintFrozenZoneHexFloor(
     Math.max(15, Math.min(255, Math.round(c[3] * alphaScale * mult))),
   ];
 
-  const allPts = [
-    { x: centerPoint.x, y: centerPoint.y },
-    ...adjPoints.map((a) => ({ x: a.hx, y: a.hy })),
-  ];
-
-  for (let i = 0; i < allPts.length; i++) {
-    const pt = allPts[i];
-    const pulse = 0.88 + 0.12 * Math.sin(pulseTick * 0.8 + i * 0.9);
-    drawHexColorPulse(
-      g,
-      pt.x,
-      pt.y,
-      10.8,
-      tint(GLACIER_PAL.frostFloor, 1.08 * pulse),
-      tint(GLACIER_PAL.frostEdge, 0.82 * pulse)
-    );
-  }
+  const edgePulse = 0.88 + 0.12 * Math.sin(pulseTick * 0.8);
+  drawZoneHexUnionFloor(
+    g,
+    centerPoint,
+    adjPoints,
+    tint(GLACIER_PAL.frostFloor, 1.04),
+    tint(GLACIER_PAL.frostEdge, 0.92 * edgePulse)
+  );
 
   for (const a of adjPoints) {
     drawHexEdgeIceSpikes(g, a.hx, a.hy, a.angle, spikeGrow, alphaScale, false);
@@ -1793,7 +1839,7 @@ export function drawGlacierImpactBoardEffect(
   includeFallingMonolith = true
 ): HTMLCanvasElement {
   const frame = ((rawFrame % 12) + 12) % 12;
-  const key = `glacier_v6_t${tier}_${travelDir}_${includeFallingMonolith ? 1 : 0}_${frame}`;
+  const key = `glacier_v7_t${tier}_${travelDir}_${includeFallingMonolith ? 1 : 0}_${frame}`;
   const cached = glacierImpactCache.get(key);
   if (cached) return cached;
 
@@ -1876,8 +1922,14 @@ export function drawGlacierImpactBoardEffect(
     drawHexColorPulse(g, cx, cy, 11.3, [186, 230, 253, 195], [255, 255, 255, 245]);
     drawPixelGlacierMonolith(g, cx, cy - 1.2, 1.1, 1.0, true, -0.1 * fallSide);
   } else if (frame === 7) {
-    // Frame 7: Big glacier IMMEDIATELY breaks into scattered shards as icy hex zone spreads outward
-    drawHexColorPulse(g, cx, cy, 11.0, [56, 189, 248, 128], [186, 230, 253, 195]);
+    // Frame 7: Big glacier IMMEDIATELY breaks into scattered shards as solid icy hex zone spreads outward
+    drawZoneHexUnionFloor(
+      g,
+      { x: cx, y: cy },
+      adjPoints,
+      [56, 189, 248, 128],
+      [224, 242, 254, 218]
+    );
     for (let k = 0; k < 7; k++) {
       const ang = (k / 7) * Math.PI * 2 + 0.25;
       const sx = cx + Math.cos(ang) * (4.2 + (k % 2) * 2.4);
@@ -1894,14 +1946,18 @@ export function drawGlacierImpactBoardEffect(
       );
     }
     for (const a of adjPoints) {
-      drawHexColorPulse(g, a.hx, a.hy, 11.0, [186, 230, 253, 150], [255, 255, 255, 225]);
       drawHexEdgeIceSpikes(g, a.hx, a.hy, a.angle, 0.48, 0.95, true);
     }
   } else if (frame === 8) {
-    // Frame 8: Broken glacier cleared; 7-hex zone glows cyan while outer-edge spikes surge upward
-    drawHexColorPulse(g, cx, cy, 10.9, [56, 189, 248, 105], [186, 230, 253, 180]);
+    // Frame 8: Broken glacier cleared; solid 7-hex zone glows cyan while outer-edge spikes surge upward
+    drawZoneHexUnionFloor(
+      g,
+      { x: cx, y: cy },
+      adjPoints,
+      [56, 189, 248, 118],
+      [224, 242, 254, 210]
+    );
     for (const a of adjPoints) {
-      drawHexColorPulse(g, a.hx, a.hy, 10.9, [56, 189, 248, 128], [224, 242, 254, 210]);
       drawHexEdgeIceSpikes(g, a.hx, a.hy, a.angle, 0.96, 1.0, true);
     }
   } else if (frame === 9) {
@@ -2645,16 +2701,551 @@ export function drawStriderPlasmaVolleyBoardEffect(
 
 // -------------------------------------------------------------
 // Z4P PASSIVE: CHAIN LIGHTNING (200x200 Target-Anchored Hop Arcs)
+// Inspired by sharp chiseled S-curved whip lightning: pure white tapered core,
+// tight electric-cyan bloom, jagged triangular elbow spurs, hairline spiderweb
+// sub-tendrils bridging concave bends, and subtle glowing base spark motes.
 // -------------------------------------------------------------
 const ZAP_VFX_PAL = {
-  whiteCore: [255, 255, 255, 252] as ColorRGBA,
-  yellowHi: [219, 234, 254, 248] as ColorRGBA,
-  goldMid: [96, 165, 250, 240] as ColorRGBA,
-  cyanHi: [239, 246, 255, 242] as ColorRGBA,
-  cyanBright: [59, 130, 246, 234] as ColorRGBA,
-  tealMid: [37, 99, 235, 202] as ColorRGBA,
-  tealDeep: [29, 78, 216, 152] as ColorRGBA,
+  whiteCore: [255, 255, 255, 255] as ColorRGBA,
+  iceCyan: [207, 250, 254, 248] as ColorRGBA, // #cffafe
+  cyanHi: [165, 243, 252, 245] as ColorRGBA,  // #a5f3fc
+  cyanBright: [103, 232, 249, 240] as ColorRGBA, // #67e8f9
+  cyanCore: [34, 211, 238, 232] as ColorRGBA, // #22d3ee
+  cyanMid: [6, 182, 212, 198] as ColorRGBA,   // #06b6d4
+  cyanDeep: [8, 145, 178, 142] as ColorRGBA,  // #0891b2
+  subArcBlue: [56, 189, 248, 224] as ColorRGBA, // #38bdf8 hairline spiderweb tendril
+  // Legacy aliases kept for concise helper calls
+  yellowHi: [165, 243, 252, 246] as ColorRGBA,
+  goldMid: [34, 211, 238, 236] as ColorRGBA,
+  tealMid: [6, 182, 212, 200] as ColorRGBA,
+  tealDeep: [8, 145, 178, 148] as ColorRGBA,
 };
+
+interface WhipPoint {
+  x: number;
+  y: number;
+  w: number;
+  spike?: number;
+  spikeSkew?: number;
+}
+
+interface Tri2D {
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  cx: number;
+  cy: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+function makeTri(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): Tri2D {
+  return {
+    ax,
+    ay,
+    bx,
+    by,
+    cx,
+    cy,
+    minX: Math.min(ax, bx, cx),
+    maxX: Math.max(ax, bx, cx),
+    minY: Math.min(ay, by, cy),
+    maxY: Math.max(ay, by, cy),
+  };
+}
+
+function distToSegSq(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number
+): number {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const lenSq = vx * vx + vy * vy;
+  if (lenSq <= 1e-8) {
+    const dx = px - ax;
+    const dy = py - ay;
+    return dx * dx + dy * dy;
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / lenSq));
+  const dx = px - (ax + vx * t);
+  const dy = py - (ay + vy * t);
+  return dx * dx + dy * dy;
+}
+
+function pointInTri(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number
+): boolean {
+  const c1 = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+  const c2 = (cx - bx) * (py - by) - (cy - by) * (px - bx);
+  const c3 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx);
+  return (c1 >= 0 && c2 >= 0 && c3 >= 0) || (c1 <= 0 && c2 <= 0 && c3 <= 0);
+}
+
+function distToTri(px: number, py: number, t: Tri2D): number {
+  if (pointInTri(px, py, t.ax, t.ay, t.bx, t.by, t.cx, t.cy)) return 0;
+  const d1 = distToSegSq(px, py, t.ax, t.ay, t.bx, t.by);
+  const d2 = distToSegSq(px, py, t.bx, t.by, t.cx, t.cy);
+  const d3 = distToSegSq(px, py, t.cx, t.cy, t.ax, t.ay);
+  return Math.sqrt(Math.min(d1, d2, d3));
+}
+
+/**
+ * Builds crisp chiseled ribbon quads (with pinched mid-spans) and sharp triangular
+ * elbow spurs from an S-curved polyline of WhipPoints.
+ */
+function buildWhipTriangles(pts: WhipPoint[]): Tri2D[] {
+  const tris: Tri2D[] = [];
+  const n = pts.length;
+  if (n < 2) return tris;
+
+  const norms: Array<{ nx: number; ny: number }> = [];
+  for (let i = 0; i < n; i++) {
+    let tx = 0;
+    let ty = 0;
+    if (i > 0) {
+      const dx = pts[i].x - pts[i - 1].x;
+      const dy = pts[i].y - pts[i - 1].y;
+      const l = Math.hypot(dx, dy) || 1;
+      tx += dx / l;
+      ty += dy / l;
+    }
+    if (i < n - 1) {
+      const dx = pts[i + 1].x - pts[i].x;
+      const dy = pts[i + 1].y - pts[i].y;
+      const l = Math.hypot(dx, dy) || 1;
+      tx += dx / l;
+      ty += dy / l;
+    }
+    const tl = Math.hypot(tx, ty) || 1;
+    tx /= tl;
+    ty /= tl;
+    norms.push({ nx: -ty, ny: tx });
+  }
+
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = pts[i];
+    const p1 = pts[i + 1];
+    const n0 = norms[i];
+    const n1 = norms[i + 1];
+    const segDx = p1.x - p0.x;
+    const segDy = p1.y - p0.y;
+    const segL = Math.hypot(segDx, segDy);
+    if (segL < 0.05) continue;
+
+    // Slight waist pinch in the middle of each span so elbows flare sharply
+    const midX = (p0.x + p1.x) * 0.5;
+    const midY = (p0.y + p1.y) * 0.5;
+    const snx = -segDy / segL;
+    const sny = segDx / segL;
+    const midW = Math.max(0.04, (p0.w + p1.w) * 0.34);
+
+    const l0x = p0.x + n0.nx * p0.w;
+    const l0y = p0.y + n0.ny * p0.w;
+    const r0x = p0.x - n0.nx * p0.w;
+    const r0y = p0.y - n0.ny * p0.w;
+
+    const lmx = midX + snx * midW;
+    const lmy = midY + sny * midW;
+    const rmx = midX - snx * midW;
+    const rmy = midY - sny * midW;
+
+    const l1x = p1.x + n1.nx * p1.w;
+    const l1y = p1.y + n1.ny * p1.w;
+    const r1x = p1.x - n1.nx * p1.w;
+    const r1y = p1.y - n1.ny * p1.w;
+
+    tris.push(makeTri(l0x, l0y, r0x, r0y, rmx, rmy));
+    tris.push(makeTri(l0x, l0y, rmx, rmy, lmx, lmy));
+    tris.push(makeTri(lmx, lmy, rmx, rmy, r1x, r1y));
+    tris.push(makeTri(lmx, lmy, r1x, r1y, l1x, l1y));
+  }
+
+  // Sharp chiseled outward triangular barbs at interior bends
+  for (let i = 1; i < n - 1; i++) {
+    const spike = pts[i].spike ?? 0;
+    if (spike <= 0.05) continue;
+    const prev = pts[i - 1];
+    const curr = pts[i];
+    const next = pts[i + 1];
+
+    const inDx = curr.x - prev.x;
+    const inDy = curr.y - prev.y;
+    const inL = Math.hypot(inDx, inDy) || 1;
+    const uxIn = inDx / inL;
+    const uyIn = inDy / inL;
+
+    const outDx = next.x - curr.x;
+    const outDy = next.y - curr.y;
+    const outL = Math.hypot(outDx, outDy) || 1;
+    const uxOut = outDx / outL;
+    const uyOut = outDy / outL;
+
+    let bx = uxIn - uxOut;
+    let by = uyIn - uyOut;
+    let bl = Math.hypot(bx, by);
+    if (bl < 0.08) {
+      bx = norms[i].nx * (i % 2 === 0 ? 1 : -1);
+      by = norms[i].ny * (i % 2 === 0 ? 1 : -1);
+      bl = Math.hypot(bx, by) || 1;
+    }
+    const outUx = bx / bl;
+    const outUy = by / bl;
+
+    const skew = pts[i].spikeSkew ?? 0.22;
+    let axDir = outUx - uxIn * skew;
+    let ayDir = outUy - uyIn * skew;
+    const al = Math.hypot(axDir, ayDir) || 1;
+    axDir /= al;
+    ayDir /= al;
+
+    const tipDist = curr.w + spike;
+    const apexX = curr.x + axDir * tipDist;
+    const apexY = curr.y + ayDir * tipDist;
+    const baseSpan = Math.max(0.32, curr.w * 1.45 + spike * 0.32);
+    const b1x = curr.x - uxIn * Math.min(inL * 0.45, baseSpan) + outUx * (curr.w * 0.35);
+    const b1y = curr.y - uyIn * Math.min(inL * 0.45, baseSpan) + outUy * (curr.w * 0.35);
+    const b2x = curr.x + uxOut * Math.min(outL * 0.45, baseSpan) + outUx * (curr.w * 0.35);
+    const b2y = curr.y + uyOut * Math.min(outL * 0.45, baseSpan) + outUy * (curr.w * 0.35);
+
+    tris.push(makeTri(apexX, apexY, b1x, b1y, curr.x, curr.y));
+    tris.push(makeTri(apexX, apexY, curr.x, curr.y, b2x, b2y));
+  }
+
+  return tris;
+}
+
+/**
+ * Seamless SDF rasterizer for spiked lightning polygons: renders a pure blinding white
+ * core tightly hugged by luminous electric-cyan bloom (#cffafe -> #22d3ee -> #06b6d4 -> #0891b2)
+ * with zero alpha-overlap seams across miter joints.
+ */
+function rasterizeSpikedLightningTris(
+  g: ScaledPixelGrid,
+  tris: Tri2D[],
+  glowRadius: number,
+  alphaScale: number
+): void {
+  if (tris.length === 0 || alphaScale <= 0.02) return;
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const t of tris) {
+    if (t.minX < minX) minX = t.minX;
+    if (t.maxX > maxX) maxX = t.maxX;
+    if (t.minY < minY) minY = t.minY;
+    if (t.maxY > maxY) maxY = t.maxY;
+  }
+
+  const s = g.scale;
+  const px0 = Math.max(0, Math.floor((minX - glowRadius) * s));
+  const px1 = Math.min(g.grid.w - 1, Math.ceil((maxX + glowRadius) * s));
+  const py0 = Math.max(0, Math.floor((minY - glowRadius) * s));
+  const py1 = Math.min(g.grid.h - 1, Math.ceil((maxY + glowRadius) * s));
+
+  const rimEnd = Math.max(0.16, glowRadius * 0.16);
+  const midEnd = Math.max(0.45, glowRadius * 0.56);
+
+  for (let py = py0; py <= py1; py++) {
+    const by = (py + 0.5) / s;
+    for (let px = px0; px <= px1; px++) {
+      const bx = (px + 0.5) / s;
+      let minD = glowRadius;
+
+      for (let i = 0; i < tris.length; i++) {
+        const t = tris[i];
+        if (
+          bx < t.minX - minD ||
+          bx > t.maxX + minD ||
+          by < t.minY - minD ||
+          by > t.maxY + minD
+        ) {
+          continue;
+        }
+        const d = distToTri(bx, by, t);
+        if (d < minD) {
+          minD = d;
+          if (minD === 0) break;
+        }
+      }
+
+      if (minD >= glowRadius) continue;
+
+      if (minD === 0) {
+        const a = Math.round(255 * alphaScale);
+        if (a >= 252) {
+          g.grid.set(px, py, [255, 255, 255, 255]);
+        } else {
+          g.grid.blend(px, py, [255, 255, 255, a]);
+        }
+      } else if (minD <= rimEnd) {
+        const k = minD / rimEnd;
+        const r = Math.round(255 - k * 90);
+        const gr = Math.round(255 - k * 12);
+        const b = Math.round(255 - k * 3);
+        const a = Math.round((250 - k * 25) * alphaScale);
+        g.grid.blend(px, py, [r, gr, b, a]);
+      } else if (minD <= midEnd) {
+        const k = (minD - rimEnd) / Math.max(0.01, midEnd - rimEnd);
+        const r = Math.round(145 - k * 111);
+        const gr = Math.round(240 - k * 35);
+        const b = Math.round(252 - k * 14);
+        const a = Math.round((222 - k * 112) * alphaScale);
+        g.grid.blend(px, py, [r, gr, b, a]);
+      } else {
+        const k = (minD - midEnd) / Math.max(0.01, glowRadius - midEnd);
+        const falloff = Math.pow(1 - k, 1.65);
+        const a = Math.round(108 * falloff * alphaScale);
+        if (a >= 4) {
+          const r = Math.round(18 - k * 10);
+          const gr = Math.round(188 - k * 45);
+          const b = Math.round(224 - k * 46);
+          g.grid.blend(px, py, [r, gr, b, a]);
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Hairline jagged cyan spiderweb tendrils bridging across the concave inside of
+ * bends and lightly lacing around the white core, just like the reference image.
+ */
+function drawSpiderwebTendrils(
+  g: ScaledPixelGrid,
+  pts: WhipPoint[],
+  seed: number,
+  alphaScale: number,
+  dense = false
+): void {
+  if (pts.length < 3 || alphaScale <= 0.12) return;
+  const subCol: ColorRGBA = [
+    56,
+    189,
+    248,
+    Math.max(16, Math.min(245, Math.round(218 * alphaScale))),
+  ];
+  const hiCol: ColorRGBA = [
+    103,
+    232,
+    249,
+    Math.max(16, Math.min(245, Math.round(225 * alphaScale))),
+  ];
+
+  for (let i = 1; i < pts.length - 1; i++) {
+    const pPrev = pts[i - 1];
+    const pCurr = pts[i];
+    const pNext = pts[i + 1];
+
+    const sx = pPrev.x + (pCurr.x - pPrev.x) * 0.36;
+    const sy = pPrev.y + (pCurr.y - pPrev.y) * 0.36;
+    const ex = pCurr.x + (pNext.x - pCurr.x) * 0.64;
+    const ey = pCurr.y + (pNext.y - pCurr.y) * 0.64;
+
+    const cdx = ex - sx;
+    const cdy = ey - sy;
+    const clen = Math.hypot(cdx, cdy);
+    if (clen < 0.7) continue;
+
+    // Pull midpoint slightly toward concave interior away from pCurr
+    const toCurrX = pCurr.x - (sx + ex) * 0.5;
+    const toCurrY = pCurr.y - (sy + ey) * 0.5;
+    const m1x = sx + cdx * 0.35 - toCurrX * (0.28 + Math.sin(seed * 3.1 + i) * 0.18);
+    const m1y = sy + cdy * 0.35 - toCurrY * (0.28 + Math.cos(seed * 2.7 + i) * 0.18);
+    const m2x = sx + cdx * 0.68 + toCurrX * (0.14 * Math.cos(seed * 4.3 + i));
+    const m2y = sy + cdy * 0.68 + toCurrY * (0.14 * Math.sin(seed * 3.9 + i));
+
+    const col = i % 2 === 0 ? subCol : hiCol;
+    g.line(clampBp(sx, 0.5, 63.5), clampBp(sy, 0.5, 63.5), clampBp(m1x, 0.5, 63.5), clampBp(m1y, 0.5, 63.5), col);
+    g.line(clampBp(m1x, 0.5, 63.5), clampBp(m1y, 0.5, 63.5), clampBp(m2x, 0.5, 63.5), clampBp(m2y, 0.5, 63.5), col);
+    g.line(clampBp(m2x, 0.5, 63.5), clampBp(m2y, 0.5, 63.5), clampBp(ex, 0.5, 63.5), clampBp(ey, 0.5, 63.5), col);
+
+    if (dense && i % 2 === 1) {
+      // Secondary outer hairline cross-web
+      const ox = pCurr.x + toCurrX * 0.52;
+      const oy = pCurr.y + toCurrY * 0.52;
+      g.line(clampBp(sx, 0.5, 63.5), clampBp(sy, 0.5, 63.5), clampBp(ox, 0.5, 63.5), clampBp(oy, 0.5, 63.5), hiCol);
+      g.line(clampBp(ox, 0.5, 63.5), clampBp(oy, 0.5, 63.5), clampBp(ex, 0.5, 63.5), clampBp(ey, 0.5, 63.5), subCol);
+    }
+  }
+}
+
+/**
+ * Small crisp glowing cyan-white spark motes clustered subtly around a lightning strike tip.
+ */
+function drawLightningTipMotes(
+  g: ScaledPixelGrid,
+  x: number,
+  y: number,
+  count: number,
+  radius: number,
+  seed: number,
+  alphaScale: number
+): void {
+  if (alphaScale <= 0.08) return;
+  for (let i = 0; i < count; i++) {
+    const a = seed * 2.1 + (i / count) * Math.PI * 2 + (i % 2) * 0.35;
+    const r = radius * (0.42 + ((i * 7 + Math.floor(seed * 3)) % 5) * 0.14);
+    const mx = clampBp(x + Math.cos(a) * r, 0.6, 63.4);
+    const my = clampBp(y + Math.sin(a) * r * 0.62 + (i % 2 === 0 ? 0.2 : -0.35), 0.6, 63.4);
+    const haloCol: ColorRGBA = [34, 211, 238, Math.round(125 * alphaScale)];
+    const coreCol: ColorRGBA =
+      i % 2 === 0
+        ? [255, 255, 255, Math.round(240 * alphaScale)]
+        : [165, 243, 252, Math.round(225 * alphaScale)];
+    g.blend(clampBp(mx - 0.32, 0.5, 63.5), my, haloCol);
+    g.blend(clampBp(mx + 0.32, 0.5, 63.5), my, haloCol);
+    g.blend(mx, clampBp(my - 0.32, 0.5, 63.5), haloCol);
+    g.blend(mx, my, coreCol);
+  }
+}
+
+interface WhipBoltOptions {
+  baseW?: number;
+  swayAmp?: number;
+  spikeScale?: number;
+  glowRadius?: number;
+  alphaScale?: number;
+  taperTip?: boolean;
+  tStart?: number;
+  tEnd?: number;
+  denseWeb?: boolean;
+  tipMotes?: number;
+}
+
+/**
+ * Generates an S-curved variable-width spiked whip bolt between (x0, y0) and (x1, y1),
+ * matching the signature aesthetic of the reference bolt: sweeping S-curve, sharp flared
+ * triangular elbows, razor-thin tapered tip, electric-cyan glow, and spiderweb sub-tendrils.
+ */
+function drawWhipLightningBolt(
+  g: ScaledPixelGrid,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  seed: number,
+  opts: WhipBoltOptions = {}
+): void {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.45) return;
+
+  const baseW = opts.baseW ?? 0.34;
+  const swayAmp = opts.swayAmp ?? Math.min(3.2, Math.max(0.75, len * 0.14));
+  const spikeScale = opts.spikeScale ?? 1.0;
+  const glowRadius = opts.glowRadius ?? Math.max(0.85, baseW * 2.9);
+  const alphaScale = opts.alphaScale ?? 1.0;
+  const taperTip = opts.taperTip ?? true;
+  const tStart = opts.tStart ?? 0;
+  const tEnd = opts.tEnd ?? 1;
+
+  const ux = dx / len;
+  const uy = dy / len;
+  const px = -uy;
+  const py = ux;
+
+  const bpW = g.grid.w / g.scale;
+  const bpH = g.grid.h / g.scale;
+  const clampX = (v: number) => Math.max(0.4, Math.min(bpW - 0.4, v));
+  const clampY = (v: number) => Math.max(0.4, Math.min(bpH - 0.4, v));
+
+  const segs = Math.max(4, Math.min(8, Math.round(len * 0.36) + 2));
+  const fullPts: WhipPoint[] = [];
+
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const isEnd = i === 0 || i === segs;
+    // Macro sweeping S-curve + alternating sharp bend kick
+    const sCurve = Math.sin(t * Math.PI * 1.85 + seed * 1.3) * 0.72;
+    const zigKick = (i % 2 === 0 ? 1 : -1) * (0.42 + 0.25 * Math.sin(seed * 2.9 + i * 1.7));
+    const env = isEnd ? 0 : Math.sin(t * Math.PI * 0.94 + 0.06);
+    const offset = (sCurve + zigKick * 0.65) * swayAmp * env;
+
+    // Slight longitudinal fold at big elbows for sharp backwards hook silhouette
+    const fold = isEnd ? 0 : Math.cos(seed * 2.1 + i * 2.4) * swayAmp * 0.18 * env;
+
+    let w = baseW * (0.96 - 0.35 * t);
+    if (taperTip) {
+      if (i === segs) w = 0.03;
+      else if (i === segs - 1) w = baseW * 0.42;
+      else if (i === 1 || i === 2) w = baseW * 1.12;
+    }
+
+    const spike = isEnd
+      ? 0
+      : (baseW * 1.55 + swayAmp * 0.32) * spikeScale * (0.75 + 0.45 * ((i + Math.floor(seed)) % 2));
+
+    fullPts.push({
+      x: clampX(x0 + dx * t + ux * fold + px * offset),
+      y: clampY(y0 + dy * t + uy * fold + py * offset),
+      w,
+      spike,
+      spikeSkew: (i % 2 === 0 ? 0.26 : -0.18),
+    });
+  }
+
+  // Slice polyline cleanly if partial reach [tStart, tEnd] is requested
+  let activePts: WhipPoint[];
+  if (tStart <= 0.01 && tEnd >= 0.99) {
+    activePts = fullPts;
+  } else {
+    activePts = [];
+    const totalSegs = fullPts.length - 1;
+    const fStart = Math.max(0, Math.min(totalSegs, tStart * totalSegs));
+    const fEnd = Math.max(fStart + 0.05, Math.min(totalSegs, tEnd * totalSegs));
+    const idx0 = Math.floor(fStart);
+    const frac0 = fStart - idx0;
+    const pA = fullPts[idx0];
+    const pB = fullPts[Math.min(totalSegs, idx0 + 1)];
+    activePts.push({
+      x: pA.x + (pB.x - pA.x) * frac0,
+      y: pA.y + (pB.y - pA.y) * frac0,
+      w: pA.w + (pB.w - pA.w) * frac0,
+      spike: 0,
+    });
+    for (let i = idx0 + 1; i <= Math.floor(fEnd); i++) {
+      if (i > fStart && i < fEnd) {
+        activePts.push({ ...fullPts[i] });
+      }
+    }
+    const idx1 = Math.min(totalSegs - 1, Math.floor(fEnd));
+    const frac1 = fEnd - idx1;
+    const qA = fullPts[idx1];
+    const qB = fullPts[Math.min(totalSegs, idx1 + 1)];
+    activePts.push({
+      x: qA.x + (qB.x - qA.x) * frac1,
+      y: qA.y + (qB.y - qA.y) * frac1,
+      w: taperTip ? 0.03 : qA.w + (qB.w - qA.w) * frac1,
+      spike: 0,
+    });
+  }
+
+  const tris = buildWhipTriangles(activePts);
+  rasterizeSpikedLightningTris(g, tris, glowRadius, alphaScale);
+  drawSpiderwebTendrils(g, activePts, seed, alphaScale * 0.92, opts.denseWeb ?? false);
+
+  if ((opts.tipMotes ?? 0) > 0) {
+    const tip = activePts[activePts.length - 1];
+    drawLightningTipMotes(g, tip.x, tip.y, opts.tipMotes!, 2.2, seed, alphaScale);
+  }
+}
 
 function drawBoardLightningArc(
   g: ScaledPixelGrid,
@@ -2667,49 +3258,15 @@ function drawBoardLightningArc(
   alphaScale: number,
   thick = false
 ): void {
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  const len = Math.hypot(dx, dy);
-  if (len < 0.4) return;
-  const px = -dy / len;
-  const py = dx / len;
-  const segs = Math.max(5, Math.round(len * 0.65));
-
-  const tint = (c: ColorRGBA): ColorRGBA => [
-    c[0],
-    c[1],
-    c[2],
-    Math.max(12, Math.min(255, Math.round(c[3] * alphaScale))),
-  ];
-
-  let prevX = x0;
-  let prevY = y0;
-  for (let i = 1; i <= segs; i++) {
-    const t = i / segs;
-    const j = i === segs ? 0 : Math.sin(seed * 3.7 + i * 2.9) * amp * Math.sin(t * Math.PI);
-    const nx = clampBp(x0 + dx * t + px * j);
-    const ny = clampBp(y0 + dy * t + py * j);
-
-    g.line(clampBp(prevX + px * 0.45), clampBp(prevY + py * 0.45), clampBp(nx + px * 0.45), clampBp(ny + py * 0.45), tint(ZAP_VFX_PAL.tealMid));
-    g.line(clampBp(prevX - px * 0.45), clampBp(prevY - py * 0.45), clampBp(nx - px * 0.45), clampBp(ny - py * 0.45), tint(ZAP_VFX_PAL.tealMid));
-    if (thick) {
-      g.line(clampBp(prevX + px * 0.25), clampBp(prevY + py * 0.25), clampBp(nx + px * 0.25), clampBp(ny + py * 0.25), tint(ZAP_VFX_PAL.goldMid));
-    }
-    g.line(prevX, prevY, nx, ny, i % 2 === 0 ? tint(ZAP_VFX_PAL.whiteCore) : tint(ZAP_VFX_PAL.yellowHi));
-
-    if (i % 3 === 1 && i < segs && alphaScale > 0.45) {
-      const fDir = (i % 2 === 0 ? 1 : -1) * (1.8 + (i % 3) * 0.6);
-      g.line(
-        nx,
-        ny,
-        clampBp(nx + (dx / len) * 1.4 + px * fDir),
-        clampBp(ny + (dy / len) * 1.4 + py * fDir),
-        tint(ZAP_VFX_PAL.cyanBright)
-      );
-    }
-    prevX = nx;
-    prevY = ny;
-  }
+  drawWhipLightningBolt(g, x0, y0, x1, y1, seed, {
+    baseW: thick ? 0.42 : 0.24,
+    swayAmp: Math.max(0.75, amp * 1.25),
+    spikeScale: thick ? 1.15 : 0.92,
+    glowRadius: thick ? 1.35 : 0.95,
+    alphaScale,
+    taperTip: true,
+    denseWeb: thick,
+  });
 }
 
 const chainLightningCache = new Map<string, HTMLCanvasElement>();
@@ -2721,28 +3278,50 @@ function drawElectricImpactBurst(
   radius: number,
   alphaScale = 1.0
 ): void {
-  const tint = (c: ColorRGBA): ColorRGBA => [
+  const tint = (c: ColorRGBA, mult = 1): ColorRGBA => [
     c[0],
     c[1],
     c[2],
-    Math.max(10, Math.min(255, Math.round(c[3] * alphaScale))),
+    Math.max(10, Math.min(255, Math.round(c[3] * alphaScale * mult))),
   ];
-  g.ellipse(x, y, radius, radius * 0.62, tint(ZAP_VFX_PAL.tealDeep), true);
-  g.ellipse(x, y, radius * 0.78, radius * 0.5, tint(ZAP_VFX_PAL.cyanBright), true);
-  g.ring(x, y, radius * 0.92, radius * 0.56, 0.55, tint(ZAP_VFX_PAL.yellowHi), true);
-  g.ellipse(x, y - 0.5, radius * 0.48, radius * 0.36, tint(ZAP_VFX_PAL.yellowHi), true);
-  g.ellipse(x, y - 0.6, Math.max(0.7, radius * 0.28), Math.max(0.55, radius * 0.22), tint(ZAP_VFX_PAL.whiteCore), true);
+  g.ellipse(x, y, radius * 1.08, radius * 0.65, tint(ZAP_VFX_PAL.cyanDeep, 0.85), true);
+  g.ellipse(x, y, radius * 0.82, radius * 0.5, tint(ZAP_VFX_PAL.cyanMid, 0.92), true);
+  g.ring(x, y, radius * 0.96, radius * 0.56, 0.55, tint(ZAP_VFX_PAL.cyanBright), true);
+  g.ellipse(x, y - 0.45, radius * 0.46, radius * 0.34, tint(ZAP_VFX_PAL.iceCyan), true);
+  g.ellipse(
+    x,
+    y - 0.55,
+    Math.max(0.75, radius * 0.28),
+    Math.max(0.55, radius * 0.22),
+    tint(ZAP_VFX_PAL.whiteCore),
+    true
+  );
 
-  // Sharp radial electric spikes
+  // Chiseled spiked radial electric barbs snapping off the impact core
   const spikeCount = 6;
+  const tris: Tri2D[] = [];
   for (let i = 0; i < spikeCount; i++) {
-    const a = (i / spikeCount) * Math.PI * 2 + 0.35;
-    const sx = clampBp(x + Math.cos(a) * radius * 0.45);
-    const sy = clampBp(y + Math.sin(a) * radius * 0.32);
-    const ex = clampBp(x + Math.cos(a) * radius * 1.15);
-    const ey = clampBp(y + Math.sin(a) * radius * 0.75);
-    g.line(sx, sy, ex, ey, tint(i % 2 === 0 ? ZAP_VFX_PAL.whiteCore : ZAP_VFX_PAL.cyanHi));
+    const a = (i / spikeCount) * Math.PI * 2 + 0.32;
+    const ux = Math.cos(a);
+    const uy = Math.sin(a) * 0.72;
+    const px = -uy;
+    const py = ux;
+    const reach = radius * (i % 2 === 0 ? 1.28 : 1.02);
+    const baseR = radius * 0.24;
+    const halfB = 0.28;
+    tris.push(
+      makeTri(
+        clampBp(x + ux * baseR + px * halfB),
+        clampBp(y + uy * baseR + py * halfB),
+        clampBp(x + ux * baseR - px * halfB),
+        clampBp(y + uy * baseR - py * halfB),
+        clampBp(x + ux * reach),
+        clampBp(y + uy * reach)
+      )
+    );
   }
+  rasterizeSpikedLightningTris(g, tris, 0.95, alphaScale * 0.95);
+  drawLightningTipMotes(g, x, y, 5, radius * 0.92, radius * 2.1, alphaScale);
 }
 
 function drawLightningChainStream(
@@ -2757,13 +3336,33 @@ function drawLightningChainStream(
   alphaScale: number,
   thick = false
 ): void {
-  const sx = clampBp(x0 + (x1 - x0) * tStart);
-  const sy = clampBp(y0 + (y1 - y0) * tStart - 1.2 * (1 - tStart * 0.4));
-  const ex = clampBp(x0 + (x1 - x0) * tEnd);
-  const ey = clampBp(y0 + (y1 - y0) * tEnd - 1.2 * (1 - tEnd * 0.4));
-  drawBoardLightningArc(g, sx, sy, ex, ey, seed, thick ? 1.8 : 1.35, alphaScale, thick);
+  const sy = y0 - 1.2 * (1 - tStart * 0.35);
+  const ey = y1 - 1.0 * (1 - tEnd * 0.35);
+  drawWhipLightningBolt(g, x0, sy, x1, ey, seed, {
+    baseW: thick ? 0.44 : 0.26,
+    swayAmp: thick ? 2.15 : 1.45,
+    spikeScale: thick ? 1.2 : 0.95,
+    glowRadius: thick ? 1.4 : 1.0,
+    alphaScale,
+    taperTip: true,
+    tStart,
+    tEnd,
+    denseWeb: thick,
+    tipMotes: tEnd >= 0.9 ? 3 : 0,
+  });
   if (thick) {
-    drawBoardLightningArc(g, sx, sy + 0.6, ex, ey + 0.6, seed + 7.3, 1.2, alphaScale * 0.72, false);
+    // Thin crackling companion sub-tendril arcing alongside the main spiked chain
+    drawWhipLightningBolt(g, x0, sy + 0.5, x1, ey + 0.4, seed + 6.7, {
+      baseW: 0.14,
+      swayAmp: 2.5,
+      spikeScale: 0.65,
+      glowRadius: 0.72,
+      alphaScale: alphaScale * 0.72,
+      taperTip: true,
+      tStart: Math.max(0, tStart - 0.04),
+      tEnd,
+      denseWeb: false,
+    });
   }
 }
 
@@ -2775,64 +3374,71 @@ function drawPixelLightningDischarge(
   seed: number,
   alphaScale = 1.0
 ): void {
-  const tint = (c: ColorRGBA): ColorRGBA => [
+  const tint = (c: ColorRGBA, mult = 1): ColorRGBA => [
     c[0],
     c[1],
     c[2],
-    Math.max(10, Math.min(255, Math.round(c[3] * alphaScale))),
+    Math.max(10, Math.min(255, Math.round(c[3] * alphaScale * mult))),
   ];
   const r = Math.max(1.2, 3.8 * scale);
-  g.ellipse(hx, hy + 0.2, r, r * 0.48, tint(ZAP_VFX_PAL.tealDeep), true);
-  g.ring(hx, hy + 0.1, r * 0.96, r * 0.46, 0.55, tint(ZAP_VFX_PAL.cyanBright), true);
-  g.ellipse(hx, hy - 0.6 * scale, r * 0.45, r * 0.34, tint(ZAP_VFX_PAL.yellowHi), true);
-  g.ellipse(hx, hy - 0.8 * scale, Math.max(0.55, r * 0.24), Math.max(0.45, r * 0.2), tint(ZAP_VFX_PAL.whiteCore), true);
+  g.ellipse(hx, hy + 0.2, r, r * 0.48, tint(ZAP_VFX_PAL.cyanDeep, 0.85), true);
+  g.ring(hx, hy + 0.1, r * 0.98, r * 0.46, 0.55, tint(ZAP_VFX_PAL.cyanBright), true);
+  g.ellipse(hx, hy - 0.5 * scale, r * 0.42, r * 0.3, tint(ZAP_VFX_PAL.iceCyan), true);
+  g.ellipse(
+    hx,
+    hy - 0.65 * scale,
+    Math.max(0.55, r * 0.24),
+    Math.max(0.45, r * 0.18),
+    tint(ZAP_VFX_PAL.whiteCore),
+    true
+  );
 
-  // Crackling lightning discharge bolts rising inside the target spread hex (pure electricity, zero fire)
-  const boltH = 7.4 * scale;
-  drawBoardLightningArc(
+  // Flagship vertical S-curved spiked whip bolt plunging into the struck hex
+  const boltH = 9.4 * scale;
+  drawWhipLightningBolt(
     g,
-    hx + Math.sin(seed) * 0.9 * scale,
+    clampBp(hx + Math.sin(seed) * 1.4 * scale),
     clampBp(hy - boltH),
     hx,
     hy,
-    seed * 2.3 + 1,
-    1.15 * scale,
-    alphaScale,
-    scale > 0.75
+    seed * 2.1 + 1.4,
+    {
+      baseW: Math.max(0.22, 0.44 * scale),
+      swayAmp: 1.95 * scale,
+      spikeScale: 1.25,
+      glowRadius: Math.max(0.9, 1.35 * scale),
+      alphaScale,
+      taperTip: true,
+      denseWeb: scale > 0.72,
+      tipMotes: scale > 0.5 ? 5 : 3,
+    }
   );
-  if (scale > 0.45) {
-    const offL = -1.65 * scale;
-    const offR = 1.65 * scale;
-    drawBoardLightningArc(
+
+  if (scale > 0.5) {
+    const sideSign = Math.floor(seed) % 2 === 0 ? 1 : -1;
+    drawWhipLightningBolt(
       g,
-      clampBp(hx + offL),
-      clampBp(hy - boltH * 0.78),
-      clampBp(hx + offL * 0.55),
+      clampBp(hx + sideSign * 2.2 * scale),
+      clampBp(hy - boltH * 0.68),
+      clampBp(hx + sideSign * 0.95 * scale),
       hy,
-      seed * 3.1 + 4,
-      0.85 * scale,
-      alphaScale * 0.85,
-      false
-    );
-    drawBoardLightningArc(
-      g,
-      clampBp(hx + offR),
-      clampBp(hy - boltH * 0.72),
-      clampBp(hx + offR * 0.55),
-      hy,
-      seed * 3.7 + 9,
-      0.85 * scale,
-      alphaScale * 0.85,
-      false
+      seed * 3.3 + 4.8,
+      {
+        baseW: 0.18 * scale,
+        swayAmp: 1.05 * scale,
+        spikeScale: 0.95,
+        glowRadius: 0.8 * scale,
+        alphaScale: alphaScale * 0.82,
+        taperTip: true,
+      }
     );
   }
 }
 
 /**
  * Renders 1 frame (0..11) of Z4P's Passive: Chain Lightning Splash (200x200 Target-Anchored Spread).
- * Matches Mage's Fireball Cascade geometry & cadence using pure electric lightning chains—no fire or bounce-back loop.
- * - Tier 1: Electric bolt slams target hex and chains forward into the next 2 adjacent hexes behind the target.
- * - Tier 2: Electric bolt slams target hex and chains forward into the 4 adjacent hexes behind/flanking the target.
+ * Features sweeping S-curved spiked white-core lightning chains with tight electric-cyan bloom,
+ * hairline spiderweb tendrils across concave bends, and needle-tip spark motes.
  */
 export function drawZ4pChainLightningBoardEffect(
   rawFrame: number,
@@ -2840,7 +3446,7 @@ export function drawZ4pChainLightningBoardEffect(
   spreadTier: 1 | 2 = 1
 ): HTMLCanvasElement {
   const frame = ((rawFrame % 12) + 12) % 12;
-  const key = `z4p_chain_v3_${spreadTier}_${travelDir}_${frame}`;
+  const key = `z4p_chain_v4_${spreadTier}_${travelDir}_${frame}`;
   const cached = chainLightningCache.get(key);
   if (cached) return cached;
 
@@ -2865,44 +3471,51 @@ export function drawZ4pChainLightningBoardEffect(
   });
 
   if (frame === 0) {
-    // Frame 0: Incoming lightning bolt streak from caster direction + blinding impact burst on target hex
-    const sx = clampBp(cx - uxIn * 7.5);
-    const sy = clampBp(cy - uyIn * 7.5 - 1.2);
-    drawBoardLightningArc(g, sx, sy, cx, cy - 0.8, 1.4, 0.8, 0.95, true);
+    // Frame 0: Incoming spiked whip bolt slams target hex + electric cyan detonation
+    const sx = clampBp(cx - uxIn * 9.5);
+    const sy = clampBp(cy - uyIn * 9.5 - 2.4);
+    drawWhipLightningBolt(g, sx, sy, cx, cy - 0.5, 1.8, {
+      baseW: 0.44,
+      swayAmp: 1.75,
+      spikeScale: 1.15,
+      glowRadius: 1.35,
+      alphaScale: 0.98,
+      taperTip: true,
+      denseWeb: true,
+    });
     drawElectricImpactBurst(g, cx, cy, spreadTier === 2 ? 5.8 : 5.0, 1.0);
-    // Nascent lightning chain leaders aiming toward each spread hex
     for (const t of targets) {
-      drawLightningChainStream(g, cx, cy, t.hx, t.hy, 0.05, 0.28, t.idx * 1.9 + 1.1, 0.88, false);
+      drawLightningChainStream(g, cx, cy, t.hx, t.hy, 0.04, 0.3, t.idx * 1.9 + 1.1, 0.9, false);
     }
   } else if (frame === 1) {
-    // Frame 1: Primary electric detonation + forked lightning chains surging outward
+    // Frame 1: Primary cyan-white detonation + S-curved spiked whip chains surging outward
     drawElectricImpactBurst(g, cx, cy, spreadTier === 2 ? 7.2 : 6.4, 1.0);
     for (const t of targets) {
-      const reach = t.isPrimaryRear ? 0.56 : 0.44;
-      drawLightningChainStream(g, cx, cy, t.hx, t.hy, 0.08, reach, t.idx * 2.3 + 2.5, 1.0, true);
+      const reach = t.isPrimaryRear ? 0.62 : 0.48;
+      drawLightningChainStream(g, cx, cy, t.hx, t.hy, 0.06, reach, t.idx * 2.3 + 2.5, 1.0, true);
     }
   } else if (frame === 2) {
-    // Frame 2: Primary target burst subsides as lightning chains surge deep into spread hexes
+    // Frame 2: Chains whip deep toward spread hexes with sharp barbed elbows & cyan spiderwebs
     drawElectricImpactBurst(g, cx, cy, spreadTier === 2 ? 5.4 : 4.8, 0.85);
     for (const t of targets) {
-      const reach = t.isPrimaryRear ? 0.88 : 0.74;
-      drawLightningChainStream(g, cx, cy, t.hx, t.hy, 0.16, reach, t.idx * 2.7 + 4.1, 1.0, true);
+      const reach = t.isPrimaryRear ? 0.92 : 0.78;
+      drawLightningChainStream(g, cx, cy, t.hx, t.hy, 0.14, reach, t.idx * 2.7 + 4.1, 1.0, true);
     }
   } else if (frame === 3) {
-    // Frame 3: Lightning chains strike the spread hex centers!
+    // Frame 3: Needle tips pierce every spread hex center with electric impact bursts!
     drawElectricImpactBurst(g, cx, cy, 3.8, 0.68);
     for (const t of targets) {
-      const reach = t.isPrimaryRear ? 1.0 : 0.96;
-      drawLightningChainStream(g, cx, cy, t.hx, t.hy, 0.34, reach, t.idx * 3.1 + 6.2, 0.96, true);
+      const reach = t.isPrimaryRear ? 1.0 : 0.98;
+      drawLightningChainStream(g, cx, cy, t.hx, t.hy, 0.3, reach, t.idx * 3.1 + 6.2, 0.98, true);
       drawElectricImpactBurst(g, t.hx, t.hy, t.isPrimaryRear ? 4.4 : 3.6, 0.96);
     }
   } else if (frame >= 4 && frame <= 8) {
-    // Frames 4..8: Pure forward lightning chains + multi-hex crackling electric discharges (no bounce/return loop)
+    // Frames 4..8: Pure forward chains + vertical S-curved spiked whip bolts hammering struck hexes
     const centerScale = Math.max(0, 0.55 - (frame - 4) * 0.11);
     if (centerScale > 0.1) {
       drawElectricImpactBurst(g, cx, cy, 3.0, centerScale);
     }
-    const dischargeScaleMap = [1.02, 1.18, 1.12, 0.98, 0.82];
+    const dischargeScaleMap = [1.04, 1.18, 1.12, 0.98, 0.82];
     const pScale = dischargeScaleMap[frame - 4];
 
     for (const t of targets) {
@@ -2913,37 +3526,30 @@ export function drawZ4pChainLightningBoardEffect(
           cy,
           t.hx,
           t.hy,
-          0.35 + (frame - 4) * 0.25,
-          0.98,
+          0.34 + (frame - 4) * 0.24,
+          1.0,
           t.idx * 2.4 + frame * 1.7,
-          frame === 4 ? 0.72 : 0.46,
+          frame === 4 ? 0.78 : 0.48,
           frame === 4
         );
       }
       drawPixelLightningDischarge(g, t.hx, t.hy, pScale, frame * 1.5 + t.idx * 2.1, 1.0);
     }
   } else if (frame === 9) {
-    // Frame 9: Discharges simmer down into thinning cyan/yellow arcs
+    // Frame 9: Whip bolts thin down while keeping cyan bloom & base spark motes
     for (const t of targets) {
-      drawPixelLightningDischarge(g, t.hx, t.hy, 0.58, frame * 1.3 + t.idx * 2.4, 0.85);
+      drawPixelLightningDischarge(g, t.hx, t.hy, 0.62, frame * 1.3 + t.idx * 2.4, 0.86);
     }
-    for (let k = 0; k < 4; k++) {
-      const a = travelRad + (k - 1.5) * 0.7;
-      g.blend(clampBp(cx + Math.cos(a) * 3.0), clampBp(cy + Math.sin(a) * 3.0), ZAP_VFX_PAL.cyanBright);
-    }
+    drawLightningTipMotes(g, cx, cy, 4, 3.2, frame, 0.7);
   } else if (frame === 10) {
-    // Frame 10: Residual static crackles across struck hexes
+    // Frame 10: Residual static whip tendrils & base spark motes
     for (const t of targets) {
-      drawPixelLightningDischarge(g, t.hx, t.hy, 0.36, frame * 1.7 + t.idx * 2.9, 0.64);
-      g.blend(clampBp(t.hx - 1.2), clampBp(t.hy - 3.6), ZAP_VFX_PAL.yellowHi);
-      g.blend(clampBp(t.hx + 1.4), clampBp(t.hy - 4.4), ZAP_VFX_PAL.cyanBright);
+      drawPixelLightningDischarge(g, t.hx, t.hy, 0.4, frame * 1.7 + t.idx * 2.9, 0.65);
     }
   } else {
-    // Frame 11: Final fading static sparks
+    // Frame 11: Final fading cyan-white base motes
     for (const t of targets) {
-      g.blend(clampBp(t.hx - 1.0), clampBp(t.hy - 1.2), ZAP_VFX_PAL.cyanBright);
-      g.blend(clampBp(t.hx + 1.2), clampBp(t.hy - 2.6), ZAP_VFX_PAL.yellowHi);
-      g.blend(clampBp(t.hx + 0.2), clampBp(t.hy - 4.2), ZAP_VFX_PAL.tealMid);
+      drawLightningTipMotes(g, t.hx, t.hy, 4, 2.4, frame + t.idx * 1.7, 0.65);
     }
   }
 
@@ -2953,151 +3559,944 @@ export function drawZ4pChainLightningBoardEffect(
 }
 
 // -------------------------------------------------------------
-// Z4P SUPER: THUNDER SIGNAL (200x200 Vertical Skyward Signal Beam & Strikes)
-// Thin blazing blue-white signal beam firing ONLY straight upwards from tower tip,
-// calling down blue-white Thunder Signal strikes onto target corridor hexes.
+// Z4P SUPER: THUNDER SIGNAL (Huge Straight-Down Lightning Pillar + Outward Sizzle)
+// Sculpted as a colossal spiked S-curved plasma-lightning column plunging straight
+// down onto the target hex with tight electric-cyan bloom, massive triangular elbow
+// barbs, coiling spiderweb sub-tendrils, and outward sizzling hex arcs.
 // -------------------------------------------------------------
 const thunderSignalCache = new Map<string, HTMLCanvasElement>();
+const thunderZoneCache = new Map<number, HTMLCanvasElement>();
+const thunderSkyPillarCache = new Map<string, HTMLCanvasElement>();
+const casterSignalBeamCache = new Map<number, HTMLCanvasElement>();
+
+function drawHugeLightningPillar(
+  g: ScaledPixelGrid,
+  tx: number,
+  ty: number,
+  topY: number,
+  halfWidth: number,
+  seed: number,
+  frame: number,
+  alphaScale: number,
+  drawImpactBase = true,
+  worldYOffset = 0
+): void {
+  if (halfWidth <= 0.1 || alphaScale <= 0.04) return;
+
+  const tint = (c: ColorRGBA, mult = 1): ColorRGBA => [
+    c[0],
+    c[1],
+    c[2],
+    Math.max(8, Math.min(255, Math.round(c[3] * alphaScale * mult))),
+  ];
+
+  const bpW = g.grid.w / g.scale;
+  const bpH = g.grid.h / g.scale;
+  const clampX = (v: number) => Math.max(0.5, Math.min(bpW - 0.5, v));
+  const yStart = Math.max(0, topY);
+  const yEnd = Math.min(bpH - 0.5, ty);
+
+  // Build colossal straight-downward jagged pillar backbone synced across worldY
+  // so sky extension flows seamlessly into the board target strike.
+  const height = Math.max(2, yEnd - yStart);
+  const segCount = Math.max(5, Math.round(height / 7.2));
+  const pillarPts: WhipPoint[] = [];
+  const coreBaseW = Math.max(0.45, halfWidth * 0.54);
+  const swayMag = Math.max(0.85, halfWidth * 0.52);
+
+  for (let i = 0; i <= segCount; i++) {
+    const frac = i / segCount;
+    const py = yStart + height * frac;
+    const wy = py + worldYOffset;
+    const sWave =
+      Math.sin(wy * 0.165 + seed * 1.4 - frame * 0.65) * swayMag +
+      (i % 2 === 0 ? 1 : -1) * swayMag * 0.58;
+
+    // Taper to a fierce piercing spear point right at the target hex base (when grounded)
+    const nearBase = drawImpactBase ? Math.max(0, 1 - Math.max(0, ty - py) / 7.5) : 0;
+    const w =
+      i === segCount && drawImpactBase
+        ? Math.max(0.18, halfWidth * 0.14)
+        : coreBaseW * (1.0 - nearBase * 0.58) * (i % 2 === 1 ? 1.12 : 0.9);
+    const spike =
+      i === 0 || (i === segCount && drawImpactBase)
+        ? 0
+        : halfWidth * (0.78 + 0.42 * ((i + frame) % 2)) * (1 - nearBase * 0.45);
+
+    // Keep pillar unmistakably centered over target tx while kinking dramatically
+    const swayMask = drawImpactBase && i === segCount ? 0.08 : 1.0;
+    pillarPts.push({
+      x: clampX(tx + sWave * swayMask),
+      y: py,
+      w,
+      spike,
+      spikeSkew: i % 2 === 0 ? 0.28 : -0.22,
+    });
+  }
+
+  // 1. Rasterize colossal white-hot spiked pillar shaft + luminous electric-cyan bloom
+  const pillarTris = buildWhipTriangles(pillarPts);
+  const glowR = Math.max(1.45, 1.4 + halfWidth * 0.48);
+  rasterizeSpikedLightningTris(g, pillarTris, glowR, alphaScale);
+
+  // 2. Crisp spiderweb cyan tendrils bridging the massive pillar elbows
+  drawSpiderwebTendrils(g, pillarPts, seed + frame * 0.7, alphaScale * 0.96, true);
+
+  // 3. Coiling S-curved spiked whip bolts spiraling straight down the flanks of the pillar
+  const coilCount = halfWidth >= 2.6 ? 3 : 2;
+  for (let c = 0; c < coilCount; c++) {
+    const side = c % 2 === 0 ? -1 : 1;
+    const flankStart = clampX(tx + side * (halfWidth * (0.85 + c * 0.25)));
+    const flankEnd = drawImpactBase
+      ? clampX(tx + side * (halfWidth * 0.32))
+      : clampX(tx + side * (halfWidth * (0.95 + c * 0.2)));
+    drawWhipLightningBolt(
+      g,
+      flankStart,
+      yStart,
+      flankEnd,
+      clampBp(yEnd - (drawImpactBase ? 0.4 : 0), 0.5, bpH - 0.5),
+      seed + frame * 1.9 + c * 4.1,
+      {
+        baseW: Math.max(0.22, halfWidth * 0.14),
+        swayAmp: Math.max(1.25, halfWidth * 0.65),
+        spikeScale: 1.15,
+        glowRadius: Math.max(0.95, halfWidth * 0.35),
+        alphaScale: alphaScale * 0.94,
+        taperTip: drawImpactBase,
+        denseWeb: c === 0,
+      }
+    );
+  }
+
+  if (drawImpactBase) {
+    // Blinding electric-cyan & white impact crown + spiked outward forks + base spark motes
+    const baseR = Math.max(2.8, halfWidth * 1.72);
+    g.ellipse(tx, ty + 0.2, baseR * 1.38, baseR * 0.62, tint(ZAP_VFX_PAL.cyanDeep, 0.92), true);
+    g.ellipse(tx, ty + 0.1, baseR * 1.02, baseR * 0.48, tint(ZAP_VFX_PAL.cyanMid, 0.9), true);
+    g.ring(tx, ty + 0.1, baseR * 1.48, baseR * 0.68, 0.72, tint(ZAP_VFX_PAL.cyanBright), true);
+    g.ellipse(tx, ty - 0.5, baseR * 0.88, baseR * 0.48, tint(ZAP_VFX_PAL.iceCyan), true);
+    g.ellipse(tx, ty - 0.8, baseR * 0.52, baseR * 0.32, tint(ZAP_VFX_PAL.whiteCore), true);
+
+    const splashCount = halfWidth >= 2.8 ? 6 : 4;
+    for (let s = 0; s < splashCount; s++) {
+      const ang = -Math.PI + (s / (splashCount - 1)) * Math.PI;
+      const reach = baseR * (1.15 + (s % 2) * 0.48);
+      const sx = clampBp(tx + Math.cos(ang) * (halfWidth * 0.4));
+      const sy = clampBp(ty - 0.6);
+      const ex = clampBp(tx + Math.cos(ang) * reach);
+      const ey = clampBp(ty + Math.sin(ang) * reach * 0.72 - 1.4);
+      drawWhipLightningBolt(g, sx, sy, ex, ey, seed + s * 2.1 + frame, {
+        baseW: 0.26,
+        swayAmp: 0.95,
+        spikeScale: 1.05,
+        glowRadius: 0.95,
+        alphaScale: alphaScale * 0.94,
+        taperTip: true,
+      });
+    }
+    drawLightningTipMotes(g, tx, ty, 6, baseR * 0.85, seed + frame, alphaScale);
+  }
+}
 
 /**
- * Renders 1 frame (0..11) of Z4P's Super: Thunder Signal Board Effect.
- * Frames 0..4 show converging electric field/corona; frames 5..7 blast a thin bright
- * blue-and-white signal beam ONLY straight upwards from Z4P's top-coil tip while landing
- * vertical thunder strikes onto the target corridor; frames 8..11 dissipate cleanly.
+ * Draws a hex electric cyan pulse plus small sizzling spiked lightning arcs & static spark motes
+ * crackling across a single hex after the huge pillar strikes.
+ */
+function drawSizzlingLightningHex(
+  g: ScaledPixelGrid,
+  hx: number,
+  hy: number,
+  intensity: number,
+  seed: number,
+  alphaScale: number,
+  includeFloorTint = true
+): void {
+  if (intensity <= 0.05 || alphaScale <= 0.05) return;
+
+  const tint = (c: ColorRGBA, mult = 1): ColorRGBA => [
+    c[0],
+    c[1],
+    c[2],
+    Math.max(8, Math.min(255, Math.round(c[3] * alphaScale * mult))),
+  ];
+
+  if (includeFloorTint) {
+    drawHexColorPulse(
+      g,
+      hx,
+      hy,
+      10.6,
+      [6, 182, 212, Math.round(58 * intensity * alphaScale)],
+      [103, 232, 249, Math.round(145 * intensity * alphaScale)]
+    );
+  }
+
+  // Ground static crackle ring
+  const ringR = 3.2 + intensity * 2.4;
+  g.ring(
+    hx,
+    hy + 0.3,
+    ringR,
+    ringR * 0.48,
+    0.45,
+    tint(ZAP_VFX_PAL.cyanBright, 0.8 * intensity),
+    true
+  );
+
+  // Small sizzling S-curved spiked lightning arcs dancing across the hex floor and snapping upward
+  const arcCount = intensity >= 0.8 ? 4 : intensity >= 0.45 ? 3 : 2;
+  for (let i = 0; i < arcCount; i++) {
+    const a0 = seed * 1.7 + i * 2.09;
+    const a1 = a0 + 1.35 + (i % 2) * 0.7;
+    const r0 = 1.4 + ((i + Math.floor(seed)) % 3) * 1.45;
+    const r1 = 2.9 + ((i * 2 + Math.floor(seed)) % 3) * 1.65;
+    const x0 = clampBp(hx + Math.cos(a0) * r0);
+    const y0 = clampBp(hy + Math.sin(a0) * r0 * 0.55 - (i % 2) * 1.2);
+    const x1 = clampBp(hx + Math.cos(a1) * r1);
+    const y1 = clampBp(hy + Math.sin(a1) * r1 * 0.55 - (i === 0 ? 3.5 * intensity : 1.5 * intensity));
+    drawWhipLightningBolt(g, x0, y0, x1, y1, seed * 2.3 + i * 3.1, {
+      baseW: 0.2 * Math.max(0.7, intensity),
+      swayAmp: 1.05 * Math.max(0.68, intensity),
+      spikeScale: 0.95,
+      glowRadius: 0.82,
+      alphaScale: alphaScale * (0.8 + 0.2 * intensity),
+      taperTip: true,
+    });
+  }
+
+  // Crisp sizzling static spark motes clustered around the hex
+  drawLightningTipMotes(
+    g,
+    hx,
+    hy - 0.5,
+    intensity >= 0.75 ? 6 : 4,
+    3.6 + intensity * 1.4,
+    seed * 1.7,
+    alphaScale * Math.min(1, 0.75 + intensity * 0.35)
+  );
+}
+
+const ELECTRO_SPIKE_PAL = {
+  rockAbyss: [10, 14, 24, 245] as ColorRGBA,      // #0a0e18 deep stone shadow
+  rockDark: [22, 30, 48, 244] as ColorRGBA,      // #161e30 dark basalt facet
+  rockMid: [44, 58, 84, 240] as ColorRGBA,       // #2c3a54 craggy stone body
+  rockLit: [72, 92, 126, 236] as ColorRGBA,      // #485c7e lit rock ridge
+  edgeCyan: [34, 211, 238, 248] as ColorRGBA,    // #22d3ee electrified tip cyan
+  edgeHi: [165, 243, 252, 252] as ColorRGBA,     // #a5f3fc energized tip glow
+  edgeWhite: [255, 255, 255, 255] as ColorRGBA,  // #ffffff razor-bright electric tip
+  floorDark: [14, 52, 78, 96] as ColorRGBA,      // solid deep electric-cyan interior tint
+  floorEdge: [34, 211, 238, 165] as ColorRGBA,   // electric cyan outer perimeter outline
+};
+
+/**
+ * Draws a sharp tapered upturned stone spike with craggy basalt facets whose tip
+ * (and only the tip) is charged with glowing electric-cyan & white energy.
+ */
+function drawTaperedElectroSpike(
+  g: ScaledPixelGrid,
+  baseX: number,
+  baseY: number,
+  tipX: number,
+  tipY: number,
+  halfBaseW: number,
+  alphaScale = 1.0,
+  flashTip = false,
+  pulsePhase = 0
+): void {
+  const steps = Math.max(8, Math.round(Math.hypot(tipX - baseX, tipY - baseY) * 2.2));
+  const tint = (c: ColorRGBA, mult = 1.0): ColorRGBA => [
+    c[0],
+    c[1],
+    c[2],
+    Math.max(16, Math.min(255, Math.round(c[3] * alphaScale * mult))),
+  ];
+
+  // Subtle dark stone socket shadow at the base (no cracks or cyan seams)
+  g.line(
+    clampBp(baseX - halfBaseW * 1.25),
+    clampBp(baseY + 0.3),
+    clampBp(baseX + halfBaseW * 1.25),
+    clampBp(baseY + 0.3),
+    tint(ELECTRO_SPIKE_PAL.rockAbyss, 0.85)
+  );
+
+  const tipCharge = 0.5 + 0.5 * Math.sin(pulsePhase * 1.7 + baseX * 0.55);
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const cx = baseX + (tipX - baseX) * t;
+    const cy = baseY + (tipY - baseY) * t;
+    const w = Math.max(0.26, halfBaseW * (1 - Math.pow(t, 0.9)));
+    const subSteps = Math.max(2, Math.ceil(w * 4.2));
+
+    for (let j = 0; j <= subSteps; j++) {
+      const u = (j / subSteps) * 2 - 1; // -1 = left rock facet, +1 = right shadow facet
+      const px = clampBp(cx + u * w);
+      const py = clampBp(cy);
+
+      let col: ColorRGBA;
+      if (t >= 0.91) {
+        col = ELECTRO_SPIKE_PAL.edgeWhite;
+      } else if (t >= 0.84) {
+        col = flashTip || tipCharge > 0.55 ? ELECTRO_SPIKE_PAL.edgeWhite : ELECTRO_SPIKE_PAL.edgeHi;
+      } else if (t >= 0.77) {
+        col = flashTip ? ELECTRO_SPIKE_PAL.edgeHi : ELECTRO_SPIKE_PAL.edgeCyan;
+      } else if (u < -0.22) {
+        col = ELECTRO_SPIKE_PAL.rockLit;
+      } else if (u < 0.35) {
+        col = ELECTRO_SPIKE_PAL.rockMid;
+      } else {
+        col = ELECTRO_SPIKE_PAL.rockDark;
+      }
+      g.blend(px, py, tint(col));
+    }
+  }
+
+  // Electrified glow strictly around the stone spike tip
+  if (alphaScale > 0.35) {
+    const glowMult = flashTip ? 1.0 : 0.55 + 0.4 * tipCharge;
+    g.blend(clampBp(tipX), clampBp(tipY - 0.35), tint(ELECTRO_SPIKE_PAL.edgeCyan, glowMult));
+    g.blend(clampBp(tipX - 0.32), clampBp(tipY - 0.15), tint(ELECTRO_SPIKE_PAL.edgeCyan, glowMult * 0.75));
+    g.blend(clampBp(tipX + 0.32), clampBp(tipY - 0.15), tint(ELECTRO_SPIKE_PAL.edgeCyan, glowMult * 0.75));
+  }
+}
+
+/**
+ * Draws 2 outer-edge upturned stone spikes per Ring-1 hex (12 spikes total — still much sparser than
+ * Frozen Zone's dense perimeter ice wall) with energy strictly at the sharp tips, returning both tips.
+ */
+function drawHexEdgeElectroSpikes(
+  g: ScaledPixelGrid,
+  hx: number,
+  hy: number,
+  centerAngleToTarget: number,
+  growFrac: number,
+  alphaScale = 1.0,
+  flashTip = false,
+  pulsePhase = 0
+): Array<{ x: number; y: number }> {
+  if (growFrac <= 0.08 || alphaScale <= 0.05) return [];
+
+  const edgeRadius = 9.4;
+  const oddHex = Math.abs(Math.round((centerAngleToTarget + Math.PI) / (Math.PI / 3))) % 2;
+  const offsets = [-0.42, 0.42];
+  const tips: Array<{ x: number; y: number }> = [];
+
+  for (let s = 0; s < offsets.length; s++) {
+    const spikeAngle = centerAngleToTarget + offsets[s];
+    const ex = clampBp(hx + Math.cos(spikeAngle) * edgeRadius, 2.2, 61.8);
+    const ey = clampBp(hy + Math.sin(spikeAngle) * (edgeRadius * 0.94), 2.5, 61.5);
+
+    const isPrimary = (s + oddHex) % 2 === 0;
+    const maxLen = (isPrimary ? 6.1 : 5.0) * growFrac;
+    const rawTipX = ex + Math.cos(spikeAngle) * ((isPrimary ? 1.25 : 1.0) * growFrac);
+    const rawTipY = ey - maxLen + Math.sin(spikeAngle) * (0.85 * growFrac);
+    const tipX = clampBp(rawTipX, 2.0, 62.0);
+    const tipY = clampBp(rawTipY, 2.0, 61.5);
+
+    drawTaperedElectroSpike(
+      g,
+      ex,
+      ey,
+      tipX,
+      tipY,
+      isPrimary ? 1.45 : 1.2,
+      alphaScale,
+      flashTip,
+      pulsePhase + s * 1.15
+    );
+
+    tips.push({ x: tipX, y: tipY });
+  }
+
+  return tips;
+}
+
+/**
+ * Renders the sustained Electro Zone look: electrified 7-hex perimeter tint,
+ * outer-edge stone spikes with electrified tips, and inconsistent on-and-off
+ * lightning chains arcing between spike tips.
+ */
+function paintElectroZoneHexFloor(
+  g: ScaledPixelGrid,
+  centerPoint: { x: number; y: number },
+  adjPoints: Array<{ hx: number; hy: number; angle: number }>,
+  pulseTick: number,
+  spikeGrow = 0.94,
+  alphaScale = 1.0,
+  flashTips = false,
+  chainFrame = 0
+): void {
+  const tint = (c: ColorRGBA, mult = 1.0): ColorRGBA => [
+    c[0],
+    c[1],
+    c[2],
+    Math.max(14, Math.min(255, Math.round(c[3] * alphaScale * mult))),
+  ];
+
+  const edgePulse = 0.88 + 0.12 * Math.sin(pulseTick * 0.95);
+  drawZoneHexUnionFloor(
+    g,
+    centerPoint,
+    adjPoints,
+    tint(ELECTRO_SPIKE_PAL.floorDark, 1.0),
+    tint(ELECTRO_SPIKE_PAL.floorEdge, 0.92 * edgePulse)
+  );
+
+  // Outer-edge stone spikes (2 per hex = 12 total) with electrified tips, sorted by angle around center
+  const sortedAdj = [...adjPoints].sort((a, b) => a.angle - b.angle);
+  const spikeTips: Array<{ x: number; y: number; angle: number }> = [];
+  for (let i = 0; i < sortedAdj.length; i++) {
+    const a = sortedAdj[i];
+    const tips = drawHexEdgeElectroSpikes(
+      g,
+      a.hx,
+      a.hy,
+      a.angle,
+      spikeGrow,
+      alphaScale,
+      flashTips,
+      pulseTick + i * 0.65
+    );
+    for (const tip of tips) {
+      spikeTips.push({ x: tip.x, y: tip.y, angle: a.angle });
+    }
+  }
+
+  // Inconsistent on-and-off chaining lightning between the 12 stone spike tips over a 24-frame cycle:
+  // Many frames stay completely OFF (only electrified stone tips), while occasional erratic
+  // chains snap between varying pairs of tips for 1-2 beats before shutting off again.
+  if (spikeTips.length >= 12 && spikeGrow >= 0.72) {
+    const f = ((chainFrame % 24) + 24) % 24;
+    const chainsByFrame: Record<number, Array<[number, number, number, boolean]>> = {
+      0: [],
+      1: [[0, 5, 0.96, true]],
+      2: [[0, 5, 0.36, false]],
+      3: [],
+      4: [],
+      5: [
+        [6, 9, 0.98, true],
+        [9, 2, 0.68, false],
+      ],
+      6: [],
+      7: [],
+      8: [[10, 1, 0.94, true]],
+      9: [
+        [10, 1, 0.38, false],
+        [3, 4, 0.84, false],
+      ],
+      10: [],
+      11: [],
+      12: [],
+      13: [[4, 11, 0.96, true]],
+      14: [[4, 11, 0.34, false]],
+      15: [],
+      16: [
+        [2, 7, 0.9, false],
+        [8, 10, 0.88, true],
+      ],
+      17: [],
+      18: [],
+      19: [[1, 8, 0.95, true]],
+      20: [
+        [1, 8, 0.42, false],
+        [5, 6, 0.74, false],
+      ],
+      21: [],
+      22: [],
+      23: [[7, 11, 0.78, false]],
+    };
+
+    const activeChains = chainsByFrame[f] ?? [];
+    for (let c = 0; c < activeChains.length; c++) {
+      const [i0, i1, chainAlpha, isThick] = activeChains[c];
+      const p0 = spikeTips[i0];
+      const p1 = spikeTips[i1];
+      drawWhipLightningBolt(g, p0.x, p0.y, p1.x, p1.y, f * 2.3 + c * 4.1 + i0, {
+        baseW: isThick ? 0.34 : 0.22,
+        swayAmp: isThick ? 1.85 : 1.35,
+        spikeScale: isThick ? 1.12 : 0.92,
+        glowRadius: isThick ? 1.15 : 0.85,
+        alphaScale: alphaScale * chainAlpha,
+        taperTip: false,
+        denseWeb: isThick,
+        tipMotes: isThick ? 3 : 0,
+      });
+    }
+
+    // Subtle tip sparks only on tips currently arcing or flickering inconsistently
+    for (let s = 0; s < spikeTips.length; s++) {
+      if ((s * 3 + f) % 7 === 0) {
+        const sp = spikeTips[s];
+        drawLightningTipMotes(g, sp.x, sp.y, 2, 1.3, f + s * 1.9, alphaScale * 0.72);
+      }
+    }
+  }
+}
+
+/**
+ * Renders 1 frame (0..23) of the Tier 3 persistent 7-hex Electro Zone (4.0s outer-edge stone
+ * spikes with electrified tips that inconsistently turn off and on to chain lightning).
+ */
+export function drawThunderZoneBoardEffect(rawFrame: number): HTMLCanvasElement {
+  const frame = ((rawFrame % 24) + 24) % 24;
+  const cached = thunderZoneCache.get(frame);
+  if (cached) return cached;
+
+  const g = new ScaledPixelGrid(BOARD_EFFECT_SIZE, BOARD_EFFECT_SIZE, BOARD_EFFECT_BLUEPRINT);
+  const cx = 32;
+  const cy = 32;
+  const adjPoints = HEX_DIRECTIONS.map((offset) => {
+    const pt = hexToPixel(offset, 1);
+    const ux = pt.x / Math.sqrt(3);
+    const uy = pt.y / Math.sqrt(3);
+    return {
+      hx: clampBp(cx + ux * HEX_BP_DIST),
+      hy: clampBp(cy + uy * HEX_BP_DIST),
+      angle: Math.atan2(uy, ux),
+    };
+  });
+
+  paintElectroZoneHexFloor(
+    g,
+    { x: cx, y: cy },
+    adjPoints,
+    frame * 1.05,
+    0.94,
+    1.0,
+    false,
+    frame
+  );
+
+  const canvas = g.toCanvas();
+  thunderZoneCache.set(frame, canvas);
+  return canvas;
+}
+
+/**
+ * High-sky vertical continuation of Z4P's huge lightning pillar (32x56 blueprint -> 100x175px)
+ * so the spiked cyan-and-white pillar rains straight down from high above the board.
+ */
+export function drawZ4pSkyPillarExtension(
+  rawFrame: number,
+  tier: 1 | 3 = 1
+): HTMLCanvasElement {
+  const frame = ((rawFrame % 12) + 12) % 12;
+  const key = `sky_pillar_v2_${tier}_${frame}`;
+  const cached = thunderSkyPillarCache.get(key);
+  if (cached) return cached;
+
+  const bpW = 32;
+  const bpH = 56;
+  const w = Math.round(BOARD_EFFECT_SIZE * (bpW / BOARD_EFFECT_BLUEPRINT));
+  const h = Math.round(BOARD_EFFECT_SIZE * (bpH / BOARD_EFFECT_BLUEPRINT));
+  const g = new ScaledPixelGrid(w, h, bpW);
+
+  const cx = bpW / 2;
+  if (frame === 4) {
+    // Precursor ionized spiked whip needle dropping straight down from the sky
+    drawWhipLightningBolt(g, cx, 0, cx, bpH - 1, frame * 2.1 + 1, {
+      baseW: 0.28,
+      swayAmp: 1.5,
+      spikeScale: 1.05,
+      glowRadius: 1.05,
+      alphaScale: 0.82,
+      taperTip: true,
+      denseWeb: true,
+    });
+  } else if (frame >= 5 && frame <= 8) {
+    const tierBoost = tier === 3 ? 1.15 : 1.0;
+    const hwMap: Record<number, number> = {
+      5: 2.5 * tierBoost,
+      6: 4.0 * tierBoost,
+      7: 3.1 * tierBoost,
+      8: 1.35 * tierBoost,
+    };
+    const alphaMap: Record<number, number> = { 5: 0.95, 6: 1.0, 7: 0.95, 8: 0.62 };
+    drawHugeLightningPillar(
+      g,
+      cx,
+      bpH - 1,
+      0,
+      hwMap[frame] ?? 2.4,
+      1.7 + tier,
+      frame,
+      alphaMap[frame] ?? 0.85,
+      false,
+      -(bpH - 1)
+    );
+  }
+
+  const canvas = g.toCanvas();
+  thunderSkyPillarCache.set(key, canvas);
+  return canvas;
+}
+
+/**
+ * Blazing jagged electric-cyan-and-white branching lightning bolt that launches from Z4P's
+ * grounded pyramid Tesla spire tip and separates skyward into the air (24x48 blueprint -> 75x150px).
+ */
+export function drawZ4pCasterSignalBeam(rawFrame: number): HTMLCanvasElement {
+  const frame = ((rawFrame % 12) + 12) % 12;
+  const cached = casterSignalBeamCache.get(frame);
+  if (cached) return cached;
+
+  const bpW = 24;
+  const bpH = 48;
+  const w = Math.round(BOARD_EFFECT_SIZE * (bpW / BOARD_EFFECT_BLUEPRINT));
+  const h = Math.round(BOARD_EFFECT_SIZE * (bpH / BOARD_EFFECT_BLUEPRINT));
+  const g = new ScaledPixelGrid(w, h, bpW);
+
+  const bx = bpW / 2;
+  const by = bpH - 2;
+
+  if (frame === 3 || frame === 4) {
+    // Tight pre-launch charge crackle gathering right at the spire tip
+    const pulse = frame === 3 ? 0.65 : 0.98;
+    const leaderTopY = frame === 3 ? by - 6.5 : by - 11.5;
+    g.ellipse(bx, by, 2.2, 1.8, ZAP_VFX_PAL.cyanDeep, true);
+    g.ellipse(bx, by, 1.4, 1.2, ZAP_VFX_PAL.cyanCore, true);
+    g.ellipse(bx, by, 0.85, 0.75, ZAP_VFX_PAL.whiteCore, true);
+    drawWhipLightningBolt(g, bx, by, bx + (frame === 3 ? -0.7 : 0.8), leaderTopY, frame * 3.1 + 2, {
+      baseW: frame === 3 ? 0.2 : 0.3,
+      swayAmp: 1.45,
+      spikeScale: 1.1,
+      glowRadius: 0.95,
+      alphaScale: pulse,
+      taperTip: true,
+      denseWeb: frame === 4,
+      tipMotes: 3,
+    });
+  } else if (frame === 5) {
+    // LAUNCH: Blazing discharge crown at spire tip as the jagged lightning bolt erupts upward
+    g.ellipse(bx, by, 3.2, 2.3, [6, 182, 212, 185], true);
+    g.ring(bx, by, 2.9, 2.0, 0.6, [103, 232, 249, 240], true);
+    g.ellipse(bx, by, 1.35, 1.05, ZAP_VFX_PAL.whiteCore, true);
+
+    drawWhipLightningBolt(g, bx, by - 0.5, bx + 1.0, 21, 17.5, {
+      baseW: 0.52,
+      swayAmp: 2.35,
+      spikeScale: 1.38,
+      glowRadius: 1.35,
+      alphaScale: 1.0,
+      taperTip: false,
+      denseWeb: true,
+      tipMotes: 3,
+    });
+    drawWhipLightningBolt(g, bx - 0.5, by - 3, bx - 5.4, 29, 23.1, {
+      baseW: 0.22,
+      swayAmp: 1.65,
+      spikeScale: 1.05,
+      glowRadius: 0.8,
+      alphaScale: 0.9,
+      taperTip: true,
+      tipMotes: 2,
+    });
+    drawWhipLightningBolt(g, bx + 0.6, by - 12, bx + 6.4, 25, 29.4, {
+      baseW: 0.2,
+      swayAmp: 1.45,
+      spikeScale: 1.0,
+      glowRadius: 0.72,
+      alphaScale: 0.88,
+      taperTip: true,
+    });
+    drawLightningTipMotes(g, bx, by - 5, 4, 3.4, 12.1, 0.95);
+  } else if (frame >= 6 && frame <= 8) {
+    // SEPARATED SKYWARD FLIGHT: Empty air above the spire tip while the discrete lightning bolt rockets upward!
+    const segs: Record<number, { tailY: number; headY: number; alpha: number; sway: number }> = {
+      6: { tailY: 40.2, headY: 11, alpha: 1.0, sway: -1 },
+      7: { tailY: 22, headY: 0.6, alpha: 0.94, sway: 1 },
+      8: { tailY: 9.5, headY: 0.4, alpha: 0.62, sway: -1 },
+    };
+    const s = segs[frame];
+
+    // Faint residual cooling spark at grounded spire tip (clearly detached from the ascending bolt)
+    if (frame <= 7) {
+      g.ellipse(bx, by, frame === 6 ? 1.3 : 0.85, frame === 6 ? 1.0 : 0.7, [103, 232, 249, frame === 6 ? 165 : 95], true);
+      g.blend(bx, by - 0.5, ZAP_VFX_PAL.whiteCore);
+    }
+
+    // Independent airborne jagged lightning bolt soaring upward
+    drawWhipLightningBolt(g, bx - s.sway * 0.6, s.tailY, bx + s.sway * 1.1, s.headY, frame * 3.4 + 5, {
+      baseW: frame === 8 ? 0.34 : 0.5,
+      swayAmp: 2.5,
+      spikeScale: 1.4,
+      glowRadius: frame === 8 ? 0.95 : 1.35,
+      alphaScale: s.alpha,
+      taperTip: false,
+      denseWeb: true,
+      tipMotes: 3,
+    });
+
+    // Coiling companion lightning arc wrapped strictly around the ascending airborne bolt
+    drawWhipLightningBolt(
+      g,
+      bx + s.sway * 0.5,
+      s.tailY - 1.5,
+      bx - s.sway * 1.2,
+      Math.max(1, s.headY + 2),
+      frame * 4.7 + 13,
+      {
+        baseW: 0.22,
+        swayAmp: 2.95,
+        spikeScale: 1.05,
+        glowRadius: 0.82,
+        alphaScale: s.alpha * 0.84,
+        taperTip: true,
+      }
+    );
+
+    // Forked side branches snapping off the airborne bolt mid-flight
+    const midY = (s.tailY + s.headY) * 0.5;
+    drawWhipLightningBolt(
+      g,
+      bx + s.sway * 0.6,
+      midY + 2,
+      bx + s.sway * 6.8,
+      Math.max(1.2, midY - 8),
+      frame * 5.3 + 9,
+      {
+        baseW: 0.19,
+        swayAmp: 1.45,
+        spikeScale: 1.0,
+        glowRadius: 0.7,
+        alphaScale: s.alpha * 0.88,
+        taperTip: true,
+        tipMotes: 2,
+      }
+    );
+    drawWhipLightningBolt(
+      g,
+      bx - s.sway * 0.5,
+      midY - 2,
+      bx - s.sway * 6.4,
+      Math.max(0.8, midY - 10),
+      frame * 6.1 + 3,
+      {
+        baseW: 0.17,
+        swayAmp: 1.35,
+        spikeScale: 0.95,
+        glowRadius: 0.65,
+        alphaScale: s.alpha * 0.82,
+        taperTip: true,
+      }
+    );
+    drawLightningTipMotes(g, bx, s.tailY - 2, 3, 2.8, frame * 2.9, s.alpha * 0.85);
+  } else if (frame === 9) {
+    // High-altitude residual sparks fading after the bolt leaves the frame
+    drawLightningTipMotes(g, bx, 3.5, 3, 2.5, frame * 2.1, 0.5);
+  }
+
+  const canvas = g.toCanvas();
+  casterSignalBeamCache.set(frame, canvas);
+  return canvas;
+}
+
+/**
+ * Renders 1 frame (0..11) of Z4P's Super: Thunder Signal Board Effect (Target-Anchored 7-Hex Zone).
+ * Replaces the Mage's glacier:
+ * - Frames 0..1: Z4P anchors & docks drones (target zone clear).
+ * - Frames 2..4: Electric cyan lock-on pulse builds on target hex + precursor spiked whip filament (frame 4).
+ * - Frames 5..7: Huge spiked white-and-cyan lightning pillar rains straight down onto target hex (0,0),
+ *                bursting S-curved spiked lightning runners outward into all 6 surrounding Ring-1 hexes.
+ * - Frames 8..11: Pillar disperses while small sizzling spiked lightning arcs & motes crackle across
+ *                 all 7 hexes (Tier 1 fades cleanly; Tier 3 locks into a 4s sizzling Thunder Zone).
  */
 export function drawZ4pThunderSignalBoardEffect(
   rawFrame: number,
-  dir: Direction8 = 'SE',
+  _dir: Direction8 = 'SE',
   spreadTier: 1 | 3 = 1
 ): HTMLCanvasElement {
   const frame = ((rawFrame % 12) + 12) % 12;
-  const key = `z4p_thunder_v2_${spreadTier}_${dir}_${frame}`;
+  const key = `z4p_thunder_pillar_v7_${spreadTier}_${frame}`;
   const cached = thunderSignalCache.get(key);
   if (cached) return cached;
 
   const g = new ScaledPixelGrid(BOARD_EFFECT_SIZE, BOARD_EFFECT_SIZE, BOARD_EFFECT_BLUEPRINT);
   const cx = 32;
   const cy = 32;
-  const dirRad = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
-  const ux = Math.cos(dirRad);
-  const uy = Math.sin(dirRad);
-  const px = -uy;
-  const py = ux;
+  const tierBoost = spreadTier === 3 ? 1.15 : 1.0;
 
-  // Tower tip origin inside 64x64 blueprint (aligned to Z4P caster hex via caller tip offset)
-  const tipX = cx - ux * 23.2;
-  const tipY = cy - uy * 23.2 - 3.6;
+  const adjPoints = HEX_DIRECTIONS.map((offset, idx) => {
+    const pt = hexToPixel(offset, 1);
+    const ux = pt.x / Math.sqrt(3);
+    const uy = pt.y / Math.sqrt(3);
+    return {
+      idx,
+      hx: clampBp(cx + ux * HEX_BP_DIST),
+      hy: clampBp(cy + uy * HEX_BP_DIST),
+      angle: Math.atan2(uy, ux),
+    };
+  });
 
-  // Target corridor strike centers along forward ray / fan
-  const strikeDists = spreadTier === 3 ? [23.0, 36.5, 48.0] : [24.0, 38.5];
-  const latOffsets = spreadTier === 3 ? [-8.8, 0, 8.8] : [-3.8, 0, 3.8];
+  if (frame <= 1) {
+    // Frames 0..1: Z4P anchors and climbs/docks drones; target hex remains clear
+  } else if (frame <= 3) {
+    // Frames 2..3: Electric cyan-white lock-on pulse builds on target hex (0,0)
+    const charge = (frame - 1) / 2;
+    drawHexColorPulse(
+      g,
+      cx,
+      cy,
+      10.8,
+      [6, 182, 212, Math.round(32 + charge * 48)],
+      [103, 232, 249, Math.round(85 + charge * 95)]
+    );
+    drawLightningTipMotes(g, cx, cy, frame === 3 ? 6 : 4, 4.4, frame * 1.4, 0.85);
+  } else if (frame === 4) {
+    // Frame 4: Precursor ionized spiked whip needle drops straight down onto target hex
+    drawHexColorPulse(g, cx, cy, 11.0, [34, 211, 238, 92], [207, 250, 254, 195]);
+    drawWhipLightningBolt(g, cx, 0, cx, cy, frame * 2.3 + 1, {
+      baseW: 0.28,
+      swayAmp: 1.5,
+      spikeScale: 1.05,
+      glowRadius: 1.05,
+      alphaScale: 0.85,
+      taperTip: true,
+      denseWeb: true,
+      tipMotes: 4,
+    });
+    g.ring(cx, cy, 4.2, 2.2, 0.55, ZAP_VFX_PAL.cyanBright, true);
+  } else if (frame === 5) {
+    // Frame 5: Huge spiked lightning pillar plunges straight down onto target location (0,0)!
+    drawHexColorPulse(g, cx, cy, 11.2, [34, 211, 238, 138], [207, 250, 254, 235]);
+    drawHugeLightningPillar(g, cx, cy, 0, 2.5 * tierBoost, 1.7 + spreadTier, frame, 0.96, true, 0);
+    g.ring(cx, cy, 8.6, 5.1, 0.65, [103, 232, 249, 185], true);
+  } else if (frame === 6) {
+    // Frame 6: Colossal peak spiked lightning pillar slams straight down onto (0,0)!
+    drawHexColorPulse(g, cx, cy, 11.4, [165, 243, 252, 195], [255, 255, 255, 250]);
+    drawHugeLightningPillar(g, cx, cy, 0, 4.0 * tierBoost, 1.7 + spreadTier, frame, 1.0, true, 0);
+    g.ring(cx, cy, 12.2, 7.2, 0.75, [103, 232, 249, 215], true);
 
-  if (frame <= 2) {
-    // Frames 0..2: Subtle electric blue-white magnetic convergence arcs near fusing tower
-    if (frame >= 1) {
-      for (let i = 0; i < 4; i++) {
-        const a = dirRad + (i - 1.5) * 0.9 + frame * 0.7;
-        const r = 3.8 - frame * 0.7;
-        drawBoardLightningArc(
-          g,
-          clampBp(tipX + Math.cos(a) * r),
-          clampBp(tipY + 3.0 + Math.sin(a) * r * 0.65),
-          clampBp(tipX),
-          clampBp(tipY + 2.0),
-          frame + i * 2,
-          0.6,
-          0.65
-        );
-      }
-    }
-  } else if (frame === 3 || frame === 4) {
-    // Frames 3..4: Tall fused tower sparks & casts thin vertical preview filament straight upwards
-    const pulse = frame === 3 ? 0.65 : 0.95;
-    g.ellipse(clampBp(tipX), clampBp(tipY), 1.85, 1.85, ZAP_VFX_PAL.cyanBright, true);
-    g.ellipse(clampBp(tipX), clampBp(tipY), 0.95, 0.95, ZAP_VFX_PAL.whiteCore, true);
-    const bx0 = clampBp(tipX);
-    const by0 = clampBp(tipY);
-    const previewTopY = clampBp(Math.max(0.5, by0 - 20.0));
-    g.line(bx0, by0, bx0, previewTopY, [191, 219, 254, Math.round(145 * pulse)]);
-    for (let i = 0; i < 3; i++) {
-      const a = -Math.PI * 0.5 + (i - 1) * 0.7 + frame * 0.4;
-      g.line(
-        bx0,
-        by0,
-        clampBp(tipX + Math.cos(a) * 3.6),
-        clampBp(tipY + Math.sin(a) * 3.6),
-        ZAP_VFX_PAL.yellowHi
+    for (const a of adjPoints) {
+      drawLightningChainStream(
+        g,
+        cx,
+        cy,
+        a.hx,
+        a.hy,
+        0.1,
+        0.68,
+        a.idx * 2.1 + frame,
+        0.95,
+        true
       );
     }
-  } else if (frame >= 5 && frame <= 8) {
-    // Frames 5..8 (f6-f8 firing peak + f9 fade): Thin bright signal beam ONLY straight upwards!
-    const peak = frame === 5 || frame === 6 || frame === 7;
-    const alphaScale = peak ? 1.0 : 0.65;
-    const beamHeight = frame === 5 ? 24 : 36;
+  } else if (frame === 7) {
+    // Frame 7: Huge pillar hammers target; both Tier 1 and Tier 3 erupt 6 perimeter stone spikes
+    if (spreadTier === 3) {
+      drawZoneHexUnionFloor(
+        g,
+        { x: cx, y: cy },
+        adjPoints,
+        ELECTRO_SPIKE_PAL.floorDark,
+        [165, 243, 252, 205]
+      );
+    } else {
+      drawHexColorPulse(g, cx, cy, 11.1, [34, 211, 238, 148]);
+    }
 
-    // 1) Thin blazing blue-and-white signal beam shooting ONLY straight upwards (dx = 0)
-    const bx0 = clampBp(tipX);
-    const by0 = clampBp(tipY);
-    const upTopY = clampBp(Math.max(0.5, by0 - beamHeight));
+    drawHugeLightningPillar(g, cx, cy, 0, 3.1 * tierBoost, 1.7 + spreadTier, frame, 0.96, true, 0);
 
-    // Outer cobalt/electric-blue vertical beam glow jacket (slim & crisp)
-    g.line(clampBp(bx0 - 0.85), by0, clampBp(bx0 - 0.85), upTopY, [59, 130, 246, Math.round(180 * alphaScale)]);
-    g.line(clampBp(bx0 + 0.85), by0, clampBp(bx0 + 0.85), upTopY, [59, 130, 246, Math.round(180 * alphaScale)]);
-    g.line(clampBp(bx0 - 0.4), by0, clampBp(bx0 - 0.4), upTopY, [147, 197, 253, Math.round(220 * alphaScale)]);
-    g.line(clampBp(bx0 + 0.4), by0, clampBp(bx0 + 0.4), upTopY, [147, 197, 253, Math.round(220 * alphaScale)]);
-    // Razor bright white core signal beam straight up
-    g.line(bx0, by0, bx0, upTopY, [255, 255, 255, Math.round(252 * alphaScale)]);
-    // Traveling signal pulse bead shooting straight up the vertical beam
-    const pulseFrac = ((frame - 5) * 0.28 + 0.22) % 1;
-    const pulseY = clampBp(by0 + (upTopY - by0) * pulseFrac);
-    g.ellipse(bx0, pulseY, 1.45, 1.65, ZAP_VFX_PAL.whiteCore, true);
-
-    // Muzzle crown burst at tower tip
-    g.ring(bx0, by0, 2.3, 2.3, 0.55, ZAP_VFX_PAL.whiteCore, true);
-
-    // 2) Answered Thunder Signal bolts drop vertically down from the sky onto target corridor hexes
-    const activeFans = spreadTier === 3 ? latOffsets : [0];
-    for (const d of strikeDists) {
-      for (const lat of activeFans) {
-        const tx = clampBp(cx - ux * 23.2 + ux * d + px * lat);
-        const ty = clampBp(cy - uy * 23.2 + uy * d + py * lat);
-        const srcX = clampBp(tx + Math.sin(d + lat + frame) * 1.4);
-        const srcY = clampBp(Math.max(1.0, ty - 22.0));
-
-        drawBoardLightningArc(
-          g,
-          srcX,
-          srcY,
-          tx,
-          ty,
-          frame * 3.1 + d * 0.4 + lat,
-          1.35,
-          alphaScale,
-          peak
-        );
-
-        // Ground impact shock rings at struck enemy hexes
-        const rRing = 2.4 + (frame - 5) * 0.65;
-        g.ring(tx, ty, rRing, rRing * 0.6, 0.7, ZAP_VFX_PAL.cyanBright, true);
-        g.ring(tx, ty, rRing * 0.58, rRing * 0.36, 0.55, ZAP_VFX_PAL.whiteCore, true);
-        g.ellipse(tx, ty - 0.8, 1.5, 1.1, ZAP_VFX_PAL.whiteCore, true);
+    for (const a of adjPoints) {
+      drawLightningChainStream(
+        g,
+        cx,
+        cy,
+        a.hx,
+        a.hy,
+        0.2,
+        1.0,
+        a.idx * 2.5 + frame * 1.3,
+        0.98,
+        true
+      );
+      if (spreadTier === 1) {
+        drawSizzlingLightningHex(g, a.hx, a.hy, 0.95, frame * 1.7 + a.idx * 2.3, 0.98, true);
+      }
+      drawHexEdgeElectroSpikes(g, a.hx, a.hy, a.angle, 0.58, 0.96, true, frame);
+    }
+  } else if (frame === 8) {
+    if (spreadTier === 3) {
+      // Frame 8 Tier 3: Stone spikes erupt to peak height with bright electrified tips (chain off)
+      paintElectroZoneHexFloor(
+        g,
+        { x: cx, y: cy },
+        adjPoints,
+        2,
+        1.0,
+        1.0,
+        true,
+        0
+      );
+      drawHugeLightningPillar(g, cx, cy, 0, 1.35 * tierBoost, 1.7 + spreadTier, frame, 0.62, false, 0);
+    } else {
+      // Frame 8 Tier 1: Sizzling lightning surges across all 7 hexes & stone spikes peak briefly
+      drawSizzlingLightningHex(g, cx, cy, 1.1, frame * 2.1, 1.0, true);
+      drawHugeLightningPillar(g, cx, cy, 0, 1.35, 1.7 + spreadTier, frame, 0.65, false, 0);
+      for (const a of adjPoints) {
+        drawSizzlingLightningHex(g, a.hx, a.hy, 1.05, frame * 1.9 + a.idx * 2.7, 1.0, true);
+        drawHexEdgeElectroSpikes(g, a.hx, a.hy, a.angle, 1.0, 1.0, true, frame);
+      }
+    }
+  } else if (frame === 9) {
+    if (spreadTier === 3) {
+      // Frame 9 Tier 3: First inconsistent lightning chain snaps between spike tips
+      paintElectroZoneHexFloor(
+        g,
+        { x: cx, y: cy },
+        adjPoints,
+        3.5,
+        0.96,
+        1.0,
+        false,
+        1
+      );
+    } else {
+      // Frame 9 Tier 1: Sizzling lightning continues while stone spikes shrink & disappear right after
+      drawSizzlingLightningHex(g, cx, cy, 1.0, frame * 2.3, 0.96, true);
+      for (const a of adjPoints) {
+        drawSizzlingLightningHex(g, a.hx, a.hy, 1.0, frame * 2.1 + a.idx * 2.9, 0.96, true);
+        drawHexEdgeElectroSpikes(g, a.hx, a.hy, a.angle, 0.42, 0.45, false, frame);
+      }
+    }
+  } else if (frame === 10) {
+    if (spreadTier === 3) {
+      // Frame 10 Tier 3: Chains turn OFF briefly (only stone spikes with glowing tips)
+      paintElectroZoneHexFloor(
+        g,
+        { x: cx, y: cy },
+        adjPoints,
+        5,
+        0.94,
+        1.0,
+        false,
+        3
+      );
+    } else {
+      drawSizzlingLightningHex(g, cx, cy, 0.62, frame * 1.9, 0.72, true);
+      for (const a of adjPoints) {
+        drawSizzlingLightningHex(g, a.hx, a.hy, 0.62, frame * 1.9 + a.idx * 2.7, 0.72, true);
       }
     }
   } else {
-    // Frames 9..11: Vertical signal beam fades into lingering electric blue-white sparks & rings
-    const fade = frame === 9 ? 0.52 : frame === 10 ? 0.28 : 0.12;
-    const bx0 = clampBp(tipX);
-    const by0 = clampBp(tipY);
-    const upTopY = clampBp(Math.max(0.5, by0 - 34));
-    g.line(bx0, by0, bx0, upTopY, [191, 219, 254, Math.round(160 * fade)]);
-
-    const activeFans = spreadTier === 3 ? latOffsets : [0];
-    for (const d of strikeDists) {
-      for (const lat of activeFans) {
-        const tx = clampBp(cx - ux * 23.2 + ux * d + px * lat);
-        const ty = clampBp(cy - uy * 23.2 + uy * d + py * lat);
-        g.ring(tx, ty, 3.6 + (frame - 9) * 0.5, 2.1, 0.45, [59, 130, 246, Math.round(215 * fade)], true);
-        g.set(clampBp(tx + (frame % 2 === 0 ? 1 : -1)), clampBp(ty - 2.2), [219, 234, 254, Math.round(235 * fade)]);
+    if (spreadTier === 3) {
+      // Frame 11 Tier 3: Erratic chain burst before entering 24-frame Electro Zone loop
+      paintElectroZoneHexFloor(
+        g,
+        { x: cx, y: cy },
+        adjPoints,
+        6.5,
+        0.94,
+        1.0,
+        false,
+        5
+      );
+    } else {
+      drawSizzlingLightningHex(g, cx, cy, 0.34, frame * 1.9, 0.42, true);
+      for (const a of adjPoints) {
+        drawSizzlingLightningHex(g, a.hx, a.hy, 0.34, frame * 1.9 + a.idx * 2.7, 0.42, true);
       }
     }
   }
@@ -3681,14 +5080,14 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
       'Drone lightning bolts detonate on the primary target and spread pure jagged lightning chains forward across the next 2 hexes directly behind them along the shot trajectory.',
     designSpecs: [
       '200×200 native pixel art centered on the primary target hex matching Fireball Cascade spread footprint',
-      'Pure electric blue (#3b82f6) & white (#ffffff) lightning chains surge forward into the 2 rear hexes (no flame or bounce-back)',
-      'Crackling electric discharges & grounded shock rings erupt inside both struck rear hexes before fading cleanly',
+      'Sweeping S-curved white (#ffffff) spiked whip chains wrapped in electric-cyan (#22d3ee) bloom surge forward into the 2 rear hexes',
+      'Hairline cyan spiderweb tendrils bridge concave bends while vertical whip strikes & spark motes erupt inside struck hexes',
       'Pairs directly with Z4P\'s alternating Drone Z / Drone P lightning shots',
     ],
     frameLabels: [
       'Strike',
       'Detonate',
-      'Chain Surge',
+      'Whip Surge',
       'Reach',
       'Shock Ignite',
       'Surge Peak',
@@ -3697,7 +5096,7 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
       'Sustain',
       'Simmer',
       'Static',
-      'Sparks',
+      'Motes',
     ],
     getAffectedHexes: (dir) => getFireballSpreadHexes({ q: 0, r: 0 }, dir, 1),
     drawFn: (frame, dir = 'SE') => drawZ4pChainLightningBoardEffect(frame, dir, 1),
@@ -3719,10 +5118,10 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
     cellW: BOARD_EFFECT_SIZE,
     cellH: BOARD_EFFECT_SIZE,
     summary:
-      'Tier 2 Chain Lightning amplifies the primary electric burst so pure blue-and-white lightning chains surge outward across all 4 adjacent hexes behind and flanking the target.',
+      'Tier 2 Chain Lightning amplifies the primary electric burst so spiked white-and-cyan whip lightning chains surge outward across all 4 adjacent hexes behind and flanking the target.',
     designSpecs: [
       'Expands Chain Lightning forward spread from 2 rear hexes to 4 adjacent rear and flanking hexes',
-      'Pure electric blue & white lightning chain streams with zero flame or return bounce',
+      'Chiseled S-curved white-core lightning ribbons with electric-cyan glow and spiderweb sub-tendrils',
       'Synchronized 12-frame electric discharge cadence matching Tier 2 Fireball Cascade',
     ],
     frameLabels: [
@@ -3737,7 +5136,7 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
       'Sustain',
       'Simmer',
       'Static',
-      'Sparks',
+      'Motes',
     ],
     getAffectedHexes: (dir) => getFireballSpreadHexes({ q: 0, r: 0 }, dir, 2),
     drawFn: (frame, dir = 'SE') => drawZ4pChainLightningBoardEffect(frame, dir, 2),
@@ -3752,52 +5151,35 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
     anchorMode: 'target',
     effectKind: 'thunder_signal',
     spreadTier: 1,
-    hexCount: 3,
-    hexRadiusPattern: '3-Hex Forward Thunder Line',
-    damageText: '135×3 Thunder Signal',
+    hexCount: 7,
+    hexRadiusPattern: 'Target Spot + All 6 Adjacent Hexes',
+    damageText: '135 + 80 Sizzle',
     framesPerAnim: 12,
     cellW: BOARD_EFFECT_SIZE,
     cellH: BOARD_EFFECT_SIZE,
     summary:
-      'Z4P anchors its opened lower inverted pyramid to the ground, docks both drones onto the top tesla coil, and fires a thin blue-and-white signal beam strictly straight upwards to call down Thunder Signal strikes.',
+      'Replacing the Mage\'s glacier, Z4P anchors its lower pyramid and fires a straight-upward signal beam to rain a colossal spiked white-and-cyan lightning pillar straight down onto the target hex, briefly thrusting up 2 outer stone spikes per hex (12 total) on impact that vanish right after alongside sizzling lightning.',
     designSpecs: [
-      '200×200 native pixel art anchored directly to Z4P\'s tall grounded tesla crown tip',
-      'Thin razor-bright blue-and-white signal beam fires ONLY straight upwards on frames 6–8',
-      'High-voltage blue-white lightning bolts drop vertically onto enemy hexes in the target lane',
-      'Synchronizes cleanly with Z4P\'s 12-frame pyramid-anchor grounding, upper-coil docking & split-apart animation',
+      '200×200 native pixel art centered on target hex (5.3× hex radius covering full 7-hex ring)',
+      'Frames 0–4 anchor Z4P, fire its straight-upward cyan-white signal beam, and drop a precursor whip needle onto (0,0)',
+      'Frames 5–7 slam a colossal chiseled spiked lightning pillar (#ffffff core + #22d3ee cyan bloom) straight down onto the target hex and erupt 2 outer stone spikes per Ring-1 hex',
+      'Frames 8–11 spread sizzling lightning across all 7 hexes while the Tier 1 stone spikes shrink and disappear cleanly right after impact',
     ],
     frameLabels: [
       'Pyramid Open',
       'Coils Climb',
       'Anchor & Dock',
-      'Grounded Tower!',
-      'Corona Peak',
-      'Signal Fire!',
-      'Straight-Up Beam!',
-      'Thunder Strike!',
-      'Cool Down',
-      'Undock',
-      'Fold Pyramid',
-      'Formation',
+      'Lock Target',
+      'Sky Whip',
+      'Pillar Plunge!',
+      'Pillar Slam!',
+      'Stone Spikes!',
+      'Spikes Peak',
+      'Spikes Vanish',
+      'Static Simmer',
+      'Motes Fade',
     ],
-    getAffectedHexes: (dir) => {
-      const dirRad = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
-      let caster = { q: -2, r: 0 };
-      let bestDiff = Infinity;
-      for (let q = -2; q <= 2; q++) {
-        for (let r = -2; r <= 2; r++) {
-          const dist = (Math.abs(q) + Math.abs(q + r) + Math.abs(r)) / 2;
-          if (dist !== 2) continue;
-          const pt = hexToPixel({ q, r }, 1);
-          const diff = Math.abs(normalizeAngleDiff(Math.atan2(-pt.y, -pt.x), dirRad));
-          if (diff < bestDiff) {
-            bestDiff = diff;
-            caster = { q, r };
-          }
-        }
-      }
-      return getLightningVolleyHexes(caster, dir, 1);
-    },
+    getAffectedHexes: () => [{ q: 0, r: 0 }, ...HEX_DIRECTIONS.map((d) => ({ q: d.q, r: d.r }))],
     drawFn: (frame, dir = 'SE') => drawZ4pThunderSignalBoardEffect(frame, dir, 1),
   },
   {
@@ -3810,51 +5192,35 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
     anchorMode: 'target',
     effectKind: 'thunder_signal',
     spreadTier: 3,
-    hexCount: 5,
-    hexRadiusPattern: '5-Hex Wide Thunder Cone',
-    damageText: '175×5 Thunder Overload',
+    zoneDurationSec: 4,
+    hexCount: 7,
+    hexRadiusPattern: '7-Hex Impact + 4s Electro Zone',
+    damageText: '175 + 4s Electro Zone',
     framesPerAnim: 12,
     cellW: BOARD_EFFECT_SIZE,
     cellH: BOARD_EFFECT_SIZE,
     summary:
-      'Tier 3 Thunder Signal amplifies Z4P\'s straight-upward blue-and-white signal beam to call down multi-lane lightning strikes across a wide 5-hex forward cone.',
+      'Tier 3 Thunder Signal widens the colossal spiked lightning pillar and keeps the 2 outer-edge stone spikes per hex (12 total) upright after impact, intermittently turning on and off inconsistent lightning chains between their electrified tips for 4 seconds to form an Electro Zone.',
     designSpecs: [
-      'Fires the thin bright vertical signal beam strictly straight up while dropping thunder strikes across a 5-hex cone',
-      'Illuminates dense blue-and-white electric shock rings across every target hex in front of the tower',
-      'Clean alignment with Z4P\'s grounded pyramid-anchor tesla tower white-hot discharge frames 6–8',
+      'Same grounded upward signal beam and colossal straight-downward spiked lightning pillar slam as Tier 1',
+      '2 outer perimeter stone spikes per hex (12 total, fewer than Frozen Zone) remain standing with glowing cyan-white energy strictly at their sharp tips',
+      'Spike-to-spike lightning chains turn off and on inconsistently across varied tip pairs for 4.0 seconds to form an Electro Zone',
     ],
     frameLabels: [
-      'Drone In',
-      'Magnetic Pull',
-      'Dock Lock',
-      'Overload Charge',
-      'Corona Peak',
-      'Signal Fire!',
-      'Wide Thunder!',
-      '5-Hex Strike!',
-      'Cool Down',
-      'Undock',
-      'Separate',
-      'Formation',
+      'Pyramid Open',
+      'Coils Climb',
+      'Anchor & Dock',
+      'Lock Target',
+      'Sky Whip',
+      'Pillar Plunge!',
+      'Pillar Slam!',
+      'Stone Spikes!',
+      'Spikes Erupt!',
+      'Tip Chains',
+      'Zone Lock',
+      'Electro Zone',
     ],
-    getAffectedHexes: (dir) => {
-      const dirRad = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
-      let caster = { q: -2, r: 0 };
-      let bestDiff = Infinity;
-      for (let q = -2; q <= 2; q++) {
-        for (let r = -2; r <= 2; r++) {
-          const dist = (Math.abs(q) + Math.abs(q + r) + Math.abs(r)) / 2;
-          if (dist !== 2) continue;
-          const pt = hexToPixel({ q, r }, 1);
-          const diff = Math.abs(normalizeAngleDiff(Math.atan2(-pt.y, -pt.x), dirRad));
-          if (diff < bestDiff) {
-            bestDiff = diff;
-            caster = { q, r };
-          }
-        }
-      }
-      return getLightningVolleyHexes(caster, dir, 3);
-    },
+    getAffectedHexes: () => [{ q: 0, r: 0 }, ...HEX_DIRECTIONS.map((d) => ({ q: d.q, r: d.r }))],
     drawFn: (frame, dir = 'SE') => drawZ4pThunderSignalBoardEffect(frame, dir, 3),
   },
 ];

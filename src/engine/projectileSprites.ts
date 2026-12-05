@@ -152,11 +152,11 @@ const PROJ_PAL = {
   plasmaDeep: hex('#0f766e'),
   plasmaGlow: [45, 212, 191, 215] as ColorRGBA,
   plasmaTrail: [20, 184, 166, 170] as ColorRGBA,
-  zapYellow: hex('#dbeafe'),
-  zapGold: hex('#93c5fd'),
-  zapCyan: hex('#3b82f6'),
-  zapGlow: [96, 165, 250, 232] as ColorRGBA,
-  zapTrail: [59, 130, 246, 195] as ColorRGBA,
+  zapYellow: hex('#cffafe'),
+  zapGold: hex('#67e8f9'),
+  zapCyan: hex('#22d3ee'),
+  zapGlow: [34, 211, 238, 235] as ColorRGBA,
+  zapTrail: [6, 182, 212, 198] as ColorRGBA,
 };
 
 function renderArrowBody(
@@ -447,34 +447,57 @@ function renderLightningBoltBody(
   const px = -uy;
   const py = ux;
   const halfLen = len * 0.5;
-  const segs = 7;
-  let prevX = cx - ux * halfLen;
-  let prevY = cy - uy * halfLen;
-  for (let i = 1; i <= segs; i++) {
+  const segs = 6;
+  const pts: Array<{ x: number; y: number }> = [];
+  for (let i = 0; i <= segs; i++) {
     const t = i / segs;
-    const jitter =
-      i === segs
-        ? 0
-        : Math.sin(frame * 2.1 + i * 2.9) * (i === segs - 1 ? 0.45 : 1.05) * Math.sin(t * Math.PI);
-    const nx = cx + ux * (-halfLen + len * t) + px * jitter;
-    const ny = cy + uy * (-halfLen + len * t) + py * jitter;
-    // Electric blue outer jacket
-    fg.line(prevX + px * 0.45, prevY + py * 0.45, nx + px * 0.45, ny + py * 0.45, PROJ_PAL.zapCyan);
-    fg.line(prevX - px * 0.45, prevY - py * 0.45, nx - px * 0.45, ny - py * 0.45, PROJ_PAL.zapCyan);
-    // Blue-white crackling core
-    fg.line(prevX, prevY, nx, ny, i >= segs - 2 ? PROJ_PAL.steelHi : PROJ_PAL.zapYellow);
-    if (i % 2 === 1 && i < segs) {
-      const fDir = (i % 4 === 1 ? 1 : -1) * 1.45;
-      fx.line(nx, ny, nx - ux * 1.1 + px * fDir, ny - uy * 1.1 + py * fDir, PROJ_PAL.zapGlow);
-    }
-    prevX = nx;
-    prevY = ny;
+    const isEnd = i === 0 || i === segs;
+    const sCurve = Math.sin(t * Math.PI * 1.8 + frame * 1.4) * 0.72;
+    const zig = (i % 2 === 0 ? 1 : -1) * 0.55;
+    const env = isEnd ? 0 : Math.sin(t * Math.PI);
+    const offset = (sCurve + zig) * 1.1 * env;
+    pts.push({
+      x: cx + ux * (-halfLen + len * t) + px * offset,
+      y: cy + uy * (-halfLen + len * t) + py * offset,
+    });
   }
-  // Bright pointed electric spear head spark
-  const tipX = cx + ux * (halfLen + 0.6);
-  const tipY = cy + uy * (halfLen + 0.6);
-  fx.ellipse(tipX, tipY, 1.1, 1.1, PROJ_PAL.zapYellow, true);
-  fx.set(tipX, tipY, PROJ_PAL.steelHi);
+
+  for (let i = 0; i < segs; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    // Electric-cyan bloom hugging variable-width white core
+    fg.line(a.x + px * 0.65, a.y + py * 0.65, b.x + px * 0.65, b.y + py * 0.65, PROJ_PAL.zapTrail);
+    fg.line(a.x - px * 0.65, a.y - py * 0.65, b.x - px * 0.65, b.y - py * 0.65, PROJ_PAL.zapTrail);
+    fg.line(a.x + px * 0.3, a.y + py * 0.3, b.x + px * 0.3, b.y + py * 0.3, PROJ_PAL.zapCyan);
+    fg.line(a.x - px * 0.3, a.y - py * 0.3, b.x - px * 0.3, b.y - py * 0.3, PROJ_PAL.zapCyan);
+    fg.line(a.x, a.y, b.x, b.y, PROJ_PAL.plasmaCore);
+
+    // Chiseled triangular elbow barb + hairline spiderweb chord tendril at bends
+    if (i > 0 && i < segs - 1) {
+      const pPrev = pts[i - 1];
+      const barbSide = (a.x - cx) * px + (a.y - cy) * py >= 0 ? 1 : -1;
+      const tipBx = a.x + px * barbSide * 1.15 - ux * 0.45;
+      const tipBy = a.y + py * barbSide * 1.15 - uy * 0.45;
+      fx.line(a.x, a.y, tipBx, tipBy, PROJ_PAL.zapGlow);
+      fg.line(a.x, a.y, (a.x + tipBx) * 0.55, (a.y + tipBy) * 0.55, PROJ_PAL.plasmaCore);
+      // Hairline spiderweb tendril bridging across the bend
+      fx.line(
+        (pPrev.x + a.x) * 0.5,
+        (pPrev.y + a.y) * 0.5,
+        (a.x + b.x) * 0.5,
+        (a.y + b.y) * 0.5,
+        PROJ_PAL.zapGold
+      );
+    }
+  }
+
+  // Tapered needle tip + subtle cyan-white spark motes around impact nose
+  const tipX = cx + ux * (halfLen + 0.65);
+  const tipY = cy + uy * (halfLen + 0.65);
+  fx.ellipse(tipX, tipY, 0.95, 0.95, PROJ_PAL.zapGlow, true);
+  fx.set(tipX, tipY, PROJ_PAL.plasmaCore);
+  fx.blend(tipX + px * 1.25 - ux * 0.8, tipY + py * 1.25 - uy * 0.8, PROJ_PAL.zapYellow);
+  fx.blend(tipX - px * 1.15 - ux * 1.1, tipY - py * 1.15 - uy * 1.1, PROJ_PAL.zapGold);
 }
 
 function drawProjectileSprite(
@@ -1049,14 +1072,14 @@ export const PROJECTILES: ProjectileDef[] = [
     cellW: PROJECTILE_SIZE,
     cellH: PROJECTILE_SIZE,
     framesPerAnim: 8,
-    primaryColor: '#60a5fa',
+    primaryColor: '#22d3ee',
     accentColor: '#ffffff',
     description:
-      'Jagged pure blue-and-white lightning bolt fired alternately from Z4P\'s left and right floating diamond drones to trigger Chain Lightning on impact.',
+      'S-curved spiked white-and-cyan lightning bolt fired alternately from Z4P\'s left and right floating diamond drones to trigger Chain Lightning on impact.',
     designSpecs: [
-      '64×64 native cell with crisp #161922 dark outline and multi-segment jagged electric spine',
-      'Bright white high-voltage core enveloped by glowing #3b82f6 electric blue corona and side forks',
-      'Lens discharge ring on launch and multi-prong blue-white spark burst on target impact',
+      '64×64 native cell with spiked chiseled elbows and variable-width white lightning core',
+      'Tight electric-cyan (#22d3ee / #06b6d4) bloom, hairline spiderweb sub-arcs, and needle-tip motes',
+      'Lens discharge ring on launch and multi-prong cyan-white spark burst on target impact',
       'Ricochets with cyan-gold shield sparks when intercepted by barrier shields',
     ],
     drawFn: (dir, state, frame) => drawCachedProjectile('lightning_bolt', dir, state, frame),

@@ -307,9 +307,9 @@ export const DirectionalInspector: React.FC = () => {
         {/* Center: 6-Animation Selector, Compass Turntable & 8x6 Sheet */}
         <div className="lg:col-span-6 space-y-6">
           <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-5 space-y-5">
-            {/* 10 Required Animations Selector */}
+            {/* 11 Required Animations Selector */}
             <div className="space-y-2">
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1 bg-[#12161f] p-1 rounded-lg border border-[#262e40]">
+              <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1 bg-[#12161f] p-1 rounded-lg border border-[#262e40]">
                 {ANIM_STATE_META.map((st) => (
                   <button
                     key={st.id}

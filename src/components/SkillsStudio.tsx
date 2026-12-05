@@ -32,7 +32,10 @@ import {
   drawGlacierImpactBoardEffect,
   drawRzrSawstormBoardEffect,
   drawStriderPlasmaVolleyBoardEffect,
+  drawThunderZoneBoardEffect,
+  drawZ4pCasterSignalBeam,
   drawZ4pChainLightningBoardEffect,
+  drawZ4pSkyPillarExtension,
   drawZ4pThunderSignalBoardEffect,
   getFireballSpreadHexes,
   maskBoardEffectBehindBody,
@@ -56,10 +59,16 @@ import {
   drawRedBarrierBubble,
 } from '../engine/spriteVfx';
 import {
-  CALLOUT_TIP_ANCHOR,
+  CalloutEffectKind,
   drawAngryCalloutEffect,
+  drawStunnedCalloutEffect,
   drawTauntedCalloutEffect,
+  getCalloutAnchor,
 } from '../engine/calloutEffects';
+import {
+  StatusEffectKind,
+  getStatusEffectLayeredSprites,
+} from '../engine/statusEffects';
 import { PROJECTILES } from '../engine/projectileSprites';
 import { SPRITE_SIZE, ScaledPixelGrid } from '../engine/pixel';
 import { DirectCanvas } from './SpriteCanvas';
@@ -671,28 +680,28 @@ function getSkillMeta(
     return {
       title: tier3Super ? 'Thunder Signal III' : 'Thunder Signal',
       tierLabel: tier3Super ? 'Tier 3 Upgrade' : 'Tier 1 Base',
-      rangeText: tier3Super ? '5-Hex Thunder Cone' : '3-Hex Thunder Line',
-      outputText: tier3Super ? '175×5 Thunder' : '135×3 Thunder',
-      durationText: '12-Frame Fusion',
-      damageType: 'Electric Beam / AoE',
+      rangeText: '7-Hex Zone',
+      outputText: tier3Super ? '175 + 4s Electro Zone' : '135 + 80 Sizzle',
+      durationText: tier3Super ? 'Cast + 4.0s Zone' : '12-Frame Fusion',
+      damageType: 'Electric Pillar / Sizzle',
       description:
-        'Main body opens its lower inverted pyramid outwards into ground anchors while both drones clamp onto the top tesla coil (frames 4–5). In frames 6–8 it glows bright blue-white and fires a thin lightning signal beam ONLY straight upwards, calling down vertical thunder strikes before splitting back apart.',
-      tierUpgradeTitle: 'Tier 3 Bonus: Wide 5-Hex Thunder Overload',
+        'Main body opens its lower inverted pyramid outwards into ground anchors while both drones clamp onto the top tesla coil, firing a thin lightning signal beam straight upwards so a huge lightning pillar rains straight down onto the target location, briefly thrusting up 2 outer stone spikes per hex (12 total) that disappear right after alongside sizzling lightning.',
+      tierUpgradeTitle: 'Tier 3 Bonus: Persistent Spikes & 4s Electro Zone',
       tierUpgradeDesc:
-        'Expands Thunder Signal\'s sky-summoned strike zone across a 5-hex forward cone, calling down synchronized blue-white lightning pillars for 175 damage.',
+        'After the huge lightning pillar slams down, the 2 outer-edge stone spikes per hex remain standing with electrified tips that turn off and on to inconsistently chain lightning to each other for 4.0 seconds as an Electro Zone.',
       stepLabels: [
         'Pyramid Opens',
         'Coils Climb',
         'Anchor & Dock',
-        'Grounded Tower!',
-        'Corona Charge',
-        'Signal Fire!',
-        'Straight-Up Beam!',
-        'Thunder Strike!',
-        'Cool Down',
-        'Unlock Drones',
-        'Fold Pyramid',
-        'Formation',
+        'Lock Target',
+        'Sky Whip',
+        'Pillar Plunge!',
+        'Pillar Slam!',
+        'Stone Spikes!',
+        tier3Super ? 'Spikes Erupt!' : 'Spikes Peak',
+        tier3Super ? 'Tip Chains' : 'Spikes Vanish',
+        tier3Super ? 'Zone Lock' : 'Static Simmer',
+        tier3Super ? 'Electro Zone' : 'Sparks Fade',
       ],
     };
   }
@@ -801,7 +810,7 @@ export const SkillsStudio: React.FC = () => {
   const stepCount = skillMeta.stepLabels.length || TOTAL_STEPS;
   const safeStep = step % stepCount;
   const isMageFrozenZoneCapable =
-    unit.id === 'mage' && skillKind === 'super' && tier3Super;
+    (unit.id === 'mage' || unit.id === 'z4p') && skillKind === 'super' && tier3Super;
   const zoneDurationMs = isMageFrozenZoneCapable ? 4000 : 0;
   const holdingFrozenZone =
     playing && zoneDurationMs > 0 && safeStep === stepCount - 1;
@@ -919,7 +928,7 @@ export const SkillsStudio: React.FC = () => {
         });
         return [{ q: 0, r: 0 }, ...flankers];
       }
-      if (unit.id === 'archer' || unit.id === 'strider' || (unit.id === 'z4p' && skillKind === 'super')) {
+      if (unit.id === 'archer' || unit.id === 'strider') {
         const opp = getOppositeDir(direction);
         return ALL_HEXES.filter((h) => {
           if (hexEquals(h, casterOriginHex)) return false;
@@ -932,7 +941,7 @@ export const SkillsStudio: React.FC = () => {
           return Math.abs(normalizeAngleDiff(ang, dirRad)) <= (skillKind === 'super' && tier3Super ? 0.58 : 0.34);
         });
       }
-      // Mage / Z4P Passive: (0,0) + Ring 1
+      // Mage / Z4P: (0,0) + Ring 1
       return [{ q: 0, r: 0 }, ...RING_1_HEXES].filter(
         (h) => !hexEquals(h, casterOriginHex)
       );
@@ -1158,7 +1167,7 @@ export const SkillsStudio: React.FC = () => {
         }
       }
 
-      if (unit.id === 'archer' || unit.id === 'strider' || (unit.id === 'z4p' && skillKind === 'super')) {
+      if (unit.id === 'archer' || unit.id === 'strider') {
         const ptCaster = hexToPixel(casterOriginHex, 1);
         const ptH = hexToPixel(h, 1);
         const ang = Math.atan2(ptH.y - ptCaster.y, ptH.x - ptCaster.x);
@@ -1176,7 +1185,7 @@ export const SkillsStudio: React.FC = () => {
           }
           return { inZone: true, hitNow: lastHit === 0, hitAge: lastHit };
         } else {
-          const impactStep = unit.id === 'z4p' ? 5 + Math.max(0, distFromOrigin - 2) : 6 + Math.max(0, distFromOrigin - 2);
+          const impactStep = 6 + Math.max(0, distFromOrigin - 2);
           const hitAge = safeStep >= impactStep ? safeStep - impactStep : -1;
           return {
             inZone: true,
@@ -1186,7 +1195,7 @@ export const SkillsStudio: React.FC = () => {
         }
       }
 
-      // Z4P Passive (Chain Lightning) & Mage
+      // Z4P & Mage
       if (skillKind === 'passive') {
         const isPrimary = hexEquals(h, { q: 0, r: 0 });
         const isSpread = fireballSpreadKeys.has(k);
@@ -1200,14 +1209,15 @@ export const SkillsStudio: React.FC = () => {
         };
       } else {
         const inZone = glacierAllKeys.has(k);
-        const hitStart = hexEquals(h, { q: 0, r: 0 }) ? 6 : 7;
+        const primaryHit = unit.id === 'z4p' ? 5 : 6;
+        const hitStart = hexEquals(h, { q: 0, r: 0 }) ? primaryHit : 7;
         const hitAge =
           !inFrozenZonePhase && inZone && safeStep >= hitStart ? safeStep - hitStart : -1;
         return {
           inZone,
           hitNow: inZone && ((safeStep >= hitStart && safeStep <= 10) || inFrozenZonePhase),
           hitAge,
-          badge: inFrozenZonePhase && inZone ? 'FROZEN' : undefined,
+          badge: inFrozenZonePhase && inZone ? (unit.id === 'z4p' ? 'PARALYZED' : 'FROZEN') : undefined,
         };
       }
     };
@@ -1294,12 +1304,19 @@ export const SkillsStudio: React.FC = () => {
             ? 'rgba(94, 234, 212, 0.94)'
             : 'rgba(45, 212, 191, 0.46)';
         } else if (unit.id === 'z4p') {
-          fillCol = st.hitNow
-            ? 'rgba(250, 204, 21, 0.26)'
-            : 'rgba(45, 212, 191, 0.11)';
-          strokeCol = st.hitNow
-            ? 'rgba(254, 240, 138, 0.94)'
-            : 'rgba(94, 234, 212, 0.48)';
+          const hideZoneGrid =
+            skillKind === 'super' && tier3Super && (inFrozenZonePhase || safeStep >= 7);
+          fillCol = hideZoneGrid
+            ? '#151b26'
+            : st.hitNow
+            ? 'rgba(59, 130, 246, 0.28)'
+            : 'rgba(37, 99, 235, 0.11)';
+          strokeCol = hideZoneGrid
+            ? 'rgba(148, 163, 184, 0.16)'
+            : st.hitNow
+            ? 'rgba(191, 219, 254, 0.94)'
+            : 'rgba(96, 165, 250, 0.48)';
+          strokeW = hideZoneGrid ? 1.2 : 1.75;
         } else if (skillKind === 'passive') {
           fillCol = st.hitNow
             ? 'rgba(249, 115, 22, 0.28)'
@@ -1307,15 +1324,22 @@ export const SkillsStudio: React.FC = () => {
           strokeCol = st.hitNow
             ? 'rgba(251, 191, 36, 0.92)'
             : 'rgba(249, 115, 22, 0.48)';
+          strokeW = 1.75;
         } else {
-          fillCol = st.hitNow
+          const hideZoneGrid =
+            skillKind === 'super' && (inFrozenZonePhase || safeStep >= 7);
+          fillCol = hideZoneGrid
+            ? '#151b26'
+            : st.hitNow
             ? 'rgba(56, 189, 248, 0.26)'
             : 'rgba(14, 165, 233, 0.1)';
-          strokeCol = st.hitNow
+          strokeCol = hideZoneGrid
+            ? 'rgba(148, 163, 184, 0.16)'
+            : st.hitNow
             ? 'rgba(186, 230, 253, 0.92)'
             : 'rgba(56, 189, 248, 0.45)';
+          strokeW = hideZoneGrid ? 1.2 : 1.75;
         }
-        strokeW = 1.75;
       }
 
       ctx.fillStyle = fillCol;
@@ -1602,7 +1626,8 @@ export const SkillsStudio: React.FC = () => {
       dmgText: string;
       dmgColor?: string;
       badge?: string;
-      calloutKind?: 'taunted' | 'angry';
+      calloutKind?: CalloutEffectKind;
+      statusKind?: StatusEffectKind;
       showShieldBubble?: boolean;
       showRageAura?: boolean;
       archerStacks?: number;
@@ -1697,8 +1722,10 @@ export const SkillsStudio: React.FC = () => {
         casterAnimState = safeStep <= 4 ? 'attack' : 'passive';
         casterAnimFrame = safeStep <= 4 ? Math.min(7, safeStep + 1) : (safeStep - 5) % 8;
       } else {
-        casterAnimState = 'super';
-        casterAnimFrame = safeStep;
+        casterAnimState = inFrozenZonePhase ? 'idle' : 'super';
+        casterAnimFrame = inFrozenZonePhase
+          ? Math.floor(zoneElapsedMs / 120) % 8
+          : safeStep;
       }
     } else if (unit.id === 'mage') {
       if (skillKind === 'passive') {
@@ -1731,7 +1758,8 @@ export const SkillsStudio: React.FC = () => {
         (unit.id === 'e403' && skillKind === 'passive' && tier2Passive && safeStep >= 6),
       showRageAura: unit.id === 'barbarian' && skillKind === 'passive' && safeStep >= 5,
       calloutKind:
-        unit.id === 'barbarian' && skillKind === 'passive' && safeStep >= 1 && safeStep <= 4
+        (unit.id === 'barbarian' && skillKind === 'passive' && safeStep >= 1 && safeStep <= 4) ||
+        (unit.id === 'rzr' && skillKind === 'passive' && safeStep >= 1 && safeStep <= 6)
           ? 'angry'
           : undefined,
       archerStacks:
@@ -1856,7 +1884,13 @@ export const SkillsStudio: React.FC = () => {
               ? '-34'
               : '-26';
           }
-          return tier3Super ? '-175 THUNDER!' : '-135';
+          return hexEquals(eh, { q: 0, r: 0 })
+            ? tier3Super
+              ? '-175'
+              : '-135'
+            : tier3Super
+            ? '-110'
+            : '-80';
         }
         if (skillKind === 'passive') {
           return hexEquals(eh, { q: 0, r: 0 })
@@ -1872,19 +1906,33 @@ export const SkillsStudio: React.FC = () => {
         (unit.id === 'knight' || unit.id === 'e403') &&
         skillKind === 'passive' &&
         st.badge === 'TAUNTED';
+      const enemyStatusKind: StatusEffectKind | undefined =
+        skillKind === 'super' && st.inZone && (st.hitAge >= 0 || inFrozenZonePhase)
+          ? unit.id === 'mage'
+            ? 'frozen'
+            : unit.id === 'z4p'
+            ? 'paralyzed'
+            : undefined
+          : undefined;
       actors.push({
         key: hexKey(eh),
         x: pt.x + joltX,
         y: pt.y + joltY,
         unit: unitMap[enemyPool[idx % enemyPool.length]] ?? BATTLER_UNITS[0],
         facing: enemyFacing,
-        animState: isHitAnim ? 'hit' : 'idle',
-        animFrame: isHitAnim ? Math.min(7, st.hitAge + 1) : safeStep % 8,
+        animState: enemyStatusKind === 'frozen' ? 'idle' : isHitAnim ? 'hit' : 'idle',
+        animFrame:
+          enemyStatusKind === 'frozen'
+            ? 0
+            : isHitAnim
+            ? Math.min(7, st.hitAge + 1)
+            : safeStep % 8,
         role: 'enemy',
         hitAge: st.hitAge,
         dmgText,
         badge: showTauntedCallout ? undefined : st.badge,
         calloutKind: showTauntedCallout ? 'taunted' : undefined,
+        statusKind: enemyStatusKind,
       });
     });
 
@@ -1924,9 +1972,16 @@ export const SkillsStudio: React.FC = () => {
         actor.archerStacks && actor.archerStacks > 0
           ? drawArcherRapidWispSprites(Math.min(4, actor.archerStacks), safeStep % 8)
           : null;
+      const statusSprites = actor.statusKind
+        ? getStatusEffectLayeredSprites(
+            actor.statusKind,
+            inFrozenZonePhase ? Math.floor(zoneElapsedMs / 120) % 8 : safeStep % 8
+          )
+        : null;
 
       if (rageSprites) ctx.drawImage(rageSprites.bg, drawX, drawY, dw, dh);
       if (archerWisps) ctx.drawImage(archerWisps.bg, drawX, drawY, dw, dh);
+      if (statusSprites) ctx.drawImage(statusSprites.bg, drawX, drawY, dw, dh);
 
       ctx.save();
       if (actor.alpha !== undefined && actor.alpha < 1) {
@@ -1937,6 +1992,7 @@ export const SkillsStudio: React.FC = () => {
 
       if (rageSprites) ctx.drawImage(rageSprites.fg, drawX, drawY, dw, dh);
       if (archerWisps) ctx.drawImage(archerWisps.fg, drawX, drawY, dw, dh);
+      if (statusSprites) ctx.drawImage(statusSprites.fg, drawX, drawY, dw, dh);
 
       // Barrier Bubble (Red for E-403, Blue for Knight & Tier 3 adjacent allies)
       if (
@@ -1965,22 +2021,21 @@ export const SkillsStudio: React.FC = () => {
         ctx.fillRect(bx, by, Math.round(barW * hpRatio), 3);
       }
 
-      // Unit Callout Effect (Taunted ! or Angry Barbarian Passive) anchored to unit head
+      // Unit Callout Effect (Taunted !, Angry Passive, or Stunned) anchored to unit head
       if (actor.calloutKind) {
         const calloutCanvas =
           actor.calloutKind === 'taunted'
             ? drawTauntedCalloutEffect(safeStep)
+            : actor.calloutKind === 'stunned'
+            ? drawStunnedCalloutEffect(safeStep)
             : drawAngryCalloutEffect(Math.max(0, safeStep - 1));
-        const tipX = Math.round(actor.x + 10);
-        const tipY = Math.round(actor.y - 31);
-        ctx.drawImage(
-          calloutCanvas,
-          tipX - CALLOUT_TIP_ANCHOR.x,
-          tipY - CALLOUT_TIP_ANCHOR.y
-        );
+        const anchor = getCalloutAnchor(actor.calloutKind);
+        const tipX = Math.round(actor.x + (actor.calloutKind === 'stunned' ? 0 : 10));
+        const tipY = Math.round(actor.y - (actor.calloutKind === 'stunned' ? 29 : 31));
+        ctx.drawImage(calloutCanvas, tipX - anchor.x, tipY - anchor.y);
       }
 
-      // Status Badge (TAUNTED, STUNNED, BUBBLED, FROZEN, DECOY, CLONE)
+      // Status Badge (TAUNTED, STUNNED, PARALYZED, BUBBLED, FROZEN, DECOY, CLONE)
       if (actor.badge) {
         ctx.save();
         ctx.font = '700 9px "JetBrains Mono", monospace';
@@ -1994,6 +2049,8 @@ export const SkillsStudio: React.FC = () => {
               : '#38bdf8'
             : actor.badge === 'STUNNED'
             ? '#fbbf24'
+            : actor.badge === 'PARALYZED'
+            ? '#93c5fd'
             : actor.badge === 'FROZEN'
             ? '#bae6fd'
             : unit.id === 'exe'
@@ -2270,25 +2327,47 @@ export const SkillsStudio: React.FC = () => {
           );
         }
       } else {
-        const effCanvas = drawZ4pThunderSignalBoardEffect(
-          safeStep,
-          direction,
-          tier3Super ? 3 : 1
-        );
-        const thunderSize = Math.round(SHOWCASE_HEX_RADIUS * 6.4);
-        const tipOff = getZ4pSuperTipOffset(direction, safeStep, unitScale, 0.64);
-        const bpToPx = thunderSize / BOARD_EFFECT_BLUEPRINT;
-        const tipXWorld = casterPt.x + tipOff.dxPx;
-        const tipYWorld = casterPt.y + tipOff.dyPx;
-        const effCx = tipXWorld + Math.cos(dirRad) * 23.2 * bpToPx;
-        const effCy = tipYWorld + (Math.sin(dirRad) * 23.2 + 3.6) * bpToPx;
-        ctx.drawImage(
-          effCanvas,
-          Math.round(effCx - thunderSize / 2),
-          Math.round(effCy - thunderSize / 2),
-          thunderSize,
-          thunderSize
-        );
+        const effCanvas = inFrozenZonePhase
+          ? drawThunderZoneBoardEffect(Math.floor(zoneElapsedMs / 140) % 24)
+          : drawZ4pThunderSignalBoardEffect(
+              safeStep,
+              direction,
+              tier3Super ? 3 : 1
+            );
+        const effDrawX = Math.round(BOARD_ORIGIN.x - effSize / 2);
+        const effDrawY = Math.round(BOARD_ORIGIN.y - effSize / 2);
+        ctx.drawImage(effCanvas, effDrawX, effDrawY, effSize, effSize);
+
+        if (!inFrozenZonePhase) {
+          if (safeStep >= 3 && safeStep <= 9) {
+            const tipOff = getZ4pSuperTipOffset(direction, safeStep, unitScale, 0.64);
+            const beamSprite = drawZ4pCasterSignalBeam(safeStep);
+            const bw = Math.round(effSize * (24 / BOARD_EFFECT_BLUEPRINT));
+            const bh = Math.round(effSize * (48 / BOARD_EFFECT_BLUEPRINT));
+            ctx.drawImage(
+              beamSprite,
+              Math.round(casterPt.x + tipOff.dxPx - bw / 2),
+              Math.round(casterPt.y + tipOff.dyPx - bh + 4),
+              bw,
+              bh
+            );
+          }
+          if (safeStep >= 4 && safeStep <= 8) {
+            const skySprite = drawZ4pSkyPillarExtension(
+              safeStep,
+              tier3Super ? 3 : 1
+            );
+            const sw = Math.round(effSize * (32 / BOARD_EFFECT_BLUEPRINT));
+            const sh = Math.round(effSize * (56 / BOARD_EFFECT_BLUEPRINT));
+            ctx.drawImage(
+              skySprite,
+              Math.round(BOARD_ORIGIN.x - sw / 2),
+              Math.round(effDrawY - sh + 3),
+              sw,
+              sh
+            );
+          }
+        }
       }
     }
 
@@ -2363,7 +2442,9 @@ export const SkillsStudio: React.FC = () => {
     const callout = (() => {
       if (inFrozenZonePhase) {
         const rem = ((zoneDurationMs - zoneElapsedMs) / 1000).toFixed(1);
-        return { text: `FROZEN ZONE · ${rem}s`, color: '#7dd3fc' };
+        return unit.id === 'z4p'
+          ? { text: `ELECTRO ZONE · ${rem}s`, color: '#67e8f9' }
+          : { text: `FROZEN ZONE · ${rem}s`, color: '#7dd3fc' };
       }
       if (unit.id === 'e403') {
         if (skillKind === 'passive' && safeStep >= 5 && safeStep <= 9) {
@@ -2500,10 +2581,13 @@ export const SkillsStudio: React.FC = () => {
           };
         }
         if (skillKind === 'super') {
-          if (safeStep >= 0 && safeStep <= 2) {
+          if (safeStep >= 1 && safeStep <= 2) {
             return { text: 'ANCHORING & DOCKING...', color: '#60a5fa' };
           }
-          if (safeStep >= 5 && safeStep <= 9) {
+          if (safeStep >= 3 && safeStep <= 4) {
+            return { text: 'SENDING THUNDER SIGNAL...', color: '#93c5fd' };
+          }
+          if (safeStep >= 5 && safeStep <= 11) {
             return {
               text: tier3Super ? 'THUNDER SIGNAL III!' : 'THUNDER SIGNAL!',
               color: '#dbeafe',
@@ -2944,7 +3028,7 @@ export const SkillsStudio: React.FC = () => {
                 </span>
                 <span className="font-mono tabular-nums text-emerald-400">
                   {inFrozenZonePhase
-                    ? `Frozen Zone · ${((zoneDurationMs - zoneElapsedMs) / 1000).toFixed(1)}s / 4.0s`
+                    ? `${unit.id === 'z4p' ? 'Electro Zone' : 'Frozen Zone'} · ${((zoneDurationMs - zoneElapsedMs) / 1000).toFixed(1)}s / 4.0s`
                     : `Step ${safeStep + 1}/${stepCount} · ${skillMeta.stepLabels[safeStep]}`}
                 </span>
               </div>

@@ -248,7 +248,7 @@ function draw3dDiamondBody(
       const midLen = Math.hypot(midX, midY) || 1;
       const outX = midX / midLen;
       const outY = midY / midLen;
-      const openR = rx * 1.48 * lowerOpenT;
+      const openR = rx * (1.35 + 0.42 * lowerOpenT) * lowerOpenT;
       const tip3: Vec3 = {
         x: outX * openR,
         y: outY * openR,
@@ -263,54 +263,65 @@ function draw3dDiamondBody(
   lowerTris.sort(sortDepth);
   upperTris.sort(sortDepth);
 
-  // If lower pyramid is opened, render rear petals first, then glowing central pylon core, then front petals
+  // If lower pyramid is opened, render rear petals first, then glowing central pylon core (only if elevated), then front petals
   const drawFacet = (tri: DiamondTri) => {
     if (!tri.visible) return;
     const p0 = proj(tri.a);
     const p1 = proj(tri.b);
     const p2 = proj(tri.c);
-    const baseCol = shadeDiamondFacet(tri.ndotl, dead, glowBoost);
-    const ridgeCol = shadeDiamondFacet(tri.ndotl + 0.24, dead, glowBoost);
+    const isFlatFloorPetal = !tri.isUpper && lowerOpenT > 0.65;
+    const baseCol = isFlatFloorPetal
+      ? shadeDiamondFacet(Math.max(-0.15, tri.ndotl + 0.18), dead, glowBoost)
+      : shadeDiamondFacet(tri.ndotl, dead, glowBoost);
+    const ridgeCol = shadeDiamondFacet(tri.ndotl + 0.28, dead, glowBoost);
     const edgeRimCol = !dead && tri.ndotl > 0.1 ? Z4P_PAL.shellRim : baseCol;
 
     fillFacetTriangle(g, p0, p1, p2, (w0, w1, w2) => {
-      // Crisp beveled equator seam
+      // Crisp beveled equator hinge seam
       if (w0 < 0.095) return Z4P_PAL.seamLine;
-      // Crisp illuminated bevel ridge edges on front facets
+      // Crisp illuminated bevel ridge edges on front facets & flat ground petals
       if (w0 > 0.14 && (w1 < 0.085 || w2 < 0.085)) {
-        return tri.isUpper && tri.ndotl > 0.35 ? edgeRimCol : ridgeCol;
+        return (tri.isUpper && tri.ndotl > 0.35) || isFlatFloorPetal ? edgeRimCol : ridgeCol;
       }
       // Subtle top apex highlight / bottom abyss tip
       if (tri.isUpper && w0 > 0.72 && !dead) return Z4P_PAL.shellHi;
-      if (!tri.isUpper && w0 > 0.76) return Z4P_PAL.shellAbyss;
+      if (!tri.isUpper && !isFlatFloorPetal && w0 > 0.76) return Z4P_PAL.shellAbyss;
       return baseCol;
     });
   };
 
   if (lowerOpenT > 0.08) {
-    for (const tri of lowerTris) {
-      if (tri.depth <= 0) drawFacet(tri);
-    }
-    // Exposed glowing inner grounding core shaft inside opened lower pyramid
     const floorScreenY = cy - floorZ;
-    if (shadow) {
-      shadow.ellipse(cx, floorScreenY + 0.15, rx * 1.45, rx * 0.55, Z4P_PAL.shadowGround, true);
-    }
-    g.ellipse(cx, floorScreenY - 0.35, 2.2, 0.78, Z4P_PAL.shellAbyss);
-    g.line(cx - 1.1, cy, cx - 1.1, floorScreenY - 0.5, Z4P_PAL.shellDark);
-    g.line(cx + 1.1, cy, cx + 1.1, floorScreenY - 0.5, Z4P_PAL.shellDark);
-    g.line(cx, cy, cx, floorScreenY - 0.5, Z4P_PAL.sparkGold);
-    g.line(cx - 0.35, cy + 0.3, cx - 0.35, floorScreenY - 0.7, Z4P_PAL.sparkCore);
-    g.ellipse(cx, floorScreenY - 0.55, 1.55, 0.52, Z4P_PAL.sparkCyan);
+    const flatOnGround = floorScreenY - cy <= 1.5;
 
-    for (const tri of lowerTris) {
-      if (tri.depth > 0) drawFacet(tri);
-    }
-    // Ground contact shadows under each opened pyramid petal tip
+    // Ground contact shadows under each opened pyramid petal tip & base
     if (shadow) {
+      shadow.ellipse(cx, floorScreenY + 0.2, rx * (flatOnGround ? 1.65 : 1.45), rx * 0.58, Z4P_PAL.shadowGround, true);
       for (const tri of lowerTris) {
         const pt = proj(tri.a);
-        shadow.ellipse(pt.x, pt.y + 0.18, 1.45, 0.52, Z4P_PAL.shadowGround, true);
+        shadow.ellipse(pt.x, pt.y + 0.18, 1.55, 0.56, Z4P_PAL.shadowGround, true);
+      }
+    }
+
+    if (flatOnGround) {
+      // All 4 opened petals lie completely flat on the ground around the grounded pyramid base
+      for (const tri of lowerTris) {
+        drawFacet(tri);
+      }
+    } else {
+      for (const tri of lowerTris) {
+        if (tri.depth <= 0) drawFacet(tri);
+      }
+      // Exposed glowing inner grounding core shaft when lowering/lifting off ground
+      g.ellipse(cx, floorScreenY - 0.35, 2.2, 0.78, Z4P_PAL.shellAbyss);
+      g.line(cx - 1.1, cy, cx - 1.1, floorScreenY - 0.5, Z4P_PAL.shellDark);
+      g.line(cx + 1.1, cy, cx + 1.1, floorScreenY - 0.5, Z4P_PAL.shellDark);
+      g.line(cx, cy, cx, floorScreenY - 0.5, Z4P_PAL.sparkGold);
+      g.line(cx - 0.35, cy + 0.3, cx - 0.35, floorScreenY - 0.7, Z4P_PAL.sparkCore);
+      g.ellipse(cx, floorScreenY - 0.55, 1.55, 0.52, Z4P_PAL.sparkCyan);
+
+      for (const tri of lowerTris) {
+        if (tri.depth > 0) drawFacet(tri);
       }
     }
   } else {
@@ -751,17 +762,17 @@ export function getZ4pSuperTipOffset(
   const f = ((frame % 12) + 12) % 12;
   const isFiring = f >= 5 && f <= 7;
   const isCooling = f === 8;
-  // Tower fires strictly straight upwards from central vertical tip (no horizontal tilt offset)
-  const recoilShakeY = f === 5 ? 0.45 : f === 6 ? -0.2 : f === 7 ? 0.12 : 0;
+  // Grounded pyramid fires strictly straight upwards from central vertical tip
+  const recoilShakeY = f === 5 ? 0.35 : f === 6 ? -0.15 : f === 7 ? 0.1 : 0;
   const tipBx = 16;
   const tipBy =
     (f >= 3 && f <= 7
       ? isFiring
-        ? 8.2
-        : 7.9
+        ? 11.2
+        : 10.95
       : isCooling
-      ? 9.1
-      : 11.1) + recoilShakeY;
+      ? 11.2
+      : 12.1) + recoilShakeY;
 
   const dw = SPRITE_SIZE * unitScale;
   const dh = SPRITE_SIZE * unitScale;
@@ -773,12 +784,12 @@ export function getZ4pSuperTipOffset(
 
 /**
  * Renders 1 frame of Z4P's Super ("Thunder Signal"):
- * - f0..2: Main diamond descends while its lower inverted pyramid splits & opens outwards to anchor to ground;
+ * - f0..2: Main diamond descends to the ground while its 4 lower pyramid petals hinge outward to lie flat;
  *          both drones fly upward toward the top Tesla coil.
- * - f3..4: Lower inverted pyramid petals are planted wide into the ground as 4 armored anchors; both drones
+ * - f3..4: The 4 lower petals lie flat on the ground so Z4P becomes a grounded 4-sided pyramid; both drones
  *          latch onto the top Tesla coil while blue-white arcs charge the spire.
- * - f5..7: Grounded tower glows brilliant electric blue-white and fires a lightning signal ONLY straight upwards!
- * - f8..11: Lower inverted pyramid folds shut back into a diamond, thrusters re-ignite, and drones detach back out.
+ * - f5..7: Grounded pyramid tower glows brilliant electric blue-white and fires a jagged lightning signal straight upwards!
+ * - f8..11: Pyramid lifts off the ground, the 4 lower petals fold shut back into a diamond, and drones detach back out.
  */
 function renderFusedTeslaSuper(
   dir: Direction8,
@@ -810,30 +821,30 @@ function renderFusedTeslaSuper(
         : 0.1;
     const baseMainY =
       frame === 0
-        ? 20.5
+        ? 21.0
         : frame === 1
-        ? 21.2
+        ? 23.0
         : frame === 2
-        ? 21.8
+        ? 25.0
         : frame === 9
-        ? 21.3
+        ? 23.2
         : frame === 10
-        ? 20.8
+        ? 21.6
         : 20.3;
-    const lowerOpenT = frame === 0 ? 0 : frame === 1 ? 0.38 : frame === 2 ? 0.78 : frame === 9 ? 0.42 : frame === 10 ? 0.14 : 0;
+    const lowerOpenT = frame === 0 ? 0.08 : frame === 1 ? 0.42 : frame === 2 ? 0.82 : frame === 9 ? 0.32 : frame === 10 ? 0.1 : 0;
 
-    // Main body diamond (with lower inverted pyramid beginning to open / closing back)
+    // Main body diamond lowering onto ground as lower 4 petals unfold flat
     const mainLayer = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
-    const topH = 4.15;
+    const topH = 4.2 + fuseT * 0.75;
     const botH = 4.65;
-    if (lowerOpenT <= 0.1) {
+    if (lowerOpenT <= 0.14) {
       drawThrusterExhaust(fx, shadow, cx, baseMainY + botH - 0.15, groundY, 1.0, frame >= 9 ? 1.25 : 0.9);
     }
     draw3dDiamondBody(
       mainLayer,
       cx,
       baseMainY,
-      5.0,
+      5.0 + fuseT * 0.5,
       topH,
       botH,
       ux,
@@ -841,17 +852,17 @@ function renderFusedTeslaSuper(
       0.4 + fuseT * 0.5,
       false,
       lowerOpenT,
-      groundY - 0.15,
+      groundY - 0.12,
       shadow
     );
-    drawArcReactor(mainLayer, cx, baseMainY, 5.0, 4.3, ux, uy, 1.45, 1.2 + fuseT * 0.4, true, false);
+    drawArcReactor(mainLayer, cx, baseMainY - fuseT * 0.95, 5.0 + fuseT * 0.5, 4.3, ux, uy, 1.45, 1.2 + fuseT * 0.4, true, false);
     drawTeslaCoil(
       mainLayer,
       fx,
       cx,
       baseMainY - topH + 0.25,
-      3.95 + fuseT * 3.8,
-      1.3,
+      3.95 + fuseT * 4.4,
+      1.35,
       0,
       4.5,
       frame * 2.1 + 1,
@@ -862,7 +873,7 @@ function renderFusedTeslaSuper(
     drawEtchedCodeName(
       mainLayer.grid,
       mainLayer.sx(cx + ux * 0.95),
-      mainLayer.sy(baseMainY - topH * 0.36),
+      mainLayer.sy(baseMainY - topH * (0.36 + fuseT * 0.12)),
       '4',
       hex('#050e15'),
       [147, 197, 253, 195],
@@ -875,7 +886,7 @@ function renderFusedTeslaSuper(
 
     // Drones climb HIGH toward the top Tesla coil as they converge inward!
     const { ax, ay, bx, by } = getDroneFormationOffsets(ux, uy, 8.6 * (1 - fuseT * 0.55), 3.2 * (1 - fuseT * 0.85));
-    const climbUpY = fuseT * 7.4;
+    const climbUpY = fuseT * 7.6;
 
     const droneA: BotSpritePose = {
       x: cx + ax,
@@ -938,36 +949,36 @@ function renderFusedTeslaSuper(
     return out;
   }
 
-  // Frames 3..8: Grounded diamond with lower inverted pyramid opened outwards into 4 anchors,
-  // central tall Tesla coil, both drones docked onto the TOP Tesla coil, firing ONLY straight upwards!
+  // Frames 3..8: Four opened petals lie flat on the ground so Z4P becomes a grounded pyramid,
+  // central tall Tesla coil, both drones docked onto the TOP Tesla coil, firing jagged lightning straight upwards!
   const isFiring = frame >= 5 && frame <= 7;
   const isCooling = frame === 8;
-  const shakeY = frame === 5 ? 0.45 : frame === 6 ? -0.2 : frame === 7 ? 0.12 : 0;
+  const shakeY = frame === 5 ? 0.35 : frame === 6 ? -0.15 : frame === 7 ? 0.1 : 0;
   const tx = cx;
-  const ty = (isCooling ? 21.1 : 21.8) + shakeY;
-  const openT = isCooling ? 0.52 : 1.0;
+  const ty = (isCooling ? 24.4 : 26.2) + shakeY;
+  const openT = isCooling ? 0.55 : 1.0;
 
   if (isCooling) {
-    drawThrusterExhaust(fx, shadow, tx, ty + 4.4, groundY + 0.2, 1.25, 1.0);
+    drawThrusterExhaust(fx, shadow, tx, ty + 2.8, groundY + 0.2, 1.25, 1.0);
   } else {
-    shadow.ellipse(tx, groundY + 0.15, 7.8, 2.5, Z4P_PAL.shadowGround, true);
+    shadow.ellipse(tx, groundY + 0.15, 9.2, 2.8, Z4P_PAL.shadowGround, true);
     if (frame === 3 || isFiring) {
-      fx.ring(tx, groundY - 0.1, isFiring ? 8.2 : 6.8, isFiring ? 2.6 : 2.1, 0.45, Z4P_PAL.sparkCyan, true);
+      fx.ring(tx, groundY - 0.1, isFiring ? 9.8 : 8.0, isFiring ? 3.1 : 2.5, 0.45, Z4P_PAL.sparkCyan, true);
     }
     if (frame === 3 || frame === 5) {
-      fx.ellipse(tx - 5.4, groundY, 2.2, 0.85, Z4P_PAL.dustLit, true);
-      fx.ellipse(tx + 5.4, groundY, 2.2, 0.85, Z4P_PAL.dustLit, true);
+      fx.ellipse(tx - 6.8, groundY, 2.3, 0.85, Z4P_PAL.dustLit, true);
+      fx.ellipse(tx + 6.8, groundY, 2.3, 0.85, Z4P_PAL.dustLit, true);
     }
   }
 
-  // Main 3D diamond body with lower inverted pyramid OPENED OUTWARDS acting as ground anchors!
-  const mainTopH = 4.2;
-  const mainBotH = 4.8;
+  // Grounded 4-sided pyramid body with the 4 lower petals opened flat on the ground around its base!
+  const mainTopH = 5.1;
+  const mainBotH = 4.65;
   draw3dDiamondBody(
     body,
     tx,
     ty,
-    5.2,
+    5.6,
     mainTopH,
     mainBotH,
     ux,
@@ -975,23 +986,23 @@ function renderFusedTeslaSuper(
     isFiring ? 1.0 : 0.48,
     false,
     openT,
-    groundY - 0.15,
+    groundY - 0.1,
     shadow
   );
-  drawArcReactor(body, tx, ty, 5.2, 4.4, ux, uy, 1.85, isFiring ? 1.8 : 1.35, true, false);
+  drawArcReactor(body, tx, ty - 1.25, 5.4, 4.4, ux, uy, 1.75, isFiring ? 1.85 : 1.35, true, false);
   drawEtchedCodeName(
     body.grid,
-    body.sx(tx + ux * 0.95),
-    body.sy(ty - mainTopH * 0.36),
+    body.sx(tx + ux * 0.9),
+    body.sy(ty - mainTopH * 0.5),
     '4',
     hex('#050e15'),
     [147, 197, 253, 195],
     0
   );
 
-  // Tall vertical central Tesla coil spire rising straight upward from diamond crown
-  const coilBaseY = ty - mainTopH + 0.2;
-  const coilH = isFiring ? 9.6 : isCooling ? 8.1 : 9.9;
+  // Tall vertical central Tesla coil spire rising straight upward from grounded pyramid apex
+  const coilBaseY = ty - mainTopH + 0.25;
+  const coilH = isFiring ? 10.2 : isCooling ? 8.4 : 10.4;
   const towerTip = drawTeslaCoil(
     body,
     fx,
@@ -1015,9 +1026,9 @@ function renderFusedTeslaSuper(
     body.ellipse(tx, ryPos - 0.14, rw * 0.7, 0.32, isFiring ? Z4P_PAL.sparkCore : Z4P_PAL.sparkGold);
   }
 
-  // Drones 'Z' and 'P' ATTACHED HIGH ON THE TOP TESLA COIL (not low on the main core!)
-  const dockSpan = isCooling ? 4.8 : 3.9;
-  const dockY = coilBaseY - coilH * 0.68;
+  // Drones 'Z' and 'P' ATTACHED HIGH ON THE TOP TESLA COIL
+  const dockSpan = isCooling ? 4.8 : 4.0;
+  const dockY = coilBaseY - coilH * 0.66;
   const sideNodes = [
     { sx: rxVec * dockSpan, sy: ryVec * dockSpan * 0.32, ch: 'Z' },
     { sx: -rxVec * dockSpan, sy: -ryVec * dockSpan * 0.32, ch: 'P' },
@@ -1071,16 +1082,37 @@ function renderFusedTeslaSuper(
     );
   }
 
-  // Frames 6–8 (0-indexed 5–7): Structure glows bright white-blue + vertical signal muzzle firing ONLY straight upwards!
+  // Frames 6–8 (0-indexed 5–7): Grounded pyramid glows bright white-blue & launches a jagged lightning bolt that detaches upward!
   if (isFiring) {
     body.applyFlash(frame === 6 ? Z4P_PAL.whiteFlash : Z4P_PAL.cyanWhiteFlash, frame === 6 ? 0.88 : 0.72);
-    fx.ellipse(towerTip.tipX, towerTip.tipY, 2.45, 2.45, Z4P_PAL.sparkCyan, true);
-    fx.ellipse(towerTip.tipX, towerTip.tipY, 1.55, 1.55, Z4P_PAL.sparkGold, true);
-    fx.ellipse(towerTip.tipX, towerTip.tipY, 0.95, 0.95, Z4P_PAL.sparkCore, true);
-    // Pure straight-upward muzzle bolt stub (vertical only, zero forward tilt)
-    fx.line(towerTip.tipX - 0.4, towerTip.tipY, towerTip.tipX - 0.4, Math.max(0.5, towerTip.tipY - 5.0), Z4P_PAL.sparkGold);
-    fx.line(towerTip.tipX + 0.4, towerTip.tipY, towerTip.tipX + 0.4, Math.max(0.5, towerTip.tipY - 5.0), Z4P_PAL.sparkGold);
-    fx.line(towerTip.tipX, towerTip.tipY, towerTip.tipX, Math.max(0.2, towerTip.tipY - 6.2), Z4P_PAL.sparkCore);
+    const tipX = towerTip.tipX;
+    const tipY = towerTip.tipY;
+
+    if (frame === 5) {
+      // Frame 5: Muzzle burst & jagged branching lightning bolt launching right off the spire tip
+      fx.ellipse(tipX, tipY, 2.6, 2.6, Z4P_PAL.sparkCyan, true);
+      fx.ellipse(tipX, tipY, 1.6, 1.6, Z4P_PAL.sparkGold, true);
+      fx.ellipse(tipX, tipY, 0.95, 0.95, Z4P_PAL.sparkCore, true);
+      drawJaggedArc(fx, tipX, tipY, tipX + 1.4, Math.max(2.2, tipY - 6.8), 22.5, 1.35, false);
+      drawJaggedArc(fx, tipX, tipY - 0.5, tipX - 1.1, Math.max(3.0, tipY - 5.6), 27.1, 1.15, true);
+      drawJaggedArc(fx, tipX + 0.8, tipY - 2.8, tipX + 3.8, tipY - 5.6, 31.4, 0.85, true);
+      fx.blend(tipX - 2.5, tipY - 4.0, Z4P_PAL.sparkGold);
+    } else if (frame === 6) {
+      // Frame 6: Bolt has COMPLETELY SEPARATED from the grounded Tesla tip and rockets skyward!
+      fx.ellipse(tipX, tipY, 1.15, 1.15, Z4P_PAL.sparkCyan, true);
+      fx.blend(tipX, tipY - 0.4, Z4P_PAL.sparkCore);
+      const boltTailY = Math.max(3.6, tipY - 4.2);
+      const boltHeadY = 0.2;
+      drawJaggedArc(fx, tipX - 0.4, boltTailY, tipX + 1.3, boltTailY - 3.6, 33.7, 1.4, false);
+      drawJaggedArc(fx, tipX + 1.3, boltTailY - 3.6, tipX - 0.8, boltHeadY, 39.2, 1.35, false);
+      drawJaggedArc(fx, tipX - 0.3, boltTailY - 1.2, tipX - 3.6, boltTailY - 4.8, 41.8, 0.9, true);
+      drawJaggedArc(fx, tipX + 0.9, boltTailY - 3.4, tipX + 4.1, boltHeadY + 0.6, 44.3, 0.85, true);
+      fx.blend(tipX - 2.8, boltTailY - 2.6, Z4P_PAL.sparkGold);
+    } else {
+      // Frame 7: Separated lightning bolt has already cleared the sprite cell; subtle residual spark at spire tip
+      fx.ellipse(tipX, tipY, 0.9, 0.9, Z4P_PAL.sparkCyan, true);
+      fx.blend(tipX, tipY - 0.3, Z4P_PAL.sparkCore);
+    }
   } else if (isCooling) {
     body.applyFlash(Z4P_PAL.cyanWhiteFlash, 0.25);
   }
@@ -1110,7 +1142,7 @@ export function drawZ4pDirectional(
   const maxF = state === 'super' ? 12 : 8;
   const frame = ((rawFrame % maxF) + maxF) % maxF;
   const hideUfo = Boolean(options?.hideCarryUfo);
-  const key = `z4p_v4_${dir}_${state}_${frame}${hideUfo ? '_noufo' : ''}`;
+  const key = `z4p_v6_${dir}_${state}_${frame}${hideUfo ? '_noufo' : ''}`;
   const cached = z4pCache.get(key);
   if (cached) return cached;
 
@@ -1130,6 +1162,7 @@ export function drawZ4pDirectional(
 
   const shadow = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
   const fx = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
+  const topFx = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
   const cx = 16;
   const groundY = 26.8;
 
@@ -1157,6 +1190,12 @@ export function drawZ4pDirectional(
   let ay = mainY + baseForm.ay;
   let bx = cx + baseForm.bx;
   let by = mainY + baseForm.by;
+  let uxA = ux;
+  let uyA = uy;
+  let uxB = ux;
+  let uyB = uy;
+  let inFrontA = false;
+  let inFrontB = false;
 
   let tiltA = 0;
   let tiltB = 0;
@@ -1498,32 +1537,181 @@ export function drawZ4pDirectional(
     }
   } else if (state === 'lift') {
     const hoverRise = [0, 0, -0.5, -1.6, -3.0, -3.5, -3.4, -3.3][frame];
-    const sway = [0, 0, 0, 0, 0, -0.5, 0.5, 0][frame];
+    const sway = [0, 0, 0, 0, 0, -0.45, 0.45, 0][frame];
     mainX = cx + sway;
     mainY = 20.3 + hoverRise;
-    ax = mainX + baseForm.ax * (frame >= 3 ? 0.86 : 1.0);
-    ay = mainY + baseForm.ay + (frame >= 3 ? -0.4 : 0);
-    bx = mainX + baseForm.bx * (frame >= 3 ? 0.86 : 1.0);
-    by = mainY + baseForm.by + (frame >= 3 ? -0.4 : 0);
     mainThruster = frame <= 1 ? 1.0 : 0.45;
-    thrustA = thrustB = frame <= 1 ? 0.88 : 0.35;
     showSurprise = frame === 1;
     const ufoEnterY = frame === 0 ? 3.5 : 5.4;
+    const ufoTargetX = cx + sway * 0.5;
     const beam = frame === 0 ? 0 : frame === 1 ? 0.45 : frame <= 3 ? 0.85 : 1.0;
-    carryUfoPos = { ufoX: cx + sway * 0.5, ufoY: ufoEnterY, beam, tilt: sway * 0.35 };
+    const ramTiltBump = frame === 3 ? 0.22 : frame === 5 ? -0.22 : 0;
+    carryUfoPos = { ufoX: ufoTargetX, ufoY: ufoEnterY, beam, tilt: sway * 0.35 + ramTiltBump };
+
+    if (frame <= 1) {
+      ax = mainX + baseForm.ax;
+      ay = mainY + baseForm.ay;
+      bx = mainX + baseForm.bx;
+      by = mainY + baseForm.by;
+      thrustA = thrustB = frame === 1 ? 1.15 : 0.88;
+    } else {
+      // Baby drones break away, fly around the UFO, and take turns ramming into it to no avail!
+      const liftA: Array<[number, number, number, number, boolean, number]> = [
+        [-8.2, 13.0 - ufoEnterY, 0.72, -0.52, true, 0.55],   // f2: jet upward left
+        [-5.6, 0.1, 1.0, 0.0, true, 1.05],                   // f3: Z RAMS UFO left rim!
+        [-9.8, 2.4, -0.75, 0.45, true, -0.9],                // f4: Z bounces off harmlessly
+        [-5.0, 4.9, 0.86, 0.25, true, 0.45],                 // f5: Z swoops low across front of beam
+        [-5.6, 2.2, -0.65, -0.55, false, -0.35],             // f6: Z banks behind left beam
+        [-8.6, -0.3, -0.45, 0.25, false, -0.2],              // f7: Z arcs high behind left saucer
+      ];
+      const liftB: Array<[number, number, number, number, boolean, number]> = [
+        [8.2, 13.6 - ufoEnterY, -0.72, -0.52, true, -0.55],  // f2: jet upward right
+        [9.4, 2.2, -0.82, -0.48, false, -0.45],              // f3: P climbs wide right
+        [9.8, 0.9, -0.95, -0.15, false, -0.6],               // f4: P winds up high right
+        [5.6, 0.1, -1.0, 0.0, true, -1.05],                  // f5: P RAMS UFO right rim!
+        [9.8, 2.4, 0.75, 0.45, true, 0.9],                   // f6: P bounces off harmlessly
+        [5.0, 4.9, -0.86, 0.25, true, -0.45],                // f7: P swoops low across front of beam
+      ];
+      const pA = liftA[frame - 2];
+      const pB = liftB[frame - 2];
+      ax = ufoTargetX + pA[0];
+      ay = ufoEnterY + pA[1];
+      uxA = pA[2];
+      uyA = pA[3];
+      inFrontA = pA[4];
+      tiltA = pA[5];
+
+      bx = ufoTargetX + pB[0];
+      by = ufoEnterY + pB[1];
+      uxB = pB[2];
+      uyB = pB[3];
+      inFrontB = pB[4];
+      tiltB = pB[5];
+
+      thrustA = frame === 3 ? 1.55 : frame === 4 ? 0.75 : 1.25;
+      thrustB = frame === 5 ? 1.55 : frame === 6 ? 0.75 : 1.25;
+      tdxA = -uxA * (frame === 3 ? 1.4 : 0.7);
+      tdyA = -uyA * 0.5;
+      tdxB = -uxB * (frame === 5 ? 1.4 : 0.7);
+      tdyB = -uyB * 0.5;
+      sparkA = frame === 3 ? 1.5 : 1.0;
+      sparkB = frame === 5 ? 1.5 : 1.0;
+
+      // Speed lines + metallic clang on UFO rim on RAM frames (Z on f3, P on f5) & bounce flash (f4 / f6)
+      if (frame === 3) {
+        glowA = 1.6;
+        flashA = 0.35;
+        topFx.line(ax - 5.2, ay - 0.8, ax - 2.4, ay - 0.4, Z4P_PAL.sparkCyan);
+        topFx.line(ax - 4.8, ay + 1.0, ax - 2.2, ay + 0.6, Z4P_PAL.sparkCore);
+        const hitX = ufoTargetX - 4.7;
+        const hitY = ufoEnterY + 0.1;
+        topFx.ring(hitX, hitY, 1.8, 1.4, 0.5, Z4P_PAL.sparkCyan, true);
+        topFx.line(hitX - 1.2, hitY - 1.2, hitX + 1.2, hitY + 1.2, Z4P_PAL.sparkGold);
+        topFx.line(hitX - 1.2, hitY + 1.2, hitX + 1.2, hitY - 1.2, Z4P_PAL.sparkCore);
+      } else if (frame === 4) {
+        flashA = 0.55;
+        topFx.set(ufoTargetX - 5.6, ufoEnterY + 0.6, Z4P_PAL.sparkGold);
+      }
+      if (frame === 5) {
+        glowB = 1.6;
+        flashB = 0.35;
+        topFx.line(bx + 5.2, by - 0.8, bx + 2.4, by - 0.4, Z4P_PAL.sparkCyan);
+        topFx.line(bx + 4.8, by + 1.0, bx + 2.2, by + 0.6, Z4P_PAL.sparkCore);
+        const hitX = ufoTargetX + 4.7;
+        const hitY = ufoEnterY + 0.1;
+        topFx.ring(hitX, hitY, 1.8, 1.4, 0.5, Z4P_PAL.sparkCyan, true);
+        topFx.line(hitX - 1.2, hitY - 1.2, hitX + 1.2, hitY + 1.2, Z4P_PAL.sparkGold);
+        topFx.line(hitX - 1.2, hitY + 1.2, hitX + 1.2, hitY - 1.2, Z4P_PAL.sparkCore);
+      } else if (frame === 6) {
+        flashB = 0.55;
+        topFx.set(ufoTargetX + 5.6, ufoEnterY + 0.6, Z4P_PAL.sparkGold);
+      }
+    }
   } else if (state === 'float') {
     const swayX = Math.sin((frame / 8) * Math.PI * 2) * 1.1;
     const swayY = Math.cos((frame / 8) * Math.PI * 4) * 0.55;
     mainX = cx + swayX;
-    mainY = 16.8 + swayY;
-    const lagX = Math.sin(((frame - 1) / 8) * Math.PI * 2) * 1.3;
-    ax = cx + lagX + baseForm.ax * 0.88;
-    ay = mainY + baseForm.ay - 0.3;
-    bx = cx + lagX + baseForm.bx * 0.88;
-    by = mainY + baseForm.by - 0.3;
+    mainY = 17.0 + swayY;
     mainThruster = 0.42;
-    thrustA = thrustB = 0.35;
-    carryUfoPos = { ufoX: cx + swayX * 0.45, ufoY: 5.2, beam: 1.0, tilt: swayX * 0.3 };
+
+    const ufoTargetX = cx + swayX * 0.45;
+    const ufoTargetY = 5.2;
+    const ramTiltBump = frame === 1 ? 0.22 : frame === 5 ? -0.22 : 0;
+    carryUfoPos = { ufoX: ufoTargetX, ufoY: ufoTargetY, beam: 1.0, tilt: swayX * 0.3 + ramTiltBump };
+
+    // Shared 8-step 3D orbit around UFO: [dx, dy, faceUx, faceUy, inFrontOfUfo, tiltX]
+    // k=0: wind-up, k=1: RAM UFO rim!, k=2: bounce off harmlessly, k=3..4: swoop across front, k=5..7: loop behind UFO
+    const orbitLeft: Array<[number, number, number, number, boolean, number]> = [
+      [-9.8, 1.0, 0.95, -0.2, false, 0.65],    // k=0: wind-up wide left
+      [-5.6, 0.1, 1.0, 0.0, true, 1.05],       // k=1: RAM into UFO left rim!
+      [-9.8, 2.4, -0.75, 0.45, true, -0.9],    // k=2: bounce back off saucer
+      [-5.2, 4.9, 0.85, 0.28, true, 0.45],     // k=3: swoop low across front-left
+      [-1.2, 5.1, 0.65, 0.45, true, 0.25],     // k=4: sweep across front of beam
+      [-5.6, 2.2, -0.7, -0.55, false, -0.4],   // k=5: bank behind left beam
+      [-8.8, -0.3, -0.5, -0.35, false, -0.3],  // k=6: arc high behind left saucer
+      [-10.2, 0.6, 0.55, 0.15, false, 0.2],    // k=7: pull back wide left
+    ];
+
+    const kA = frame;
+    const kB = (frame + 4) % 8;
+    const pA = orbitLeft[kA];
+    const pB = orbitLeft[kB];
+
+    ax = ufoTargetX + pA[0];
+    ay = ufoTargetY + pA[1];
+    uxA = pA[2];
+    uyA = pA[3];
+    inFrontA = pA[4];
+    tiltA = pA[5];
+
+    // Mirror X for Drone P (flanking right side, 4 frames out of phase)
+    bx = ufoTargetX - pB[0];
+    by = ufoTargetY + pB[1];
+    uxB = -pB[2];
+    uyB = pB[3];
+    inFrontB = pB[4];
+    tiltB = -pB[5];
+
+    thrustA = kA === 1 ? 1.55 : kA === 2 ? 0.75 : 1.2;
+    thrustB = kB === 1 ? 1.55 : kB === 2 ? 0.75 : 1.2;
+    tdxA = -uxA * (kA === 1 ? 1.4 : 0.7);
+    tdyA = -uyA * 0.5;
+    tdxB = -uxB * (kB === 1 ? 1.4 : 0.7);
+    tdyB = -uyB * 0.5;
+    sparkA = kA === 1 ? 1.55 : 0.95;
+    sparkB = kB === 1 ? 1.55 : 0.95;
+
+    // Drone Z rams UFO on f1 & bounces on f2
+    if (kA === 1) {
+      glowA = 1.65;
+      flashA = 0.35;
+      topFx.line(ax - 5.2, ay - 0.8, ax - 2.4, ay - 0.4, Z4P_PAL.sparkCyan);
+      topFx.line(ax - 4.8, ay + 1.0, ax - 2.2, ay + 0.6, Z4P_PAL.sparkCore);
+      const hitX = ufoTargetX - 4.7;
+      const hitY = ufoTargetY + 0.1;
+      topFx.ring(hitX, hitY, 1.9, 1.4, 0.52, Z4P_PAL.sparkCyan, true);
+      topFx.line(hitX - 1.3, hitY - 1.3, hitX + 1.3, hitY + 1.3, Z4P_PAL.sparkGold);
+      topFx.line(hitX - 1.3, hitY + 1.3, hitX + 1.3, hitY - 1.3, Z4P_PAL.sparkCore);
+    } else if (kA === 2) {
+      flashA = 0.55;
+      topFx.set(ufoTargetX - 5.6, ufoTargetY + 0.6, Z4P_PAL.sparkGold);
+    }
+
+    // Drone P rams UFO on f5 & bounces on f6
+    if (kB === 1) {
+      glowB = 1.65;
+      flashB = 0.35;
+      topFx.line(bx + 5.2, by - 0.8, bx + 2.4, by - 0.4, Z4P_PAL.sparkCyan);
+      topFx.line(bx + 4.8, by + 1.0, bx + 2.2, by + 0.6, Z4P_PAL.sparkCore);
+      const hitX = ufoTargetX + 4.7;
+      const hitY = ufoTargetY + 0.1;
+      topFx.ring(hitX, hitY, 1.9, 1.4, 0.52, Z4P_PAL.sparkCyan, true);
+      topFx.line(hitX - 1.3, hitY - 1.3, hitX + 1.3, hitY + 1.3, Z4P_PAL.sparkGold);
+      topFx.line(hitX - 1.3, hitY + 1.3, hitX + 1.3, hitY - 1.3, Z4P_PAL.sparkCore);
+    } else if (kB === 2) {
+      flashB = 0.55;
+      topFx.set(ufoTargetX + 5.6, ufoTargetY + 0.6, Z4P_PAL.sparkGold);
+    }
   } else if (state === 'drop') {
     const dropY = [-4.2, -3.5, -1.2, 1.3, -0.5, 0.25, 0, 0][frame];
     mainY = 20.3 + dropY;
@@ -1563,8 +1751,8 @@ export function drawZ4pDirectional(
     y: ay,
     rx: 2.75,
     ry: 2.35,
-    ux,
-    uy,
+    ux: uxA,
+    uy: uyA,
     isMain: false,
     tiltX: tiltA,
     thrusterStrength: thrustA,
@@ -1586,8 +1774,8 @@ export function drawZ4pDirectional(
     y: by,
     rx: 2.75,
     ry: 2.35,
-    ux,
-    uy,
+    ux: uxB,
+    uy: uyB,
     isMain: false,
     tiltX: tiltB,
     thrusterStrength: thrustB,
@@ -1606,9 +1794,9 @@ export function drawZ4pDirectional(
 
   // Depth-sort all 3 bots cleanly by Y so background pods tuck behind main orb & foreground pods layer cleanly in front
   const sorted = [
-    { y: mainPos.y, grid: renderBotLayer(mainPos, fx, shadow, groundY, 1.0) },
-    { y: droneAPos.y, grid: renderBotLayer(droneAPos, fx, shadow, groundY, 0.58) },
-    { y: droneBPos.y, grid: renderBotLayer(droneBPos, fx, shadow, groundY, 0.58) },
+    { y: mainPos.y, inFrontOfUfo: false, grid: renderBotLayer(mainPos, fx, shadow, groundY, 1.0) },
+    { y: droneAPos.y, inFrontOfUfo: inFrontA, grid: renderBotLayer(droneAPos, fx, shadow, groundY, 0.58) },
+    { y: droneBPos.y, inFrontOfUfo: inFrontB, grid: renderBotLayer(droneBPos, fx, shadow, groundY, 0.58) },
   ].sort((a, b) => a.y - b.y);
 
   if (showSurprise) {
@@ -1637,16 +1825,21 @@ export function drawZ4pDirectional(
       });
       ctx.drawImage(ufoBg.toCanvas(), 0, 0);
       for (const s of sorted) {
-        ctx.drawImage(s.grid.toCanvas(), 0, 0);
+        if (!s.inFrontOfUfo) ctx.drawImage(s.grid.toCanvas(), 0, 0);
       }
       ctx.drawImage(fx.toCanvas(), 0, 0);
       ctx.drawImage(ufoLight.toCanvas(), 0, 0);
       ctx.drawImage(ufoLayer.toCanvas(), 0, 0);
+      for (const s of sorted) {
+        if (s.inFrontOfUfo) ctx.drawImage(s.grid.toCanvas(), 0, 0);
+      }
+      ctx.drawImage(topFx.toCanvas(), 0, 0);
     } else {
       for (const s of sorted) {
         ctx.drawImage(s.grid.toCanvas(), 0, 0);
       }
       ctx.drawImage(fx.toCanvas(), 0, 0);
+      ctx.drawImage(topFx.toCanvas(), 0, 0);
     }
   }
 

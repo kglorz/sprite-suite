@@ -24,6 +24,7 @@ import {
 } from './engine/projectileSprites';
 import { BOARD_EFFECTS, makeBoardEffectSheet } from './engine/boardEffects';
 import { CALLOUT_EFFECTS, makeCalloutEffectSheet } from './engine/calloutEffects';
+import { STATUS_EFFECTS, makeStatusEffectSheet } from './engine/statusEffects';
 
 type ActiveTab = 'units' | 'skills' | 'effects' | 'matrix' | 'projectiles' | 'arena';
 
@@ -58,11 +59,13 @@ export default function App() {
       const proj4x = zip.folder('projectiles_4x');
       const effects1x = zip.folder('effects_1x');
       const effects4x = zip.folder('effects_4x');
+      const status1x = zip.folder('status_1x');
+      const status4x = zip.folder('status_4x');
       const callouts1x = zip.folder('callouts_1x');
       const callouts4x = zip.folder('callouts_4x');
 
       const manifest: Array<{
-        category: 'unit' | 'projectile' | 'effect' | 'callout';
+        category: 'unit' | 'projectile' | 'effect' | 'status' | 'callout';
         id: string;
         name: string;
         animation: string;
@@ -146,6 +149,30 @@ export default function App() {
           framesPerAnim: eff.framesPerAnim,
           cellW: eff.cellW,
           cellH: eff.cellH,
+        });
+      }
+
+      for (const status of STATUS_EFFECTS) {
+        const sheet = makeStatusEffectSheet(status);
+        const blob1x = await canvasToPngBlob(sheet, 1);
+        const blob4x = await canvasToPngBlob(sheet, 4);
+
+        if (blob1x && status1x) {
+          status1x.file(`${status.id}_${status.framesPerAnim}f_1x.png`, blob1x);
+        }
+        if (blob4x && status4x) {
+          status4x.file(`${status.id}_${status.framesPerAnim}f_4x.png`, blob4x);
+        }
+
+        manifest.push({
+          category: 'status',
+          id: status.id,
+          name: status.name,
+          animation: status.abilityName,
+          directions: ['UNIT_OVERLAY'],
+          framesPerAnim: status.framesPerAnim,
+          cellW: status.cellW,
+          cellH: status.cellH,
         });
       }
 

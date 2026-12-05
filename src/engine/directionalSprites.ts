@@ -19,10 +19,13 @@ import {
   drawBarrierBreakCanvas,
   drawBlueBarrierBubble,
   drawHeaterShieldAuraShape,
+  drawLevelUpGlow,
+  drawLevelUpSparkles,
   drawMeleeSwipeArc,
   drawRedBarrierBreakCanvas,
   drawRedBarrierBubble,
   drawShieldAuraSprite,
+  drawValorLightMotes,
   isShieldAuraBehind,
   mirrorCanvasX,
 } from './spriteVfx';
@@ -67,7 +70,8 @@ export type AnimState =
   | 'super'
   | 'lift'
   | 'float'
-  | 'drop';
+  | 'drop'
+  | 'level_up';
 
 export const ANIM_STATE_META: {
   id: AnimState;
@@ -227,6 +231,21 @@ export const ANIM_STATE_META: {
       'Stretch Bounce',
       'Settle',
       'Ready Stance',
+    ],
+  },
+  {
+    id: 'level_up',
+    label: '11. LEVEL UP',
+    summary: '8-frame upgrade sequence: crouch, float up glowing, unit-specific Valor/nano flavor (peak glow in frame 4), renewal flash + sparkles, float down, settle.',
+    frameLabels: [
+      'Crouch Ready',
+      'Float + Glow',
+      'Flavor Start',
+      'Peak Glow',
+      'Flavor Finish',
+      'Renew Flash + Sparkles',
+      'Float Down',
+      'Land Settle',
     ],
   },
 ];
@@ -463,6 +482,9 @@ interface PoseOpts {
   deepBreath?: boolean;
   bellow?: boolean;
   swordBang?: number;
+  swordPointUp?: 'raise' | 'up';
+  headNod?: number;
+  shieldFlash?: boolean;
   faceMood?: 'normal' | 'surprised' | 'scared';
 }
 
@@ -489,6 +511,9 @@ export function drawKnightDirectional(
   let offX = 0;
   let offY = 0;
   let whiteFlash = false;
+  let flashColor: ColorRGBA = [255, 255, 255, 255];
+  let flashMix = 0.92;
+  let levelUpGlow = 0;
   let shadowRx = 6.2;
   let shadowAlpha = 95;
   const pose: PoseOpts = {};
@@ -843,6 +868,74 @@ export function drawKnightDirectional(
       offY = 0;
       pose.capeShift = 1;
     }
+  } else if (state === 'level_up') {
+    if (frame === 0) {
+      // Frame 1: Stands ready and crouches slightly
+      offY = 1.0;
+      pose.squash = true;
+      shadowRx = 6.8;
+      shadowAlpha = 100;
+    } else if (frame === 1) {
+      // Frame 2: Pushes up and floats off the ground, glowing softly
+      offY = -3.4;
+      pose.stretch = true;
+      pose.capeShift = 1;
+      shadowRx = 4.5;
+      shadowAlpha = 56;
+      levelUpGlow = 0.36;
+    } else if (frame === 2) {
+      // Frame 3: Hovering, raises the sword, golden Valor light starts flowing
+      offY = -4.2;
+      pose.capeShift = 1;
+      pose.swordPointUp = 'raise';
+      pose.shieldDx = -0.5;
+      shadowRx = 4.2;
+      shadowAlpha = 48;
+      levelUpGlow = 0.68;
+    } else if (frame === 3) {
+      // Frame 4: Peak glow, points sword straight upward, shield flashes
+      offY = -4.5;
+      pose.stretch = true;
+      pose.capeShift = 2;
+      pose.swordPointUp = 'up';
+      pose.shieldFlash = true;
+      pose.shieldDy = -0.6;
+      shadowRx = 4.0;
+      shadowAlpha = 44;
+      levelUpGlow = 1.0;
+    } else if (frame === 4) {
+      // Frame 5: Hovering, sword held high, proud nod
+      offY = -4.1;
+      pose.capeShift = 1;
+      pose.swordPointUp = 'up';
+      pose.headNod = 1.4;
+      shadowRx = 4.2;
+      shadowAlpha = 48;
+      levelUpGlow = 0.72;
+    } else if (frame === 5) {
+      // Frame 6: Bright flash and renewed with sparkles
+      offY = -3.6;
+      pose.capeShift = 1;
+      pose.swordWindup = 0.5;
+      shadowRx = 4.5;
+      shadowAlpha = 54;
+      levelUpGlow = 0.85;
+      whiteFlash = true;
+      flashColor = [255, 250, 224, 255];
+      flashMix = 0.82;
+    } else if (frame === 6) {
+      // Frame 7: Floats back down, glow fading
+      offY = -1.6;
+      pose.capeShift = 1;
+      shadowRx = 5.4;
+      shadowAlpha = 74;
+      levelUpGlow = 0.3;
+    } else {
+      // Frame 8: Lands softly and settles in ready stance
+      offY = 0.3;
+      shadowRx = 6.3;
+      shadowAlpha = 95;
+    }
   }
 
   // DEATH ANIMATION (8 frames)
@@ -927,7 +1020,7 @@ export function drawKnightDirectional(
   drawStandingKnight(fg, base, 16 + dx, BASE_CY + dy, pose, flipLookX);
 
   if (whiteFlash) {
-    fg.applyFlash([255, 255, 255, 255], 0.92);
+    fg.applyFlash(flashColor, flashMix);
   }
 
   fg.outline(k.outline);
@@ -1123,6 +1216,22 @@ export function drawKnightDirectional(
     }
   }
 
+  if (state === 'level_up') {
+    const kcx = 16 + dx;
+    const kcy = BASE_CY + dy;
+    drawLevelUpGlow(bgAura, kcx, kcy - 1, levelUpGlow, 'gold');
+    if (frame >= 2 && frame <= 4) {
+      drawValorLightMotes(bgAura, fx, kcx, kcy - 2, kcx, kcy - 3, frame);
+    }
+    if (frame === 3) {
+      // Golden Valor shimmer highlights along armor & raised sword
+      fx.blend(kcx - 3.0, kcy - 1.5, k.surpriseGold);
+      fx.blend(kcx + 3.0, kcy - 1.5, k.surpriseGold);
+      fx.blend(kcx, kcy - 12.0, [255, 251, 215, 240]);
+    }
+    drawLevelUpSparkles(fx, kcx, kcy - 1.5, frame, 'gold');
+  }
+
   const out = shadowGrid.toCanvas();
   const ctx = out.getContext('2d');
   if (ctx) {
@@ -1242,7 +1351,13 @@ function drawStandingKnight(
     } else if (!grab && opts.dangling) {
       drawKnightShield(fg, bx + 4 + sw, cy + 1, 'sideRight');
     } else if (!grab) {
-      drawKnightShield(fg, cx + 4 + shieldDx, cy + shieldDy + squashOffset, 'sideRight');
+      const shx = cx + 4 + shieldDx;
+      const shy = cy + shieldDy + squashOffset;
+      drawKnightShield(fg, shx, shy, 'sideRight');
+      if (opts.shieldFlash) {
+        fg.line(shx, shy - 2, shx + 1.5, shy + 2, [255, 252, 224, 245]);
+        fg.set(shx + 1, shy, [255, 255, 255, 255]);
+      }
     }
   }
   if (attackPose && attackPose.behind) {
@@ -1252,7 +1367,13 @@ function drawStandingKnight(
     drawKnightSword(fg, attackPose.hx, attackPose.hy, attackPose.dx, attackPose.dy, attackPose.len);
   } else if (!attackPose && (base === 'N' || base === 'NE' || base === 'W')) {
     if (base === 'W') {
-      if (opts.armsUp) {
+      if (opts.swordPointUp) {
+        const isUp = opts.swordPointUp === 'up';
+        const swX = bx - 2;
+        const swY = cy - (isUp ? 3 : 1.5);
+        fg.line(bx - 1, cy - 1, swX, swY, k.armorDark);
+        drawKnightSword(fg, swX, swY, isUp ? 0 : -0.25, -1, isUp ? 11 : 10.5);
+      } else if (opts.armsUp) {
         drawKnightSword(fg, bx - 2, cy - 3, -0.45, -1, 7);
       } else if (opts.dangling && opts.oneHandGrab) {
         fg.line(bx - 1, cy, bx - 1 + legSwing, cy + 2, k.armorDark);
@@ -1278,7 +1399,11 @@ function drawStandingKnight(
       }
     } else {
       const swX = bx + 4;
-      if (opts.armsUp) {
+      if (opts.swordPointUp) {
+        const isUp = opts.swordPointUp === 'up';
+        const swY = cy - (isUp ? 3 : 1.5);
+        drawKnightSword(fg, swX, swY, isUp ? 0 : 0.18, -1, isUp ? 11 : 10.5);
+      } else if (opts.armsUp) {
         drawKnightSword(fg, swX, cy - 3, 0.25, -1, 7);
       } else if (opts.dangling && opts.oneHandGrab) {
         drawKnightSword(fg, swX + (opts.dangleSway ?? 0), cy + 1, 0.25, 1, 6);
@@ -1350,7 +1475,9 @@ function drawStandingKnight(
 
   // 8. REFINED 100x100 ARMET HELMET + VISOR SLIT & EYES + PLUME
   const hy = cy - 6 + stretchOffset + squashOffset + headDrop;
-  const hTilt = opts.faceMood === 'surprised' || opts.bellow ? -1 : drooping ? 1 : 0;
+  const hTilt =
+    (opts.faceMood === 'surprised' || opts.bellow ? -1 : drooping ? 1 : 0) +
+    (opts.headNod ?? 0);
   const showEyes = opts.bellow || opts.faceMood === 'surprised' || opts.faceMood === 'scared';
   const eyeCol = opts.bellow ? k.surpriseGold : k.visorEyeHi;
 
@@ -1570,17 +1697,31 @@ function drawStandingKnight(
       drawKnightShield(fg, bx - 5 + sw, cy + 1, 'side');
     }
   } else {
+    let fShieldX = cx + 5;
+    let fShieldY = cy + shieldDy + squashOffset;
     if (base === 'S') {
-      drawKnightShield(fg, cx + 5 + shieldDx * 0.4, cy + shieldDy + squashOffset, 'front');
+      fShieldX = cx + 5 + shieldDx * 0.4;
+      drawKnightShield(fg, fShieldX, fShieldY, 'front');
     } else if (base === 'SE') {
-      drawKnightShield(fg, cx + 4 + shieldDx * fSign, cy + shieldDy + squashOffset, 'front');
+      fShieldX = cx + 4 + shieldDx * fSign;
+      drawKnightShield(fg, fShieldX, fShieldY, 'front');
     } else if (base === 'W') {
       // Left-hand buckler shield sits on the near side facing West (-X)
-      drawKnightShield(fg, cx - 3 - shieldDx, cy + shieldDy + squashOffset, 'side');
+      fShieldX = cx - 3 - shieldDx;
+      drawKnightShield(fg, fShieldX, fShieldY, 'side');
     } else if (base === 'NE') {
-      drawKnightShield(fg, cx - 5 + shieldDx * 0.4 * fSign, cy + shieldDy, 'side');
+      fShieldX = cx - 5 + shieldDx * 0.4 * fSign;
+      fShieldY = cy + shieldDy;
+      drawKnightShield(fg, fShieldX, fShieldY, 'side');
     } else if (base === 'N') {
-      drawKnightShield(fg, cx - 5, cy + shieldDy, 'side');
+      fShieldX = cx - 5;
+      fShieldY = cy + shieldDy;
+      drawKnightShield(fg, fShieldX, fShieldY, 'side');
+    }
+    if (opts.shieldFlash && base !== 'E') {
+      fg.line(fShieldX - 1.5, fShieldY - 1.5, fShieldX + 1.5, fShieldY + 1.5, [255, 252, 224, 245]);
+      fg.line(fShieldX - 1.5, fShieldY + 1.5, fShieldX + 1.5, fShieldY - 1.5, k.surpriseGold);
+      fg.set(fShieldX, fShieldY, [255, 255, 255, 255]);
     }
 
     if (attackPose && !attackPose.behind) {
@@ -1597,7 +1738,14 @@ function drawStandingKnight(
       );
     } else if (!attackPose) {
       if (base === 'S') {
-        if (opts.swordBang !== undefined && opts.swordBang > 0) {
+        if (opts.swordPointUp) {
+          const isUp = opts.swordPointUp === 'up';
+          const sx = cx - 5.2;
+          const sy = cy - (isUp ? 3 : 1.5);
+          fg.line(bx - 4, cy - 1, sx, sy, k.armorMid);
+          fg.set(sx, sy + 1, k.armorHi);
+          drawKnightSword(fg, sx, sy, isUp ? 0 : -0.18, -1, isUp ? 11 : 10.5);
+        } else if (opts.swordBang !== undefined && opts.swordBang > 0) {
           const sx = cx - 1.5 + opts.swordBang * 0.8;
           const sy = cy + 0.6 + squashOffset;
           fg.line(bx - 4, cy - 1 + squashOffset, sx, sy, k.armorMid);
@@ -1617,7 +1765,14 @@ function drawStandingKnight(
           drawKnightSword(fg, sx, sy, -0.28, -1, 10);
         }
       } else if (base === 'SE') {
-        if (opts.swordBang !== undefined && opts.swordBang > 0) {
+        if (opts.swordPointUp) {
+          const isUp = opts.swordPointUp === 'up';
+          const sx = cx - 4.4;
+          const sy = cy - (isUp ? 3 : 1.5);
+          fg.line(bx - 4, cy - 1, sx, sy, k.armorMid);
+          fg.set(sx, sy + 1, k.armorHi);
+          drawKnightSword(fg, sx, sy, isUp ? 0 : -0.2, -1, isUp ? 11 : 10.5);
+        } else if (opts.swordBang !== undefined && opts.swordBang > 0) {
           const sx = cx - 1.2 + opts.swordBang * 0.8;
           const sy = cy + 0.6 + squashOffset;
           fg.line(bx - 4, cy - 1 + squashOffset, sx, sy, k.armorMid);
@@ -1637,7 +1792,14 @@ function drawStandingKnight(
           drawKnightSword(fg, sx, sy, -0.32, -1, 10);
         }
       } else if (base === 'E') {
-        if (opts.swordBang !== undefined && opts.swordBang > 0) {
+        if (opts.swordPointUp) {
+          const isUp = opts.swordPointUp === 'up';
+          const sx = cx + 2;
+          const sy = cy - (isUp ? 3 : 1.5);
+          fg.line(bx + 1, cy - 1, sx, sy, k.armorMid);
+          fg.set(sx, sy + 1, k.armorHi);
+          drawKnightSword(fg, sx, sy, isUp ? 0 : 0.25, -1, isUp ? 11 : 10.5);
+        } else if (opts.swordBang !== undefined && opts.swordBang > 0) {
           const sx = cx + 2.2 + opts.swordBang * 0.6;
           const sy = cy + 0.4 + squashOffset;
           fg.line(bx + 1, cy + squashOffset, sx, sy, k.armorMid);
@@ -2226,11 +2388,11 @@ export const BATTLER_UNITS: UnitDef[] = [
     frontalReductionPct: 0,
     superName: 'Aegis Barrier',
     superDesc:
-      'Closes into solid Defense formation with a T-shaped visor hole while the shell glows teal and the eye-lights shine brighter, locks a shimmering protective barrier bubble overhead, then holds Defense Mode while shielded.',
+      'Closes into solid Defense formation with a T-shaped visor hole while the shell glows red and emits a red activation ring, locks a shimmering crimson protective barrier bubble overhead, then holds Defense Mode while shielded.',
     superFrameLabels: [
       'Draw Petals',
       'Defense Lock',
-      'Teal Glow Rise',
+      'Red Glow Rise',
       'Shell Glow',
       'Core & Eyes Peak',
       'Field Charge',
@@ -2510,16 +2672,16 @@ export const BATTLER_UNITS: UnitDef[] = [
     frontalReductionPct: 0,
     superName: 'Thunder Signal',
     superDesc:
-      'Main diamond\'s lower inverted pyramid opens outwards to anchor onto the ground while both smaller diamond drones fly up and attach onto the top tesla coil (frames 4–5). In frames 6–8 it glows bright blue-white and fires a thin lightning signal beam ONLY straight upwards before folding shut and splitting apart.',
+      'Main diamond drops onto the ground as its four lower petals fold flat onto the floor, turning Z4P into a grounded 4-sided pyramid while both drones dock onto the top tesla coil (frames 4–5). In frames 6–8 it glows bright blue-white and launches a jagged branching lightning bolt that separates skyward, calling down a huge lightning pillar straight onto the target location.',
     superFrameLabels: [
       'Pyramid Opens',
       'Drones Climb',
-      'Anchor & Dock',
-      'Grounded Tower!',
+      'Petals Flatten',
+      'Grounded Pyramid!',
       'Corona Surge',
-      'Signal Fire!',
-      'Straight-Up Beam!',
-      'Recoil Brace',
+      'Signal Bolt!',
+      'Pillar Slam!',
+      'Outward Sizzle!',
       'Lift & Cool',
       'Drones Detach',
       'Pyramid Folds',
@@ -2529,7 +2691,7 @@ export const BATTLER_UNITS: UnitDef[] = [
       'Three legless hovering 3D diamond bots in dark slate-teal Machines armor etched with Z (first drone), 4 (main diamond), and P (last drone)',
       'Drones orbit 360° around the main diamond during idle while keeping left/right formation across all 8 combat directions with blue-and-white electric arcs',
       'Boost movement sends the main diamond surging forward while the smaller diamond drones trail behind in a tight V before re-forming',
-      'Super opens the main diamond\'s lower inverted pyramid outwards into ground anchors, docks both drones onto the top tesla coil, and fires a blue-white lightning signal straight upwards',
+      'Super drops Z4P onto the ground with its four lower petals splayed flat to form a grounded pyramid, docks both drones onto the top tesla coil, and fires a separated jagged lightning bolt skyward to summon a huge lightning pillar onto the target hex',
       'Death powers down and drops both miniature diamond drones first before the main coil cracks and shatters into slate-teal diamond armor shards',
     ],
     drawFn: drawZ4pDirectional,

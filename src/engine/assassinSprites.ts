@@ -17,7 +17,13 @@
 import { Direction8, DIRECTION_MAP } from './directions';
 import type { AnimState } from './directionalSprites';
 import { ColorRGBA, PixelGrid, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
-import { drawMeleeSwipeArc, mirrorCanvasX } from './spriteVfx';
+import {
+  drawLevelUpGlow,
+  drawLevelUpSparkles,
+  drawMeleeSwipeArc,
+  drawValorLightMotes,
+  mirrorCanvasX,
+} from './spriteVfx';
 
 const ASSASSIN_PAL = {
   outline: hex('#161922'),
@@ -1774,6 +1780,9 @@ export function drawAssassinDirectional(
   let offX = 0;
   let offY = 0;
   let whiteFlash = false;
+  let flashColor: ColorRGBA = [255, 255, 255, 255];
+  let flashMix = 0.92;
+  let levelUpGlow = 0;
   let shadowRx = 6.2;
   let shadowAlpha = 95;
   let bodyAlphaScale = 1.0;
@@ -2159,6 +2168,80 @@ export function drawAssassinDirectional(
       shadowRx = 5.8;
       shadowAlpha = 85;
     }
+  } else if (state === 'level_up') {
+    const flipSign = dir === 'W' || dir === 'SW' || dir === 'NW' ? -1 : 1;
+    if (frame === 0) {
+      offY = 1.0;
+      pose.crouch = 1.55;
+      pose.squash = true;
+      pose.scarfTrail = 0.4;
+      shadowRx = 6.8;
+      shadowAlpha = 100;
+    } else if (frame === 1) {
+      offY = -3.4;
+      pose.crouch = 0.8;
+      pose.stretch = true;
+      pose.scarfTrail = 1.1;
+      pose.scarfSway = -0.5;
+      shadowRx = 4.5;
+      shadowAlpha = 56;
+      levelUpGlow = 0.36;
+    } else if (frame === 2) {
+      // Spins in the air as golden Valor light draws into the scarf
+      offY = -4.4;
+      pose.crouch = 0.95;
+      pose.scarfTrail = 1.85;
+      pose.scarfSway = 1.0;
+      bodyRotateDeg = 135 * flipSign;
+      shadowRx = 4.2;
+      shadowAlpha = 48;
+      levelUpGlow = 0.68;
+    } else if (frame === 3) {
+      // Peak glow while completing aerial spin; scarf absorbs golden Valor light
+      offY = -4.8;
+      pose.crouch = 0.9;
+      pose.scarfTrail = 2.0;
+      pose.scarfSway = -0.85;
+      bodyRotateDeg = 275 * flipSign;
+      shadowRx = 4.0;
+      shadowAlpha = 44;
+      levelUpGlow = 1.0;
+    } else if (frame === 4) {
+      // Quick flicker as Assassin flashes out and back in
+      offY = -4.1;
+      pose.crouch = 1.0;
+      pose.scarfTrail = 1.4;
+      pose.scarfSway = 0.4;
+      bodyRotateDeg = 352 * flipSign;
+      bodyAlphaScale = 0.42;
+      shadowRx = 4.2;
+      shadowAlpha = 46;
+      levelUpGlow = 0.72;
+    } else if (frame === 5) {
+      // Back in with bright renewal flash + sparkles
+      offY = -3.6;
+      pose.crouch = 1.0;
+      pose.scarfTrail = 0.9;
+      bodyAlphaScale = 1.0;
+      shadowRx = 4.5;
+      shadowAlpha = 54;
+      levelUpGlow = 0.85;
+      whiteFlash = true;
+      flashColor = [255, 250, 224, 255];
+      flashMix = 0.82;
+    } else if (frame === 6) {
+      offY = -1.6;
+      pose.scarfTrail = 0.6;
+      shadowRx = 5.4;
+      shadowAlpha = 74;
+      levelUpGlow = 0.3;
+    } else {
+      offY = 0.3;
+      pose.crouch = 1.05;
+      pose.scarfTrail = 0.35;
+      shadowRx = 6.3;
+      shadowAlpha = 95;
+    }
   }
 
   // DEATH ANIMATION (8 frames)
@@ -2246,7 +2329,7 @@ export function drawAssassinDirectional(
       );
     }
     if (whiteFlash) {
-      fg.applyFlash([255, 255, 255, 255], 0.92);
+      fg.applyFlash(flashColor, flashMix);
     }
     if (clipGroundY !== null) {
       const cutY = Math.round(clipGroundY * fg.scale);
@@ -2447,6 +2530,22 @@ export function drawAssassinDirectional(
       fx.set(6, GROUND_Y - 2, a.dustMid);
       fx.set(26, GROUND_Y - 2, a.dustMid);
     }
+  }
+
+  if (state === 'level_up') {
+    drawLevelUpGlow(bgAura, acx, acy - 1, levelUpGlow, 'gold');
+    if (frame >= 2 && frame <= 4) {
+      // Golden Valor light streams swirling into the scarf
+      drawValorLightMotes(bgAura, fx, acx, acy - 2, acx - (dir === 'W' || dir === 'SW' ? -2.2 : 2.2), acy - 1.5, frame);
+      fx.blend(acx - 2.4, acy - 1.2, a.surpriseGold);
+      fx.blend(acx + 2.4, acy - 0.8, [255, 251, 215, 235]);
+    }
+    if (frame === 4) {
+      // Crisp horizontal flicker-glitch dash lines during flash-out/in
+      fx.line(acx - 5.5, acy - 4.0, acx + 4.5, acy - 4.0, [254, 240, 138, 225]);
+      fx.line(acx - 4.0, acy + 1.0, acx + 5.8, acy + 1.0, [255, 255, 255, 220]);
+    }
+    drawLevelUpSparkles(fx, acx, acy - 1.5, frame, 'gold');
   }
 
   const out = shadowGrid.toCanvas();

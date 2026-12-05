@@ -28,17 +28,28 @@ import {
   drawFallingGlacierSprite,
   drawFrozenZoneBoardEffect,
   drawGlacierImpactBoardEffect,
+  drawThunderZoneBoardEffect,
+  drawZ4pCasterSignalBeam,
+  drawZ4pSkyPillarExtension,
   makeBoardEffectSheet,
   maskBoardEffectBehindBody,
 } from '../engine/boardEffects';
 import {
   CALLOUT_EFFECTS,
-  CALLOUT_TIP_ANCHOR,
   CalloutEffectDef,
   drawAngryCalloutEffect,
+  drawStunnedCalloutEffect,
   drawTauntedCalloutEffect,
+  getCalloutAnchor,
   makeCalloutEffectSheet,
 } from '../engine/calloutEffects';
+import {
+  STATUS_EFFECTS,
+  StatusEffectDef,
+  StatusEffectKind,
+  getStatusEffectLayeredSprites,
+  makeStatusEffectSheet,
+} from '../engine/statusEffects';
 import { drawBarbarianRageFlameSprites } from '../engine/spriteVfx';
 import {
   HEX_DIRECTIONS,
@@ -175,8 +186,9 @@ function canvasToPngBlob(source: HTMLCanvasElement, scale = 1): Promise<Blob | n
 }
 
 export const EffectsStudio: React.FC = () => {
-  const [effectCategory, setEffectCategory] = useState<'board' | 'callout'>('board');
+  const [effectCategory, setEffectCategory] = useState<'board' | 'status' | 'callout'>('board');
   const [selectedEffectId, setSelectedEffectId] = useState<string>(BOARD_EFFECTS[0].id);
+  const [selectedStatusId, setSelectedStatusId] = useState<string>(STATUS_EFFECTS[0].id);
   const [selectedCalloutId, setSelectedCalloutId] = useState<string>(CALLOUT_EFFECTS[0].id);
   const [direction, setDirection] = useState<Direction8>('SE');
   const [frame, setFrame] = useState(0);
@@ -204,19 +216,54 @@ export const EffectsStudio: React.FC = () => {
     [selectedEffectId]
   );
 
+  const statusEffect = useMemo<StatusEffectDef>(
+    () => STATUS_EFFECTS.find((e) => e.id === selectedStatusId) ?? STATUS_EFFECTS[0],
+    [selectedStatusId]
+  );
+
   const calloutEffect = useMemo<CalloutEffectDef>(
     () => CALLOUT_EFFECTS.find((e) => e.id === selectedCalloutId) ?? CALLOUT_EFFECTS[0],
     [selectedCalloutId]
   );
 
   const isCalloutMode = effectCategory === 'callout';
-  const activeFramesCount = isCalloutMode ? calloutEffect.framesPerAnim : boardEffect.framesPerAnim;
-  const activeCellW = isCalloutMode ? calloutEffect.cellW : boardEffect.cellW;
-  const activeCellH = isCalloutMode ? calloutEffect.cellH : boardEffect.cellH;
-  const activeFrameLabels = isCalloutMode ? calloutEffect.frameLabels : boardEffect.frameLabels;
-  const activeName = isCalloutMode ? calloutEffect.name : boardEffect.name;
-  const activeId = isCalloutMode ? calloutEffect.id : boardEffect.id;
-  const activeSourceUnitId = isCalloutMode ? calloutEffect.sourceUnitId : boardEffect.sourceUnitId;
+  const isStatusMode = effectCategory === 'status';
+  const isBoardMode = effectCategory === 'board';
+  const activeFramesCount = isCalloutMode
+    ? calloutEffect.framesPerAnim
+    : isStatusMode
+    ? statusEffect.framesPerAnim
+    : boardEffect.framesPerAnim;
+  const activeCellW = isCalloutMode
+    ? calloutEffect.cellW
+    : isStatusMode
+    ? statusEffect.cellW
+    : boardEffect.cellW;
+  const activeCellH = isCalloutMode
+    ? calloutEffect.cellH
+    : isStatusMode
+    ? statusEffect.cellH
+    : boardEffect.cellH;
+  const activeFrameLabels = isCalloutMode
+    ? calloutEffect.frameLabels
+    : isStatusMode
+    ? statusEffect.frameLabels
+    : boardEffect.frameLabels;
+  const activeName = isCalloutMode
+    ? calloutEffect.name
+    : isStatusMode
+    ? statusEffect.name
+    : boardEffect.name;
+  const activeId = isCalloutMode
+    ? calloutEffect.id
+    : isStatusMode
+    ? statusEffect.id
+    : boardEffect.id;
+  const activeSourceUnitId = isCalloutMode
+    ? calloutEffect.sourceUnitId
+    : isStatusMode
+    ? statusEffect.sourceUnitId
+    : boardEffect.sourceUnitId;
 
   const casterUnit = useMemo<UnitDef>(
     () => BATTLER_UNITS.find((u) => u.id === activeSourceUnitId) ?? BATTLER_UNITS[0],
@@ -224,14 +271,14 @@ export const EffectsStudio: React.FC = () => {
   );
 
   const safeFrame = frame % activeFramesCount;
-  const zoneDurationMs = isCalloutMode ? 0 : (boardEffect.zoneDurationSec ?? 0) * 1000;
+  const zoneDurationMs = !isBoardMode ? 0 : (boardEffect.zoneDurationSec ?? 0) * 1000;
   const holdingFrozenZone =
-    !isCalloutMode &&
+    isBoardMode &&
     playing &&
     zoneDurationMs > 0 &&
     safeFrame === activeFramesCount - 1;
   const inFrozenZonePhase =
-    !isCalloutMode &&
+    isBoardMode &&
     zoneDurationMs > 0 &&
     safeFrame === activeFramesCount - 1 &&
     zoneElapsedMs > 0;
@@ -266,18 +313,24 @@ export const EffectsStudio: React.FC = () => {
         ? Array.from({ length: calloutEffect.framesPerAnim }, (_, f) =>
             calloutEffect.drawFn(f)
           )
+        : isStatusMode
+        ? Array.from({ length: statusEffect.framesPerAnim }, (_, f) =>
+            statusEffect.drawFn(f)
+          )
         : Array.from({ length: boardEffect.framesPerAnim }, (_, f) =>
             boardEffect.drawFn(f, direction)
           ),
-    [isCalloutMode, calloutEffect, boardEffect, direction]
+    [isCalloutMode, isStatusMode, calloutEffect, statusEffect, boardEffect, direction]
   );
 
   const fullSheet = useMemo(
     () =>
       isCalloutMode
         ? makeCalloutEffectSheet(calloutEffect)
+        : isStatusMode
+        ? makeStatusEffectSheet(statusEffect)
         : makeBoardEffectSheet(boardEffect, direction),
-    [isCalloutMode, calloutEffect, boardEffect, direction]
+    [isCalloutMode, isStatusMode, calloutEffect, statusEffect, boardEffect, direction]
   );
 
   const palette = useMemo(() => extractPaletteColors(fullSheet), [fullSheet]);
@@ -291,8 +344,9 @@ export const EffectsStudio: React.FC = () => {
   }, []);
 
   const affectedHexes = useMemo(
-    () => (isCalloutMode ? RING_1_HEXES : boardEffect.getAffectedHexes(direction)),
-    [isCalloutMode, boardEffect, direction]
+    () =>
+      isBoardMode ? boardEffect.getAffectedHexes(direction) : RING_1_HEXES,
+    [isBoardMode, boardEffect, direction]
   );
 
   const affectedKeySet = useMemo(
@@ -334,9 +388,14 @@ export const EffectsStudio: React.FC = () => {
     // Callout Effects Interactive Hex Board Showcase
     if (isCalloutMode) {
       const isTauntedCallout = calloutEffect.effectKind === 'taunted';
+      const isAngryCallout = calloutEffect.effectKind === 'angry';
+      const isStunnedCallout = calloutEffect.effectKind === 'stunned';
       const calloutSprite = isTauntedCallout
         ? drawTauntedCalloutEffect(safeFrame)
-        : drawAngryCalloutEffect(safeFrame);
+        : isAngryCallout
+        ? drawAngryCalloutEffect(safeFrame)
+        : drawStunnedCalloutEffect(safeFrame);
+      const anchor = getCalloutAnchor(calloutEffect.effectKind);
 
       // 1. Draw 19-hex tactical showcase grid
       for (const h of ALL_SHOWCASE_HEXES) {
@@ -353,14 +412,29 @@ export const EffectsStudio: React.FC = () => {
         ctx.closePath();
 
         if (dist === 0) {
-          ctx.fillStyle = isTauntedCallout ? '#1a2735' : '#2a181c';
+          ctx.fillStyle = isTauntedCallout
+            ? '#1a2735'
+            : isStunnedCallout
+            ? '#2a2214'
+            : '#2a181c';
           ctx.strokeStyle = isTauntedCallout
             ? 'rgba(56, 189, 248, 0.72)'
+            : isStunnedCallout
+            ? 'rgba(250, 204, 21, 0.78)'
             : 'rgba(248, 113, 113, 0.78)';
           ctx.lineWidth = 2;
-        } else if (dist === 1 && showHexOverlay && isTauntedCallout && targetOn) {
-          ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
-          ctx.strokeStyle = 'rgba(125, 211, 252, 0.62)';
+        } else if (
+          dist === 1 &&
+          showHexOverlay &&
+          (isTauntedCallout || isStunnedCallout) &&
+          targetOn
+        ) {
+          ctx.fillStyle = isStunnedCallout
+            ? 'rgba(250, 204, 21, 0.14)'
+            : 'rgba(56, 189, 248, 0.14)';
+          ctx.strokeStyle = isStunnedCallout
+            ? 'rgba(253, 224, 71, 0.62)'
+            : 'rgba(125, 211, 252, 0.62)';
           ctx.lineWidth = 1.6;
         } else {
           ctx.fillStyle = '#151b26';
@@ -378,7 +452,7 @@ export const EffectsStudio: React.FC = () => {
         y: number;
         unit: UnitDef;
         facing: Direction8;
-        animState: 'idle' | 'passive';
+        animState: 'idle' | 'passive' | 'hit';
         animFrame: number;
         isCaster: boolean;
         showCallout: boolean;
@@ -386,7 +460,7 @@ export const EffectsStudio: React.FC = () => {
       }
 
       const actors: CalloutActor[] = [];
-      if (showCaster) {
+      if (showCaster && !isStunnedCallout) {
         actors.push({
           key: 'caster',
           x: BOARD_ORIGIN.x,
@@ -396,12 +470,48 @@ export const EffectsStudio: React.FC = () => {
           animState: 'passive',
           animFrame: isTauntedCallout ? 5 : (safeFrame % 5) + 1,
           isCaster: true,
-          showCallout: !isTauntedCallout,
-          showRageAura: !isTauntedCallout && ((safeFrame % 5) + 1) >= 5,
+          showCallout: isAngryCallout,
+          showRageAura: isAngryCallout && ((safeFrame % 5) + 1) >= 5,
         });
       }
 
-      if (showTargets) {
+      // For Angry Callout, also showcase RZR activating Frenzy passive right beside Wolf Barbarian
+      if (isAngryCallout && showCaster) {
+        const rzrUnit = unitMap['rzr'];
+        const rzrHex: HexCoord = { q: 1, r: 0 };
+        if (rzrUnit) {
+          const pt = hexToPixel(rzrHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+          actors.push({
+            key: 'rzr_passive',
+            x: pt.x,
+            y: pt.y,
+            unit: rzrUnit,
+            facing: direction,
+            animState: 'passive',
+            animFrame: (safeFrame % 6) + 1,
+            isCaster: true,
+            showCallout: true,
+            showRageAura: false,
+          });
+        }
+      }
+
+      if (isStunnedCallout && showTargets) {
+        actors.push({
+          key: 'stunned_center',
+          x: BOARD_ORIGIN.x,
+          y: BOARD_ORIGIN.y,
+          unit: unitMap['knight'] ?? BATTLER_UNITS[0],
+          facing: direction,
+          animState: 'hit',
+          animFrame: safeFrame % 2 === 0 ? 2 : 3,
+          isCaster: false,
+          showCallout: true,
+          showRageAura: false,
+        });
+      }
+
+      if (showTargets && (isTauntedCallout || isStunnedCallout)) {
         RING_1_HEXES.forEach((h, idx) => {
           const k = hexKey(h);
           if (!activeTargets[k]) return;
@@ -415,10 +525,10 @@ export const EffectsStudio: React.FC = () => {
             y: pt.y,
             unit: targetUnit,
             facing,
-            animState: 'idle',
-            animFrame: safeFrame % 8,
+            animState: isStunnedCallout ? 'hit' : 'idle',
+            animFrame: isStunnedCallout ? (safeFrame % 2 === 0 ? 2 : 3) : safeFrame % 8,
             isCaster: false,
-            showCallout: isTauntedCallout,
+            showCallout: true,
             showRageAura: false,
           });
         });
@@ -460,13 +570,9 @@ export const EffectsStudio: React.FC = () => {
         }
 
         if (actor.showCallout) {
-          const tipX = Math.round(actor.x + 10);
-          const tipY = Math.round(actor.y - 31);
-          ctx.drawImage(
-            calloutSprite,
-            tipX - CALLOUT_TIP_ANCHOR.x,
-            tipY - CALLOUT_TIP_ANCHOR.y
-          );
+          const tipX = Math.round(actor.x + (isStunnedCallout ? 0 : 10));
+          const tipY = Math.round(actor.y - (isStunnedCallout ? 29 : 31));
+          ctx.drawImage(calloutSprite, tipX - anchor.x, tipY - anchor.y);
         }
       }
 
@@ -474,10 +580,181 @@ export const EffectsStudio: React.FC = () => {
       ctx.save();
       ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
-      const label = isTauntedCallout ? 'TAUNTED CALLOUT (!)' : 'ANGRY PASSIVE CALLOUT';
+      const label = isTauntedCallout
+        ? 'TAUNTED CALLOUT (!)'
+        : isStunnedCallout
+        ? 'STUNNED CALLOUT (SPINNING STARS)'
+        : 'ANGRY PASSIVE CALLOUT (BARBARIAN & RZR)';
       ctx.fillStyle = 'rgba(0,0,0,0.8)';
       ctx.fillText(label, BOARD_ORIGIN.x + 1, 25);
-      ctx.fillStyle = isTauntedCallout ? '#f8fafc' : '#fca5a5';
+      ctx.fillStyle = isTauntedCallout
+        ? '#f8fafc'
+        : isStunnedCallout
+        ? '#fde047'
+        : '#fca5a5';
+      ctx.fillText(label, BOARD_ORIGIN.x, 24);
+      ctx.restore();
+      return;
+    }
+
+    // Status Effects Interactive Hex Board Showcase
+    if (isStatusMode) {
+      const isFrozenStatus = statusEffect.effectKind === 'frozen';
+      const statusCasterHex = getCasterHexForDirection(direction);
+      const statusCasterKey = hexKey(statusCasterHex);
+
+      // 1. Draw 19-hex grid
+      for (const h of ALL_SHOWCASE_HEXES) {
+        const center = hexToPixel(h, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+        const pts = getHexPolygonPoints(center, SHOWCASE_HEX_RADIUS - 1.8);
+        const dist = hexDistance({ q: 0, r: 0 }, h);
+        const key = hexKey(h);
+        const isCasterHex = showCaster && key === statusCasterKey;
+        const targetOn = showTargets && (dist === 0 || (dist === 1 && (activeTargets[key] ?? true)));
+
+        ctx.beginPath();
+        pts.forEach((pt, idx) =>
+          idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)
+        );
+        ctx.closePath();
+
+        if (isCasterHex) {
+          ctx.fillStyle = '#1b2936';
+          ctx.strokeStyle = 'rgba(52, 211, 153, 0.72)';
+          ctx.lineWidth = 2;
+        } else if (showHexOverlay && targetOn) {
+          ctx.fillStyle = isFrozenStatus
+            ? 'rgba(56, 189, 248, 0.22)'
+            : 'rgba(59, 130, 246, 0.24)';
+          ctx.strokeStyle = isFrozenStatus
+            ? 'rgba(186, 230, 253, 0.85)'
+            : 'rgba(147, 197, 253, 0.88)';
+          ctx.lineWidth = dist === 0 ? 2 : 1.7;
+        } else {
+          ctx.fillStyle = '#151b26';
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+          ctx.lineWidth = 1.2;
+        }
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 2. Collect caster + encased/paralyzed target actors
+      interface StatusActor {
+        key: string;
+        x: number;
+        y: number;
+        unit: UnitDef;
+        facing: Direction8;
+        animState: 'idle' | 'super' | 'hit';
+        animFrame: number;
+        isCaster: boolean;
+        applyStatus: boolean;
+      }
+
+      const actors: StatusActor[] = [];
+      if (showCaster) {
+        const cPt = hexToPixel(statusCasterHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+        actors.push({
+          key: 'status_caster',
+          x: cPt.x,
+          y: cPt.y,
+          unit: casterUnit,
+          facing: getHexFacingDirection(statusCasterHex, { q: 0, r: 0 }, SHOWCASE_HEX_RADIUS),
+          animState: 'super',
+          animFrame: isFrozenStatus ? 7 : 6,
+          isCaster: true,
+          applyStatus: false,
+        });
+      }
+
+      if (showTargets) {
+        actors.push({
+          key: 'status_center_target',
+          x: BOARD_ORIGIN.x,
+          y: BOARD_ORIGIN.y,
+          unit: unitMap['knight'] ?? BATTLER_UNITS[0],
+          facing: getHexFacingDirection({ q: 0, r: 0 }, statusCasterHex, SHOWCASE_HEX_RADIUS),
+          animState: 'idle',
+          animFrame: 0,
+          isCaster: false,
+          applyStatus: true,
+        });
+
+        RING_1_HEXES.forEach((h, idx) => {
+          const k = hexKey(h);
+          if (!(activeTargets[k] ?? true) || k === statusCasterKey) return;
+          const pt = hexToPixel(h, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+          const targetUnit =
+            unitMap[TARGET_UNIT_POOL[idx % TARGET_UNIT_POOL.length]] ?? BATTLER_UNITS[0];
+          const facing = getHexFacingDirection(h, { q: 0, r: 0 }, SHOWCASE_HEX_RADIUS);
+          actors.push({
+            key: k,
+            x: pt.x,
+            y: pt.y,
+            unit: targetUnit,
+            facing,
+            animState: 'idle',
+            animFrame: 0,
+            isCaster: false,
+            applyStatus: true,
+          });
+        });
+      }
+
+      actors.sort((a, b) => a.y - b.y);
+      ctx.imageSmoothingEnabled = false;
+      const unitScale = 0.72;
+      const statusLayers = statusEffect.drawLayeredFn(safeFrame);
+
+      for (const actor of actors) {
+        const shockJitterX =
+          actor.applyStatus && !isFrozenStatus && safeFrame % 2 === 1 ? (safeFrame % 4 === 1 ? -1 : 1) : 0;
+
+        ctx.beginPath();
+        ctx.ellipse(actor.x, actor.y + 13, 18, 7, 0, 0, Math.PI * 2);
+        ctx.fillStyle = actor.isCaster
+          ? 'rgba(52, 211, 153, 0.30)'
+          : isFrozenStatus
+          ? 'rgba(56, 189, 248, 0.28)'
+          : 'rgba(59, 130, 246, 0.28)';
+        ctx.fill();
+
+        const sprite = actor.unit.drawFn(actor.facing, actor.animState, actor.animFrame);
+        const dw = Math.round(sprite.width * unitScale);
+        const dh = Math.round(sprite.height * unitScale);
+        const drawX = Math.round(actor.x + shockJitterX - dw / 2);
+        const drawY = Math.round(actor.y - dh * 0.64);
+
+        if (actor.applyStatus) {
+          ctx.drawImage(statusLayers.bg, drawX, drawY, dw, dh);
+        }
+        ctx.drawImage(sprite, drawX, drawY, dw, dh);
+        if (actor.applyStatus) {
+          ctx.drawImage(statusLayers.fg, drawX, drawY, dw, dh);
+        }
+
+        if (!actor.isCaster) {
+          const barW = 34;
+          const bx = Math.round(actor.x - barW / 2);
+          const by = Math.round(drawY - 5);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(bx - 1, by - 1, barW + 2, 5);
+          ctx.fillStyle = isFrozenStatus ? '#7dd3fc' : '#67e8f9';
+          ctx.fillRect(bx, by, barW, 3);
+        }
+      }
+
+      // Header label on canvas
+      ctx.save();
+      ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      const label = isFrozenStatus
+        ? 'FROZEN STATUS — TRANSLUCENT ICE ENCASEMENT'
+        : 'PARALYZED STATUS — LIGHTNING RING';
+      ctx.fillStyle = 'rgba(0,0,0,0.8)';
+      ctx.fillText(label, BOARD_ORIGIN.x + 1, 25);
+      ctx.fillStyle = isFrozenStatus ? '#bae6fd' : '#93c5fd';
       ctx.fillText(label, BOARD_ORIGIN.x, 24);
       ctx.restore();
       return;
@@ -493,7 +770,7 @@ export const EffectsStudio: React.FC = () => {
     const isPlasmaBeams = effect.effectKind === 'plasma_beams';
     const isChainLightning = effect.effectKind === 'chain_lightning';
     const isThunderSignal = effect.effectKind === 'thunder_signal';
-    const isBeamOrArrowVolley = isLightningArrows || isPlasmaBeams || isThunderSignal;
+    const isBeamOrArrowVolley = isLightningArrows || isPlasmaBeams;
     const mageHex = isTargetAnchor && !isPortalSlash ? getCasterHexForDirection(direction) : null;
     const mageKey = mageHex ? hexKey(mageHex) : '';
     const shadowPair = isPortalSlash ? getShadowSlashPairForDirection(direction) : null;
@@ -562,6 +839,11 @@ export const EffectsStudio: React.FC = () => {
         const isSweptNow = (safeFrame >= 7 && safeFrame <= 10) || inFrozenZonePhase;
         const hitAge = safeFrame >= hitFrame ? safeFrame - hitFrame : -1;
         hexStatuses.set(k, { isAffected: true, hitFrame, isSweptNow, hitAge });
+      } else if (isThunderSignal) {
+        const hitFrame = 7;
+        const isSweptNow = (safeFrame >= 7 && safeFrame <= 10) || inFrozenZonePhase;
+        const hitAge = safeFrame >= hitFrame ? safeFrame - hitFrame : -1;
+        hexStatuses.set(k, { isAffected: true, hitFrame, isSweptNow, hitAge });
       } else {
         const hitFrame = 3;
         const isSweptNow = safeFrame >= 3 && safeFrame <= 8;
@@ -588,8 +870,14 @@ export const EffectsStudio: React.FC = () => {
       );
       ctx.closePath();
 
+      const hideInteriorZoneGrid =
+        (isGlacier || (isThunderSignal && effect.spreadTier === 3)) &&
+        (inFrozenZonePhase || safeFrame >= 7);
+
       if (dist === 0) {
-        if (isTargetAnchor && showHexOverlay) {
+        if (hideInteriorZoneGrid) {
+          ctx.fillStyle = '#151b26';
+        } else if (isTargetAnchor && showHexOverlay) {
           if (isExeCyberSlash) {
             ctx.fillStyle =
               safeFrame >= 5 && safeFrame <= 7
@@ -612,9 +900,11 @@ export const EffectsStudio: React.FC = () => {
                 : 'rgba(253, 224, 71, 0.10)';
           } else if (isThunderSignal) {
             ctx.fillStyle =
-              safeFrame >= 5 && safeFrame <= 8
-                ? 'rgba(59, 130, 246, 0.28)'
-                : 'rgba(96, 165, 250, 0.12)';
+              safeFrame >= 5 || inFrozenZonePhase
+                ? 'rgba(59, 130, 246, 0.30)'
+                : safeFrame >= 2
+                ? 'rgba(37, 99, 235, 0.14)'
+                : 'rgba(15, 23, 42, 0.0)';
           } else if (isChainLightning) {
             ctx.fillStyle =
               safeFrame <= 3
@@ -641,7 +931,7 @@ export const EffectsStudio: React.FC = () => {
             ? 'rgba(20, 184, 166, 0.16)'
             : 'rgba(168, 85, 247, 0.14)'
           : '#151b26';
-      } else if ((dist === 1 || isBeamOrArrowVolley) && showHexOverlay && isAffected) {
+      } else if ((dist === 1 || isBeamOrArrowVolley) && showHexOverlay && isAffected && !hideInteriorZoneGrid) {
         if (isPlasmaBeams) {
           ctx.fillStyle = status?.isSweptNow
             ? 'rgba(20, 184, 166, 0.28)'
@@ -671,12 +961,16 @@ export const EffectsStudio: React.FC = () => {
       ctx.fill();
 
       ctx.lineWidth =
-        dist === 0 || isMageOrigin || isShadowEntry || isShadowBehind
+        hideInteriorZoneGrid && (dist === 0 || (dist === 1 && isAffected))
+          ? 1.2
+          : dist === 0 || isMageOrigin || isShadowEntry || isShadowBehind
           ? 2
           : (dist === 1 || isBeamOrArrowVolley) && showHexOverlay && isAffected
           ? 1.8
           : 1.2;
-      if (dist === 0) {
+      if (hideInteriorZoneGrid && (dist === 0 || (dist === 1 && isAffected))) {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      } else if (dist === 0) {
         ctx.strokeStyle = isExeCyberSlash
           ? safeFrame >= 5 && safeFrame <= 7
             ? 'rgba(94, 234, 212, 0.94)'
@@ -694,9 +988,11 @@ export const EffectsStudio: React.FC = () => {
             ? 'rgba(147, 197, 253, 0.96)'
             : 'rgba(59, 130, 246, 0.56)'
           : isThunderSignal
-          ? safeFrame >= 5 && safeFrame <= 9
-            ? 'rgba(147, 197, 253, 0.96)'
-            : 'rgba(59, 130, 246, 0.52)'
+          ? safeFrame >= 5 || inFrozenZonePhase
+            ? 'rgba(191, 219, 254, 0.96)'
+            : safeFrame >= 2
+            ? 'rgba(59, 130, 246, 0.65)'
+            : 'rgba(148, 163, 184, 0.28)'
           : isLightningArrows
           ? safeFrame >= 5 && safeFrame <= 9
             ? 'rgba(253, 224, 71, 0.95)'
@@ -775,7 +1071,9 @@ export const EffectsStudio: React.FC = () => {
           isPlasmaBeams
             ? 'LASER'
             : isThunderSignal
-            ? 'SIGNAL'
+            ? inFrozenZonePhase
+              ? 'THUNDER'
+              : 'SIZZLE'
             : isChainLightning
             ? 'CHAIN'
             : isLightningArrows
@@ -849,7 +1147,7 @@ export const EffectsStudio: React.FC = () => {
         const mageFacing = isBeamOrArrowVolley
           ? direction
           : getHexFacingDirection(mageHex, { q: 0, r: 0 }, SHOWCASE_HEX_RADIUS);
-        const isCasterSuper = isGlacier || isBeamOrArrowVolley;
+        const isCasterSuper = isGlacier || isThunderSignal || isBeamOrArrowVolley;
         actors.push({
           key: 'caster',
           x: magePt.x,
@@ -892,13 +1190,13 @@ export const EffectsStudio: React.FC = () => {
         const primaryHitAnim = primaryHitAge >= 0 && primaryHitAge <= 5 && !inFrozenZonePhase;
         const primaryUnit = unitMap['knight'] ?? BATTLER_UNITS[0];
         const joltX =
-          !isGlacier && !isPortalSlash && !isBeamOrArrowVolley && safeFrame <= 2
+          !isGlacier && !isThunderSignal && !isPortalSlash && !isBeamOrArrowVolley && safeFrame <= 2
             ? Math.cos((DIRECTION_MAP[direction].degrees * Math.PI) / 180) * (3 - safeFrame) * 1.4
             : 0;
         const joltY =
-          !isGlacier && !isPortalSlash && !isBeamOrArrowVolley && safeFrame <= 2
+          !isGlacier && !isThunderSignal && !isPortalSlash && !isBeamOrArrowVolley && safeFrame <= 2
             ? Math.sin((DIRECTION_MAP[direction].degrees * Math.PI) / 180) * (3 - safeFrame) * 1.4
-            : (isGlacier || isPortalSlash || isBeamOrArrowVolley) &&
+            : (isGlacier || isThunderSignal || isPortalSlash || isBeamOrArrowVolley) &&
               primaryHitAge >= 0 &&
               primaryHitAge <= 2
             ? (3 - primaryHitAge) * 1.1
@@ -996,8 +1294,8 @@ export const EffectsStudio: React.FC = () => {
           hitAge,
           dmgText: isThunderSignal
             ? effect.spreadTier === 3
-              ? '-175'
-              : '-135'
+              ? '-110'
+              : '-80'
             : isChainLightning
             ? effect.spreadTier === 2
               ? '-34'
@@ -1024,6 +1322,21 @@ export const EffectsStudio: React.FC = () => {
     const unitScale = 0.72;
 
     for (const actor of actors) {
+      const actorStatusKind: StatusEffectKind | null =
+        !actor.isCaster && (actor.hitAge >= 0 || inFrozenZonePhase)
+          ? isGlacier
+            ? 'frozen'
+            : isThunderSignal
+            ? 'paralyzed'
+            : null
+          : null;
+      const statusLayers = actorStatusKind
+        ? getStatusEffectLayeredSprites(
+            actorStatusKind,
+            inFrozenZonePhase ? Math.floor(zoneElapsedMs / 120) % 8 : safeFrame % 8
+          )
+        : null;
+
       // Team ring
       ctx.beginPath();
       ctx.ellipse(actor.x, actor.y + 13, 18, 7, 0, 0, Math.PI * 2);
@@ -1032,12 +1345,22 @@ export const EffectsStudio: React.FC = () => {
         : 'rgba(244, 63, 94, 0.25)';
       ctx.fill();
 
-      const sprite = actor.unit.drawFn(actor.facing, actor.animState, actor.animFrame);
+      const sprite = actor.unit.drawFn(
+        actor.facing,
+        actorStatusKind === 'frozen' ? 'idle' : actor.animState,
+        actorStatusKind === 'frozen' ? 0 : actor.animFrame
+      );
       const dw = Math.round(sprite.width * unitScale);
       const dh = Math.round(sprite.height * unitScale);
       const drawX = Math.round(actor.x - dw / 2);
       const drawY = Math.round(actor.y - dh * 0.64);
+      if (statusLayers) {
+        ctx.drawImage(statusLayers.bg, drawX, drawY, dw, dh);
+      }
       ctx.drawImage(sprite, drawX, drawY, dw, dh);
+      if (statusLayers) {
+        ctx.drawImage(statusLayers.fg, drawX, drawY, dw, dh);
+      }
 
       // Mini HP bar on enemy targets reacting to impact
       if (!actor.isCaster) {
@@ -1074,13 +1397,15 @@ export const EffectsStudio: React.FC = () => {
       ctx.restore();
     }
 
-    // 4. Draw the 200x200 Board Effect Sprite (or persistent Tier 3 Frozen Zone loop) centered on (0, 0)
+    // 4. Draw the 200x200 Board Effect Sprite (or persistent Tier 3 Zone loop) centered on (0, 0)
     const isGlacierFallingOnBoard =
       !inFrozenZonePhase &&
       effect.effectKind === 'glacier' &&
       (safeFrame === 4 || safeFrame === 5);
     const effectSprite = inFrozenZonePhase
-      ? drawFrozenZoneBoardEffect(Math.floor(zoneElapsedMs / 140) % 8)
+      ? effect.effectKind === 'thunder_signal'
+        ? drawThunderZoneBoardEffect(Math.floor(zoneElapsedMs / 140) % 24)
+        : drawFrozenZoneBoardEffect(Math.floor(zoneElapsedMs / 140) % 8)
       : effect.effectKind === 'glacier'
       ? drawGlacierImpactBoardEffect(
           safeFrame,
@@ -1102,11 +1427,6 @@ export const EffectsStudio: React.FC = () => {
         const bpShift = 23.5 * (effectDrawSize / BOARD_EFFECT_BLUEPRINT);
         effectDrawCx = casterPt.x + bowOff.dxPx + Math.cos(dirRad) * bpShift;
         effectDrawCy = casterPt.y + bowOff.dyPx + Math.sin(dirRad) * bpShift;
-      } else if (isThunderSignal) {
-        const tipOff = getZ4pSuperTipOffset(direction, safeFrame, unitScale, 0.64);
-        const bpToPx = effectDrawSize / BOARD_EFFECT_BLUEPRINT;
-        effectDrawCx = casterPt.x + tipOff.dxPx + Math.cos(dirRad) * 23.2 * bpToPx;
-        effectDrawCy = casterPt.y + tipOff.dyPx + (Math.sin(dirRad) * 23.2 + 3.6) * bpToPx;
       } else {
         effectDrawCx = casterPt.x + Math.cos(dirRad) * SHOWCASE_HEX_RADIUS * 2.8;
         effectDrawCy = casterPt.y + Math.sin(dirRad) * SHOWCASE_HEX_RADIUS * 2.8;
@@ -1142,6 +1462,39 @@ export const EffectsStudio: React.FC = () => {
       effectDrawSize
     );
 
+    // Z4P straight-upward signal beam at caster tower tip + sky-high pillar extension raining straight down onto target hex
+    if (isThunderSignal && !inFrozenZonePhase) {
+      if (showCaster && mageHex && safeFrame >= 3 && safeFrame <= 9) {
+        const casterPt = hexToPixel(mageHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+        const tipOff = getZ4pSuperTipOffset(direction, safeFrame, unitScale, 0.64);
+        const beamSprite = drawZ4pCasterSignalBeam(safeFrame);
+        const bw = Math.round(effectDrawSize * (24 / BOARD_EFFECT_BLUEPRINT));
+        const bh = Math.round(effectDrawSize * (48 / BOARD_EFFECT_BLUEPRINT));
+        ctx.drawImage(
+          beamSprite,
+          Math.round(casterPt.x + tipOff.dxPx - bw / 2),
+          Math.round(casterPt.y + tipOff.dyPx - bh + 4),
+          bw,
+          bh
+        );
+      }
+      if (safeFrame >= 4 && safeFrame <= 8) {
+        const skySprite = drawZ4pSkyPillarExtension(
+          safeFrame,
+          effect.spreadTier === 3 ? 3 : 1
+        );
+        const sw = Math.round(effectDrawSize * (32 / BOARD_EFFECT_BLUEPRINT));
+        const sh = Math.round(effectDrawSize * (56 / BOARD_EFFECT_BLUEPRINT));
+        ctx.drawImage(
+          skySprite,
+          Math.round(BOARD_ORIGIN.x - sw / 2),
+          Math.round(rawEffDrawY - sh + 3),
+          sw,
+          sh
+        );
+      }
+    }
+
     // High-altitude slanted glacier descent from high sky above the board into target hex
     if (isGlacierFallingOnBoard) {
       const fallingSprite = drawFallingGlacierSprite(direction);
@@ -1161,13 +1514,17 @@ export const EffectsStudio: React.FC = () => {
     // 5. Floating Damage & Skill Callout
     if (inFrozenZonePhase) {
       const remSec = ((zoneDurationMs - zoneElapsedMs) / 1000).toFixed(1);
+      const zoneTitle =
+        effect.effectKind === 'thunder_signal'
+          ? `ELECTRO ZONE · ${remSec}s`
+          : `FROZEN ZONE · ${remSec}s`;
       ctx.save();
       ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(0,0,0,0.8)';
-      ctx.fillText(`FROZEN ZONE · ${remSec}s`, BOARD_ORIGIN.x + 1, BOARD_ORIGIN.y - 51);
-      ctx.fillStyle = '#7dd3fc';
-      ctx.fillText(`FROZEN ZONE · ${remSec}s`, BOARD_ORIGIN.x, BOARD_ORIGIN.y - 52);
+      ctx.fillText(zoneTitle, BOARD_ORIGIN.x + 1, BOARD_ORIGIN.y - 51);
+      ctx.fillStyle = effect.effectKind === 'thunder_signal' ? '#67e8f9' : '#7dd3fc';
+      ctx.fillText(zoneTitle, BOARD_ORIGIN.x, BOARD_ORIGIN.y - 52);
       ctx.restore();
     } else if (effect.effectKind === 'glacier' && safeFrame >= 1 && safeFrame <= 3) {
       ctx.save();
@@ -1177,6 +1534,16 @@ export const EffectsStudio: React.FC = () => {
       ctx.fillText('CASTING GLACIAL NOVA...', BOARD_ORIGIN.x + 1, BOARD_ORIGIN.y - 43);
       ctx.fillStyle = '#7dd3fc';
       ctx.fillText('CASTING GLACIAL NOVA...', BOARD_ORIGIN.x, BOARD_ORIGIN.y - 44);
+      ctx.restore();
+    } else if (isThunderSignal && safeFrame >= 1 && safeFrame <= 4) {
+      const label = safeFrame <= 2 ? 'ANCHORING & DOCKING...' : 'SENDING THUNDER SIGNAL...';
+      ctx.save();
+      ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillText(label, BOARD_ORIGIN.x + 1, BOARD_ORIGIN.y - 43);
+      ctx.fillStyle = '#67e8f9';
+      ctx.fillText(label, BOARD_ORIGIN.x, BOARD_ORIGIN.y - 44);
       ctx.restore();
     } else if (isShadowSlash && safeFrame >= 1 && safeFrame <= 5) {
       ctx.save();
@@ -1196,18 +1563,16 @@ export const EffectsStudio: React.FC = () => {
       ctx.fillStyle = '#2dd4bf';
       ctx.fillText('PORTAL DIVE...', BOARD_ORIGIN.x, BOARD_ORIGIN.y - 44);
       ctx.restore();
-    } else if (isBeamOrArrowVolley && safeFrame >= 3 && safeFrame <= (isThunderSignal ? 4 : 5)) {
+    } else if (isBeamOrArrowVolley && safeFrame >= 3 && safeFrame <= 5) {
       ctx.save();
       ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
-      const chText = isThunderSignal
-        ? 'FUSING TESLA TOWER...'
-        : isPlasmaBeams
+      const chText = isPlasmaBeams
         ? 'CHARGING 3 LENS BARRELS...'
         : 'CHARGING LIGHTNING BOW...';
       ctx.fillStyle = 'rgba(0,0,0,0.75)';
       ctx.fillText(chText, BOARD_ORIGIN.x + 1, BOARD_ORIGIN.y - 43);
-      ctx.fillStyle = isPlasmaBeams ? '#5eead4' : isThunderSignal ? '#93c5fd' : '#fde047';
+      ctx.fillStyle = isPlasmaBeams ? '#5eead4' : '#fde047';
       ctx.fillText(chText, BOARD_ORIGIN.x, BOARD_ORIGIN.y - 44);
       ctx.restore();
     } else if (
@@ -1279,7 +1644,7 @@ export const EffectsStudio: React.FC = () => {
           ? '#5eead4'
           : effect.effectKind === 'thunder_signal' ||
             effect.effectKind === 'chain_lightning'
-          ? '#93c5fd'
+          ? '#67e8f9'
           : effect.effectKind === 'lightning_arrows'
           ? '#fde047'
           : effect.effectKind === 'cyber_glitch_slash'
@@ -1311,8 +1676,8 @@ export const EffectsStudio: React.FC = () => {
           : '#2dd4bf'
         : isThunderSignal || isChainLightning
         ? actor.hitAge <= 1
-          ? '#eff6ff'
-          : '#60a5fa'
+          ? '#cffafe'
+          : '#22d3ee'
         : isLightningArrows
         ? actor.hitAge <= 1
           ? '#fef9c3'
@@ -1333,7 +1698,9 @@ export const EffectsStudio: React.FC = () => {
     }
   }, [
     isCalloutMode,
+    isStatusMode,
     calloutEffect,
+    statusEffect,
     safeFrame,
     direction,
     boardEffect,
@@ -1359,10 +1726,9 @@ export const EffectsStudio: React.FC = () => {
     const d = hexDistance({ q: 0, r: 0 }, clicked);
     const allowClick =
       d === 1 ||
-      (!isCalloutMode &&
+      (isBoardMode &&
         (boardEffect.effectKind === 'lightning_arrows' ||
-          boardEffect.effectKind === 'plasma_beams' ||
-          boardEffect.effectKind === 'thunder_signal') &&
+          boardEffect.effectKind === 'plasma_beams') &&
         d === 2);
     if (allowClick) {
       const k = hexKey(clicked);
@@ -1390,7 +1756,7 @@ export const EffectsStudio: React.FC = () => {
 
       const blob1x = await canvasToPngBlob(fullSheet, 1);
       const blob4x = await canvasToPngBlob(fullSheet, 4);
-      const suffix = isCalloutMode ? `${activeFramesCount}f` : `${direction}_${activeFramesCount}f`;
+      const suffix = isBoardMode ? `${direction}_${activeFramesCount}f` : `${activeFramesCount}f`;
 
       if (blob1x && folder1x) {
         folder1x.file(`${activeId}_${suffix}_1x.png`, blob1x);
@@ -1402,13 +1768,26 @@ export const EffectsStudio: React.FC = () => {
       for (let f = 0; f < activeFramesCount; f++) {
         const frameCanvas = isCalloutMode
           ? calloutEffect.drawFn(f)
+          : isStatusMode
+          ? statusEffect.drawFn(f)
           : boardEffect.drawFn(f, direction);
         const frameBlob = await canvasToPngBlob(frameCanvas, 1);
         if (frameBlob && framesFolder) {
           framesFolder.file(
-            `${activeId}_${isCalloutMode ? 'f' : `${direction}_f`}${String(f + 1).padStart(2, '0')}.png`,
+            `${activeId}_${isBoardMode ? `${direction}_f` : 'f'}${String(f + 1).padStart(2, '0')}.png`,
             frameBlob
           );
+        }
+        if (isStatusMode) {
+          const layered = statusEffect.drawLayeredFn(f);
+          const bgBlob = await canvasToPngBlob(layered.bg, 1);
+          const fgBlob = await canvasToPngBlob(layered.fg, 1);
+          if (bgBlob && framesFolder) {
+            framesFolder.file(`${activeId}_bg_f${String(f + 1).padStart(2, '0')}.png`, bgBlob);
+          }
+          if (fgBlob && framesFolder) {
+            framesFolder.file(`${activeId}_fg_f${String(f + 1).padStart(2, '0')}.png`, fgBlob);
+          }
         }
       }
 
@@ -1425,7 +1804,19 @@ export const EffectsStudio: React.FC = () => {
                 framesPerAnim: calloutEffect.framesPerAnim,
                 cellW: calloutEffect.cellW,
                 cellH: calloutEffect.cellH,
-                tipAnchor: CALLOUT_TIP_ANCHOR,
+                anchor: calloutEffect.anchor,
+              }
+            : isStatusMode
+            ? {
+                effectType: 'status',
+                effectId: statusEffect.id,
+                name: statusEffect.name,
+                sourceUnit: statusEffect.sourceUnitName,
+                ability: statusEffect.abilityName,
+                framesPerAnim: statusEffect.framesPerAnim,
+                cellW: statusEffect.cellW,
+                cellH: statusEffect.cellH,
+                layeredBgFg: true,
               }
             : {
                 effectType: 'board',
@@ -1448,7 +1839,7 @@ export const EffectsStudio: React.FC = () => {
       const url = URL.createObjectURL(archiveBlob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${activeId}-${isCalloutMode ? 'callout' : 'board'}-effect.zip`;
+      a.download = `${activeId}-${effectCategory}-effect.zip`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1464,18 +1855,32 @@ export const EffectsStudio: React.FC = () => {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#262e40] pb-6">
         <div className="space-y-1.5">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f1f5f9] text-balance">
-            {isCalloutMode ? 'Callout Effects Studio' : 'Board Skill Effects Studio'}
+            {isCalloutMode
+              ? 'Callout Effects Studio'
+              : isStatusMode
+              ? 'Status Effects Studio'
+              : 'Board Skill Effects Studio'}
           </h1>
           <p className="text-sm text-[#94a3b8]">
             {isCalloutMode
-              ? 'Inspect crisp head-anchored unit callouts triggered by Taunt status and Barbarian Passive activation, showcased live on the hex board.'
+              ? 'Inspect crisp head-anchored unit callouts triggered by Taunt, Stun, and Barbarian/RZR Passive activation, showcased live on the hex board.'
+              : isStatusMode
+              ? 'Inspect unit-layered BG/FG status overlays triggered on targets hit by Arcane Mage (Frozen Ice Block) and Z4P (Paralyzed Lightning Ring).'
               : 'Inspect board-scale pixel art effects triggered by unit skills, showcased live on a tactical hex board with multi-hex impact preview and PNG/ZIP export.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-[#94a3b8] font-mono tabular-nums">
-          <span className={isCalloutMode ? 'text-rose-300 font-semibold' : 'text-amber-300 font-semibold'}>
-            {isCalloutMode ? 'Callout Effect' : 'Board Effect'}
+          <span
+            className={
+              isCalloutMode
+                ? 'text-rose-300 font-semibold'
+                : isStatusMode
+                ? 'text-sky-300 font-semibold'
+                : 'text-amber-300 font-semibold'
+            }
+          >
+            {isCalloutMode ? 'Callout Effect' : isStatusMode ? 'Status Effect' : 'Board Effect'}
           </span>
           <span aria-hidden="true">·</span>
           <span>{activeCellW}×{activeCellH} px</span>
@@ -1483,30 +1888,48 @@ export const EffectsStudio: React.FC = () => {
           <span>{activeFramesCount} Frames</span>
           <span aria-hidden="true">·</span>
           <span>
-            {isCalloutMode ? 'Unit Head Anchor' : `${boardEffect.hexCount}-Hex AoE`}
+            {isCalloutMode
+              ? 'Unit Head Anchor'
+              : isStatusMode
+              ? 'Unit BG/FG Overlay'
+              : `${boardEffect.hexCount}-Hex AoE`}
           </span>
         </div>
       </div>
 
       {/* Main 3-Column Studio Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Board Effects + Callout Effects Rosters & Controls */}
+        {/* Left: Board Effects + Status Effects + Callout Effects Rosters & Controls */}
         <aside className="lg:col-span-3 space-y-4">
           {/* Effect Type Switcher */}
-          <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-1.5 grid grid-cols-2 gap-1.5 text-xs">
+          <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-1.5 grid grid-cols-3 gap-1 text-[11px]">
             <button
               onClick={() => {
                 setEffectCategory('board');
                 setFrame(0);
                 setZoneElapsedMs(0);
               }}
-              className={`px-3 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
-                !isCalloutMode
+              className={`px-2 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
+                isBoardMode
                   ? 'bg-emerald-500 text-slate-950'
                   : 'bg-[#12161f] text-[#94a3b8] hover:text-white'
               }`}
             >
-              Board Effects ({BOARD_EFFECTS.length})
+              Board ({BOARD_EFFECTS.length})
+            </button>
+            <button
+              onClick={() => {
+                setEffectCategory('status');
+                setFrame(0);
+                setZoneElapsedMs(0);
+              }}
+              className={`px-2 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
+                isStatusMode
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'bg-[#12161f] text-[#94a3b8] hover:text-white'
+              }`}
+            >
+              Status ({STATUS_EFFECTS.length})
             </button>
             <button
               onClick={() => {
@@ -1514,13 +1937,13 @@ export const EffectsStudio: React.FC = () => {
                 setFrame(0);
                 setZoneElapsedMs(0);
               }}
-              className={`px-3 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
+              className={`px-2 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
                 isCalloutMode
                   ? 'bg-emerald-500 text-slate-950'
                   : 'bg-[#12161f] text-[#94a3b8] hover:text-white'
               }`}
             >
-              Callout Effects ({CALLOUT_EFFECTS.length})
+              Callout ({CALLOUT_EFFECTS.length})
             </button>
           </div>
 
@@ -1537,10 +1960,35 @@ export const EffectsStudio: React.FC = () => {
                 <EffectRosterRow
                   key={item.id}
                   effect={item}
-                  active={!isCalloutMode && item.id === boardEffect.id}
+                  active={isBoardMode && item.id === boardEffect.id}
                   onSelect={() => {
                     setEffectCategory('board');
                     setSelectedEffectId(item.id);
+                    setFrame(0);
+                    setZoneElapsedMs(0);
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Status Effects Section */}
+          <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-3 space-y-2">
+            <div className="px-2 py-1 flex items-center justify-between text-xs font-semibold text-[#cbd5e1]">
+              <span>Status Effects</span>
+              <span className="font-mono text-[#64748b] tabular-nums">
+                {STATUS_EFFECTS.length} statuses
+              </span>
+            </div>
+            <div className="space-y-1.5">
+              {STATUS_EFFECTS.map((item) => (
+                <StatusRosterRow
+                  key={item.id}
+                  effect={item}
+                  active={isStatusMode && item.id === statusEffect.id}
+                  onSelect={() => {
+                    setEffectCategory('status');
+                    setSelectedStatusId(item.id);
                     setFrame(0);
                     setZoneElapsedMs(0);
                   }}
@@ -1662,10 +2110,14 @@ export const EffectsStudio: React.FC = () => {
               <span className="text-[11px] font-medium text-[#94a3b8]">
                 {isCalloutMode
                   ? 'Unit Showcase Facing'
+                  : isStatusMode
+                  ? 'Caster Facing'
                   : boardEffect.effectKind === 'fireball'
                   ? 'Fireball Impact Direction'
                   : boardEffect.effectKind === 'glacier'
                   ? 'Mage Cast Direction'
+                  : boardEffect.effectKind === 'thunder_signal'
+                  ? 'Z4P Cast Direction'
                   : boardEffect.effectKind === 'shadow_x_slash'
                   ? 'Assassin Approach Direction'
                   : boardEffect.effectKind === 'cyber_glitch_slash'
@@ -1754,6 +2206,8 @@ export const EffectsStudio: React.FC = () => {
                   <span>
                     {isCalloutMode
                       ? 'Replay Callout'
+                      : isStatusMode
+                      ? 'Replay Status'
                       : boardEffect.effectKind === 'fireball' ||
                         boardEffect.effectKind === 'chain_lightning'
                       ? 'Replay Skill'
@@ -1818,7 +2272,7 @@ export const EffectsStudio: React.FC = () => {
                 </span>
                 <span className="font-mono tabular-nums text-emerald-400">
                   {inFrozenZonePhase
-                    ? `Frozen Zone · ${((zoneDurationMs - zoneElapsedMs) / 1000).toFixed(1)}s / 4.0s`
+                    ? `${boardEffect?.effectKind === 'thunder_signal' ? 'Electro Zone' : 'Frozen Zone'} · ${((zoneDurationMs - zoneElapsedMs) / 1000).toFixed(1)}s / 4.0s`
                     : `Frame ${safeFrame + 1}/${activeFramesCount} · ${activeFrameLabels[safeFrame]}`}
                 </span>
               </div>
@@ -1847,7 +2301,10 @@ export const EffectsStudio: React.FC = () => {
                         : 'border-[#252d3f] hover:border-[#3b4761]'
                     }`}
                   >
-                    <DirectCanvas source={fc} scale={isCalloutMode ? 1.8 : 0.38} />
+                    <DirectCanvas
+                      source={fc}
+                      scale={isCalloutMode ? 1.8 : isStatusMode ? 0.68 : 0.38}
+                    />
                     <span className="text-[10px] font-mono tabular-nums text-[#cbd5e1] truncate max-w-full">
                       {idx + 1}. {activeFrameLabels[idx]}
                     </span>
@@ -1862,8 +2319,10 @@ export const EffectsStudio: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-[#f1f5f9]">
-                  1×{activeFramesCount} {isCalloutMode ? 'Callout' : 'Board Effect'} Strip — {activeName}
-                  {!isCalloutMode ? ` (${direction})` : ''}
+                  1×{activeFramesCount}{' '}
+                  {isCalloutMode ? 'Callout' : isStatusMode ? 'Status Overlay' : 'Board Effect'} Strip —{' '}
+                  {activeName}
+                  {isBoardMode ? ` (${direction})` : ''}
                 </h2>
                 <p className="text-xs text-[#94a3b8]">
                   {activeFramesCount} frames × {activeCellW}×{activeCellH}px · {fullSheet.width}×{fullSheet.height}px native
@@ -1885,7 +2344,7 @@ export const EffectsStudio: React.FC = () => {
                   onClick={() =>
                     downloadCanvasPng(
                       fullSheet,
-                      `${activeId}_${isCalloutMode ? '' : `${direction}_`}${activeFramesCount}f_1x.png`,
+                      `${activeId}_${isBoardMode ? `${direction}_` : ''}${activeFramesCount}f_1x.png`,
                       1
                     )
                   }
@@ -1898,7 +2357,7 @@ export const EffectsStudio: React.FC = () => {
                   onClick={() =>
                     downloadCanvasPng(
                       fullSheet,
-                      `${activeId}_${isCalloutMode ? '' : `${direction}_`}${activeFramesCount}f_4x.png`,
+                      `${activeId}_${isBoardMode ? `${direction}_` : ''}${activeFramesCount}f_4x.png`,
                       4
                     )
                   }
@@ -1915,7 +2374,7 @@ export const EffectsStudio: React.FC = () => {
                 sheet={fullSheet}
                 cellW={activeCellW}
                 cellH={activeCellH}
-                scale={isCalloutMode ? 2.4 : 0.34}
+                scale={isCalloutMode ? 2.4 : isStatusMode ? 0.84 : 0.34}
                 showGrid={showGrid}
                 activeRow={0}
                 activeCol={safeFrame}
@@ -1935,11 +2394,19 @@ export const EffectsStudio: React.FC = () => {
               <h2 className="text-lg font-bold text-[#f1f5f9]">{activeName}</h2>
               <div className="flex items-center gap-2 text-xs text-[#94a3b8]">
                 <span>
-                  {isCalloutMode ? calloutEffect.sourceUnitName : boardEffect.sourceUnitName}
+                  {isCalloutMode
+                    ? calloutEffect.sourceUnitName
+                    : isStatusMode
+                    ? statusEffect.sourceUnitName
+                    : boardEffect.sourceUnitName}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  {isCalloutMode ? calloutEffect.abilityName : boardEffect.abilityName}
+                  {isCalloutMode
+                    ? calloutEffect.abilityName
+                    : isStatusMode
+                    ? statusEffect.abilityName
+                    : boardEffect.abilityName}
                 </span>
               </div>
             </div>
@@ -1948,21 +2415,35 @@ export const EffectsStudio: React.FC = () => {
             <dl className="grid grid-cols-2 gap-2.5 text-xs">
               <div className="bg-[#12161f] border border-[#232a3b] rounded-lg p-3 space-y-0.5">
                 <dt className="text-[#64748b]">
-                  {isCalloutMode ? 'Anchor' : 'AoE Footprint'}
+                  {isCalloutMode ? 'Anchor' : isStatusMode ? 'Layering' : 'AoE Footprint'}
                 </dt>
                 <dd className="text-sm font-mono font-semibold tabular-nums text-amber-400">
-                  {isCalloutMode ? 'Unit Head' : `${boardEffect.hexCount} Hexes`}
+                  {isCalloutMode
+                    ? 'Unit Head'
+                    : isStatusMode
+                    ? 'BG + FG'
+                    : `${boardEffect.hexCount} Hexes`}
                 </dd>
               </div>
               <div className="bg-[#12161f] border border-[#232a3b] rounded-lg p-3 space-y-0.5">
                 <dt className="text-[#64748b]">
-                  {isCalloutMode ? 'Callout Type' : 'Impact Damage'}
+                  {isCalloutMode
+                    ? 'Callout Type'
+                    : isStatusMode
+                    ? 'Status Type'
+                    : 'Impact Damage'}
                 </dt>
                 <dd className="text-sm font-mono font-semibold tabular-nums text-rose-400">
                   {isCalloutMode
                     ? calloutEffect.effectKind === 'taunted'
-                      ? 'Status (!)'
-                      : 'Passive (💢)'
+                      ? 'Taunt (!)'
+                      : calloutEffect.effectKind === 'stunned'
+                      ? 'Stun (💫)'
+                      : 'Angry (💢)'
+                    : isStatusMode
+                    ? statusEffect.effectKind === 'frozen'
+                      ? 'Frozen Ice'
+                      : 'Paralyzed'
                     : boardEffect.damageText}
                 </dd>
               </div>
@@ -1987,14 +2468,25 @@ export const EffectsStudio: React.FC = () => {
                 <span>
                   {isCalloutMode
                     ? calloutEffect.targetDescription
+                    : isStatusMode
+                    ? statusEffect.targetDescription
                     : boardEffect.hexRadiusPattern}
                 </span>
               </div>
               <p className="text-xs text-[#94a3b8] leading-relaxed">
-                {isCalloutMode ? calloutEffect.summary : boardEffect.summary}
+                {isCalloutMode
+                  ? calloutEffect.summary
+                  : isStatusMode
+                  ? statusEffect.summary
+                  : boardEffect.summary}
               </p>
               <p className="text-[11px] font-mono text-[#64748b] pt-1">
-                Trigger: {isCalloutMode ? calloutEffect.trigger : boardEffect.trigger}
+                Trigger:{' '}
+                {isCalloutMode
+                  ? calloutEffect.trigger
+                  : isStatusMode
+                  ? statusEffect.trigger
+                  : boardEffect.trigger}
               </p>
             </div>
 
@@ -2002,14 +2494,23 @@ export const EffectsStudio: React.FC = () => {
             <div className="space-y-2 pt-2 border-t border-[#262e40] text-xs">
               <span className="font-semibold text-[#cbd5e1] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{isCalloutMode ? 'Callout VFX Spec' : 'Board VFX Spec'}</span>
+                <span>
+                  {isCalloutMode
+                    ? 'Callout VFX Spec'
+                    : isStatusMode
+                    ? 'Status Overlay Spec'
+                    : 'Board VFX Spec'}
+                </span>
               </span>
               <ul className="space-y-1 text-[#94a3b8] leading-relaxed">
-                {(isCalloutMode ? calloutEffect.designSpecs : boardEffect.designSpecs).map(
-                  (spec) => (
-                    <li key={spec}>· {spec}</li>
-                  )
-                )}
+                {(isCalloutMode
+                  ? calloutEffect.designSpecs
+                  : isStatusMode
+                  ? statusEffect.designSpecs
+                  : boardEffect.designSpecs
+                ).map((spec) => (
+                  <li key={spec}>· {spec}</li>
+                ))}
               </ul>
             </div>
 
@@ -2025,6 +2526,8 @@ export const EffectsStudio: React.FC = () => {
                   ? 'Packing Effect ZIP...'
                   : isCalloutMode
                   ? 'Export Callout Pack (ZIP)'
+                  : isStatusMode
+                  ? 'Export Status Pack (ZIP)'
                   : 'Export Effect Pack (ZIP)'}
               </span>
             </button>
@@ -2076,6 +2579,40 @@ const EffectRosterRow: React.FC<{
   );
 };
 
+const StatusRosterRow: React.FC<{
+  effect: StatusEffectDef;
+  active: boolean;
+  onSelect: () => void;
+}> = ({ effect, active, onSelect }) => {
+  const thumb = useMemo(() => effect.drawFn(1), [effect]);
+
+  return (
+    <button
+      onClick={onSelect}
+      className={`w-full flex items-center gap-3 p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+        active
+          ? 'bg-[#1f293d] border-emerald-500/60 text-white'
+          : 'bg-[#12161f] border-[#232a3b] text-[#cbd5e1] hover:border-[#384561]'
+      }`}
+    >
+      <div className="w-12 h-12 rounded-md checker-bg border border-[#262e40] flex items-center justify-center shrink-0 overflow-hidden">
+        <DirectCanvas source={thumb} scale={0.44} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold truncate">{effect.name}</span>
+          <span className="text-[11px] font-mono tabular-nums text-sky-400 shrink-0">
+            {effect.effectKind === 'frozen' ? 'ICE' : 'ZAP'}
+          </span>
+        </div>
+        <div className="text-[11px] text-[#64748b] truncate">
+          {effect.sourceUnitName} · {effect.abilityName}
+        </div>
+      </div>
+    </button>
+  );
+};
+
 const CalloutRosterRow: React.FC<{
   effect: CalloutEffectDef;
   active: boolean;
@@ -2099,7 +2636,11 @@ const CalloutRosterRow: React.FC<{
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold truncate">{effect.name}</span>
           <span className="text-[11px] font-mono tabular-nums text-rose-400 shrink-0">
-            {effect.effectKind === 'taunted' ? '(!)' : '(💢)'}
+            {effect.effectKind === 'taunted'
+              ? '(!)'
+              : effect.effectKind === 'stunned'
+              ? '(💫)'
+              : '(💢)'}
           </span>
         </div>
         <div className="text-[11px] text-[#64748b] truncate">

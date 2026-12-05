@@ -74,6 +74,12 @@ interface E403Pose {
   rockTilt?: number;
   /** Forward rolling pitch in radians when rolling in Defense ball mode */
   rollSpin?: number;
+  /** Full 360-degree directional ball roll during shielded move */
+  fullRoll?: boolean;
+  /** True 8-way direction for 3D rolling sphere seams */
+  rollDir?: Direction8;
+  /** Use red super activation glow/circle instead of teal */
+  redSuperGlow?: boolean;
   /** Unshielded petal poke forward (-0.6 windup .. +1.2 thrust) and lift (0..1) */
   pokeAmt?: number;
   pokeLift?: number;
@@ -173,16 +179,19 @@ export function drawE403Directional(
     }
   } else if (state === 'move') {
     if (hasShield) {
-      // Shielded Move: stays in Defense Mode and rolls cleanly across the hex!
-      const rollOffs = [-2.2, -1.2, 0, 1.3, 2.3, 2.5, 1.5, 0.4];
-      const rollSpins = [-0.25, 0.15, 0.6, 1.0, 1.25, 0.7, 0.25, 0];
-      offX = rollOffs[frame];
-      offY = frame === 2 || frame === 3 ? -0.35 : 0.15;
+      // Shielded Move: stays in Defense ball mode and performs a full 360-degree directional roll!
+      const rollHopY = [0.15, -0.05, -0.4, -0.3, 0.15, 0.25, -0.2, 0.0];
+      const rollLeanX = [-0.8, -0.3, 0.3, 0.8, 0.9, 0.4, -0.2, -0.6];
+      offX = rollLeanX[frame];
+      offY = rollHopY[frame];
       pose.openness = 0;
-      pose.rollSpin = rollSpins[frame];
-      pose.tealPulse = 0.6;
-      pose.eyeBright = 1.25;
-      shadowRx = 8.5;
+      pose.rollSpin = (frame / 8) * Math.PI * 2;
+      pose.fullRoll = true;
+      pose.rollDir = dir;
+      pose.squash = frame === 4 || frame === 5;
+      pose.tealPulse = 0.65;
+      pose.eyeBright = 1.3;
+      shadowRx = frame === 2 || frame === 3 ? 7.8 : 8.7;
     } else {
       // {HOP FLAVOR}: petal-legs crouch, snap together closed in mid-air (T-visor forward), land heavy + dust, re-open
       if (frame === 0) {
@@ -446,7 +455,8 @@ export function drawE403Directional(
       shadowRx = 8.4;
     }
   } else if (state === 'super') {
-    // {SUPER} Aegis Barrier (12 frames)
+    // {SUPER} Aegis Barrier (12 frames) — all red circle & crimson barrier energy
+    pose.redSuperGlow = true;
     if (frame === 0) {
       offY = 0.35;
       pose.openness = hasShield ? 0 : 0.24;
@@ -833,17 +843,18 @@ export function drawE403Directional(
     }
   }
 
-  // SUPER VFX (12-frame Aegis Barrier)
+  // SUPER VFX (12-frame Aegis Barrier — all red circle activation & crimson barrier bubble)
   if (state === 'super') {
     const ballCy = BASE_CY + dy + 0.6;
     if (frame >= 2 && frame <= 5) {
       const pulseR = frame === 2 ? 9.4 : frame === 3 ? 11.2 : frame === 4 ? 12.4 : 11.4;
-      const pulseCol: ColorRGBA = frame === 4 ? [94, 234, 212, 190] : [20, 184, 166, 150];
-      bgFx.ring(cx, ballCy, pulseR, pulseR - 0.7, 1.3, pulseCol, true);
+      const pulseCol: ColorRGBA = frame === 4 ? p.alarmRedBright : p.alarmRedMid;
+      bgFx.ring(cx, ballCy, pulseR, pulseR - 0.7, 1.35, pulseCol, true);
+      bgFx.ring(cx, ballCy, Math.max(7.5, pulseR - 1.5), Math.max(7.0, pulseR - 2.1), 0.9, p.alarmRedOuter, true);
       if (frame >= 3) {
-        fx.set(cx - 8.8, ballCy - 2.8, p.tealCore);
-        fx.set(cx + 8.8, ballCy - 2.8, p.tealCore);
-        fx.set(cx, ballCy - 9.4, p.tealBright);
+        fx.set(cx - 8.8, ballCy - 2.8, p.alarmRedBright);
+        fx.set(cx + 8.8, ballCy - 2.8, p.alarmRedBright);
+        fx.set(cx, ballCy - 9.4, p.alarmRedMid);
       }
     } else if (frame >= 6) {
       drawRedBarrierBubble(fx, cx, ballCy, 12.8, 12.2, frame);
@@ -861,6 +872,18 @@ export function drawE403Directional(
     const gy = Math.max(1.5, BASE_CY + dy - 10.8);
     fx.line(gx, gy, gx, gy + 2, p.surpriseGold);
     fx.set(gx, gy + 3, p.surpriseGold);
+  }
+
+  // Rolling trail dust when moving in ball mode (hasShield)
+  if (hasShield && state === 'move') {
+    const trailX = cx - dirForwardX * 7.8;
+    const trailY = GROUND_Y - 0.8 - dirForwardY * 2.4;
+    if (frame % 2 === 1) {
+      fx.ellipse(trailX, trailY, 2.3, 1.15, p.dustLit, true);
+      fx.set(trailX - dirForwardX * 2.2, trailY - 1.2, p.dustMid);
+    } else {
+      fx.ellipse(trailX - dirForwardX * 0.8, trailY - 0.3, 1.6, 0.85, p.dustMid, true);
+    }
   }
 
   // MOVE (frame 5-6, heavy thud when hopping) & DROP (frame 3-4) landing dust puffs
@@ -1044,17 +1067,20 @@ function drawE403Body(
   const bx = cx + (opts.shiftX ?? 0) + (opts.dangling ? opts.dangleSway ?? 0 : 0);
 
   const edgeAlpha = bodyGlow > 0.25 ? Math.min(245, Math.round(120 + bodyGlow * 125)) : Math.round(32 + tealPulse * 58);
-  const padEdgeCol: ColorRGBA =
-    bodyGlow > 0.65
-      ? [180, 255, 250, edgeAlpha]
-      : [45, 212, 191, edgeAlpha];
+  const padEdgeCol: ColorRGBA = opts.redSuperGlow
+    ? bodyGlow > 0.65
+      ? [254, 202, 202, edgeAlpha]
+      : [239, 68, 68, edgeAlpha]
+    : bodyGlow > 0.65
+    ? [180, 255, 250, edgeAlpha]
+    : [45, 212, 191, edgeAlpha];
 
   // ============================================================================
   // CASE 1: CLOSED DEFENSE FORMATION (open <= 0.08)
   // Smooth chunky armored ball/dome resting low on the ground, NO gaps, NO legs visible,
   // CONSISTENT continuous #0a131a black structural petal seam lines + crown collar,
   // ONLY a T-shaped visor hole in front revealing #16142A void + 2 teal eye-lights.
-  // Supports rolling pitch (`rollSpin`) when rolling to bump opponents while shielded!
+  // Supports full 360-degree rolling sphere rotation (`fullRoll`) during shielded move!
   // ============================================================================
   if (open <= 0.08) {
     const shellW = 8.4 + (opts.squash ? 0.35 : 0);
@@ -1063,7 +1089,14 @@ function drawE403Body(
     const tiltX = rock * (base === 'E' ? 0.75 : base === 'W' ? -0.75 : 0.32 * fSign);
 
     if (bodyGlow > 0.25) {
-      fg.ellipse(bx + tiltX, shellCy, shellW + 0.55, shellH + 0.45, bodyGlow > 0.7 ? p.tealCore : p.tealLit);
+      const auraCol = opts.redSuperGlow
+        ? bodyGlow > 0.7
+          ? p.alarmRedBright
+          : p.alarmRedMid
+        : bodyGlow > 0.7
+        ? p.tealCore
+        : p.tealLit;
+      fg.ellipse(bx + tiltX, shellCy, shellW + 0.55, shellH + 0.45, auraCol);
     }
 
     // Main chunky armored dome resting low on ground
@@ -1072,6 +1105,115 @@ function drawE403Body(
     fg.ellipse(bx + tiltX, shellCy - 0.5, shellW - 0.65, shellH - 0.7, bodyGlow > 0.6 ? p.shellHi : p.shellMid);
     fg.ellipse(bx + tiltX, shellCy - 2.2, shellW * 0.72, shellH * 0.48, p.shellLit);
     fg.ellipse(bx + tiltX, shellCy - 3.7, shellW * 0.48, shellH * 0.28, p.shellHi);
+
+    if (opts.fullRoll) {
+      // Full 3D sphere roll around the horizontal ground axle perpendicular to travel direction
+      const rollRad = (DIRECTION_MAP[opts.rollDir ?? 'SE'].degrees * Math.PI) / 180;
+      const hx = Math.cos(rollRad);
+      const hz = Math.sin(rollRad);
+      const phi = rollSpin;
+      const cosP = Math.cos(phi);
+      const sinP = Math.sin(phi);
+
+      const rotateSpherePt = (px: number, py: number, pz: number) => {
+        const s = px * hx + pz * hz;
+        const lat = -px * hz + pz * hx;
+        const s2 = s * cosP - py * sinP;
+        const y2 = s * sinP + py * cosP;
+        return {
+          x: s2 * hx - lat * hz,
+          y: y2,
+          z: s2 * hz + lat * hx,
+        };
+      };
+
+      const drawSeamRing = (pts: Array<[number, number, number]>) => {
+        let prev: { x: number; y: number; z: number } | null = null;
+        for (const [px, py, pz] of pts) {
+          const r = rotateSpherePt(px, py, pz);
+          if (prev && r.z > -0.08 && prev.z > -0.08) {
+            fg.line(
+              bx + tiltX + prev.x * shellW,
+              shellCy + prev.y * shellH,
+              bx + tiltX + r.x * shellW,
+              shellCy + r.y * shellH,
+              p.seamDark
+            );
+          }
+          prev = r;
+        }
+      };
+
+      // Equatorial mid-body belt + 2 orthogonal meridian petal seam rings rotating on sphere
+      const eqPts: Array<[number, number, number]> = [];
+      const m1Pts: Array<[number, number, number]> = [];
+      const m2Pts: Array<[number, number, number]> = [];
+      for (let i = 0; i <= 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        eqPts.push([ca, 0.04, sa]);
+        m1Pts.push([0, sa, ca]);
+        m2Pts.push([ca * 0.866, sa, ca * 0.5]);
+      }
+      drawSeamRing(eqPts);
+      drawSeamRing(m1Pts);
+      drawSeamRing(m2Pts);
+
+      // Rotating Crown Hinge Cap
+      const crownPt = rotateSpherePt(0, -0.78, 0.25);
+      if (crownPt.z > -0.15) {
+        const cxCrown = bx + tiltX + crownPt.x * shellW;
+        const cyCrown = shellCy + crownPt.y * shellH;
+        const capRx = Math.max(2.0, 5.4 * Math.sqrt(Math.max(0.18, 1 - crownPt.x * crownPt.x * 0.45)));
+        const capRy = Math.max(1.1, 2.2 * Math.max(0.35, crownPt.z));
+        fg.ellipse(cxCrown, cyCrown, capRx, capRy, p.crownDark);
+        fg.ellipse(cxCrown, cyCrown - 0.1, Math.max(1.5, capRx - 0.4), Math.max(0.8, capRy - 0.3), p.crownMid);
+        if (crownPt.z > 0.32 && base !== 'N' && base !== 'NE') {
+          fg.line(cxCrown - 1.5, cyCrown, cxCrown + 1.5, cyCrown, p.crownHi);
+        }
+      }
+
+      // Rotating T-Visor + Glowing Eyes (tucking cleanly under/behind the ball as it rolls over!)
+      const frontBase: [number, number, number] =
+        base === 'S'
+          ? [0, 0.08, 0.99]
+          : base === 'SE'
+          ? [0.3 * fSign, 0.08, 0.95]
+          : base === 'E'
+          ? [0.62, 0.08, 0.78]
+          : base === 'W'
+          ? [-0.62, 0.08, 0.78]
+          : base === 'NE'
+          ? [0.62 * fSign, 0.08, -0.78]
+          : [0, 0.08, -0.99];
+      const visorPt = rotateSpherePt(frontBase[0], frontBase[1], frontBase[2]);
+      if (visorPt.z > 0.22 && visorPt.y < 0.74 && visorPt.y > -0.78) {
+        const vCx = bx + tiltX + visorPt.x * (shellW * 0.88);
+        const vCy = shellCy + visorPt.y * (shellH * 0.86);
+        const vx = fg.sx(vCx);
+        const vy = fg.sy(vCy);
+        const barW = Math.max(8, Math.round(17 * visorPt.z));
+        const barH = Math.max(3, Math.round(4 * Math.sqrt(visorPt.z)));
+        g.rect(vx - Math.floor(barW / 2) - 1, vy - 2, barW + 2, barH + 2, p.seamDark);
+        g.rect(vx - 2, vy + 1, 5, 5, p.seamDark);
+        g.rect(vx - Math.floor(barW / 2), vy - 1, barW, barH, p.voidCore);
+        g.rect(vx - 1, vy + 1, 3, 4, p.voidCore);
+
+        const tones = getEyeTones(opts.eyeBright ?? 1.25, false);
+        const eyeSpread = Math.max(2, Math.round(4 * visorPt.z));
+        g.rect(vx - eyeSpread - 1, vy, 2, 2, tones.mid);
+        g.set(vx - eyeSpread, vy, tones.core);
+        g.rect(vx + eyeSpread - 1, vy, 2, 2, tones.mid);
+        g.set(vx + eyeSpread, vy, tones.core);
+      }
+
+      for (let x = -shellW * 0.7; x <= shellW * 0.7; x += 0.4) {
+        const edgeY = shellCy + Math.sqrt(Math.max(0, 1 - (x / shellW) ** 2)) * (shellH * 0.88);
+        fg.blend(bx + tiltX + x, edgeY - 0.35, padEdgeCol);
+      }
+      return;
+    }
 
     // Rolling pitch shifts vertical surface coordinates smoothly along the ball's curvature
     const rollShiftY = Math.sin(rollSpin) * 1.45;
@@ -1130,7 +1272,7 @@ function drawE403Body(
       }
     }
 
-    // Subtle faint teal edge light subtly kissing the bottom padded skirt of the closed shell
+    // Subtle faint edge light subtly kissing the bottom padded skirt of the closed shell
     for (let x = -shellW * 0.7; x <= shellW * 0.7; x += 0.4) {
       const edgeY = shellCy + Math.sqrt(Math.max(0, 1 - (x / shellW) ** 2)) * (shellH * 0.88);
       fg.blend(bx + tiltX + x, edgeY - 0.35, padEdgeCol);
@@ -1304,8 +1446,8 @@ function drawE403Body(
 
   const drawCurvedPetal = (pt: PetalGeom, isBack: boolean) => {
     const baseShade = bodyGlow > 0.55 ? p.shellHi : isBack ? p.shellDark : p.shellMid;
-    const padShade = bodyGlow > 0.55 ? p.tealBright : isBack ? p.shellMid : p.shellLit;
-    const hiShade = bodyGlow > 0.55 ? p.tealCore : isBack ? p.shellLit : p.shellHi;
+    const padShade = bodyGlow > 0.55 ? (opts.redSuperGlow ? p.alarmRedMid : p.tealBright) : isBack ? p.shellMid : p.shellLit;
+    const hiShade = bodyGlow > 0.55 ? (opts.redSuperGlow ? p.alarmRedBright : p.tealCore) : isBack ? p.shellLit : p.shellHi;
 
     const steps = 36;
     for (let s = 0; s <= steps; s++) {
@@ -1352,7 +1494,7 @@ function drawE403Body(
     const qy = 0.25 * pt.hingeY + 0.5 * pt.midY + 0.25 * pt.tipY;
     fg.line(qx - 1.3, qy, qx + 1.3, qy, p.seamDark);
 
-    // Faint teal edge light subtly kissing the inner pad edge
+    // Faint edge light subtly kissing the inner pad edge
     if (!isBack) {
       for (let t = 0.22; t <= 0.86; t += 0.08) {
         if (pt.frontNotchDir !== 0 && t >= 0.24 && t <= 0.5) continue;
@@ -1373,7 +1515,7 @@ function drawE403Body(
 
   // 2. Hollow #16142A dark navy-black orb core suspended cleanly above the ground
   if (bodyGlow > 0.25) {
-    fg.ellipse(bx, coreCy, coreRx + 0.45, coreRy + 0.45, p.tealLit);
+    fg.ellipse(bx, coreCy, coreRx + 0.45, coreRy + 0.45, opts.redSuperGlow ? p.alarmRedMid : p.tealLit);
   }
   fg.ellipse(bx, coreCy, coreRx, coreRy, p.shellDeep);
   fg.ellipse(bx, coreCy + 0.15, coreRx - 0.55, coreRy - 0.55, p.voidRim);
