@@ -23,8 +23,11 @@ import {
   getUnitAnimFrameCount,
 } from '../engine/directionalSprites';
 import { getAssassinStealthAuraSprite } from '../engine/assassinSprites';
+import { getArcherSuperBowTipOffset } from '../engine/archerSprites';
 import { getExeVanishGhostSprite } from '../engine/exeSprites';
 import { drawStandaloneMachineUfo } from '../engine/machineUfo';
+import { drawRzrBodyMask } from '../engine/rzrSprites';
+import { getZ4pSuperTipOffset } from '../engine/z4pSprites';
 import {
   drawArcherRapidWispSprites,
   drawBarbarianRageFlameSprites,
@@ -40,7 +43,10 @@ import {
   drawGlacierImpactBoardEffect,
   drawRzrSawstormBoardEffect,
   drawStriderPlasmaVolleyBoardEffect,
+  drawZ4pChainLightningBoardEffect,
+  drawZ4pThunderSignalBoardEffect,
   getFireballSpreadHexes,
+  maskBoardEffectBehindBody,
 } from '../engine/boardEffects';
 import {
   CALLOUT_TIP_ANCHOR,
@@ -160,6 +166,11 @@ interface CombatUnit extends PlacedUnit {
   exeOriginHex: HexCoord | null;
   exeAttackTargetUid: string | null;
   exeHitDone: boolean;
+  z4pBolt1Pending: boolean;
+  z4pBolt2Pending: boolean;
+  z4pTargetUid: string | null;
+  z4pThunderPending: boolean;
+  z4pThunderTargetUid: string | null;
   alive: boolean;
 }
 
@@ -185,6 +196,7 @@ interface RangedProjectile {
   isArrow?: boolean;
   isPlasmaLaser?: boolean;
   isFireBolt?: boolean;
+  isLightningBolt?: boolean;
   piercing?: boolean;
   team?: 'player' | 'enemy';
   hitUids?: string[];
@@ -220,7 +232,7 @@ interface HexPulseWave {
 }
 
 interface BoardEffectInstance {
-  kind: 'fireball' | 'glacier' | 'exe_bsod';
+  kind: 'fireball' | 'glacier' | 'exe_bsod' | 'chain_lightning';
   x: number;
   y: number;
   dir: Direction8;
@@ -470,6 +482,11 @@ export const HexAutobattler: React.FC = () => {
         exeOriginHex: null,
         exeAttackTargetUid: null,
         exeHitDone: false,
+        z4pBolt1Pending: false,
+        z4pBolt2Pending: false,
+        z4pTargetUid: null,
+        z4pThunderPending: false,
+        z4pThunderTargetUid: null,
         alive: true,
       };
     };
@@ -1390,6 +1407,106 @@ export const HexAutobattler: React.FC = () => {
           }
         }
 
+        // Z4P alternating twin-drone lightning attacks (frames 2 & 4) + Thunder Signal super strike (frame 5)
+        if (u.def.id === 'z4p') {
+          if (u.animState === 'attack' && (u.z4pBolt1Pending || u.z4pBolt2Pending)) {
+            const fireDroneBolt = (sideSign: 1 | -1) => {
+              const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
+              const tgt =
+                foes.find((f) => f.uid === u.z4pTargetUid) ??
+                (foes.length > 0 ? foes[0] : undefined);
+              if (!tgt || !tgt.alive) return;
+              const ox0 = u.visualX;
+              const oy0 = u.visualY - 8;
+              const dxZ = tgt.visualX - ox0;
+              const dyZ = tgt.visualY - 4 - oy0;
+              const distZ = Math.hypot(dxZ, dyZ) || 1;
+              const uxZ = dxZ / distZ;
+              const uyZ = dyZ / distZ;
+              const ox = ox0 + (-uyZ * 5.5) * sideSign;
+              const oy = oy0 + (uxZ * 5.5) * sideSign;
+              const spd = 415;
+              projectilesRef.current.push({
+                x: ox + uxZ * 9,
+                y: oy + uyZ * 9,
+                startX: ox,
+                startY: oy,
+                vx: uxZ * spd,
+                vy: uyZ * spd,
+                targetUid: tgt.uid,
+                dmg: Math.round(u.def.attackDmg * 0.55),
+                life: 1.5,
+                color: '#93c5fd',
+                isLightningBolt: true,
+                team: u.team,
+              });
+              for (let k = 0; k < 4; k++) {
+                wispsRef.current.push({
+                  x: ox + (Math.random() - 0.5) * 6,
+                  y: oy + (Math.random() - 0.5) * 6,
+                  vx: uxZ * (26 + Math.random() * 18) + (Math.random() - 0.5) * 20,
+                  vy: uyZ * (18 + Math.random() * 14) - 8,
+                  size: 2.2,
+                  life: 0.25,
+                  maxLife: 0.25,
+                  color: k % 2 === 0 ? '#ffffff' : '#3b82f6',
+                });
+              }
+            };
+            if (u.animFrame >= 2 && u.z4pBolt1Pending) {
+              u.z4pBolt1Pending = false;
+              fireDroneBolt(-1);
+            }
+            if (u.animFrame >= 4 && u.z4pBolt2Pending) {
+              u.z4pBolt2Pending = false;
+              fireDroneBolt(1);
+            }
+          }
+          if (u.animState === 'super' && u.animFrame >= 5 && u.z4pThunderPending) {
+            u.z4pThunderPending = false;
+            const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
+            const tgt =
+              foes.find((f) => f.uid === u.z4pThunderTargetUid) ??
+              (foes.length > 0 ? foes[0] : undefined);
+            if (tgt && tgt.alive) {
+              u.facing = getHexFacingDirection(u.hex, tgt.hex, HEX_RADIUS);
+              const dirRad = (DIRECTION_MAP[u.facing].degrees * Math.PI) / 180;
+              for (const opp of foes) {
+                if (!opp.alive) continue;
+                const distHex = hexDistance(u.hex, opp.hex);
+                if (distHex > 4.5) continue;
+                const angToOpp = Math.atan2(opp.visualY - u.visualY, opp.visualX - u.visualX);
+                let angDiff = (angToOpp - dirRad) % (Math.PI * 2);
+                if (angDiff > Math.PI) angDiff -= Math.PI * 2;
+                if (angDiff < -Math.PI) angDiff += Math.PI * 2;
+                if (Math.abs(angDiff) <= 0.36 || opp.uid === tgt.uid) {
+                  applyDamage(opp, 135, u, { isRanged: true });
+                  for (let k = 0; k < 6; k++) {
+                    const ang = (k / 6) * Math.PI * 2;
+                    wispsRef.current.push({
+                      x: opp.visualX + Math.cos(ang) * 7,
+                      y: opp.visualY - 6 + Math.sin(ang) * 5,
+                      vx: Math.cos(ang) * 40,
+                      vy: Math.sin(ang) * 24 - 10,
+                      size: k % 2 === 0 ? 2.8 : 2.1,
+                      life: 0.34,
+                      maxLife: 0.34,
+                      color: k % 2 === 0 ? '#ffffff' : '#60a5fa',
+                    });
+                  }
+                }
+              }
+              floatersRef.current.push({
+                x: u.visualX,
+                y: u.visualY - 36,
+                text: 'THUNDER SIGNAL!',
+                color: '#93c5fd',
+                life: 0.95,
+              });
+            }
+          }
+        }
+
         // Smooth visual movement between hexes + .exe vanish-appear-backflip strike path
         const prevX = u.visualX;
         const prevY = u.visualY;
@@ -1611,6 +1728,9 @@ export const HexAutobattler: React.FC = () => {
               } else if (u.def.id === 'mage') {
                 u.glacialNovaPending = true;
                 u.glacialNovaTargetUid = nearest.uid;
+              } else if (u.def.id === 'z4p') {
+                u.z4pThunderPending = true;
+                u.z4pThunderTargetUid = nearest.uid;
               } else {
                 // SUPER: Hoists & charges buckler (frames 0-5), slams ground at frame 6 -> outward hex pulse & Barrier Bubble
                 u.aegisSlamPending = true;
@@ -1627,6 +1747,10 @@ export const HexAutobattler: React.FC = () => {
               } else if (u.def.id === 'mage') {
                 u.fireBoltPending = true;
                 u.fireBoltTargetUid = nearest.uid;
+              } else if (u.def.id === 'z4p') {
+                u.z4pBolt1Pending = true;
+                u.z4pBolt2Pending = true;
+                u.z4pTargetUid = nearest.uid;
               } else if (u.def.id === 'exe') {
                 u.exeOriginHex = { ...u.hex };
                 u.exeAttackTargetUid = nearest.uid;
@@ -1755,6 +1879,39 @@ export const HexAutobattler: React.FC = () => {
                     y: opp.visualY - 24,
                     text: 'CASCADE!',
                     color: '#fb923c',
+                    life: 0.65,
+                  });
+                }
+              }
+            }
+            // Z4P passive (Chain Lightning Tier 1): electric arcs jump to nearby enemies
+            if (pr.isLightningBolt && pr.team) {
+              const travelDir = vectorToDirection8(pr.vx, pr.vy);
+              const tgtAnchor = hexToPixel(tgt.hex, HEX_RADIUS, BOARD_ORIGIN);
+              boardEffectsRef.current.push({
+                kind: 'chain_lightning',
+                x: tgtAnchor.x,
+                y: tgtAnchor.y,
+                dir: travelDir,
+                tier: 1,
+                frame: 0,
+                timer: 0,
+              });
+              const spreadHexes = getFireballSpreadHexes(tgt.hex, travelDir, 1);
+              const chainDmg = Math.round(pr.dmg * 0.68);
+              for (const opp of units) {
+                if (!opp.alive || opp.team === pr.team || opp.uid === tgt.uid) continue;
+                if (spreadHexes.some((sh) => hexEquals(opp.hex, sh))) {
+                  applyDamage(opp, chainDmg, undefined, {
+                    isRanged: true,
+                    originX: tgt.visualX,
+                    originY: tgt.visualY,
+                  });
+                  floatersRef.current.push({
+                    x: opp.visualX,
+                    y: opp.visualY - 24,
+                    text: 'CHAIN!',
+                    color: '#93c5fd',
                     life: 0.65,
                   });
                 }
@@ -2077,6 +2234,11 @@ export const HexAutobattler: React.FC = () => {
                     exeOriginHex: null,
                     exeAttackTargetUid: null,
                     exeHitDone: false,
+                    z4pBolt1Pending: false,
+                    z4pBolt2Pending: false,
+                    z4pTargetUid: null,
+                    z4pThunderPending: false,
+                    z4pThunderTargetUid: null,
                     alive: true,
                   };
                 })
@@ -2366,6 +2528,8 @@ export const HexAutobattler: React.FC = () => {
             const effCanvas =
               eff.kind === 'exe_bsod'
                 ? drawExeCyberSlashBoardEffect(eff.frame, eff.dir)
+                : eff.kind === 'chain_lightning'
+                ? drawZ4pChainLightningBoardEffect(eff.frame, eff.dir, eff.tier === 2 ? 2 : 1)
                 : eff.kind === 'glacier'
                 ? drawGlacierImpactBoardEffect(
                     eff.frame,
@@ -2412,15 +2576,29 @@ export const HexAutobattler: React.FC = () => {
                 effSize
               );
             } else if (u.alive && u.def.id === 'rzr' && u.animState === 'super') {
-              const effCanvas = drawRzrSawstormBoardEffect(u.animFrame, u.facing);
-              ctx.imageSmoothingEnabled = false;
-              ctx.drawImage(
-                effCanvas,
-                Math.round(u.visualX - effSize / 2),
-                Math.round(u.visualY - effSize / 2),
+              const rawEffCanvas = drawRzrSawstormBoardEffect(u.animFrame, u.facing);
+              const bodyMask = drawRzrBodyMask(u.facing, u.animState, u.animFrame);
+              const unitScale = 0.62;
+              const dw = Math.round(bodyMask.width * unitScale);
+              const dh = Math.round(bodyMask.height * unitScale);
+              const bodyDrawX = Math.round(u.visualX - dw / 2);
+              const bodyDrawY = Math.round(u.visualY - dh * 0.65);
+              const effDrawX = Math.round(u.visualX - effSize / 2);
+              const effDrawY = Math.round(u.visualY - effSize / 2);
+              const effCanvas = maskBoardEffectBehindBody(
+                rawEffCanvas,
+                bodyMask,
+                effDrawX,
+                effDrawY,
                 effSize,
-                effSize
+                effSize,
+                bodyDrawX,
+                bodyDrawY,
+                dw,
+                dh
               );
+              ctx.imageSmoothingEnabled = false;
+              ctx.drawImage(effCanvas, effDrawX, effDrawY, effSize, effSize);
             } else if (
               u.alive &&
               u.def.id === 'assassin' &&
@@ -2464,12 +2642,34 @@ export const HexAutobattler: React.FC = () => {
             ) {
               const volleyEffSize = Math.round(HEX_RADIUS * 6.4);
               const dirRad = (DIRECTION_MAP[u.facing].degrees * Math.PI) / 180;
-              const effX = u.visualX + Math.cos(dirRad) * HEX_RADIUS * 2.8;
-              const effY = u.visualY + Math.sin(dirRad) * HEX_RADIUS * 2.8;
+              let effX = u.visualX + Math.cos(dirRad) * HEX_RADIUS * 2.8;
+              let effY = u.visualY + Math.sin(dirRad) * HEX_RADIUS * 2.8;
+              if (u.def.id === 'archer') {
+                const bowOff = getArcherSuperBowTipOffset(u.facing, u.animFrame, 0.62, 0.65);
+                const bpShift = 23.5 * (volleyEffSize / BOARD_EFFECT_BLUEPRINT);
+                effX = u.visualX + bowOff.dxPx + Math.cos(dirRad) * bpShift;
+                effY = u.visualY + bowOff.dyPx + Math.sin(dirRad) * bpShift;
+              }
               const effCanvas =
                 u.def.id === 'strider'
                   ? drawStriderPlasmaVolleyBoardEffect(u.animFrame, u.facing, 1)
                   : drawArcherLightningArrowsBoardEffect(u.animFrame, u.facing, 1);
+              ctx.imageSmoothingEnabled = false;
+              ctx.drawImage(
+                effCanvas,
+                Math.round(effX - volleyEffSize / 2),
+                Math.round(effY - volleyEffSize / 2),
+                volleyEffSize,
+                volleyEffSize
+              );
+            } else if (u.alive && u.def.id === 'z4p' && u.animState === 'super') {
+              const volleyEffSize = Math.round(HEX_RADIUS * 6.4);
+              const dirRad = (DIRECTION_MAP[u.facing].degrees * Math.PI) / 180;
+              const tipOff = getZ4pSuperTipOffset(u.facing, u.animFrame, 0.62, 0.65);
+              const bpToPx = volleyEffSize / BOARD_EFFECT_BLUEPRINT;
+              const effX = u.visualX + tipOff.dxPx + Math.cos(dirRad) * 23.2 * bpToPx;
+              const effY = u.visualY + tipOff.dyPx + (Math.sin(dirRad) * 23.2 + 3.6) * bpToPx;
+              const effCanvas = drawZ4pThunderSignalBoardEffect(u.animFrame, u.facing, 1);
               ctx.imageSmoothingEnabled = false;
               ctx.drawImage(
                 effCanvas,
@@ -2614,6 +2814,46 @@ export const HexAutobattler: React.FC = () => {
               ctx.fillStyle = '#fef08a';
               ctx.beginPath();
               ctx.arc(pr.x, pr.y, 2.9, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (pr.isLightningBolt) {
+              const zapTx = pr.x - ux * 16;
+              const zapTy = pr.y - uy * 16;
+              const mx1 = zapTx + ux * 5.2 + px * 2.4;
+              const my1 = zapTy + uy * 5.2 + py * 2.4;
+              const mx2 = zapTx + ux * 10.6 - px * 2.2;
+              const my2 = zapTy + uy * 10.6 - py * 2.2;
+
+              ctx.strokeStyle = 'rgba(59, 130, 246, 0.58)';
+              ctx.lineWidth = 5.4;
+              ctx.lineCap = 'round';
+              ctx.lineJoin = 'round';
+              ctx.beginPath();
+              ctx.moveTo(zapTx, zapTy);
+              ctx.lineTo(mx1, my1);
+              ctx.lineTo(mx2, my2);
+              ctx.lineTo(pr.x, pr.y);
+              ctx.stroke();
+
+              ctx.strokeStyle = '#93c5fd';
+              ctx.lineWidth = 2.6;
+              ctx.beginPath();
+              ctx.moveTo(zapTx, zapTy);
+              ctx.lineTo(mx1, my1);
+              ctx.lineTo(mx2, my2);
+              ctx.lineTo(pr.x, pr.y);
+              ctx.stroke();
+
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.moveTo(mx1, my1);
+              ctx.lineTo(mx2, my2);
+              ctx.lineTo(pr.x, pr.y);
+              ctx.stroke();
+
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.arc(pr.x, pr.y, 2.4, 0, Math.PI * 2);
               ctx.fill();
             } else {
               ctx.strokeStyle = pr.color;

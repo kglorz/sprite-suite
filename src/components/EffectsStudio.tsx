@@ -18,6 +18,9 @@ import {
 } from 'lucide-react';
 import { DIRECTIONS_8, DIRECTION_MAP, Direction8 } from '../engine/directions';
 import { BATTLER_UNITS, UnitDef } from '../engine/directionalSprites';
+import { getArcherSuperBowTipOffset } from '../engine/archerSprites';
+import { getZ4pSuperTipOffset } from '../engine/z4pSprites';
+import { drawRzrBodyMask } from '../engine/rzrSprites';
 import {
   BOARD_EFFECTS,
   BOARD_EFFECT_BLUEPRINT,
@@ -26,6 +29,7 @@ import {
   drawFrozenZoneBoardEffect,
   drawGlacierImpactBoardEffect,
   makeBoardEffectSheet,
+  maskBoardEffectBehindBody,
 } from '../engine/boardEffects';
 import {
   CALLOUT_EFFECTS,
@@ -487,7 +491,9 @@ export const EffectsStudio: React.FC = () => {
     const isPortalSlash = isShadowSlash || isExeCyberSlash;
     const isLightningArrows = effect.effectKind === 'lightning_arrows';
     const isPlasmaBeams = effect.effectKind === 'plasma_beams';
-    const isBeamOrArrowVolley = isLightningArrows || isPlasmaBeams;
+    const isChainLightning = effect.effectKind === 'chain_lightning';
+    const isThunderSignal = effect.effectKind === 'thunder_signal';
+    const isBeamOrArrowVolley = isLightningArrows || isPlasmaBeams || isThunderSignal;
     const mageHex = isTargetAnchor && !isPortalSlash ? getCasterHexForDirection(direction) : null;
     const mageKey = mageHex ? hexKey(mageHex) : '';
     const shadowPair = isPortalSlash ? getShadowSlashPairForDirection(direction) : null;
@@ -547,7 +553,7 @@ export const EffectsStudio: React.FC = () => {
         }
       } else if (isBeamOrArrowVolley) {
         const dFromCaster = mageHex ? hexDistance(mageHex, h) : 2;
-        const hitFrame = 6 + Math.min(2, Math.max(0, dFromCaster - 2));
+        const hitFrame = (isThunderSignal ? 5 : 6) + Math.min(2, Math.max(0, dFromCaster - 2));
         const isSweptNow = safeFrame >= hitFrame && safeFrame <= 9;
         const hitAge = safeFrame >= hitFrame ? safeFrame - hitFrame : -1;
         hexStatuses.set(k, { isAffected: true, hitFrame, isSweptNow, hitAge });
@@ -604,6 +610,16 @@ export const EffectsStudio: React.FC = () => {
               safeFrame >= 6 && safeFrame <= 9
                 ? 'rgba(250, 204, 21, 0.28)'
                 : 'rgba(253, 224, 71, 0.10)';
+          } else if (isThunderSignal) {
+            ctx.fillStyle =
+              safeFrame >= 5 && safeFrame <= 8
+                ? 'rgba(59, 130, 246, 0.28)'
+                : 'rgba(96, 165, 250, 0.12)';
+          } else if (isChainLightning) {
+            ctx.fillStyle =
+              safeFrame <= 3
+                ? 'rgba(59, 130, 246, 0.28)'
+                : 'rgba(96, 165, 250, 0.14)';
           } else if (isGlacier) {
             ctx.fillStyle =
               safeFrame >= 6 || inFrozenZonePhase
@@ -630,6 +646,10 @@ export const EffectsStudio: React.FC = () => {
           ctx.fillStyle = status?.isSweptNow
             ? 'rgba(20, 184, 166, 0.28)'
             : 'rgba(45, 212, 191, 0.10)';
+        } else if (isThunderSignal || isChainLightning) {
+          ctx.fillStyle = status?.isSweptNow
+            ? 'rgba(59, 130, 246, 0.28)'
+            : 'rgba(96, 165, 250, 0.12)';
         } else if (isLightningArrows) {
           ctx.fillStyle = status?.isSweptNow
             ? 'rgba(250, 204, 21, 0.25)'
@@ -669,10 +689,18 @@ export const EffectsStudio: React.FC = () => {
           ? safeFrame >= 6 && safeFrame <= 9
             ? 'rgba(248, 113, 113, 0.92)'
             : 'rgba(192, 132, 252, 0.72)'
+          : isChainLightning
+          ? safeFrame <= 3
+            ? 'rgba(147, 197, 253, 0.96)'
+            : 'rgba(59, 130, 246, 0.56)'
+          : isThunderSignal
+          ? safeFrame >= 5 && safeFrame <= 9
+            ? 'rgba(147, 197, 253, 0.96)'
+            : 'rgba(59, 130, 246, 0.52)'
           : isLightningArrows
-          ? safeFrame >= 6 && safeFrame <= 9
+          ? safeFrame >= 5 && safeFrame <= 9
             ? 'rgba(253, 224, 71, 0.95)'
-            : 'rgba(250, 204, 21, 0.45)'
+            : 'rgba(94, 234, 212, 0.48)'
           : isGlacier
           ? safeFrame >= 6 || inFrozenZonePhase
             ? 'rgba(186, 230, 253, 0.92)'
@@ -695,10 +723,14 @@ export const EffectsStudio: React.FC = () => {
           ? status?.isSweptNow
             ? 'rgba(94, 234, 212, 0.94)'
             : 'rgba(45, 212, 191, 0.45)'
+          : isThunderSignal || isChainLightning
+          ? status?.isSweptNow
+            ? 'rgba(147, 197, 253, 0.95)'
+            : 'rgba(59, 130, 246, 0.5)'
           : isLightningArrows
           ? status?.isSweptNow
             ? 'rgba(253, 224, 71, 0.92)'
-            : 'rgba(250, 204, 21, 0.42)'
+            : 'rgba(94, 234, 212, 0.44)'
           : isGlacier
           ? status?.isSweptNow
             ? 'rgba(125, 211, 252, 0.88)'
@@ -722,10 +754,14 @@ export const EffectsStudio: React.FC = () => {
           ? status?.isSweptNow
             ? 'rgba(204, 251, 241, 0.94)'
             : 'rgba(45, 212, 191, 0.58)'
+          : isThunderSignal || isChainLightning
+          ? status?.isSweptNow
+            ? 'rgba(219, 234, 254, 0.95)'
+            : 'rgba(96, 165, 250, 0.6)'
           : isLightningArrows
           ? status?.isSweptNow
             ? 'rgba(254, 249, 195, 0.92)'
-            : 'rgba(250, 204, 21, 0.55)'
+            : 'rgba(94, 234, 212, 0.55)'
           : isGlacier
           ? status?.isSweptNow
             ? 'rgba(224, 242, 254, 0.88)'
@@ -738,6 +774,10 @@ export const EffectsStudio: React.FC = () => {
         ctx.fillText(
           isPlasmaBeams
             ? 'LASER'
+            : isThunderSignal
+            ? 'SIGNAL'
+            : isChainLightning
+            ? 'CHAIN'
             : isLightningArrows
             ? 'VOLLEY'
             : isGlacier
@@ -841,7 +881,13 @@ export const EffectsStudio: React.FC = () => {
     if (showTargets) {
       // Primary target at (0, 0) for target-anchored skills
       if (isTargetAnchor && (!isBeamOrArrowVolley || (activeTargets['0,0'] ?? true))) {
-        const primaryHitStart = isBeamOrArrowVolley || isExeCyberSlash ? 7 : isGlacier || isShadowSlash ? 6 : 0;
+        const primaryHitStart = isThunderSignal
+          ? 5
+          : isBeamOrArrowVolley || isExeCyberSlash
+          ? 7
+          : isGlacier || isShadowSlash
+          ? 6
+          : 0;
         const primaryHitAge = safeFrame >= primaryHitStart ? safeFrame - primaryHitStart : -1;
         const primaryHitAnim = primaryHitAge >= 0 && primaryHitAge <= 5 && !inFrozenZonePhase;
         const primaryUnit = unitMap['knight'] ?? BATTLER_UNITS[0];
@@ -871,7 +917,13 @@ export const EffectsStudio: React.FC = () => {
           animFrame: primaryHitAnim ? Math.min(7, primaryHitAge + 1) : safeFrame % 8,
           isCaster: false,
           hitAge: inFrozenZonePhase ? -1 : primaryHitAge,
-          dmgText: isBeamOrArrowVolley
+          dmgText: isThunderSignal
+            ? effect.spreadTier === 3
+              ? '-175'
+              : '-135'
+            : isChainLightning
+            ? '-38'
+            : isBeamOrArrowVolley
             ? effect.spreadTier === 3
               ? '-145'
               : '-105'
@@ -880,7 +932,11 @@ export const EffectsStudio: React.FC = () => {
             : isGlacier
             ? '-145'
             : '-58',
-          isSweptNow: isBeamOrArrowVolley
+          isSweptNow: isThunderSignal
+            ? safeFrame >= 5 && safeFrame <= 8
+            : isChainLightning
+            ? safeFrame <= 3
+            : isBeamOrArrowVolley
             ? safeFrame >= 7 && safeFrame <= 9
             : isExeCyberSlash
             ? safeFrame >= 7 && safeFrame <= 9
@@ -938,7 +994,15 @@ export const EffectsStudio: React.FC = () => {
           animFrame: hitAnim ? Math.min(7, hitAge + 1) : safeFrame % 8,
           isCaster: false,
           hitAge,
-          dmgText: isBeamOrArrowVolley
+          dmgText: isThunderSignal
+            ? effect.spreadTier === 3
+              ? '-175'
+              : '-135'
+            : isChainLightning
+            ? effect.spreadTier === 2
+              ? '-34'
+              : '-26'
+            : isBeamOrArrowVolley
             ? effect.spreadTier === 3
               ? '-145'
               : '-105'
@@ -988,21 +1052,21 @@ export const EffectsStudio: React.FC = () => {
       }
     }
 
-    // 3. Firebolt incoming streak on frame 0 for fireball attacks
-    if (effect.effectKind === 'fireball' && showCaster && mageHex && safeFrame === 0) {
+    // 3. Firebolt / Drone lightning bolt incoming streak on frame 0
+    if ((effect.effectKind === 'fireball' || isChainLightning) && showCaster && mageHex && safeFrame === 0) {
       const magePt = hexToPixel(mageHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
       const sx = magePt.x + (BOARD_ORIGIN.x - magePt.x) * 0.35;
       const sy = magePt.y - 10 + (BOARD_ORIGIN.y - 4 - (magePt.y - 10)) * 0.35;
       ctx.save();
-      ctx.strokeStyle = 'rgba(249, 115, 22, 0.65)';
-      ctx.lineWidth = 6;
+      ctx.strokeStyle = isChainLightning ? 'rgba(59, 130, 246, 0.78)' : 'rgba(249, 115, 22, 0.65)';
+      ctx.lineWidth = isChainLightning ? 5 : 6;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(sx, sy);
       ctx.lineTo(BOARD_ORIGIN.x, BOARD_ORIGIN.y - 2);
       ctx.stroke();
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = isChainLightning ? '#ffffff' : '#fef08a';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.moveTo(sx + (BOARD_ORIGIN.x - sx) * 0.4, sy + (BOARD_ORIGIN.y - 2 - sy) * 0.4);
       ctx.lineTo(BOARD_ORIGIN.x, BOARD_ORIGIN.y - 2);
@@ -1033,13 +1097,47 @@ export const EffectsStudio: React.FC = () => {
     if (isBeamOrArrowVolley && mageHex) {
       const casterPt = hexToPixel(mageHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
       const dirRad = (DIRECTION_MAP[direction].degrees * Math.PI) / 180;
-      effectDrawCx = casterPt.x + Math.cos(dirRad) * SHOWCASE_HEX_RADIUS * 2.8;
-      effectDrawCy = casterPt.y + Math.sin(dirRad) * SHOWCASE_HEX_RADIUS * 2.8;
+      if (isLightningArrows) {
+        const bowOff = getArcherSuperBowTipOffset(direction, safeFrame, unitScale, 0.64);
+        const bpShift = 23.5 * (effectDrawSize / BOARD_EFFECT_BLUEPRINT);
+        effectDrawCx = casterPt.x + bowOff.dxPx + Math.cos(dirRad) * bpShift;
+        effectDrawCy = casterPt.y + bowOff.dyPx + Math.sin(dirRad) * bpShift;
+      } else if (isThunderSignal) {
+        const tipOff = getZ4pSuperTipOffset(direction, safeFrame, unitScale, 0.64);
+        const bpToPx = effectDrawSize / BOARD_EFFECT_BLUEPRINT;
+        effectDrawCx = casterPt.x + tipOff.dxPx + Math.cos(dirRad) * 23.2 * bpToPx;
+        effectDrawCy = casterPt.y + tipOff.dyPx + (Math.sin(dirRad) * 23.2 + 3.6) * bpToPx;
+      } else {
+        effectDrawCx = casterPt.x + Math.cos(dirRad) * SHOWCASE_HEX_RADIUS * 2.8;
+        effectDrawCy = casterPt.y + Math.sin(dirRad) * SHOWCASE_HEX_RADIUS * 2.8;
+      }
+    }
+    const rawEffDrawX = Math.round(effectDrawCx - effectDrawSize / 2);
+    const rawEffDrawY = Math.round(effectDrawCy - effectDrawSize / 2);
+    let finalEffectSprite = effectSprite;
+    if (effect.effectKind === 'sawstorm' && showCaster) {
+      const bodyMask = drawRzrBodyMask(direction, 'super', safeFrame);
+      const maskDw = Math.round(bodyMask.width * unitScale);
+      const maskDh = Math.round(bodyMask.height * unitScale);
+      const maskDrawX = Math.round(BOARD_ORIGIN.x - maskDw / 2);
+      const maskDrawY = Math.round(BOARD_ORIGIN.y - maskDh * 0.64);
+      finalEffectSprite = maskBoardEffectBehindBody(
+        effectSprite,
+        bodyMask,
+        rawEffDrawX,
+        rawEffDrawY,
+        effectDrawSize,
+        effectDrawSize,
+        maskDrawX,
+        maskDrawY,
+        maskDw,
+        maskDh
+      );
     }
     ctx.drawImage(
-      effectSprite,
-      Math.round(effectDrawCx - effectDrawSize / 2),
-      Math.round(effectDrawCy - effectDrawSize / 2),
+      finalEffectSprite,
+      rawEffDrawX,
+      rawEffDrawY,
       effectDrawSize,
       effectDrawSize
     );
@@ -1098,21 +1196,38 @@ export const EffectsStudio: React.FC = () => {
       ctx.fillStyle = '#2dd4bf';
       ctx.fillText('PORTAL DIVE...', BOARD_ORIGIN.x, BOARD_ORIGIN.y - 44);
       ctx.restore();
-    } else if (isBeamOrArrowVolley && safeFrame >= 3 && safeFrame <= 5) {
+    } else if (isBeamOrArrowVolley && safeFrame >= 3 && safeFrame <= (isThunderSignal ? 4 : 5)) {
       ctx.save();
       ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
-      const chText = isPlasmaBeams ? 'CHARGING 3 LENS BARRELS...' : 'CHARGING LIGHTNING BOW...';
+      const chText = isThunderSignal
+        ? 'FUSING TESLA TOWER...'
+        : isPlasmaBeams
+        ? 'CHARGING 3 LENS BARRELS...'
+        : 'CHARGING LIGHTNING BOW...';
       ctx.fillStyle = 'rgba(0,0,0,0.75)';
       ctx.fillText(chText, BOARD_ORIGIN.x + 1, BOARD_ORIGIN.y - 43);
-      ctx.fillStyle = isPlasmaBeams ? '#5eead4' : '#fde047';
+      ctx.fillStyle = isPlasmaBeams ? '#5eead4' : isThunderSignal ? '#93c5fd' : '#fde047';
       ctx.fillText(chText, BOARD_ORIGIN.x, BOARD_ORIGIN.y - 44);
       ctx.restore();
     } else if (
-      safeFrame >= (isGlacier || isExeCyberSlash ? 4 : isShadowSlash || isBeamOrArrowVolley ? 6 : 1) &&
+      safeFrame >=
+        (isThunderSignal
+          ? 5
+          : isGlacier || isExeCyberSlash
+          ? 4
+          : isShadowSlash || isBeamOrArrowVolley
+          ? 6
+          : 1) &&
       safeFrame <= 10
     ) {
-      const baseFrame = isGlacier || isExeCyberSlash ? 4 : isShadowSlash || isBeamOrArrowVolley ? 6 : 1;
+      const baseFrame = isThunderSignal
+        ? 5
+        : isGlacier || isExeCyberSlash
+        ? 4
+        : isShadowSlash || isBeamOrArrowVolley
+        ? 6
+        : 1;
       const lift = (safeFrame - baseFrame) * 1.3;
       const callout =
         effect.effectKind === 'whirlwind'
@@ -1123,6 +1238,14 @@ export const EffectsStudio: React.FC = () => {
           ? effect.spreadTier === 3
             ? 'PLASMA OVERLOAD III!'
             : 'TRI-PIERCING VOLLEY!'
+          : effect.effectKind === 'thunder_signal'
+          ? effect.spreadTier === 3
+            ? 'THUNDER SIGNAL III!'
+            : 'THUNDER SIGNAL!'
+          : effect.effectKind === 'chain_lightning'
+          ? effect.spreadTier === 2
+            ? 'CHAIN LIGHTNING II!'
+            : 'CHAIN LIGHTNING!'
           : effect.effectKind === 'lightning_arrows'
           ? effect.spreadTier === 3
             ? 'LIGHTNING STORM!'
@@ -1154,6 +1277,9 @@ export const EffectsStudio: React.FC = () => {
           ? '#f87171'
           : effect.effectKind === 'plasma_beams'
           ? '#5eead4'
+          : effect.effectKind === 'thunder_signal' ||
+            effect.effectKind === 'chain_lightning'
+          ? '#93c5fd'
           : effect.effectKind === 'lightning_arrows'
           ? '#fde047'
           : effect.effectKind === 'cyber_glitch_slash'
@@ -1183,6 +1309,10 @@ export const EffectsStudio: React.FC = () => {
         ? actor.hitAge <= 1
           ? '#ccfbf1'
           : '#2dd4bf'
+        : isThunderSignal || isChainLightning
+        ? actor.hitAge <= 1
+          ? '#eff6ff'
+          : '#60a5fa'
         : isLightningArrows
         ? actor.hitAge <= 1
           ? '#fef9c3'
@@ -1231,7 +1361,8 @@ export const EffectsStudio: React.FC = () => {
       d === 1 ||
       (!isCalloutMode &&
         (boardEffect.effectKind === 'lightning_arrows' ||
-          boardEffect.effectKind === 'plasma_beams') &&
+          boardEffect.effectKind === 'plasma_beams' ||
+          boardEffect.effectKind === 'thunder_signal') &&
         d === 2);
     if (allowClick) {
       const k = hexKey(clicked);
@@ -1623,7 +1754,8 @@ export const EffectsStudio: React.FC = () => {
                   <span>
                     {isCalloutMode
                       ? 'Replay Callout'
-                      : boardEffect.effectKind === 'fireball'
+                      : boardEffect.effectKind === 'fireball' ||
+                        boardEffect.effectKind === 'chain_lightning'
                       ? 'Replay Skill'
                       : 'Replay Super'}
                   </span>

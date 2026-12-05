@@ -1,22 +1,24 @@
 /**
  * Procedural 8-Directional `==>` (Plasma Laser Strider) Sprite Engine (Machines Faction · Ranger)
- * Anatomy:
- * - Tall, long-legged strider (6 slender multi-jointed heron/tripod angled legs with articulated feet)
- * - Long horizontal body that IS the laser gun: sleek chevron/arrow-shaped (`==>`) hull pointing
- *   strictly along `facing`, ending in a big glowing teal-cyan muzzle lens + tiny sensor eye nearby
- *   (no head, no arms, no held weapon)
- * - Back-mounted Plasma Rig: clear glass cylinder tank with induction coils, feed pipes, and 4 clear
- *   fill-level notches holding bubbling teal-cyan plasma that powers the laser
+ * Anatomy (matched to reference):
+ * - Tall spider legs: 6 long articulated arachnid legs whose knees arch HIGH UP above the low hull
+ *   (especially the tall sweeping rear spider legs) and angle down to a wide ground stance
+ * - Low-slung horizontal main chassis (`==>`): sleek dark slate-teal armored boat/chevron hull
+ *   staying LOW near the ground, with a glowing horizontal cyan trim line, dark belly pods,
+ *   and bright cyan dorsal energy fins along the top deck
+ * - Elevated Turret Pylon + Landscape Plasma Rig connected inline to the Plasma Cannon Muzzle:
+ *   vertical pylon rises from the hull to an armored breech drum; a horizontal (landscape)
+ *   4-notch clear glass plasma rig extends forward directly into the plasma cannon muzzle & lens,
+ *   with twin underside coil pods
  * Animations:
- * - IDLE (8f): Tall stance swaying slightly on long legs, plasma bubbling low (1 notch), soft lens glow
- * - MOVE / HOP (8f): Long springy stride bending & pushing off into a high arc, plasma sloshing in rig
- * - ATTACK (8f): Legs lower body, barrel aims, plasma jumps +1 notch & flows to muzzle, lens flares bright + recoil (no beam)
- * - SUPER (12f Tri-Piercing Volley): Wide locked stance, rig fills to 4 notches, barrel splits into 3 lens barrels,
- *   all 3 charge/hold/flare in narrow fan (lit lenses only, no beams), plasma drops back to low
- * - PASSIVE (8f Rapid Rhythm): Clear stepped notch charge: f1=1, f3=2, f5=3, f7=4 full & overflowing w/ steam, f8 holds full
- * - HIT (8f): Rocks back on long legs, plasma sloshes, rig flickers & sparks
- * - DEATH (8f): Legs buckle one by one, hull drops, glass rig cracks, plasma leaks & fades, lens goes dark
- * - LIFT / FLOAT / DROP (8f): Domed UFO droid hovers overhead pulling the strider in its tractor beam
+ * - IDLE (8f): Low poised spider stance, subtle breathing & leg flex, plasma bubbling low (1/4), soft lens glow
+ * - MOVE / HOP (8f): Springy spider scuttle/leap arc, plasma sloshes horizontally in landscape rig
+ * - ATTACK (8f): Spider legs hunker wider/lower, cannon aims, plasma surges +1 notch into muzzle, lens flares + recoil
+ * - SUPER (12f Tri-Piercing Volley): Wide locked spider stance, landscape rig fills 4/4, cannon splits into 3 lenses, fires & drains
+ * - PASSIVE (8f Rapid Rhythm): Steps clearly across 4 horizontal notches (f1=1/4, f3=2/4, f5=3/4, f7-8=4/4 + steam)
+ * - HIT (8f): Rocks back on spider legs, plasma sloshes, rig flickers & sparks
+ * - DEATH (8f): Spider legs buckle one by one, low hull drops flat, landscape glass cracks, plasma leaks, lens goes dark
+ * - LIFT / FLOAT / DROP (8f): Domed UFO droid hovers overhead pulling the spider walker in its tractor beam
  */
 import { Direction8, DIRECTION_MAP } from './directions';
 import { AnimState } from './directionalSprites';
@@ -25,21 +27,27 @@ import { drawMachineUfoAndBeam } from './machineUfo';
 import { mirrorCanvasX } from './spriteVfx';
 
 const STRIDER_PAL = {
-  outline: hex('#0a131a'),
+  outline: hex('#071117'),
   // Machines faction dark slate-teal hull armor
-  hullAbyss: hex('#0a1921'),
-  hullDeep: hex('#0e212b'),
-  hullDark: hex('#16313e'),
-  hullMid: hex('#234c5d'),
-  hullLit: hex('#32677c'),
-  hullHi: hex('#4f8fa3'),
-  hullRim: hex('#73b7c4'),
-  // Leg struts & joints
-  legDark: hex('#10232d'),
-  legMid: hex('#234656'),
-  legLit: hex('#3d7084'),
-  legJoint: hex('#649fb3'),
-  // Copper/steel coils & pipes on plasma rig
+  hullAbyss: hex('#08171f'),
+  hullDeep: hex('#0d222c'),
+  hullDark: hex('#14323f'),
+  hullMid: hex('#1e495a'),
+  hullLit: hex('#2d677c'),
+  hullHi: hex('#4a92a6'),
+  hullRim: hex('#76c4d4'),
+  // Solid black bladed spider legs with crisp steel-slate razor bevels
+  legNearBody: hex('#05070a'),
+  legNearBevel: hex('#334756'),
+  legFarBody: hex('#0b1016'),
+  legFarBevel: hex('#1b2733'),
+  legTip: hex('#4b6578'),
+  // Solid black rail gun armor & subtle bevel edges
+  railBlack: hex('#05070a'),
+  railCharcoal: hex('#0d1218'),
+  railEdge: hex('#263340'),
+  railHi: hex('#3e5263'),
+  // Copper/steel coils & pipes on landscape plasma rig
   coilDark: hex('#451a03'),
   coilMid: hex('#92400e'),
   coilLit: hex('#d97706'),
@@ -47,13 +55,12 @@ const STRIDER_PAL = {
   pipeDark: hex('#1e293b'),
   pipeMid: hex('#475569'),
   pipeLit: hex('#94a3b8'),
-  // Glass tank
-  glassBg: [10, 26, 36, 175] as ColorRGBA,
-  glassRim: [165, 243, 252, 165] as ColorRGBA,
-  glassSpec: [236, 254, 255, 215] as ColorRGBA,
-  notchMark: [148, 163, 184, 220] as ColorRGBA,
-  notchLit: [224, 255, 254, 240] as ColorRGBA,
-  // Glowing teal-cyan plasma & muzzle lens
+  // Recessed dark glass slits
+  glassBg: [10, 16, 22, 235] as ColorRGBA,
+  glassRim: [32, 54, 68, 220] as ColorRGBA,
+  notchMark: [71, 85, 105, 225] as ColorRGBA,
+  notchLit: [224, 255, 254, 245] as ColorRGBA,
+  // Glowing teal-cyan plasma, hull dorsal fins & muzzle lens
   tealDim: hex('#115e59'),
   tealDeep: hex('#0f766e'),
   tealMid: hex('#14b8a6'),
@@ -81,36 +88,38 @@ export interface StriderRenderOptions {
 interface StriderPose {
   /** Horizontal body shift along facing (recoil < 0, thrust > 0) */
   alongOffset?: number;
+  /** Railgun barrel recoil slide along facing (< 0 slides barrel backward on turret mount) */
+  gunRecoil?: number;
   /** Screen X/Y body shift */
   offX?: number;
   offY?: number;
-  /** Base height of horizontal gun body above ground (lower = crouched, higher = tall) */
+  /** Base height of low-slung horizontal hull above ground (low ~ 4.6) */
   bodyHeight?: number;
-  /** Pitch angle of barrel (radians: + pitches nose up, - pitches nose down) */
+  /** Pitch angle of upper plasma cannon (radians: + pitches nose up, - pitches nose down) */
   pitchRad?: number;
-  /** Roll/sway tilt on legs */
+  /** Roll/sway tilt on spider legs */
   swayX?: number;
-  /** Leg stance spread multiplier (1.0 = normal, 1.38 = wide locked Super stance) */
+  /** Leg stance spread multiplier (1.0 = normal, 1.32 = wide locked Super stance) */
   stanceSpread?: number;
-  /** Leg bend boost for hop/crouch/landing */
+  /** Leg crouch/flex boost for hop/attack/landing */
   kneeBend?: number;
-  /** Leg air tuck factor (0 = planted, 1 = springy mid-air leap) */
+  /** Leg air tuck factor (0 = planted, 1 = mid-air spider leap) */
   airFactor?: number;
   /** Plasma tank fill level in notches (0..4.35, 1=low, 4=full, >4=overflowing) */
   plasmaLevel: number;
-  /** Slosh tilt inside glass plasma tank (-1..1) */
+  /** Slosh tilt inside landscape glass plasma tank (-1..1) */
   sloshTilt?: number;
-  /** Whether plasma is flowing down pipe to muzzle */
+  /** Whether plasma is flowing forward into the muzzle */
   pipeFlow?: number;
   /** Muzzle lens glow intensity (0 = dark, 0.45 = soft idle, 1.0 = bright charge, 1.5 = peak flare!) */
   lensGlow: number;
   /** Sensor eye glow (0 = dark, 1 = active, 1.5 = alert) */
   eyeGlow?: number;
-  /** Super: split barrel into 3 lens barrels (0 = closed single hull, 0..1 = split open!) */
+  /** Super: split cannon into 3 lens barrels (0 = closed single cannon, 0..1 = split open!) */
   splitAmount?: number;
   /** Rig flicker dim factor (hit) */
   rigFlicker?: boolean;
-  /** Steam burst from pipes (passive frame 7-8) */
+  /** Steam burst from rig vents (passive frame 7-8) */
   steamBurst?: number;
   /** Electrical sparks on rig/hull (hit/death) */
   hitSparks?: number;
@@ -134,10 +143,10 @@ function hash01(a: number, b: number, c: number): number {
 }
 
 /**
- * Draws a crisp slender articulated heron/strider leg segment (`hip -> knee -> foot`)
- * directly with a clean 1px dark rim + metallic slate core and teal/steel knee hinge.
+ * Draws a solid, extended jet-black bladed spider leg (`hip -> sharp spurred knee -> scythe blade tip`)
+ * directly in native 100x100 pixel coordinates for razor-sharp, gap-free blade geometry.
  */
-function drawStriderLeg(
+function drawSpiderLeg(
   g: ScaledPixelGrid,
   hipX: number,
   hipY: number,
@@ -146,55 +155,147 @@ function drawStriderLeg(
   footX: number,
   footY: number,
   isNearSide: boolean,
-  buckled = false,
-  alphaScale = 1.0
+  isTallRear: boolean,
+  buckled = false
 ): void {
   const p = STRIDER_PAL;
-  const tint = (c: ColorRGBA): ColorRGBA =>
-    alphaScale >= 0.99
-      ? c
-      : [c[0], c[1], c[2], Math.max(18, Math.round(c[3] * alphaScale))];
+  const sc = g.scale;
+  const bodyCol = isNearSide ? p.legNearBody : p.legFarBody;
+  const bevelCol = isNearSide ? p.legNearBevel : p.legFarBevel;
 
-  const drawThinLimb = (x0: number, y0: number, x1: number, y1: number, coreCol: ColorRGBA) => {
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 0.15) return;
-    const ux = dx / dist;
-    const uy = dy / dist;
-    const px = -uy;
-    const py = ux;
-    // Outer crisp dark rim
-    g.line(x0 + px * 0.34, y0 + py * 0.34, x1 + px * 0.34, y1 + py * 0.34, tint(p.outline));
-    g.line(x0 - px * 0.34, y0 - py * 0.34, x1 - px * 0.34, y1 - py * 0.34, tint(p.outline));
-    // Slender core strut
-    g.line(x0, y0, x1, y1, tint(coreCol));
+  const hx = hipX * sc;
+  const hy = hipY * sc;
+  const kx = kneeX * sc;
+  const ky = kneeY * sc;
+  const fx = footX * sc;
+  const fy = footY * sc;
+
+  const fillTri = (
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+    cx: number,
+    cy: number,
+    col: ColorRGBA
+  ) => {
+    const minX = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
+    const maxX = Math.min(g.grid.w - 1, Math.ceil(Math.max(ax, bx, cx)));
+    const minY = Math.max(0, Math.floor(Math.min(ay, by, cy)));
+    const maxY = Math.min(g.grid.h - 1, Math.ceil(Math.max(ay, by, cy)));
+    const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    if (Math.abs(area) < 0.01) return;
+    const sgn = area > 0 ? 1 : -1;
+    for (let py = minY; py <= maxY; py++) {
+      const pyc = py + 0.5;
+      for (let px = minX; px <= maxX; px++) {
+        const pxc = px + 0.5;
+        const e0 = ((bx - ax) * (pyc - ay) - (by - ay) * (pxc - ax)) * sgn;
+        const e1 = ((cx - bx) * (pyc - by) - (cy - by) * (pxc - bx)) * sgn;
+        const e2 = ((ax - cx) * (pyc - cy) - (ay - cy) * (pxc - cx)) * sgn;
+        if (e0 >= -0.35 && e1 >= -0.35 && e2 >= -0.35) {
+          g.grid.set(px, py, col);
+        }
+      }
+    }
   };
 
-  const upperCol = isNearSide ? p.legLit : p.legMid;
-  const lowerCol = isNearSide ? p.legMid : p.legDark;
+  const drawNativeLine = (x0: number, y0: number, x1: number, y1: number, col: ColorRGBA) => {
+    let ix0 = Math.round(x0);
+    let iy0 = Math.round(y0);
+    const ix1 = Math.round(x1);
+    const iy1 = Math.round(y1);
+    const dx = Math.abs(ix1 - ix0);
+    const sx = ix0 < ix1 ? 1 : -1;
+    const dy = -Math.abs(iy1 - iy0);
+    const sy = iy0 < iy1 ? 1 : -1;
+    let err = dx + dy;
+    while (true) {
+      g.grid.set(ix0, iy0, col);
+      if (ix0 === ix1 && iy0 === iy1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) {
+        err += dy;
+        ix0 += sx;
+      }
+      if (e2 <= dx) {
+        err += dx;
+        iy0 += sy;
+      }
+    }
+  };
 
-  drawThinLimb(hipX, hipY, kneeX, kneeY, upperCol);
-  drawThinLimb(kneeX, kneeY, footX, footY, lowerCol);
+  // Outward/upward bisector at the knee to form a sharp swept-back blade spur
+  const midHFx = (hx + fx) * 0.5;
+  const midHFy = (hy + fy) * 0.5;
+  const bisDx = kx - midHFx;
+  const bisDy = ky - midHFy - (buckled ? 0 : 1.4);
+  const bisLen = Math.hypot(bisDx, bisDy) || 1;
+  const ux = bisDx / bisLen;
+  const uy = bisDy / bisLen;
 
-  // Articulated knee joint rivet
-  g.ellipse(kneeX, kneeY, 0.62, 0.62, tint(p.outline));
-  g.set(kneeX, kneeY, tint(isNearSide ? p.legJoint : p.legLit));
+  const spurLen = buckled ? 2.2 : isTallRear ? 5.2 : 3.9;
+  const innerThick = isTallRear ? 4.8 : 3.6;
+  const spurX = kx + ux * spurLen;
+  const spurY = ky + uy * spurLen;
+  const inX = kx - ux * innerThick;
+  const inY = ky - uy * innerThick;
 
-  // Compact two-toed strider foot pad
+  // 1. Thick solid black femur blade (hip -> sharp knee spur & broad inner shoulder)
+  const fdx = kx - hx;
+  const fdy = ky - hy;
+  const fLen = Math.hypot(fdx, fdy) || 1;
+  const fpx = -fdy / fLen;
+  const fpy = fdx / fLen;
+  const hipHalf = isTallRear ? 2.1 : 1.65;
+  const hipAx = hx + fpx * hipHalf;
+  const hipAy = hy + fpy * hipHalf;
+  const hipBx = hx - fpx * hipHalf;
+  const hipBy = hy - fpy * hipHalf;
+  fillTri(hipAx, hipAy, hipBx, hipBy, spurX, spurY, bodyCol);
+  fillTri(hipAx, hipAy, hipBx, hipBy, inX, inY, bodyCol);
+  fillTri(hipAx, hipAy, spurX, spurY, inX, inY, bodyCol);
+  fillTri(hipBx, hipBy, spurX, spurY, inX, inY, bodyCol);
+
+  // 2. Thick solid black scythe tibia blade (broad shoulder at knee -> full bladed mid-shaft -> sharp tip at foot)
+  const tdx = fx - spurX;
+  const tdy = fy - spurY;
+  const tLen = Math.hypot(tdx, tdy) || 1;
+  let outX = -tdy / tLen;
+  let outY = tdx / tLen;
+  // Orient outward normal away from inner knee shoulder so blade edge bows cleanly outward
+  if (outX * (spurX - inX) + outY * (spurY - inY) < 0) {
+    outX = -outX;
+    outY = -outY;
+  }
+  const bow = buckled ? 0.9 : isTallRear ? 3.2 : 2.3;
+  const midOutX = spurX + tdx * 0.38 + outX * bow;
+  const midOutY = spurY + tdy * 0.38 + outY * bow;
+  const innerSwell = buckled ? 0.3 : isTallRear ? 1.15 : 0.85;
+  const midInX = inX + (fx - inX) * 0.42 - outX * innerSwell;
+  const midInY = inY + (fy - inY) * 0.42 - outY * innerSwell;
+
+  fillTri(spurX, spurY, inX, inY, midOutX, midOutY, bodyCol);
+  fillTri(midOutX, midOutY, inX, inY, midInX, midInY, bodyCol);
+  fillTri(midOutX, midOutY, midInX, midInY, fx, fy, bodyCol);
+
+  // Crisp 1px steel-slate razor bevel along outer blade spine + sharp knee spur
+  drawNativeLine(spurX, spurY, midOutX, midOutY, bevelCol);
+  drawNativeLine(midOutX, midOutY, fx, fy, bevelCol);
   if (!buckled) {
-    g.line(footX - 0.85, footY + 0.15, footX + 0.85, footY + 0.15, tint(p.outline));
-    g.set(footX, footY - 0.1, tint(isNearSide ? p.hullLit : p.hullDark));
-  } else {
-    g.set(footX, footY, tint(p.legDark));
+    g.grid.set(Math.round(spurX), Math.round(spurY), isNearSide ? p.legTip : bevelCol);
+    g.grid.set(Math.round(fx), Math.round(fy), isNearSide ? p.legTip : bodyCol);
   }
 }
 
 /**
- * Draws the sleek chevron-shaped (`==>`) horizontal laser-gun hull, split side barrels (Super),
- * big glowing muzzle lens, small sensor eye near the lens, and back-mounted 4-notch plasma rig!
+ * Draws:
+ * 1. Low-slung horizontal armored chassis (`==>`) with cyan dorsal energy fins, flank stripe & belly pods
+ * 2. Vertical turret pylon + swivel breech hub
+ * 3. Landscape (horizontal) 4-notch clear glass plasma rig connected directly inline into the
+ *    plasma cannon muzzle & glowing lens (+ twin underside pods, and 3-barrel split in Super!)
  */
-function drawStriderGunAndRig(
+function drawStriderChassisAndCannon(
   fg: ScaledPixelGrid,
   fx: ScaledPixelGrid,
   bx: number,
@@ -209,21 +310,125 @@ function drawStriderGunAndRig(
   const rx = -uy;
   const ry = ux;
 
-  // Isometric horizontal ground projection helpers
-  const isoX = (along: number, side: number): number => bx + ux * along + rx * side;
-  const isoY = (along: number, side: number, up: number): number =>
-    by + uy * along * 0.56 + ry * side * 0.56 - up - Math.sin(pose.pitchRad ?? 0) * along * 0.35;
+  // Low-slung main chassis projection helper
+  const hullX = (along: number, side: number): number => bx + ux * along + rx * side;
+  const hullY = (along: number, side: number, up: number): number =>
+    by + uy * along * 0.48 + ry * side * 0.48 - up;
 
+  // 1. LOW-SLUNG HORIZONTAL MAIN CHASSIS (`==>`)
+  const hullMin = -5.6;
+  const hullMax = 5.6;
+  const hullSteps = 26;
+  for (let i = 0; i <= hullSteps; i++) {
+    const t = i / hullSteps;
+    const a = hullMin + (hullMax - hullMin) * t;
+    // Sleek boat/chevron hull profile: pointed stern -> wide flat-topped armored midsection -> pointed prow
+    let wScale = 1.0;
+    let hScale = 1.0;
+    if (t < 0.22) {
+      const st = t / 0.22;
+      wScale = 0.28 + st * 0.72;
+      hScale = 0.35 + st * 0.65;
+    } else if (t < 0.74) {
+      wScale = 1.0 + Math.sin(((t - 0.22) / 0.52) * Math.PI) * 0.16;
+      hScale = 1.0 + Math.sin(((t - 0.22) / 0.52) * Math.PI) * 0.12;
+    } else {
+      const nt = (t - 0.74) / 0.26;
+      wScale = 1.0 - nt * 0.74;
+      hScale = 1.0 - nt * 0.66;
+    }
+
+    const hw = 1.95 * wScale;
+    const hh = 1.25 * hScale;
+    const cx = hullX(a, 0);
+    const cy = hullY(a, 0, 0);
+    const scrRx = Math.max(0.45, Math.abs(rx) * hw + Math.abs(ux) * 0.45);
+    const scrRy = Math.max(0.42, hh + Math.abs(ry) * hw * 0.36);
+
+    const armorCol =
+      t > 0.72 ? p.hullMid : i % 6 === 0 ? p.hullDeep : p.hullDark;
+    fg.ellipse(cx, cy, scrRx, scrRy, armorCol);
+
+    // Subtle upper deck bevel ridge
+    if (t > 0.16 && t < 0.86) {
+      fg.set(cx, cy - scrRy * 0.72, p.hullLit);
+    }
+
+    // Crisp glowing horizontal teal-cyan flank stripe along the lower-mid hull
+    if (t > 0.12 && t < 0.88) {
+      const stripeCol = (pose.pipeFlow ?? 0) > 0.7 ? p.tealLight : p.tealMid;
+      fg.set(hullX(a, hw * 0.72), hullY(a, hw * 0.72, -0.18), stripeCol);
+      fg.set(hullX(a, -hw * 0.72), hullY(a, -hw * 0.72, -0.18), p.tealDeep);
+    }
+  }
+
+  // Metallic silver/steel micro-nodes at the nose tip and tail tip of the low hull
+  fg.set(hullX(hullMax + 0.15, 0), hullY(hullMax + 0.15, 0, 0.1), p.pipeLit);
+  fg.set(hullX(hullMin - 0.15, 0), hullY(hullMin - 0.15, 0, 0.1), p.pipeLit);
+
+  // Dark underside armored hip pods below the main belly (matching the reference underside segments)
+  for (const podAlong of [-2.4, 0.4, 2.8]) {
+    fg.ellipse(hullX(podAlong, 0), hullY(podAlong, 0, -1.15), 1.05, 0.65, p.hullAbyss);
+    fg.set(hullX(podAlong, 0.4), hullY(podAlong, 0.4, -1.0), p.hullMid);
+  }
+
+  // Glowing cyan dorsal energy fins / cooling spikes along the top deck of the low hull
+  const finAlongs = [-3.9, -2.6, -1.3, 1.5, 2.8, 4.1];
+  for (let fIdx = 0; fIdx < finAlongs.length; fIdx++) {
+    const fa = finAlongs[fIdx];
+    const fBaseX = hullX(fa, 0);
+    const fBaseY = hullY(fa, 0, 1.15);
+    const fH = fIdx === 0 || fIdx === 5 ? 0.65 : 0.95;
+    const finGlow = pose.lensGlow <= 0.05 ? p.tealDim : pose.plasmaLevel >= 3.5 ? p.tealCore : p.tealBright;
+    fg.line(fBaseX, fBaseY, fBaseX, fBaseY - fH, finGlow);
+    if (pose.lensGlow > 0.05) {
+      fg.set(fBaseX, fBaseY - fH, p.tealLight);
+    }
+  }
+
+  // 2. BLACK VERTICAL TURRET PYLON + HYDRAULIC SLIDE MOUNT
+  const turretAlong = -0.35;
+  const cannonUp = 6.25;
+  const pylonBotX = hullX(turretAlong, 0);
+  const pylonBotY = hullY(turretAlong, 0, 0.9);
+  const pylonTopX = hullX(turretAlong, 0);
+  const pylonTopY = hullY(turretAlong, 0, cannonUp);
+
+  // Solid black vertical support strut rising from the low hull to the railgun cradle
+  const pThick = 0.72;
+  fg.rect(pylonTopX - pThick, pylonTopY - 0.3, pThick * 2, pylonBotY - pylonTopY + 0.3, p.railBlack);
+  fg.line(pylonTopX + pThick * 0.45, pylonTopY + 0.3, pylonBotX + pThick * 0.45, pylonBotY - 0.3, p.railEdge);
+  const collarY = (pylonTopY + pylonBotY) * 0.52;
+  fg.rect(pylonTopX - 1.05, collarY - 0.32, 2.1, 0.64, p.railCharcoal);
+  fg.rect(pylonTopX - 1.15, pylonBotY - 0.65, 2.3, 0.45, p.railBlack);
+
+  // Small recoil cradle saddle atop the pylon (stays anchored while gun pitches & slides on recoil!)
+  const gunRecoil = pose.gunRecoil ?? 0;
+  const pitchRad = pose.pitchRad ?? 0;
+  const pitchCos = Math.cos(pitchRad);
+  const pitchSin = Math.sin(pitchRad);
+
+  fg.ellipse(pylonTopX, pylonTopY + 0.25, 1.35, 0.95, p.railBlack);
+  if (gunRecoil < -0.25) {
+    // Exposed steel hydraulic recoil piston peeking forward along the pitched barrel axis
+    const pLen = 1.2 + Math.abs(gunRecoil) * 0.5;
+    const pAlong = pLen * pitchCos;
+    const pUp = pLen * pitchSin;
+    fg.line(
+      pylonTopX,
+      pylonTopY,
+      pylonTopX + ux * pAlong,
+      pylonTopY + uy * pAlong * 0.48 - pUp,
+      p.pipeLit
+    );
+  }
+
+  // 3. SIMPLER BLACK RAIL GUN (reference silhouette + 4 bottom slanted plasma slits + recoil + upward pitch!)
   const split = pose.splitAmount ?? 0;
 
-  // Helper to draw a sleek chevron laser barrel (main hull OR split side wing-barrel)
-  const drawBarrelBody = (
-    alongMin: number,
-    alongMax: number,
+  const drawRailGun = (
     sideCenter: number,
     barrelYaw: number,
-    halfW: number,
-    halfH: number,
     isWing: boolean,
     lensIntensity: number
   ) => {
@@ -231,296 +436,284 @@ function drawStriderGunAndRig(
     const buy = Math.sin(dirRad + barrelYaw);
     const brx = -buy;
     const bry = bux;
-    const bPtX = (a: number, s: number) => bx + ux * 0 + rx * sideCenter + bux * a + brx * s;
-    const bPtY = (a: number, s: number, u: number) =>
-      by + ry * sideCenter * 0.56 + buy * a * 0.56 + bry * s * 0.56 - u - Math.sin(pose.pitchRad ?? 0) * a * 0.35;
 
-    // Tapered chevron hull (`==>`) spine slices from tail to muzzle
-    const steps = isWing ? 14 : 26;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const a = alongMin + (alongMax - alongMin) * t;
-      // Chevron profile: notched rear tail flare (t < 0.2), narrow central fuselage,
-      // wide swept chevron shoulder (t ~ 0.68), tapering sharply to the muzzle nose (t = 1)
-      let wScale = 1.0;
-      let hScale = 1.0;
-      if (t < 0.16) {
-        wScale = 1.15 - t * 1.4;
-        hScale = 0.92 - t * 0.6;
-      } else if (t < 0.55) {
-        wScale = 0.88 + (t - 0.16) * 0.25;
-        hScale = 0.85 + (t - 0.16) * 0.35;
-      } else if (t < 0.72) {
-        // Chevron arrow wings jut outward cleanly!
-        const wt = (t - 0.55) / 0.17;
-        wScale = 0.98 + wt * 0.42;
-        hScale = 0.98 + wt * 0.16;
-      } else {
-        // Taper forward toward the circular lens housing
-        const nt = (t - 0.72) / 0.28;
-        wScale = 1.4 - nt * 0.76;
-        hScale = 1.14 - nt * 0.36;
+    // Apply barrel recoil backward along the pitched barrel axis, then rotate by pitchRad around turret pivot
+    const recOffset = gunRecoil;
+    const cX = (a: number, s: number, upOffset = 0) => {
+      const aPitched = (a + recOffset) * pitchCos - upOffset * pitchSin;
+      return pylonTopX + rx * sideCenter + bux * aPitched + brx * s;
+    };
+    const cY = (a: number, s: number, upOffset: number) => {
+      const aPitched = (a + recOffset) * pitchCos - upOffset * pitchSin;
+      const upPitched = (a + recOffset) * pitchSin + upOffset * pitchCos;
+      return (
+        pylonTopY +
+        ry * sideCenter * 0.48 +
+        buy * aPitched * 0.48 +
+        bry * s * 0.48 -
+        upPitched
+      );
+    };
+
+    const rearA = isWing ? -0.8 : -1.5;
+    const midA = isWing ? 1.5 : 1.9;
+    const slitStartA = isWing ? 1.6 : 1.95;
+    const slitEndA = isWing ? 4.7 : 5.75;
+    const muzzleA = isWing ? 5.2 : 6.45;
+
+    // A. Rear black receiver & stock body (clean dark silhouette)
+    const rearSteps = 10;
+    for (let i = 0; i <= rearSteps; i++) {
+      const t = i / rearSteps;
+      const a = rearA + (midA - rearA) * t;
+      const rx0 = cX(a, 0, 0.05);
+      const ry0 = cY(a, 0, 0.05);
+      fg.ellipse(rx0, ry0, 0.56, isWing ? 0.66 : 0.88, p.railBlack);
+      if (t > 0.15 && t < 0.9) {
+        fg.set(cX(a, 0, 0.7), cY(a, 0, 0.7), p.railEdge);
       }
-
-      const w = halfW * wScale;
-      const h = halfH * hScale;
-      const cx = bPtX(a, 0);
-      const cy = bPtY(a, 0, 0);
-
-      // Draw hull cross-section ellipse in screen space oriented to lateral width & vertical height
-      const scrRx = Math.max(0.55, Math.abs(brx) * w + Math.abs(bux) * 0.45);
-      const scrRy = Math.max(0.55, h + Math.abs(bry) * w * 0.42);
-      const col =
-        t > 0.72
-          ? p.hullLit
-          : t > 0.54
-          ? p.hullHi
-          : i % 5 === 0
-          ? p.hullDark
-          : p.hullMid;
-      fg.ellipse(cx, cy, scrRx, scrRy, col);
-
-      // Crisp upper armor bevel ridge along the spine
-      if (t > 0.1 && t < 0.92) {
-        fg.set(cx, cy - scrRy * 0.62, t > 0.56 ? p.hullRim : p.hullHi);
-      }
-      // Subtle glowing teal conduit channel feeding forward from tank to muzzle
-      if (!isWing && t > 0.28 && t < 0.94 && (pose.pipeFlow ?? 0) > 0.1) {
-        const flowPulse = Math.abs(t - ((frame * 0.18) % 1)) < 0.22;
-        const glowCol =
-          (pose.pipeFlow ?? 0) > 0.75 || flowPulse ? p.tealCore : p.tealBright;
-        fg.set(cx, cy + scrRy * 0.08, glowCol);
+      // Subtle cyan micro-circuit accent along rear receiver flank (like reference)
+      if (!isWing && t > 0.2 && t < 0.88) {
+        fg.set(cX(a, 0, 0.12), cY(a, 0, 0.12), pose.lensGlow > 0.05 ? p.tealDeep : p.railCharcoal);
       }
     }
 
-    // Rear chevron notch wing-fins (tail end of `==>`)
+    // B. Clean top black cylindrical scope with glowing cyan front lens (reference top scope)
     if (!isWing) {
-      for (const sgn of [-1, 1]) {
-        const finTipX = bPtX(alongMin - 1.25, sgn * halfW * 1.42);
-        const finTipY = bPtY(alongMin - 1.25, sgn * halfW * 1.42, 0.45);
-        const finRootX = bPtX(alongMin + 1.2, sgn * halfW * 0.75);
-        const finRootY = bPtY(alongMin + 1.2, sgn * halfW * 0.75, 0.2);
-        fg.line(finTipX, finTipY, finRootX, finRootY, p.hullLit);
-        fg.line(finTipX, finTipY + 0.4, finRootX, finRootY + 0.4, p.hullDeep);
+      for (let i = 0; i <= 7; i++) {
+        const a = -0.35 + (1.65 - -0.35) * (i / 7);
+        const sx = cX(a, 0, 1.48);
+        const sy = cY(a, 0, 1.48);
+        fg.ellipse(sx, sy, 0.54, 0.62, p.railBlack);
+        fg.set(cX(a, 0, 1.93), cY(a, 0, 1.93), p.railEdge);
+      }
+      // Glowing cyan circular front scope lens
+      const scX = cX(1.8, 0, 1.48);
+      const scY = cY(1.8, 0, 1.48);
+      fg.ellipse(scX, scY, 0.5, 0.48, pose.lensGlow > 0.05 ? p.tealBright : p.tealDim);
+      if (pose.lensGlow > 0.05) {
+        fg.set(scX, scY, p.tealLight);
       }
     }
 
-    // Swept chevron arrow blades framing the front muzzle (`>`)
-    for (const sgn of [-1, 1]) {
-      const shX = bPtX(alongMin + (alongMax - alongMin) * 0.66, sgn * halfW * 1.45);
-      const shY = bPtY(alongMin + (alongMax - alongMin) * 0.66, sgn * halfW * 1.45, 0.15);
-      const tipX = bPtX(alongMax - 0.55, sgn * halfW * 0.65);
-      const tipY = bPtY(alongMax - 0.55, sgn * halfW * 0.65, 0);
-      fg.line(shX, shY, tipX, tipY, p.hullHi);
-      fg.line(shX, shY + 0.5, tipX, tipY + 0.5, p.hullDark);
+    // C. Long flat-topped black UPPER RAIL SHROUD + thin glowing cyan accent strip
+    const topSteps = 18;
+    for (let i = 0; i <= topSteps; i++) {
+      const t = i / topSteps;
+      const a = midA - 0.2 + (muzzleA - midA + 0.2) * t;
+      const topUp = isWing ? 0.58 : 0.78;
+      const tx = cX(a, 0, topUp);
+      const ty = cY(a, 0, topUp);
+      fg.ellipse(tx, ty, 0.52, isWing ? 0.36 : 0.48, p.railBlack);
+      // Clean steel bevel on very top edge
+      const bevelUp = topUp + (isWing ? 0.28 : 0.38);
+      fg.set(cX(a, 0, bevelUp), cY(a, 0, bevelUp), t > 0.7 ? p.railHi : p.railEdge);
+      // Thin crisp cyan rail line running along the upper shroud (matching reference top rail)
+      if (t > 0.14 && t < 0.86) {
+        const railLineUp = isWing ? 0.45 : 0.62;
+        fg.set(cX(a, 0, railLineUp), cY(a, 0, railLineUp), pose.lensGlow > 0.05 ? p.tealBright : p.tealDim);
+      }
     }
 
-    // BIG GLOWING MUZZLE LENS at the nose of the barrel!
-    const lensX = bPtX(alongMax + 0.15, 0);
-    const lensY = bPtY(alongMax + 0.15, 0, 0);
-    const lensRx = Math.max(0.85, (isWing ? 1.05 : 1.45) * (0.68 + Math.abs(buy) * 0.32));
-    const lensRy = isWing ? 1.05 : 1.42;
+    // D. Solid black angled lower fin body housing the 4 slanted bottom plasma slits
+    const lowSteps = 15;
+    for (let i = 0; i <= lowSteps; i++) {
+      const t = i / lowSteps;
+      const a = slitStartA + (slitEndA - slitStartA) * t;
+      const lowUp = isWing ? -0.25 : -0.36;
+      const lx = cX(a, 0, lowUp);
+      const ly = cY(a, 0, lowUp);
+      fg.ellipse(lx, ly, 0.56, isWing ? 0.52 : 0.68, p.railBlack);
+      const lowEdgeUp = lowUp - (isWing ? 0.38 : 0.52);
+      fg.set(cX(a, 0, lowEdgeUp), cY(a, 0, lowEdgeUp), p.railCharcoal);
+    }
 
-    // Dark gunmetal lens collar bezel
-    fg.ellipse(lensX, lensY, lensRx + 0.45, lensRy + 0.45, p.hullAbyss);
+    // E. FOUR SLANTED BOTTOM PLASMA SLITS (modeled directly on the 3 bottom slits in the reference!)
+    // Each slit lights up sequentially as passive stacks / plasmaLevel rises (1 -> 2 -> 3 -> 4)
+    const fillRaw =
+      pose.rigFlicker && frame % 2 === 1 ? Math.max(0.4, pose.plasmaLevel * 0.45) : pose.plasmaLevel;
+    const fillClamped = Math.max(0, Math.min(4.35, fillRaw));
+    const slosh = pose.sloshTilt ?? 0;
+    const glassCrack = pose.glassCrack ?? 0;
+    const sc = fg.scale;
+
+    const p0x = cX(slitStartA, 0, 0);
+    const p0y = cY(slitStartA, 0, 0);
+    const slitBotUp = isWing ? -0.78 : -1.04;
+    const slitTopUp = isWing ? 0.18 : 0.28;
+    const slitSpanBp = slitEndA - slitStartA;
+
+    if (Math.abs(bux) < 0.1) {
+      // Dead-on N/S vertical silhouette: draw 4 crisp glowing notches directly in gun-local space
+      for (let slotIdx = 0; slotIdx < 4; slotIdx++) {
+        const slotA = slitStartA + (isWing ? 0.45 : 0.52) + slotIdx * (isWing ? 0.74 : 0.92);
+        const slitFill = Math.max(0, Math.min(1, fillClamped - slotIdx + slosh * 0.08));
+        const sx = cX(slotA, 0, (slitBotUp + slitTopUp) * 0.5);
+        const sy = cY(slotA, 0, (slitBotUp + slitTopUp) * 0.5);
+        if (slitFill > 0.08) {
+          fg.ellipse(sx, sy, isWing ? 0.24 : 0.3, 0.24, slitFill >= 0.9 ? p.tealLight : p.tealBright);
+        } else {
+          fg.ellipse(sx, sy, isWing ? 0.22 : 0.28, 0.2, p.glassBg);
+        }
+      }
+    } else {
+      const c00x = cX(slitStartA - 0.3, 0, slitBotUp);
+      const c00y = cY(slitStartA - 0.3, 0, slitBotUp);
+      const c10x = cX(slitEndA + 0.3, 0, slitBotUp);
+      const c10y = cY(slitEndA + 0.3, 0, slitBotUp);
+      const c01x = cX(slitStartA - 0.3, 0, slitTopUp);
+      const c01y = cY(slitStartA - 0.3, 0, slitTopUp);
+      const c11x = cX(slitEndA + 0.3, 0, slitTopUp);
+      const c11y = cY(slitEndA + 0.3, 0, slitTopUp);
+
+      const boxPad = 0.45;
+      const pxMin = Math.max(0, Math.floor((Math.min(c00x, c10x, c01x, c11x) - boxPad) * sc));
+      const pxMax = Math.min(fg.grid.w - 1, Math.ceil((Math.max(c00x, c10x, c01x, c11x) + boxPad) * sc));
+      const pyMin = Math.max(0, Math.floor((Math.min(c00y, c10y, c01y, c11y) - boxPad) * sc));
+      const pyMax = Math.min(fg.grid.h - 1, Math.ceil((Math.max(c00y, c10y, c01y, c11y) + boxPad) * sc));
+
+      for (let py = pyMin; py <= pyMax; py++) {
+        const byPx = (py + 0.5) / sc;
+        for (let px = pxMin; px <= pxMax; px++) {
+          const bxPx = (px + 0.5) / sc;
+          const dx = bxPx - p0x;
+          const dy = byPx - p0y;
+          // Exact inverse of gun-plane pitch + directional projection
+          const aPitched = dx / bux;
+          const upPitched = buy * aPitched * 0.48 - dy;
+          const alongBp = aPitched * pitchCos + upPitched * pitchSin;
+          const upLocal = -aPitched * pitchSin + upPitched * pitchCos;
+          if (alongBp < -0.25 || alongBp > slitSpanBp + 0.25 || upLocal < slitBotUp || upLocal > slitTopUp) {
+            continue;
+          }
+
+          // 4 angled bottom-vent slits leaning forward toward the upper rail (`/`), like the 3 bottom slits in reference!
+          let hitSlot = -1;
+          const upNorm = (upLocal - slitBotUp) / (slitTopUp - slitBotUp); // 0 = bottom edge .. 1 = upper rail lip
+          for (let slotIdx = 0; slotIdx < 4; slotIdx++) {
+            const slotCenter = (isWing ? 0.45 : 0.52) + slotIdx * (isWing ? 0.74 : 0.92);
+            // Angled forward-upward slant matching reference bottom vents
+            const slantShift = (1 - upNorm) * (isWing ? 0.36 : 0.48);
+            const localA = alongBp - slotCenter - slantShift;
+            const halfSlitW = isWing ? 0.17 : 0.22;
+            if (Math.abs(localA) <= halfSlitW) {
+              hitSlot = slotIdx;
+              break;
+            }
+          }
+
+          if (hitSlot < 0) continue;
+
+          // Light up sequentially with passive stacks (1 -> 2 -> 3 -> 4)
+          const slitFill = Math.max(0, Math.min(1, fillClamped - hitSlot + slosh * 0.08));
+
+          if (slitFill > 0.08 && upNorm <= slitFill) {
+            const hotBoost = fillClamped >= 3.85 ? 1 : 0;
+            const isTip = upNorm > slitFill - 0.22;
+            const bubble =
+              hash01(Math.floor(px / 2) + frame, Math.floor(py / 2), 37 + hitSlot) >
+              (hotBoost ? 0.72 : 0.86);
+            let col: ColorRGBA;
+            if (bubble || (isTip && (hotBoost || slitFill > 0.88))) {
+              col = p.whiteCore;
+            } else if (slitFill >= 0.92 || upNorm > slitFill - 0.45) {
+              col = hotBoost ? p.tealCore : p.tealLight;
+            } else {
+              col = p.tealBright;
+            }
+            fg.grid.set(px, py, col);
+          } else {
+            // Dark unlit slit when passive stacks haven't reached this slot yet
+            fg.grid.set(px, py, p.glassBg);
+          }
+
+          if (glassCrack > 0.2 && Math.abs(upNorm - 0.5) < 0.14) {
+            fg.grid.set(px, py, p.outline);
+          }
+        }
+      }
+    }
+
+    // F. Open notched railgun MUZZLE CORE between upper rail nose & lower step!
+    const lensX = cX(muzzleA - 0.45, 0, 0.08);
+    const lensY = cY(muzzleA - 0.45, 0, 0.08);
+    const lensFwdX = cX(muzzleA - 0.25, 0, 0.08);
+    const lensFwdY = cY(muzzleA - 0.25, 0, 0.08);
+    const lensRx = Math.max(0.62, (isWing ? 0.68 : 0.92) * (0.72 + Math.abs(buy) * 0.28));
+    const lensRy = isWing ? 0.52 : 0.68;
+
     if (lensIntensity <= 0.04) {
-      // Dead / powered-off lens
       fg.ellipse(lensX, lensY, lensRx, lensRy, p.tealDim);
     } else {
       const outerCol = lensIntensity >= 0.85 ? p.tealBright : p.tealDeep;
       const midCol = lensIntensity >= 0.7 ? p.tealLight : p.tealMid;
       fg.ellipse(lensX, lensY, lensRx, lensRy, outerCol);
-      fg.ellipse(lensX + bux * 0.18, lensY + buy * 0.1, lensRx * 0.65, lensRy * 0.65, midCol);
+      fg.ellipse((lensX + lensFwdX) * 0.5, (lensY + lensFwdY) * 0.5, lensRx * 0.65, lensRy * 0.65, midCol);
       if (lensIntensity >= 0.55) {
         fg.ellipse(
-          lensX + bux * 0.25,
-          lensY + buy * 0.12,
-          lensRx * 0.36,
-          lensRy * 0.36,
+          lensFwdX,
+          lensFwdY,
+          lensRx * 0.38,
+          lensRy * 0.38,
           lensIntensity >= 1.1 ? p.whiteCore : p.tealCore
         );
       }
-
-      // Crisp muzzle flare halo ring (NO beam — strictly the glowing lens flare!)
       if (lensIntensity >= 1.05) {
-        const ringR = (isWing ? 1.75 : 2.35) * Math.min(1.45, lensIntensity);
-        fx.ring(lensX, lensY, ringR, ringR * 0.85, 0.48, [94, 234, 212, 200], true);
+        const ringR = (isWing ? 1.55 : 2.15) * Math.min(1.4, lensIntensity);
+        fx.ring(lensX, lensY, ringR, ringR * 0.82, 0.45, [94, 234, 212, 200], true);
         fx.ellipse(
-          lensX + bux * 0.3,
-          lensY + buy * 0.15,
-          lensRx * 0.75,
-          lensRy * 0.75,
+          lensFwdX,
+          lensFwdY,
+          lensRx * 0.82,
+          lensRy * 0.82,
           [224, 255, 254, 225],
           true
         );
-        // Tiny electric cross-glints at muzzle lens
-        const sp = isWing ? 1.8 : 2.5;
+        const sp = isWing ? 1.6 : 2.2;
         fx.line(lensX - brx * sp, lensY - bry * sp * 0.7, lensX + brx * sp, lensY + bry * sp * 0.7, [255, 255, 255, 225]);
       }
     }
 
-    // Small sensor light EYE tucked cleanly beside/above the muzzle collar (only on main hull)
-    if (!isWing) {
-      const eyeX = bPtX(alongMax - 1.5, halfW * 0.62);
-      const eyeY = bPtY(alongMax - 1.5, halfW * 0.62, halfH * 0.72);
-      const eyeLvl = pose.eyeGlow ?? 1.0;
-      if (eyeLvl > 0.05) {
-        fg.set(eyeX, eyeY, p.outline);
-        fg.set(eyeX, eyeY, eyeLvl >= 1.2 ? p.whiteCore : p.tealCore);
-      } else {
-        fg.set(eyeX, eyeY, p.hullAbyss);
+    // Overflowing plasma flare + steaming rail vents (Passive frames 7-8 / 4 stacks full)
+    if (!isWing && fillClamped > 4.02) {
+      const ventX = cX(slitEndA, 0, 0.95);
+      const ventY = cY(slitEndA, 0, 0.95);
+      fx.ellipse(ventX, ventY, 1.35, 0.72, [94, 234, 212, 190], true);
+      fx.set(ventX, ventY - 0.25, p.whiteCore);
+    }
+    if (!isWing && (pose.steamBurst ?? 0) > 0.15) {
+      const st = pose.steamBurst ?? 1;
+      for (let sIdx = 0; sIdx < 4; sIdx++) {
+        const ventA = sIdx < 2 ? slitStartA + 0.5 : slitEndA - 0.4;
+        const sideSign = sIdx % 2 === 0 ? -1 : 1;
+        const sx = cX(ventA, sideSign * 0.55, 1.15) + sideSign * ((frame + sIdx) % 3) * 0.45;
+        const sy = cY(ventA, sideSign * 0.55, 1.15) - ((frame + sIdx * 2) % 4) * 0.75;
+        fx.ellipse(sx, sy, 0.8 * st, 0.55 * st, sIdx % 2 === 0 ? p.steamHi : p.steamMid, true);
       }
     }
   };
 
-  // 1. Split side barrels (drawn first/around center hull during Super!)
+  // Split side railguns during Super
   if (split > 0.06) {
-    const sideOffset = split * 2.55;
-    const fanYaw = split * 0.18;
-    const wingLens = pose.lensGlow;
+    const sideOffset = split * 2.25;
+    const fanYaw = split * 0.17;
     for (const sgn of [-1, 1]) {
-      drawBarrelBody(-2.6, 5.4, sgn * sideOffset, sgn * fanYaw, 0.95, 0.95, true, wingLens);
+      drawRailGun(sgn * sideOffset, sgn * fanYaw, true, pose.lensGlow);
     }
   }
 
-  // 2. Main horizontal chevron laser-gun hull (`==>`)
-  drawBarrelBody(-5.4, 5.8, 0, 0, 1.48, 1.38, false, pose.lensGlow);
+  // Primary cantilevered railgun
+  drawRailGun(0, 0, false, pose.lensGlow);
 
-  // 3. BACK-MOUNTED PLASMA RIG (glass cylinder tank + 4 notches + copper coils + feed pipes)
-  const rigAlong = -1.1;
-  const rigBaseX = isoX(rigAlong, 0);
-  const rigBaseY = isoY(rigAlong, 0, 1.35);
-  const tankW = 1.95; // cylinder half-width in bp
-  const tankH = 4.65; // cylinder height in bp (~14.5px tall so 4 fill notches read ultra-clearly!)
-  const tankBotY = rigBaseY - 0.55;
-  const tankTopY = tankBotY - tankH;
-
-  // Rear/side feed pipes connecting plasma rig down into the barrel
-  fg.line(rigBaseX - 1.4, tankBotY - 0.4, isoX(rigAlong + 1.8, -0.5), by - 0.4, p.pipeDark);
-  fg.line(rigBaseX + 1.4, tankBotY - 0.4, isoX(rigAlong - 1.5, 0.5), by - 0.4, p.pipeMid);
-  if ((pose.pipeFlow ?? 0) > 0.2) {
-    fg.set(rigBaseX - 0.9, tankBotY + 0.1, p.tealBright);
-    fg.set(isoX(rigAlong + 0.8, 0), by - 0.8, p.tealCore);
-  }
-
-  // Bottom & top copper/steel induction coil base collars
-  fg.ellipse(rigBaseX, tankBotY, tankW + 0.45, 0.72, p.coilDark);
-  fg.ellipse(rigBaseX, tankBotY - 0.25, tankW + 0.3, 0.55, p.coilLit);
-
-  // Clear Glass Tank body + glowing teal-cyan plasma inside (4 notches!)
-  const fillRaw = pose.rigFlicker && frame % 2 === 1 ? Math.max(0.4, pose.plasmaLevel * 0.45) : pose.plasmaLevel;
-  const fillClamped = Math.max(0, Math.min(4.35, fillRaw));
-  const slosh = pose.sloshTilt ?? 0;
-  const glassCrack = pose.glassCrack ?? 0;
-  const s = fg.scale;
-  const gxMin = Math.floor((rigBaseX - tankW) * s);
-  const gxMax = Math.ceil((rigBaseX + tankW) * s);
-  const gyTop = Math.floor(tankTopY * s);
-  const gyBot = Math.ceil(tankBotY * s);
-
-  for (let py = gyTop; py <= gyBot; py++) {
-    const byPx = (py + 0.5) / s;
-    const normH = (tankBotY - byPx) / tankH; // 0 at bottom .. 1 at top
-    for (let px = gxMin; px <= gxMax; px++) {
-      const bxPx = (px + 0.5) / s;
-      const nx = (bxPx - rigBaseX) / tankW; // -1..1
-      if (Math.abs(nx) > 1) continue;
-
-      const localSurface = fillClamped / 4 + nx * slosh * 0.18;
-      const inGlassRim = Math.abs(nx) > 0.78;
-      const inGlassSpec = nx > -0.58 && nx < -0.25 && normH > 0.08 && normH < 0.92;
-
-      if (normH <= localSurface && fillClamped > 0.05) {
-        // Inside glowing teal-cyan plasma!
-        const hotBoost = fillClamped >= 3.85 ? 1 : 0;
-        const nearTop = normH > localSurface - 0.12;
-        const bubble =
-          hash01(Math.floor(px / 2), Math.floor(py / 2) + frame, 17) > (hotBoost ? 0.76 : 0.87);
-        let col: ColorRGBA;
-        if (bubble || (nearTop && hotBoost)) {
-          col = p.whiteCore;
-        } else if (nearTop || Math.abs(nx) < 0.25) {
-          col = hotBoost ? p.tealCore : p.tealLight;
-        } else if (Math.abs(nx) < 0.65) {
-          col = hotBoost ? p.tealLight : p.tealBright;
-        } else {
-          col = p.tealMid;
-        }
-        fg.grid.set(px, py, col);
-      } else {
-        // Empty glass chamber upper portion
-        fg.grid.set(px, py, inGlassRim ? p.glassRim : p.glassBg);
-      }
-
-      // Vertical curved specular glass highlight on left face
-      if (inGlassSpec && (normH > localSurface || frame % 2 === 0)) {
-        fg.grid.blend(px, py, [236, 254, 255, normH <= localSurface ? 115 : 155]);
-      }
-
-      // Cracked glass fracture lines during Death!
-      if (glassCrack > 0.15) {
-        const crackLine =
-          Math.abs(nx - (normH - 0.45) * 1.1) < 0.14 ||
-          (glassCrack > 0.5 && Math.abs(nx + (normH - 0.6) * 0.9) < 0.13);
-        if (crackLine && normH > 0.12 && normH < 0.9) {
-          fg.grid.set(px, py, p.outline);
-        }
-      }
-    }
-  }
-
-  // **4 VERY CLEAR FILL-LEVEL NOTCH MARKERS** along both outer rims of the glass tank!
-  for (let n = 1; n <= 4; n++) {
-    const ny = tankBotY - (tankH * n) / 4;
-    const isReached = fillClamped >= n - 0.1;
-    const tickCol = isReached ? p.notchLit : p.notchMark;
-    // Left & right crisp calibration notch bars (2px ticks)
-    fg.line(rigBaseX - tankW - 0.35, ny, rigBaseX - tankW + 0.5, ny, p.outline);
-    fg.line(rigBaseX + tankW - 0.5, ny, rigBaseX + tankW + 0.35, ny, p.outline);
-    fg.set(rigBaseX - tankW + 0.22, ny, tickCol);
-    fg.set(rigBaseX + tankW - 0.22, ny, tickCol);
-  }
-
-  // Induction coil rings wrapping mid & top of tank
-  const midCoilY = tankBotY - tankH * 0.5;
-  fg.line(rigBaseX - tankW - 0.2, midCoilY, rigBaseX + tankW + 0.2, midCoilY, p.coilMid);
-  fg.set(rigBaseX - 0.4, midCoilY, p.coilHi);
-
-  // Top metallic cap + glowing pressure valve dome
-  fg.ellipse(rigBaseX, tankTopY, tankW + 0.42, 0.72, p.coilDark);
-  fg.ellipse(rigBaseX, tankTopY - 0.22, tankW + 0.25, 0.52, p.pipeLit);
-  fg.ellipse(
-    rigBaseX,
-    tankTopY - 0.6,
-    0.82,
-    0.45,
-    fillClamped >= 3.85 ? p.tealCore : fillClamped >= 1.9 ? p.tealBright : p.pipeMid
-  );
-
-  // Overflowing plasma flare + steaming pipe puffs (Passive frames 7-8 / overloaded rig)
-  if (fillClamped > 4.02) {
-    fx.ellipse(rigBaseX, tankTopY - 0.85, 1.55, 0.85, [94, 234, 212, 185], true);
-    fx.set(rigBaseX, tankTopY - 1.15, p.whiteCore);
-  }
-  if ((pose.steamBurst ?? 0) > 0.15) {
-    const st = pose.steamBurst ?? 1;
-    for (let sIdx = 0; sIdx < 4; sIdx++) {
-      const side = sIdx % 2 === 0 ? -1 : 1;
-      const sx = rigBaseX + side * (2.3 + ((frame + sIdx) % 3) * 0.75);
-      const sy = tankTopY + 1.1 - ((frame + sIdx * 2) % 4) * 0.85;
-      fx.ellipse(sx, sy, 0.85 * st, 0.6 * st, sIdx % 2 === 0 ? p.steamHi : p.steamMid, true);
-    }
-  }
-
-  // Electrical hit / malfunction sparks
+  // Electrical hit / malfunction sparks on rig & hull
   if ((pose.hitSparks ?? 0) > 0.1) {
     const count = Math.round(pose.hitSparks ?? 4);
     for (let k = 0; k < count; k++) {
       const a = hash01(k, frame, 41) * Math.PI * 2;
-      const r = 2.2 + hash01(k, frame, 53) * 3.8;
+      const r = 2.0 + hash01(k, frame, 53) * 3.6;
       fx.set(
-        rigBaseX + Math.cos(a) * r,
-        by - 2.2 + Math.sin(a) * r * 0.65,
+        pylonTopX + ux * 2.4 + Math.cos(a) * r,
+        pylonTopY + Math.sin(a) * r * 0.65,
         k % 2 === 0 ? p.sparkGold : p.sparkOrange
       );
     }
@@ -540,7 +733,7 @@ export function drawStriderDirectional(
   const hideCarryUfo = options?.hideCarryUfo ?? false;
   const rapidStacks = options?.rapidStacks ?? 0;
 
-  const key = `strider_v1_${dir}_${state}_${frame}${hideCarryUfo ? '_noufo' : ''}${
+  const key = `strider_v8_${dir}_${state}_${frame}${hideCarryUfo ? '_noufo' : ''}${
     rapidStacks > 0 ? `_r${rapidStacks}` : ''
   }`;
   const cached = spriteCache.get(key);
@@ -560,236 +753,247 @@ export function drawStriderDirectional(
 
   const GROUND_Y = 27.3;
   const CX = 16;
-  // Canonical facing angle mapped onto baseSide so W/SW/NW can reuse mirrored E/SE/NE if desired,
-  // or compute directly using base (E, SE, S, NE, N) then mirrorCanvasX when isFlippedX!
   const baseDirRad = (DIRECTION_MAP[base].degrees * Math.PI) / 180;
   const fwdX = Math.cos(baseDirRad);
   const fwdY = Math.sin(baseDirRad);
+  const stackPlasma = rapidStacks > 0 ? Math.min(4.2, rapidStacks) : 1.0;
 
   const pose: StriderPose = {
-    bodyHeight: 15.0, // Tall heron strider stance!
-    plasmaLevel: rapidStacks > 0 ? Math.min(4.1, 0.85 + rapidStacks * 0.8) : 1.05,
+    bodyHeight: 4.5, // Low-slung main body close to the ground!
+    plasmaLevel: stackPlasma,
     lensGlow: 0.45,
     eyeGlow: 1.0,
     stanceSpread: 1.0,
     kneeBend: 0,
     airFactor: 0,
-    shadowRx: 5.8,
-    shadowAlpha: 72,
+    shadowRx: 7.4,
+    shadowAlpha: 76,
   };
 
   if (state === 'idle') {
     const theta = (frame / 8) * Math.PI * 2;
-    pose.offY = Math.sin(theta) * 0.42;
-    pose.swayX = Math.cos(theta) * 0.35;
-    pose.plasmaLevel = (rapidStacks > 0 ? Math.min(4.1, 0.85 + rapidStacks * 0.8) : 1.02) + Math.sin(theta * 2) * 0.1;
+    pose.offY = Math.sin(theta) * 0.3;
+    pose.swayX = Math.cos(theta) * 0.25;
+    pose.plasmaLevel = stackPlasma + Math.sin(theta * 2) * 0.08;
     pose.lensGlow = 0.44 + Math.sin(theta) * 0.12;
     pose.eyeGlow = frame === 4 ? 0.55 : 1.0;
   } else if (state === 'move') {
-    // Long springy heron stride: bend & push off -> high graceful arc -> plasma sloshes -> springy land
+    // Springy spider scuttle / leap stride: crouch low -> push off -> arc -> land cushioned -> recover
     if (frame === 0) {
-      pose.bodyHeight = 12.6;
-      pose.kneeBend = 1.45;
-      pose.alongOffset = -0.6;
+      pose.bodyHeight = 3.6;
+      pose.kneeBend = 1.05;
+      pose.alongOffset = -0.5;
       pose.sloshTilt = -0.35;
-      pose.pitchRad = -0.06;
+      pose.pitchRad = -0.05;
     } else if (frame === 1) {
-      pose.bodyHeight = 14.8;
-      pose.offY = -0.8;
-      pose.kneeBend = 0.35;
+      pose.bodyHeight = 5.4;
+      pose.offY = -0.7;
+      pose.kneeBend = 0.25;
       pose.alongOffset = 0.5;
-      pose.airFactor = 0.3;
+      pose.airFactor = 0.35;
       pose.sloshTilt = -0.65;
-      pose.pitchRad = 0.14;
+      pose.pitchRad = 0.12;
     } else if (frame === 2) {
-      pose.bodyHeight = 16.5;
-      pose.offY = -3.0;
-      pose.alongOffset = 1.1;
+      pose.bodyHeight = 6.9;
+      pose.offY = -2.1;
+      pose.alongOffset = 1.0;
       pose.airFactor = 0.85;
       pose.sloshTilt = -0.4;
-      pose.pitchRad = 0.12;
-      pose.shadowRx = 4.2;
-      pose.shadowAlpha = 46;
+      pose.pitchRad = 0.1;
+      pose.shadowRx = 5.4;
+      pose.shadowAlpha = 48;
     } else if (frame === 3) {
-      pose.bodyHeight = 16.8;
-      pose.offY = -3.9;
-      pose.alongOffset = 1.3;
+      pose.bodyHeight = 7.3;
+      pose.offY = -2.6;
+      pose.alongOffset = 1.2;
       pose.airFactor = 1.0;
       pose.sloshTilt = 0.25;
-      pose.pitchRad = 0.04;
-      pose.shadowRx = 3.6;
-      pose.shadowAlpha = 38;
+      pose.pitchRad = 0.03;
+      pose.shadowRx = 4.6;
+      pose.shadowAlpha = 40;
     } else if (frame === 4) {
-      pose.bodyHeight = 15.8;
-      pose.offY = -2.4;
-      pose.alongOffset = 1.0;
+      pose.bodyHeight = 6.3;
+      pose.offY = -1.6;
+      pose.alongOffset = 0.9;
       pose.airFactor = 0.72;
       pose.sloshTilt = 0.72;
-      pose.pitchRad = -0.1;
-      pose.shadowRx = 4.4;
-      pose.shadowAlpha = 50;
-    } else if (frame === 5) {
-      pose.bodyHeight = 12.4;
-      pose.kneeBend = 1.6;
-      pose.alongOffset = 0.4;
-      pose.sloshTilt = 0.85;
       pose.pitchRad = -0.08;
-      pose.shadowRx = 6.8;
-      pose.shadowAlpha = 86;
+      pose.shadowRx = 5.6;
+      pose.shadowAlpha = 52;
+    } else if (frame === 5) {
+      pose.bodyHeight = 3.5;
+      pose.kneeBend = 1.15;
+      pose.alongOffset = 0.35;
+      pose.sloshTilt = 0.85;
+      pose.pitchRad = -0.06;
+      pose.shadowRx = 8.2;
+      pose.shadowAlpha = 88;
     } else if (frame === 6) {
-      pose.bodyHeight = 14.3;
-      pose.kneeBend = 0.45;
-      pose.sloshTilt = -0.38;
-      pose.pitchRad = 0.03;
+      pose.bodyHeight = 4.2;
+      pose.kneeBend = 0.35;
+      pose.sloshTilt = -0.35;
+      pose.pitchRad = 0.02;
     } else {
-      pose.bodyHeight = 15.0;
+      pose.bodyHeight = 4.5;
       pose.sloshTilt = 0.12;
     }
   } else if (state === 'attack') {
-    // Legs lower body, barrel aims, plasma jumps +1 notch & flows to lens, lens flares bright + recoil (NO beam!)
+    // Spider legs brace low & wide, railgun aims, shoots (f4) with sharp barrel recoil kick & recovery!
     if (frame === 0) {
-      pose.bodyHeight = 13.8;
-      pose.kneeBend = 0.7;
-      pose.stanceSpread = 1.12;
-      pose.plasmaLevel = 1.25;
+      pose.bodyHeight = 4.1;
+      pose.kneeBend = 0.45;
+      pose.stanceSpread = 1.1;
+      pose.plasmaLevel = Math.min(4.25, Math.max(stackPlasma, 1.25));
       pose.lensGlow = 0.55;
     } else if (frame === 1) {
-      pose.bodyHeight = 12.6;
-      pose.kneeBend = 1.25;
-      pose.stanceSpread = 1.2;
-      pose.plasmaLevel = 1.75;
+      pose.bodyHeight = 3.7;
+      pose.kneeBend = 0.85;
+      pose.stanceSpread = 1.18;
+      pose.plasmaLevel = Math.min(4.25, Math.max(stackPlasma + 0.5, 1.75));
       pose.pipeFlow = 0.45;
       pose.lensGlow = 0.78;
     } else if (frame === 2) {
-      pose.bodyHeight = 12.2;
-      pose.kneeBend = 1.35;
-      pose.stanceSpread = 1.24;
-      pose.plasmaLevel = 2.05; // Jumped up one notch!
+      pose.bodyHeight = 3.5;
+      pose.kneeBend = 0.95;
+      pose.stanceSpread = 1.22;
+      pose.plasmaLevel = Math.min(4.25, Math.max(stackPlasma + 0.95, 2.05));
       pose.pipeFlow = 0.85;
       pose.lensGlow = 1.05;
     } else if (frame === 3) {
-      pose.bodyHeight = 12.2;
-      pose.kneeBend = 1.35;
-      pose.stanceSpread = 1.24;
-      pose.plasmaLevel = 2.1;
+      pose.bodyHeight = 3.5;
+      pose.kneeBend = 0.95;
+      pose.stanceSpread = 1.22;
+      pose.gunRecoil = 0.25;
+      pose.plasmaLevel = Math.min(4.25, Math.max(stackPlasma + 1.0, 2.1));
       pose.pipeFlow = 1.0;
       pose.lensGlow = 1.25;
     } else if (frame === 4) {
-      // Lens flares intensely bright with crisp barrel recoil!
-      pose.bodyHeight = 12.4;
-      pose.kneeBend = 1.25;
-      pose.stanceSpread = 1.24;
-      pose.alongOffset = -1.45; // Recoil kick!
-      pose.pitchRad = 0.09;
-      pose.plasmaLevel = 1.65;
-      pose.sloshTilt = -0.45;
+      // SHOT RELEASE: Crisp railgun recoil kick & start of upward lean!
+      pose.bodyHeight = 3.6;
+      pose.kneeBend = 0.9;
+      pose.stanceSpread = 1.22;
+      pose.alongOffset = -0.95;
+      pose.gunRecoil = -2.35;
+      pose.pitchRad = 0.24;
+      pose.plasmaLevel = Math.min(4.25, Math.max(stackPlasma, 1.65));
+      pose.sloshTilt = -0.55;
       pose.pipeFlow = 1.0;
       pose.lensGlow = 1.5;
     } else if (frame === 5) {
-      pose.bodyHeight = 12.8;
-      pose.kneeBend = 1.05;
-      pose.stanceSpread = 1.2;
-      pose.alongOffset = -0.95;
-      pose.pitchRad = 0.05;
-      pose.plasmaLevel = 1.35;
-      pose.sloshTilt = 0.28;
+      // AFTER SHOOTING: Railgun leans noticeably upward from kick before settling back!
+      pose.bodyHeight = 3.8;
+      pose.kneeBend = 0.72;
+      pose.stanceSpread = 1.18;
+      pose.alongOffset = -0.55;
+      pose.gunRecoil = -1.65;
+      pose.pitchRad = 0.44;
+      pose.plasmaLevel = Math.min(4.25, Math.max(stackPlasma, 1.35));
+      pose.sloshTilt = 0.35;
       pose.pipeFlow = 0.5;
       pose.lensGlow = 1.2;
     } else if (frame === 6) {
-      pose.bodyHeight = 14.0;
-      pose.kneeBend = 0.45;
-      pose.stanceSpread = 1.1;
-      pose.alongOffset = -0.25;
-      pose.plasmaLevel = 1.1;
+      pose.bodyHeight = 4.2;
+      pose.kneeBend = 0.35;
+      pose.stanceSpread = 1.08;
+      pose.alongOffset = -0.15;
+      pose.gunRecoil = -0.65;
+      pose.pitchRad = 0.2;
+      pose.plasmaLevel = Math.min(4.25, Math.max(stackPlasma, 1.1));
       pose.lensGlow = 0.72;
     } else {
-      pose.bodyHeight = 15.0;
-      pose.plasmaLevel = 1.05;
+      pose.bodyHeight = 4.5;
+      pose.gunRecoil = 0;
+      pose.pitchRad = 0;
+      pose.plasmaLevel = stackPlasma;
       pose.lensGlow = 0.5;
     }
   } else if (state === 'super') {
-    // 12f Tri-Piercing Volley: wide stance -> rig fills to top -> 3 split lens barrels -> charge/hold/flare -> drop low
+    // 12f Tri-Piercing Volley: wide spider lock -> slits fill 4/4 -> 3 split railguns -> heavy recoil & steep upward lean!
     if (frame <= 1) {
-      pose.bodyHeight = frame === 0 ? 13.6 : 12.4;
-      pose.kneeBend = frame === 0 ? 0.8 : 1.35;
-      pose.stanceSpread = frame === 0 ? 1.18 : 1.38;
+      pose.bodyHeight = frame === 0 ? 4.0 : 3.5;
+      pose.kneeBend = frame === 0 ? 0.55 : 0.95;
+      pose.stanceSpread = frame === 0 ? 1.15 : 1.3;
       pose.plasmaLevel = frame === 0 ? 1.8 : 2.9;
       pose.splitAmount = frame === 0 ? 0.15 : 0.45;
       pose.pipeFlow = 0.5;
       pose.lensGlow = 0.7;
     } else if (frame <= 4) {
-      pose.bodyHeight = 12.0;
-      pose.kneeBend = 1.45;
-      pose.stanceSpread = 1.42;
-      pose.plasmaLevel = frame === 2 ? 3.85 : 4.25; // Fills all the way to the top!
-      pose.splitAmount = frame === 2 ? 0.82 : 1.0; // Splits cleanly into 3 lens barrels!
+      pose.bodyHeight = 3.4;
+      pose.kneeBend = 1.05;
+      pose.stanceSpread = 1.34;
+      pose.plasmaLevel = frame === 2 ? 3.85 : 4.25;
+      pose.splitAmount = frame === 2 ? 0.82 : 1.0;
       pose.pipeFlow = 0.95;
       pose.lensGlow = 0.88 + (frame - 2) * 0.22;
       pose.eyeGlow = 1.45;
     } else if (frame === 5) {
-      // Hold at peak full charge right before release
-      pose.bodyHeight = 12.0;
-      pose.kneeBend = 1.45;
-      pose.stanceSpread = 1.42;
+      pose.bodyHeight = 3.4;
+      pose.kneeBend = 1.05;
+      pose.stanceSpread = 1.34;
+      pose.gunRecoil = 0.3;
       pose.plasmaLevel = 4.3;
       pose.splitAmount = 1.0;
       pose.pipeFlow = 1.0;
       pose.lensGlow = 1.28;
       pose.eyeGlow = 1.5;
     } else if (frame >= 6 && frame <= 8) {
-      // All 3 lenses fire in narrow fan (lit flared lenses + recoil, NO beams!)
-      const rec = frame === 6 ? -1.45 : frame === 7 ? -1.05 : -0.55;
-      pose.bodyHeight = 12.1;
-      pose.kneeBend = 1.4;
-      pose.stanceSpread = 1.42;
+      // SUPER CAST FIRE & AFTERMATH: Heavy recoil followed by VERY upward barrel lean!
+      const rec = frame === 6 ? -1.15 : frame === 7 ? -0.75 : -0.35;
+      const gunRec = frame === 6 ? -2.75 : frame === 7 ? -2.15 : -1.35;
+      const pitchByFrame = frame === 6 ? 0.38 : frame === 7 ? 0.78 : 0.68;
+      pose.bodyHeight = 3.5;
+      pose.kneeBend = 1.0;
+      pose.stanceSpread = 1.34;
       pose.alongOffset = rec;
-      pose.pitchRad = frame === 6 ? 0.1 : 0.05;
-      pose.plasmaLevel = frame === 6 ? 3.1 : frame === 7 ? 2.1 : 1.35; // Drops back down!
-      pose.sloshTilt = frame === 6 ? -0.55 : 0.35;
+      pose.gunRecoil = gunRec;
+      pose.pitchRad = pitchByFrame;
+      pose.plasmaLevel = frame === 6 ? 3.1 : frame === 7 ? 2.1 : 1.35;
+      pose.sloshTilt = frame === 6 ? -0.65 : 0.38;
       pose.splitAmount = 1.0;
       pose.pipeFlow = 1.0;
       pose.lensGlow = frame === 6 ? 1.55 : frame === 7 ? 1.45 : 1.15;
     } else {
-      // Frames 9..11: Plasma drops back to low, side barrels fold shut, stand tall
+      // Frames 9..11: Ease smoothly back down from steep upward lean to horizontal position
       const closeT = (frame - 9) / 2;
-      pose.bodyHeight = 12.6 + closeT * 2.4;
-      pose.kneeBend = 1.1 - closeT * 1.1;
-      pose.stanceSpread = 1.36 - closeT * 0.36;
+      pose.bodyHeight = 3.7 + closeT * 0.8;
+      pose.kneeBend = 0.8 - closeT * 0.8;
+      pose.stanceSpread = 1.28 - closeT * 0.28;
+      pose.gunRecoil = frame === 9 ? -0.65 : frame === 10 ? -0.15 : 0;
+      pose.pitchRad = frame === 9 ? 0.42 : frame === 10 ? 0.16 : 0;
       pose.plasmaLevel = 1.05;
       pose.splitAmount = Math.max(0, 0.72 - closeT * 0.72);
       pose.lensGlow = 0.78 - closeT * 0.32;
     }
   } else if (state === 'passive') {
-    // Rapid Rhythm: f1 (idx 0)=1 notch, f3 (idx 2)=2 notches, f5 (idx 4)=3 notches, f7 (idx 6)=4 full overflowing + steam, f8 (idx 7)=holds full!
+    // Rapid Rhythm: stepped fill across 4 horizontal notches (1, 2, 3, 4 full + steam)
     const fillByFrame = [1.0, 1.48, 2.0, 2.55, 3.05, 3.65, 4.35, 4.18];
     const lensByFrame = [0.5, 0.62, 0.75, 0.88, 1.02, 1.16, 1.45, 1.35];
     pose.plasmaLevel = fillByFrame[frame];
     pose.lensGlow = lensByFrame[frame];
     pose.pipeFlow = Math.min(1, 0.25 + frame * 0.12);
-    pose.bodyHeight = 14.6 - (frame >= 6 ? 0.6 : 0);
-    pose.kneeBend = frame >= 6 ? 0.35 : 0.1;
+    pose.bodyHeight = 4.4 - (frame >= 6 ? 0.4 : 0);
+    pose.kneeBend = frame >= 6 ? 0.3 : 0.08;
     pose.steamBurst = frame === 6 ? 1.15 : frame === 7 ? 0.92 : frame === 5 ? 0.45 : 0;
     pose.eyeGlow = frame >= 5 ? 1.4 : 1.0;
   } else if (state === 'hit') {
-    // Rocks back on legs, plasma sloshes, rig flickers, sparks
-    const rock = frame <= 1 ? -1.45 : frame <= 3 ? -1.0 : frame <= 5 ? -0.45 : 0;
+    const rock = frame <= 1 ? -1.35 : frame <= 3 ? -0.9 : frame <= 5 ? -0.4 : 0;
     pose.alongOffset = rock * 0.8;
     pose.swayX = rock * 0.4;
-    pose.pitchRad = frame <= 3 ? 0.22 : 0.06;
-    pose.bodyHeight = frame <= 2 ? 14.0 : 14.8;
-    pose.kneeBend = frame <= 3 ? 0.55 : 0.15;
+    pose.pitchRad = frame <= 3 ? 0.2 : 0.06;
+    pose.bodyHeight = frame <= 2 ? 4.0 : 4.4;
+    pose.kneeBend = frame <= 3 ? 0.45 : 0.12;
     pose.whiteFlash = frame === 1 || frame === 2;
     pose.sloshTilt = frame <= 2 ? -0.9 : frame <= 4 ? 0.85 : -0.4;
     pose.rigFlicker = frame >= 1 && frame <= 5;
     pose.hitSparks = frame <= 5 ? 6 : 2;
     pose.lensGlow = frame === 2 || frame === 4 ? 0.15 : 0.5;
   } else if (state === 'death') {
-    // Legs buckle one by one -> body drops -> glass cracks -> plasma leaks & fades -> lens goes dark
+    // Spider legs buckle -> low hull drops flat -> landscape glass cracks -> plasma leaks -> dark lens
     if (frame <= 1) {
       pose.buckleStage = frame === 0 ? 0.22 : 0.52;
-      pose.bodyHeight = frame === 0 ? 12.2 : 8.8;
-      pose.kneeBend = frame === 0 ? 1.5 : 2.4;
-      pose.pitchRad = frame === 0 ? 0.14 : -0.18;
+      pose.bodyHeight = frame === 0 ? 3.5 : 2.6;
+      pose.kneeBend = frame === 0 ? 1.0 : 1.5;
+      pose.pitchRad = frame === 0 ? 0.1 : -0.22;
       pose.sloshTilt = frame === 0 ? -0.75 : 0.85;
       pose.rigFlicker = true;
       pose.hitSparks = 5;
@@ -797,87 +1001,87 @@ export function drawStriderDirectional(
       pose.eyeGlow = 0.5;
     } else if (frame <= 3) {
       pose.buckleStage = frame === 2 ? 0.85 : 1.0;
-      pose.bodyHeight = frame === 2 ? 4.6 : 2.3;
-      pose.pitchRad = -0.1;
+      pose.bodyHeight = frame === 2 ? 1.9 : 1.5;
+      pose.pitchRad = -0.14;
       pose.glassCrack = frame === 2 ? 0.45 : 0.9;
       pose.plasmaLevel = frame === 2 ? 0.95 : 0.6;
       pose.hitSparks = 3;
       pose.lensGlow = 0.08;
       pose.eyeGlow = 0;
-      pose.shadowRx = 7.4;
+      pose.shadowRx = 8.4;
     } else {
       pose.buckleStage = 1.0;
-      pose.bodyHeight = 2.0;
-      pose.pitchRad = -0.06;
+      pose.bodyHeight = 1.4;
+      pose.pitchRad = -0.1;
       pose.glassCrack = 1.0;
       pose.plasmaLevel = Math.max(0, 0.42 - (frame - 4) * 0.15);
-      pose.lensGlow = 0; // Lens goes completely dark!
+      pose.lensGlow = 0;
       pose.eyeGlow = 0;
-      pose.shadowRx = 7.6;
+      pose.shadowRx = 8.6;
       pose.shadowAlpha = 58;
     }
   } else if (state === 'lift') {
-    const liftMap = [0, 0, -0.3, -0.8, -1.4, -1.8, -1.7, -1.6];
+    const liftMap = [0, 0.2, 1.2, 2.5, 3.8, 4.8, 4.6, 4.4];
     const swayMap = [0, 0, -0.25, 0.35, -0.6, 0.65, -0.45, 0];
-    pose.bodyHeight = 13.8 - liftMap[frame];
+    pose.bodyHeight = 4.5 + liftMap[frame];
     pose.lookUp = frame >= 1 && frame <= 3;
     pose.dangling = frame >= 2;
     pose.dangleSway = swayMap[frame];
     pose.sloshTilt = swayMap[frame] * 0.45;
-    pose.shadowRx = Math.max(3.2, 5.8 - Math.max(0, -liftMap[frame]) * 0.9);
-    pose.shadowAlpha = Math.max(36, 72 - Math.max(0, -liftMap[frame]) * 12);
+    pose.shadowRx = Math.max(3.6, 7.4 - liftMap[frame] * 0.7);
+    pose.shadowAlpha = Math.max(36, 76 - liftMap[frame] * 8);
   } else if (state === 'float') {
     const sways = [-0.85, -0.7, -0.2, 0.45, 0.85, 0.7, 0.2, -0.45];
-    const bobs = [0, -0.55, -0.75, -0.35, 0.25, 0.65, 0.4, -0.1];
-    pose.bodyHeight = 14.0 - bobs[frame];
+    const bobs = [0, -0.45, -0.65, -0.3, 0.2, 0.55, 0.35, -0.1];
+    pose.bodyHeight = 9.0 - bobs[frame];
     pose.swayX = sways[frame] * 0.95;
     pose.dangling = true;
     pose.dangleSway = sways[frame];
     pose.sloshTilt = sways[frame] * 0.65;
-    pose.shadowRx = 3.2;
+    pose.shadowRx = 3.8;
     pose.shadowAlpha = 40;
   } else if (state === 'drop') {
-    const hMap = [15.5, 14.6, 13.0, 9.6, 12.2, 14.4, 15.1, 15.0];
+    const hMap = [9.2, 7.8, 5.8, 3.2, 4.0, 4.6, 4.5, 4.5];
     pose.bodyHeight = hMap[frame];
     pose.dangling = frame <= 2;
-    pose.kneeBend = frame === 3 ? 2.1 : frame === 4 ? 0.9 : 0.1;
-    pose.stanceSpread = frame === 3 ? 1.32 : frame <= 2 ? 1.18 : 1.0;
+    pose.kneeBend = frame === 3 ? 1.45 : frame === 4 ? 0.65 : 0.1;
+    pose.stanceSpread = frame === 3 ? 1.26 : frame <= 2 ? 1.12 : 1.0;
     pose.sloshTilt = frame === 3 ? 0.9 : frame === 4 ? -0.55 : 0;
-    pose.shadowRx = frame === 3 ? 7.2 : 5.4;
+    pose.shadowRx = frame === 3 ? 8.2 : 7.0;
   }
 
   const bodyX = CX + (pose.offX ?? 0) + (pose.swayX ?? 0) + fwdX * (pose.alongOffset ?? 0);
-  const bodyY = GROUND_Y - (pose.bodyHeight ?? 15.0) + (pose.offY ?? 0) + fwdY * (pose.alongOffset ?? 0) * 0.56;
+  const bodyY = GROUND_Y - (pose.bodyHeight ?? 4.5) + (pose.offY ?? 0) + fwdY * (pose.alongOffset ?? 0) * 0.48;
 
   // 1. Ground shadow
   shadowGrid.ellipse(
     CX + (pose.swayX ?? 0) * 0.4,
     GROUND_Y,
-    pose.shadowRx ?? 5.8,
-    2.0,
-    [10, 14, 22, pose.shadowAlpha ?? 72],
+    pose.shadowRx ?? 7.4,
+    2.1,
+    [10, 14, 22, pose.shadowAlpha ?? 76],
     true
   );
 
   // Landing / Move ground dust puffs
   if ((state === 'move' && frame === 5) || (state === 'drop' && frame === 3)) {
     for (const d of [-1, 1]) {
-      bgFx.ellipse(CX + d * 4.2, GROUND_Y - 0.5, 1.5, 0.75, p.dustMid, true);
-      bgFx.ellipse(CX + d * 2.8, GROUND_Y - 0.9, 0.9, 0.5, p.dustLit, true);
+      bgFx.ellipse(CX + d * 4.6, GROUND_Y - 0.5, 1.5, 0.75, p.dustMid, true);
+      bgFx.ellipse(CX + d * 3.1, GROUND_Y - 0.9, 0.9, 0.5, p.dustLit, true);
     }
   }
 
-  // Leaking plasma puddle & droplets during Death frames 3..7
+  // Leaking plasma puddle during Death frames 3..7
   if (state === 'death' && frame >= 3) {
     const leakAlpha = Math.max(0.18, 1 - (frame - 3) * 0.2);
     const pAlpha = Math.round(190 * leakAlpha);
-    bgFx.ellipse(CX + 0.6, GROUND_Y - 0.6, 3.8 + (frame - 3) * 0.45, 1.25, [20, 184, 166, pAlpha], true);
+    bgFx.ellipse(CX + 0.8, GROUND_Y - 0.6, 4.2 + (frame - 3) * 0.45, 1.25, [20, 184, 166, pAlpha], true);
     if (frame <= 5) {
-      bgFx.ellipse(CX + 0.4, GROUND_Y - 0.7, 2.0, 0.7, [94, 234, 212, Math.round(215 * leakAlpha)], true);
+      bgFx.ellipse(CX + 0.6, GROUND_Y - 0.7, 2.2, 0.7, [94, 234, 212, Math.round(215 * leakAlpha)], true);
     }
   }
 
-  // 2. Compute 6 long slender articulated legs in 3D isometric offsets (2 rear, 2 mid, 2 front)
+  // 2. Compute 6 long SPIDER legs (tall high-arching rear spider pair + mid pair + front pair)
   const spread = pose.stanceSpread ?? 1.0;
   const rx = -fwdY;
   const ry = fwdX;
@@ -885,80 +1089,107 @@ export function drawStriderDirectional(
   const air = pose.airFactor ?? 0;
   const kb = pose.kneeBend ?? 0;
 
-  interface LegSpec {
+  interface SpiderLegSpec {
     alongHip: number;
     sideHip: number;
+    alongKnee: number;
+    sideKnee: number;
+    kneeLift: number; // height of spider knee apex ABOVE bodyY!
     alongFoot: number;
     sideFoot: number;
     stridePhase: number;
     buckleThreshold: number;
+    isTallRear: boolean;
   }
 
-  const legSpecs: LegSpec[] = [
-    { alongHip: -3.2, sideHip: -1.1, alongFoot: -4.8, sideFoot: -3.4, stridePhase: 0, buckleThreshold: 0.48 },
-    { alongHip: -3.2, sideHip: 1.1, alongFoot: -4.8, sideFoot: 3.4, stridePhase: 1, buckleThreshold: 0.72 },
-    { alongHip: 0.0, sideHip: -1.2, alongFoot: 0.2, sideFoot: -4.4, stridePhase: 1, buckleThreshold: 0.2 },
-    { alongHip: 0.0, sideHip: 1.2, alongFoot: 0.2, sideFoot: 4.4, stridePhase: 0, buckleThreshold: 0.56 },
-    { alongHip: 2.8, sideHip: -1.0, alongFoot: 4.2, sideFoot: -3.3, stridePhase: 0, buckleThreshold: 0.16 },
-    { alongHip: 2.8, sideHip: 1.0, alongFoot: 4.2, sideFoot: 3.3, stridePhase: 1, buckleThreshold: 0.36 },
+  const legSpecs: SpiderLegSpec[] = [
+    // Rear pair: Tall sweeping black spider blade legs arching high and reaching far behind
+    { alongHip: -1.6, sideHip: -1.25, alongKnee: -4.4, sideKnee: -3.1, kneeLift: 9.6, alongFoot: -8.6, sideFoot: -4.6, stridePhase: 0, buckleThreshold: 0.48, isTallRear: true },
+    { alongHip: -1.6, sideHip: 1.25, alongKnee: -4.4, sideKnee: 3.1, kneeLift: 9.6, alongFoot: -8.6, sideFoot: 4.6, stridePhase: 1, buckleThreshold: 0.72, isTallRear: true },
+    // Mid pair: Extended wide black spider blade legs reaching far out from the flanks
+    { alongHip: 0.3, sideHip: -1.45, alongKnee: -0.4, sideKnee: -4.8, kneeLift: 4.1, alongFoot: -0.8, sideFoot: -7.6, stridePhase: 1, buckleThreshold: 0.2, isTallRear: false },
+    { alongHip: 0.3, sideHip: 1.45, alongKnee: -0.4, sideKnee: 4.8, kneeLift: 4.1, alongFoot: -0.8, sideFoot: 7.6, stridePhase: 0, buckleThreshold: 0.56, isTallRear: false },
+    // Front pair: Extended forward black blade legs reaching far ahead of the prow
+    { alongHip: 3.0, sideHip: -1.15, alongKnee: 5.8, sideKnee: -3.1, kneeLift: 2.3, alongFoot: 8.6, sideFoot: -4.2, stridePhase: 0, buckleThreshold: 0.16, isTallRear: false },
+    { alongHip: 3.0, sideHip: 1.15, alongKnee: 5.8, sideKnee: 3.1, kneeLift: 2.3, alongFoot: 8.6, sideFoot: 4.2, stridePhase: 1, buckleThreshold: 0.36, isTallRear: false },
   ];
 
   const computedLegs = legSpecs.map((spec, idx) => {
     const hipX = bodyX + fwdX * spec.alongHip + rx * spec.sideHip;
-    const hipY = bodyY + 1.0 + (fwdY * spec.alongHip + ry * spec.sideHip) * 0.56;
+    const hipY = bodyY + 0.45 + (fwdY * spec.alongHip + ry * spec.sideHip) * 0.45;
 
     let footAlong = spec.alongFoot * spread;
     let footSide = spec.sideFoot * spread;
     let footLift = 0;
 
     if (air > 0.05) {
-      const swing = (spec.stridePhase === 0 ? 1 : -1) * (frame <= 3 ? 1.4 : -1.2) * air;
+      const swing = (spec.stridePhase === 0 ? 1 : -1) * (frame <= 3 ? 1.35 : -1.15) * air;
       footAlong += swing;
-      footLift = air * (2.6 + (idx % 2) * 0.7);
+      footLift = air * (2.2 + (idx % 2) * 0.65);
     }
     if (pose.dangling) {
-      footSide *= 0.78;
-      footAlong *= 0.85;
-      footLift = 2.6 - (pose.bodyHeight ?? 14.0) * 0.05;
+      footSide *= 0.7;
+      footAlong *= 0.78;
+      footLift = Math.max(0, (pose.bodyHeight ?? 4.5) - 5.2) * 0.75;
     }
 
     const swayFootX = pose.dangling ? (pose.dangleSway ?? 0) * (1.2 + (idx % 2) * 0.4) : 0;
     const isLegBuckled = buckle >= spec.buckleThreshold;
 
-    const footX =
-      CX +
-      (pose.dangling ? (pose.swayX ?? 0) * 0.8 : 0) +
-      swayFootX +
-      fwdX * footAlong +
-      rx * footSide;
-    const footY =
-      GROUND_Y -
-      footLift +
-      (fwdY * footAlong + ry * footSide) * 0.54;
+    const footX = Math.max(
+      0.8,
+      Math.min(
+        31.2,
+        CX +
+          (pose.dangling ? (pose.swayX ?? 0) * 0.8 : 0) +
+          swayFootX +
+          fwdX * footAlong +
+          rx * footSide
+      )
+    );
+    const footY = Math.min(
+      31.2,
+      GROUND_Y - footLift + (fwdY * footAlong + ry * footSide) * 0.34
+    );
 
-    // Reverse heron-walker knee: sits high & slightly outward/backward relative to hip-foot midpoint
-    const midX = (hipX + footX) * 0.5;
-    const midY = (hipY + footY) * 0.5;
+    // Spider blade knee apex arches high and wide outside the body
     const outwardSide = Math.sign(spec.sideFoot);
+    const kneeSpread = spec.isTallRear ? 1 + (spread - 1) * 0.42 : 1 + (spread - 1) * 0.62;
+    const dangleKneeDrop = pose.dangling ? (spec.isTallRear ? 4.2 : 2.2) : 0;
     let kneeX =
-      midX +
-      rx * outwardSide * (1.35 + kb * 0.65) -
-      fwdX * (0.95 + kb * 0.4);
-    let kneeY = midY - 2.35 - kb * 0.8 + (isLegBuckled ? 3.8 : 0);
+      bodyX +
+      fwdX * spec.alongKnee +
+      rx * (spec.sideKnee * kneeSpread + outwardSide * kb * 0.65);
+    let kneeY =
+      bodyY -
+      spec.kneeLift +
+      dangleKneeDrop -
+      (spec.isTallRear ? -kb * 0.45 : kb * 0.35) +
+      (fwdY * spec.alongKnee + ry * spec.sideKnee) * 0.32;
 
     if (isLegBuckled) {
-      kneeX = hipX + rx * outwardSide * 3.4;
-      kneeY = GROUND_Y - 1.1;
+      kneeX = hipX + rx * outwardSide * 3.8;
+      kneeY = GROUND_Y - 1.2;
     }
 
-    const depthY = (fwdY * spec.alongFoot + ry * spec.sideFoot) * 0.54;
-    return { hipX, hipY, kneeX, kneeY, footX, footY, depthY, isLegBuckled };
+    const depthY = (fwdY * spec.alongFoot + ry * spec.sideFoot) * 0.44;
+    return {
+      hipX,
+      hipY,
+      kneeX,
+      kneeY,
+      footX,
+      footY,
+      depthY,
+      isLegBuckled,
+      isTallRear: spec.isTallRear,
+    };
   });
 
-  // Back legs drawn BEHIND the horizontal gun hull
+  // Back spider legs drawn BEHIND the low chassis & cannon
   for (const leg of computedLegs) {
     if (leg.depthY < 0.15) {
-      drawStriderLeg(
+      drawSpiderLeg(
         backLegs,
         leg.hipX,
         leg.hipY,
@@ -967,22 +1198,23 @@ export function drawStriderDirectional(
         leg.footX,
         leg.footY,
         false,
+        leg.isTallRear,
         leg.isLegBuckled
       );
     }
   }
 
-  // 3. Draw sleek chevron laser-gun hull & back-mounted 4-notch plasma rig
-  drawStriderGunAndRig(fg, lightFx, bodyX, bodyY, baseDirRad, pose, frame);
+  // 3. Draw low-slung chassis, dorsal fins, pylon, and landscape plasma rig connected to cannon muzzle
+  drawStriderChassisAndCannon(fg, lightFx, bodyX, bodyY, baseDirRad, pose, frame);
   if (pose.whiteFlash) {
     fg.applyFlash(p.whiteFlash, 0.9);
   }
   fg.outline(p.outline);
 
-  // Front legs drawn IN FRONT of the belly mounts
+  // Front spider legs drawn IN FRONT of the low hull
   for (const leg of computedLegs) {
     if (leg.depthY >= 0.15) {
-      drawStriderLeg(
+      drawSpiderLeg(
         frontLegs,
         leg.hipX,
         leg.hipY,
@@ -991,6 +1223,7 @@ export function drawStriderDirectional(
         leg.footX,
         leg.footY,
         true,
+        leg.isTallRear,
         leg.isLegBuckled
       );
     }
@@ -998,8 +1231,8 @@ export function drawStriderDirectional(
 
   // Surprise (!) callout when lifted
   if (pose.lookUp) {
-    fg.rect(bodyX + 3.4, bodyY - 9.2, 0.75, 2.0, p.surpriseGold);
-    fg.set(bodyX + 3.75, bodyY - 6.5, p.surpriseGold);
+    fg.rect(bodyX + 3.2, bodyY - 10.6, 0.75, 1.9, p.surpriseGold);
+    fg.set(bodyX + 3.55, bodyY - 8.1, p.surpriseGold);
   }
 
   // 4. LIFT / FLOAT: Domed UFO droid casts hover light & pulls `==>`
@@ -1017,7 +1250,7 @@ export function drawStriderDirectional(
           : frame === 1
           ? 2.8
           : 3.1
-        : 3.0 + ((frame % 2) * 0.25);
+        : 3.0 + (frame % 2) * 0.25;
     const tilt =
       state === 'float'
         ? Math.max(-0.95, Math.min(0.95, (pose.dangleSway ?? 0) * 0.9))
@@ -1028,12 +1261,12 @@ export function drawStriderDirectional(
       ufoX,
       ufoY,
       targetX: bodyX,
-      targetY: bodyY + 1.0,
-      targetTopY: bodyY - 6.2,
+      targetY: bodyY + 0.6,
+      targetTopY: bodyY - 7.5,
       tilt,
       beamStrength: beamOn ? beamStrength : 0.05,
       frame,
-      beamBottomRx: 6.2,
+      beamBottomRx: 6.8,
       ufoScale: frame === 0 && state === 'lift' ? 0.92 : 1.0,
     });
   }

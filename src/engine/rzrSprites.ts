@@ -150,11 +150,28 @@ function drawTorsoSawDisc(
   fg.ring(cx, cy, rx * 0.44, ry * 0.44, 0.4, active ? p.redLit : p.sirenRim, true);
 }
 
+const rzrBodyMaskCache = new Map<string, HTMLCanvasElement>();
+
+export function drawRzrBodyMask(
+  dir: Direction8,
+  state: AnimState,
+  rawFrame: number
+): HTMLCanvasElement {
+  const maxF = state === 'super' ? 12 : 8;
+  const frame = ((rawFrame % maxF) + maxF) % maxF;
+  const key = `${dir}_${state}_${frame}`;
+  const cached = rzrBodyMaskCache.get(key);
+  if (cached) return cached;
+  const mask = drawRzrDirectional(dir, state, frame, { bodyMaskOnly: true });
+  rzrBodyMaskCache.set(key, mask);
+  return mask;
+}
+
 export function drawRzrDirectional(
   dir: Direction8,
   state: AnimState,
   rawFrame: number,
-  options?: { hideCarryUfo?: boolean }
+  options?: { hideCarryUfo?: boolean; bodyMaskOnly?: boolean }
 ): HTMLCanvasElement {
   const maxF = state === 'super' ? 12 : 8;
   const frame = ((rawFrame % maxF) + maxF) % maxF;
@@ -164,6 +181,7 @@ export function drawRzrDirectional(
   const W = SPRITE_SIZE;
   const H = SPRITE_SIZE;
   const hideCarryUfo = Boolean(options?.hideCarryUfo);
+  const bodyMaskOnly = Boolean(options?.bodyMaskOnly);
 
   const shadowGrid = new ScaledPixelGrid(W, H);
   const bgFx = new ScaledPixelGrid(W, H);
@@ -565,14 +583,14 @@ export function drawRzrDirectional(
     }
   }
 
-  // SUPER VFX: Expanding red shockwave ring while separated upper & lower hemispheres spin the huge sawblade
+  // SUPER VFX: Expanding red shockwave ring drawn behind RZR's body (bgFx) so the body covers overlapping parts
   if (state === 'super' && frame >= 3 && frame <= 10) {
     const pulse = frame <= 6 ? 1.0 : Math.max(0.25, 1.0 - (frame - 6) * 0.2);
     const ringR = Math.min(14.5, (pose.sawRadius ?? 10) + 1.4);
-    fx.ring(cx, cy + 0.4, ringR, ringR * 0.42, 0.9, [239, 68, 68, Math.round(220 * pulse)], true);
+    bgFx.ring(cx, cy + 0.4, ringR, ringR * 0.42, 0.9, [239, 68, 68, Math.round(220 * pulse)], true);
     if (frame >= 4 && frame <= 8) {
-      fx.set(cx - ringR, cy + 0.4, p.redCore);
-      fx.set(cx + ringR, cy + 0.4, p.redCore);
+      bgFx.set(cx - ringR, cy + 0.4, p.redCore);
+      bgFx.set(cx + ringR, cy + 0.4, p.redCore);
     }
   }
 
@@ -630,6 +648,10 @@ export function drawRzrDirectional(
       fx.ellipse(6.2, GROUND_Y - 1.5, 1.8, 1.0, p.dustMid, true);
       fx.ellipse(25.8, GROUND_Y - 1.5, 1.8, 1.0, p.dustMid, true);
     }
+  }
+
+  if (bodyMaskOnly) {
+    return fg.toCanvas();
   }
 
   const out = shadowGrid.toCanvas();

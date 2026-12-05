@@ -17,6 +17,9 @@ import {
 } from 'lucide-react';
 import { DIRECTIONS_8, DIRECTION_MAP, Direction8 } from '../engine/directions';
 import { BATTLER_UNITS, UNIT_FACTIONS, UnitDef } from '../engine/directionalSprites';
+import { getArcherSuperBowTipOffset } from '../engine/archerSprites';
+import { getZ4pSuperTipOffset } from '../engine/z4pSprites';
+import { drawRzrBodyMask } from '../engine/rzrSprites';
 import {
   BOARD_EFFECT_BLUEPRINT,
   drawArcherLightningArrowsBoardEffect,
@@ -29,7 +32,10 @@ import {
   drawGlacierImpactBoardEffect,
   drawRzrSawstormBoardEffect,
   drawStriderPlasmaVolleyBoardEffect,
+  drawZ4pChainLightningBoardEffect,
+  drawZ4pThunderSignalBoardEffect,
   getFireballSpreadHexes,
+  maskBoardEffectBehindBody,
 } from '../engine/boardEffects';
 import {
   HEX_DIRECTIONS,
@@ -632,6 +638,65 @@ function getSkillMeta(
     };
   }
 
+  if (unitId === 'z4p') {
+    if (skillKind === 'passive') {
+      return {
+        title: tier2Passive ? 'Chain Lightning II' : 'Chain Lightning',
+        tierLabel: tier2Passive ? 'Tier 2 Upgrade' : 'Tier 1 Base',
+        rangeText: tier2Passive ? 'Target + 4 Hexes' : 'Target + 2 Behind',
+        outputText: tier2Passive ? '38 + 34 Quad Chain' : '38 + 26 Chain',
+        durationText: 'Per Drone Shot',
+        damageType: 'Electric Spread',
+        description:
+          'Z4P flicks its tesla coil so alternating drone Z and P lightning bolts detonate on impact and spread pure jagged lightning chains into the next 2 hexes directly behind the target.',
+        tierUpgradeTitle: 'Tier 2 Bonus: 4-Hex Flanking Chain',
+        tierUpgradeDesc:
+          'Supercharges Chain Lightning so pure electric chains surge outward into all 4 adjacent hexes behind and flanking the target for +34 lightning damage.',
+        stepLabels: [
+          'Strike',
+          'Detonate',
+          'Chain Surge',
+          'Reach',
+          'Shock Ignite',
+          'Surge Peak',
+          'Arc Flare',
+          'Crackle',
+          'Sustain',
+          'Simmer',
+          'Static',
+          'Sparks',
+        ],
+      };
+    }
+    return {
+      title: tier3Super ? 'Thunder Signal III' : 'Thunder Signal',
+      tierLabel: tier3Super ? 'Tier 3 Upgrade' : 'Tier 1 Base',
+      rangeText: tier3Super ? '5-Hex Thunder Cone' : '3-Hex Thunder Line',
+      outputText: tier3Super ? '175×5 Thunder' : '135×3 Thunder',
+      durationText: '12-Frame Fusion',
+      damageType: 'Electric Beam / AoE',
+      description:
+        'Main body opens its lower inverted pyramid outwards into ground anchors while both drones clamp onto the top tesla coil (frames 4–5). In frames 6–8 it glows bright blue-white and fires a thin lightning signal beam ONLY straight upwards, calling down vertical thunder strikes before splitting back apart.',
+      tierUpgradeTitle: 'Tier 3 Bonus: Wide 5-Hex Thunder Overload',
+      tierUpgradeDesc:
+        'Expands Thunder Signal\'s sky-summoned strike zone across a 5-hex forward cone, calling down synchronized blue-white lightning pillars for 175 damage.',
+      stepLabels: [
+        'Pyramid Opens',
+        'Coils Climb',
+        'Anchor & Dock',
+        'Grounded Tower!',
+        'Corona Charge',
+        'Signal Fire!',
+        'Straight-Up Beam!',
+        'Thunder Strike!',
+        'Cool Down',
+        'Unlock Drones',
+        'Fold Pyramid',
+        'Formation',
+      ],
+    };
+  }
+
   // Arcane Mage
   if (skillKind === 'passive') {
     return {
@@ -776,7 +841,7 @@ export const SkillsStudio: React.FC = () => {
   // Compute logical board layout per unit/skill so every unit showcases naturally
   const boardLayout = useMemo(() => {
     const isRangedSkill =
-      unit.id === 'mage' || unit.id === 'archer' || unit.id === 'strider';
+      unit.id === 'mage' || unit.id === 'archer' || unit.id === 'strider' || unit.id === 'z4p';
     const isAssassinTeleportSkill =
       (unit.id === 'assassin' || unit.id === 'exe') && skillKind === 'super';
     const casterOriginHex: HexCoord = isRangedSkill
@@ -854,7 +919,7 @@ export const SkillsStudio: React.FC = () => {
         });
         return [{ q: 0, r: 0 }, ...flankers];
       }
-      if (unit.id === 'archer' || unit.id === 'strider') {
+      if (unit.id === 'archer' || unit.id === 'strider' || (unit.id === 'z4p' && skillKind === 'super')) {
         const opp = getOppositeDir(direction);
         return ALL_HEXES.filter((h) => {
           if (hexEquals(h, casterOriginHex)) return false;
@@ -867,7 +932,7 @@ export const SkillsStudio: React.FC = () => {
           return Math.abs(normalizeAngleDiff(ang, dirRad)) <= (skillKind === 'super' && tier3Super ? 0.58 : 0.34);
         });
       }
-      // Mage: (0,0) + Ring 1
+      // Mage / Z4P Passive: (0,0) + Ring 1
       return [{ q: 0, r: 0 }, ...RING_1_HEXES].filter(
         (h) => !hexEquals(h, casterOriginHex)
       );
@@ -959,7 +1024,7 @@ export const SkillsStudio: React.FC = () => {
 
     // Determine highlighted AoE / affected hexes & hit timing per skill
     const fireballSpreadHexes =
-      unit.id === 'mage' && skillKind === 'passive'
+      (unit.id === 'mage' || unit.id === 'z4p') && skillKind === 'passive'
         ? getFireballSpreadHexes({ q: 0, r: 0 }, direction, tier2Passive ? 2 : 1)
         : [];
     const fireballSpreadKeys = new Set(fireballSpreadHexes.map((h) => hexKey(h)));
@@ -1093,7 +1158,7 @@ export const SkillsStudio: React.FC = () => {
         }
       }
 
-      if (unit.id === 'archer' || unit.id === 'strider') {
+      if (unit.id === 'archer' || unit.id === 'strider' || (unit.id === 'z4p' && skillKind === 'super')) {
         const ptCaster = hexToPixel(casterOriginHex, 1);
         const ptH = hexToPixel(h, 1);
         const ang = Math.atan2(ptH.y - ptCaster.y, ptH.x - ptCaster.x);
@@ -1111,7 +1176,7 @@ export const SkillsStudio: React.FC = () => {
           }
           return { inZone: true, hitNow: lastHit === 0, hitAge: lastHit };
         } else {
-          const impactStep = 6 + Math.max(0, distFromOrigin - 2);
+          const impactStep = unit.id === 'z4p' ? 5 + Math.max(0, distFromOrigin - 2) : 6 + Math.max(0, distFromOrigin - 2);
           const hitAge = safeStep >= impactStep ? safeStep - impactStep : -1;
           return {
             inZone: true,
@@ -1121,7 +1186,7 @@ export const SkillsStudio: React.FC = () => {
         }
       }
 
-      // Mage
+      // Z4P Passive (Chain Lightning) & Mage
       if (skillKind === 'passive') {
         const isPrimary = hexEquals(h, { q: 0, r: 0 });
         const isSpread = fireballSpreadKeys.has(k);
@@ -1228,6 +1293,13 @@ export const SkillsStudio: React.FC = () => {
           strokeCol = st.hitNow
             ? 'rgba(94, 234, 212, 0.94)'
             : 'rgba(45, 212, 191, 0.46)';
+        } else if (unit.id === 'z4p') {
+          fillCol = st.hitNow
+            ? 'rgba(250, 204, 21, 0.26)'
+            : 'rgba(45, 212, 191, 0.11)';
+          strokeCol = st.hitNow
+            ? 'rgba(254, 240, 138, 0.94)'
+            : 'rgba(94, 234, 212, 0.48)';
         } else if (skillKind === 'passive') {
           fillCol = st.hitNow
             ? 'rgba(249, 115, 22, 0.28)'
@@ -1487,6 +1559,12 @@ export const SkillsStudio: React.FC = () => {
     // 1d. Archer & ==> aiming corridor guides during Super frames 3..5
     if ((unit.id === 'archer' || unit.id === 'strider') && skillKind === 'super' && safeStep >= 2 && safeStep <= 5) {
       const aPt = hexToPixel(casterOriginHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+      const bowOff =
+        unit.id === 'archer'
+          ? getArcherSuperBowTipOffset(direction, safeStep, 0.72, 0.64)
+          : { dxPx: 0, dyPx: -6 };
+      const guideOx = aPt.x + bowOff.dxPx;
+      const guideOy = aPt.y + bowOff.dyPx;
       const offsets = tier3Super ? [-0.26, -0.13, 0, 0.13, 0.26] : [-0.15, 0, 0.15];
       ctx.save();
       ctx.setLineDash([5, 4]);
@@ -1496,14 +1574,14 @@ export const SkillsStudio: React.FC = () => {
             ? 'rgba(94, 234, 212, 0.48)'
             : 'rgba(45, 212, 191, 0.36)'
           : tier3Super
-          ? 'rgba(250, 204, 21, 0.45)'
-          : 'rgba(253, 224, 71, 0.35)';
+          ? 'rgba(255, 255, 255, 0.45)'
+          : 'rgba(255, 255, 255, 0.35)';
       ctx.lineWidth = 1.4;
       for (const off of offsets) {
         const ang = dirRad + off;
         ctx.beginPath();
-        ctx.moveTo(aPt.x, aPt.y - 6);
-        ctx.lineTo(aPt.x + Math.cos(ang) * 260, aPt.y - 6 + Math.sin(ang) * 260);
+        ctx.moveTo(guideOx, guideOy);
+        ctx.lineTo(guideOx + Math.cos(ang) * 260, guideOy + Math.sin(ang) * 260);
         ctx.stroke();
       }
       ctx.restore();
@@ -1610,6 +1688,14 @@ export const SkillsStudio: React.FC = () => {
       if (skillKind === 'passive') {
         casterAnimState = 'passive';
         casterAnimFrame = safeStep % 8;
+      } else {
+        casterAnimState = 'super';
+        casterAnimFrame = safeStep;
+      }
+    } else if (unit.id === 'z4p') {
+      if (skillKind === 'passive') {
+        casterAnimState = safeStep <= 4 ? 'attack' : 'passive';
+        casterAnimFrame = safeStep <= 4 ? Math.min(7, safeStep + 1) : (safeStep - 5) % 8;
       } else {
         casterAnimState = 'super';
         casterAnimFrame = safeStep;
@@ -1761,7 +1847,17 @@ export const SkillsStudio: React.FC = () => {
             ? '-145 PIERCE!'
             : '-105';
         }
-        // Mage
+        // Z4P & Mage
+        if (unit.id === 'z4p') {
+          if (skillKind === 'passive') {
+            return hexEquals(eh, { q: 0, r: 0 })
+              ? '-38'
+              : tier2Passive
+              ? '-34'
+              : '-26';
+          }
+          return tier3Super ? '-175 THUNDER!' : '-135';
+        }
         if (skillKind === 'passive') {
           return hexEquals(eh, { q: 0, r: 0 })
             ? '-58'
@@ -1979,14 +2075,27 @@ export const SkillsStudio: React.FC = () => {
           ctx.restore();
         }
       } else {
-        const effCanvas = drawRzrSawstormBoardEffect(safeStep, direction);
-        ctx.drawImage(
-          effCanvas,
-          Math.round(casterPt.x - effSize / 2),
-          Math.round(casterPt.y - effSize / 2),
+        const rawEffCanvas = drawRzrSawstormBoardEffect(safeStep, direction);
+        const bodyMask = drawRzrBodyMask(casterFacing, casterAnimState, casterAnimFrame);
+        const maskDw = Math.round(bodyMask.width * unitScale);
+        const maskDh = Math.round(bodyMask.height * unitScale);
+        const maskDrawX = Math.round(casterDrawX - maskDw / 2);
+        const maskDrawY = Math.round(casterDrawY - maskDh * 0.64);
+        const effDrawX = Math.round(casterPt.x - effSize / 2);
+        const effDrawY = Math.round(casterPt.y - effSize / 2);
+        const effCanvas = maskBoardEffectBehindBody(
+          rawEffCanvas,
+          bodyMask,
+          effDrawX,
+          effDrawY,
           effSize,
-          effSize
+          effSize,
+          maskDrawX,
+          maskDrawY,
+          maskDw,
+          maskDh
         );
+        ctx.drawImage(effCanvas, effDrawX, effDrawY, effSize, effSize);
         // Tier 3: Outer Ring-2 multi-blade red saw arcs
         if (tier3Super && safeStep >= 2 && safeStep <= 10) {
           const baseLead = dirRad - 0.65 - (safeStep - 2) * 0.28;
@@ -2079,8 +2188,10 @@ export const SkillsStudio: React.FC = () => {
           tier3Super ? 3 : 1
         );
         const effSize = Math.round(SHOWCASE_HEX_RADIUS * 6.4);
-        const effCx = casterPt.x + Math.cos(dirRad) * SHOWCASE_HEX_RADIUS * 2.8;
-        const effCy = casterPt.y + Math.sin(dirRad) * SHOWCASE_HEX_RADIUS * 2.8;
+        const bowOff = getArcherSuperBowTipOffset(direction, safeStep, unitScale, 0.64);
+        const bpShift = 23.5 * (effSize / BOARD_EFFECT_BLUEPRINT);
+        const effCx = casterPt.x + bowOff.dxPx + Math.cos(dirRad) * bpShift;
+        const effCy = casterPt.y + bowOff.dyPx + Math.sin(dirRad) * bpShift;
         ctx.drawImage(
           effCanvas,
           Math.round(effCx - effSize / 2),
@@ -2127,6 +2238,56 @@ export const SkillsStudio: React.FC = () => {
           Math.round(effCy - effSize / 2),
           effSize,
           effSize
+        );
+      }
+    }
+
+    // Z4P Drone Lightning Flights + Chain Lightning (Passive) & Thunder Signal (Super)
+    if (unit.id === 'z4p') {
+      if (skillKind === 'passive') {
+        if (safeStep <= 1) {
+          const zapProj = PROJECTILES.find((p) => p.id === 'lightning_bolt');
+          if (zapProj) {
+            const t = safeStep === 0 ? 0.34 : 0.8;
+            const fx = casterPt.x + (BOARD_ORIGIN.x - casterPt.x) * t;
+            const fy = casterPt.y - 8 + (BOARD_ORIGIN.y - 2 - (casterPt.y - 8)) * t;
+            const sprite = zapProj.drawFn(direction, 'flight', safeStep % 8);
+            ctx.drawImage(sprite, Math.round(fx - 26), Math.round(fy - 26), 52, 52);
+          }
+        } else {
+          const effFrame = safeStep - 2;
+          const effCanvas = drawZ4pChainLightningBoardEffect(
+            effFrame,
+            direction,
+            tier2Passive ? 2 : 1
+          );
+          ctx.drawImage(
+            effCanvas,
+            Math.round(BOARD_ORIGIN.x - effSize / 2),
+            Math.round(BOARD_ORIGIN.y - effSize / 2),
+            effSize,
+            effSize
+          );
+        }
+      } else {
+        const effCanvas = drawZ4pThunderSignalBoardEffect(
+          safeStep,
+          direction,
+          tier3Super ? 3 : 1
+        );
+        const thunderSize = Math.round(SHOWCASE_HEX_RADIUS * 6.4);
+        const tipOff = getZ4pSuperTipOffset(direction, safeStep, unitScale, 0.64);
+        const bpToPx = thunderSize / BOARD_EFFECT_BLUEPRINT;
+        const tipXWorld = casterPt.x + tipOff.dxPx;
+        const tipYWorld = casterPt.y + tipOff.dyPx;
+        const effCx = tipXWorld + Math.cos(dirRad) * 23.2 * bpToPx;
+        const effCy = tipYWorld + (Math.sin(dirRad) * 23.2 + 3.6) * bpToPx;
+        ctx.drawImage(
+          effCanvas,
+          Math.round(effCx - thunderSize / 2),
+          Math.round(effCy - thunderSize / 2),
+          thunderSize,
+          thunderSize
         );
       }
     }
@@ -2331,6 +2492,25 @@ export const SkillsStudio: React.FC = () => {
           };
         }
       }
+      if (unit.id === 'z4p') {
+        if (skillKind === 'passive' && safeStep >= 2 && safeStep <= 10) {
+          return {
+            text: tier2Passive ? 'CHAIN LIGHTNING II!' : 'CHAIN LIGHTNING!',
+            color: '#93c5fd',
+          };
+        }
+        if (skillKind === 'super') {
+          if (safeStep >= 0 && safeStep <= 2) {
+            return { text: 'ANCHORING & DOCKING...', color: '#60a5fa' };
+          }
+          if (safeStep >= 5 && safeStep <= 9) {
+            return {
+              text: tier3Super ? 'THUNDER SIGNAL III!' : 'THUNDER SIGNAL!',
+              color: '#dbeafe',
+            };
+          }
+        }
+      }
       if (unit.id === 'mage') {
         if (skillKind === 'passive' && safeStep >= 2 && safeStep <= 10) {
           return {
@@ -2379,6 +2559,8 @@ export const SkillsStudio: React.FC = () => {
       ctx.fillStyle =
         unit.id === 'mage' && skillKind === 'super'
           ? '#7dd3fc'
+          : unit.id === 'z4p'
+          ? '#93c5fd'
           : unit.id === 'assassin'
           ? '#e879f9'
           : unit.id === 'exe' || unit.id === 'strider'

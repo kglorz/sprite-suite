@@ -383,24 +383,24 @@ function drawCreamFeatheredArrow(
   const px = -uy;
   const py = ux;
 
-  // Cream fletching feathers at nock end
-  fg.set(nockX + px * 0.55, nockY + py * 0.55, p.creamHi);
-  fg.set(nockX - px * 0.55, nockY - py * 0.55, p.creamLit);
-  fg.set(nockX + ux * 0.7 + px * 0.45, nockY + uy * 0.7 + py * 0.45, p.creamLit);
-  fg.set(nockX + ux * 0.7 - px * 0.45, nockY + uy * 0.7 - py * 0.45, p.creamMid);
+  // Cream or pure-white air-piercing fletching feathers at nock end
+  fg.set(nockX + px * 0.55, nockY + py * 0.55, glowTip ? p.fanStreakCore : p.creamHi);
+  fg.set(nockX - px * 0.55, nockY - py * 0.55, glowTip ? p.dustLit : p.creamLit);
+  fg.set(nockX + ux * 0.7 + px * 0.45, nockY + uy * 0.7 + py * 0.45, glowTip ? p.fanStreakCore : p.creamLit);
+  fg.set(nockX + ux * 0.7 - px * 0.45, nockY + uy * 0.7 - py * 0.45, glowTip ? p.dustLit : p.creamMid);
 
-  // Wooden shaft
+  // Wooden or pure-white air-piercing shaft
   for (let d = 0.2; d <= len - 1.1; d += 0.32) {
-    fg.set(nockX + ux * d, nockY + uy * d, p.arrowShaft);
+    fg.set(nockX + ux * d, nockY + uy * d, glowTip ? p.fanStreakCore : p.arrowShaft);
   }
 
-  // Broadhead steel/gold tip
+  // Broadhead steel or pure-white spearhead tip
   const tipX = nockX + ux * len;
   const tipY = nockY + uy * len;
-  fg.set(tipX - ux * 0.9, tipY - uy * 0.9, p.arrowTipMid);
-  fg.set(tipX - ux * 0.45 + px * 0.38, tipY - uy * 0.45 + py * 0.38, glowTip ? p.goldLit : p.arrowTipHi);
-  fg.set(tipX - ux * 0.45 - px * 0.38, tipY - uy * 0.45 - py * 0.38, glowTip ? p.goldLit : p.arrowTipMid);
-  fg.set(tipX, tipY, glowTip ? p.goldHi : p.arrowTipHi);
+  fg.set(tipX - ux * 0.9, tipY - uy * 0.9, glowTip ? p.dustLit : p.arrowTipMid);
+  fg.set(tipX - ux * 0.45 + px * 0.38, tipY - uy * 0.45 + py * 0.38, glowTip ? p.fanStreakCore : p.arrowTipHi);
+  fg.set(tipX - ux * 0.45 - px * 0.38, tipY - uy * 0.45 - py * 0.38, glowTip ? p.dustLit : p.arrowTipMid);
+  fg.set(tipX, tipY, glowTip ? p.fanStreakCore : p.arrowTipHi);
 }
 
 function drawWoodenLongbow(
@@ -995,6 +995,82 @@ function getArcherBowPose(
     heldIdleArrow: false,
     stringTwang: isRelease ? 0.9 : 0,
     glowTips: isTri && pull >= 0.85,
+  };
+}
+
+/**
+ * Returns the pixel offset from Archer's ground/unit anchor (caster.x, caster.y)
+ * to the front of her raised bow stave during Super frames, matching drawArcherDirectional pixel-for-pixel.
+ */
+export function getArcherSuperBowTipOffset(
+  dir: Direction8,
+  rawFrame: number,
+  unitScale: number,
+  anchorYRatio = 0.64
+): { dxPx: number; dyPx: number } {
+  const maxF = 12;
+  const frame = ((rawFrame % maxF) + maxF) % maxF;
+  // Lock position at frame 6 release once arrows have been loosed (frames 6..11)
+  const evalFrame = frame <= 6 ? frame : 6;
+  const info = DIRECTION_MAP[dir];
+  const base = info.baseSide;
+  const BASE_CY = 20;
+
+  let offX = 0;
+  let squash = false;
+  let bowMode: ArcherPoseOpts['bowMode'] = 'lowered';
+  let drawPull = 0;
+
+  if (evalFrame === 0) {
+    bowMode = 'triAim';
+    drawPull = 0.25;
+  } else if (evalFrame === 1) {
+    offX = -0.3;
+    bowMode = 'triAim';
+    drawPull = 0.52;
+    squash = true;
+  } else if (evalFrame === 2) {
+    offX = -0.6;
+    bowMode = 'triAim';
+    drawPull = 0.82;
+    squash = true;
+  } else if (evalFrame <= 5) {
+    offX = evalFrame === 3 ? -0.8 : -1.0;
+    bowMode = 'triAim';
+    drawPull = 1.0;
+    squash = true;
+  } else {
+    offX = 0.65;
+    bowMode = 'triRelease';
+  }
+
+  const rad = (info.degrees * Math.PI) / 180;
+  const dirForwardX = base === 'N' || base === 'S' ? 0 : Math.sign(Math.cos(rad));
+  const dirForwardY =
+    base === 'S'
+      ? 1
+      : base === 'N'
+      ? -1
+      : base === 'E' || base === 'W'
+      ? 0
+      : base === 'SE'
+      ? 0.5
+      : -0.5;
+  const dx = offX * dirForwardX;
+  const dy = offX * dirForwardY * 0.45;
+  const bx = 16 + dx;
+  const torsoY = BASE_CY + dy + (squash ? 1 : 0);
+
+  const flipLookX = dir === 'SW' || dir === 'NW';
+  const bowPose = getArcherBowPose(base, bx, torsoY, { bowMode, drawPull }, flipLookX);
+  const mag = Math.hypot(bowPose.aimDx, bowPose.aimDy) || 1;
+  const bowTipX = bowPose.bowHx + (bowPose.aimDx / mag) * 0.85;
+  const bowTipY = bowPose.bowHy + (bowPose.aimDy / mag) * 0.85;
+
+  const pxPerBp = (SPRITE_SIZE * unitScale) / 32;
+  return {
+    dxPx: (bowTipX - 16) * pxPerBp,
+    dyPx: (bowTipY - 32 * anchorYRatio) * pxPerBp,
   };
 }
 
@@ -1707,8 +1783,16 @@ export function drawArcherDirectional(
   const acx = 16 + dx;
   const acy = BASE_CY + dy;
   const fwdAngle = (info.degrees * Math.PI) / 180;
-  const bowAnchorX = acx + Math.cos(fwdAngle) * 5.2;
-  const bowAnchorY = acy - 0.8 + Math.sin(fwdAngle) * 2.8;
+  const actualBowPose = getArcherBowPose(
+    base,
+    acx,
+    acy + (pose.squash ? 1 : 0),
+    pose,
+    flipLookX
+  );
+  const bowAimMag = Math.hypot(actualBowPose.aimDx, actualBowPose.aimDy) || 1;
+  const bowAnchorX = actualBowPose.bowHx + (actualBowPose.aimDx / bowAimMag) * 0.6;
+  const bowAnchorY = actualBowPose.bowHy + (actualBowPose.aimDy / bowAimMag) * 0.6;
 
   // ATTACK VFX: Tiny bowstring release twang spark right at the bow (strictly no arrow in air)
   if (state === 'attack' && frame === 4) {
@@ -1724,14 +1808,14 @@ export function drawArcherDirectional(
     fx.set(bowAnchorX + Math.cos(fwdAngle) * 1.4, bowAnchorY + Math.sin(fwdAngle) * 1.4, p.fanStreakCore);
   }
 
-  // SUPER VFX (12-frame Golden Lightning Volley): Pure golden charge sparks on frames 4..5 + crisp bow release flash on 6..7!
+  // SUPER VFX (12-frame Air-Piercing Volley): Pure white wind glints on frames 4..5 + crisp pure white bow release flash on 6..7!
   if (state === 'super') {
     if (frame === 4 || frame === 5) {
       const tipX = bowAnchorX + Math.cos(fwdAngle) * 2.1;
       const tipY = bowAnchorY + Math.sin(fwdAngle) * 1.4;
       fx.set(tipX, tipY, p.fanStreakCore);
-      fx.set(tipX + Math.cos(fwdAngle + 0.22) * 1.3, tipY + Math.sin(fwdAngle + 0.22) * 1.1, p.fanStreakGold);
-      fx.set(tipX + Math.cos(fwdAngle - 0.22) * 1.3, tipY + Math.sin(fwdAngle - 0.22) * 1.1, p.fanStreakGold);
+      fx.set(tipX + Math.cos(fwdAngle + 0.22) * 1.3, tipY + Math.sin(fwdAngle + 0.22) * 1.1, p.dustLit);
+      fx.set(tipX + Math.cos(fwdAngle - 0.22) * 1.3, tipY + Math.sin(fwdAngle - 0.22) * 1.1, p.dustLit);
     } else if (frame === 6 || frame === 7) {
       const px = -Math.sin(fwdAngle);
       const py = Math.cos(fwdAngle);
@@ -1741,7 +1825,7 @@ export function drawArcherDirectional(
         bowAnchorY - py * span,
         bowAnchorX + px * span,
         bowAnchorY + py * span,
-        frame === 6 ? p.fanStreakCore : p.fanStreakGold
+        frame === 6 ? p.fanStreakCore : p.dustLit
       );
       if (frame === 6) {
         fx.set(bowAnchorX + Math.cos(fwdAngle) * 1.8, bowAnchorY + Math.sin(fwdAngle) * 1.4, p.fanStreakCore);
