@@ -19,7 +19,13 @@
 import { Direction8, DIRECTION_MAP } from './directions';
 import type { AnimState } from './directionalSprites';
 import { ColorRGBA, PixelGrid, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
-import { drawArcherRapidWispAura, mirrorCanvasX } from './spriteVfx';
+import {
+  drawArcherRapidWispAura,
+  drawLevelUpGlow,
+  drawLevelUpSparkles,
+  drawValorLightMotes,
+  mirrorCanvasX,
+} from './spriteVfx';
 
 const ARCHER_PAL = {
   outline: hex('#161922'),
@@ -93,8 +99,11 @@ interface ArcherPoseOpts {
   legR?: number;
   hairBob?: number;
   cloakSway?: number;
-  bowMode?: 'lowered' | 'raise' | 'aim' | 'release' | 'triAim' | 'triRelease';
+  bowMode?: 'lowered' | 'raise' | 'aim' | 'release' | 'triAim' | 'triRelease' | 'upAim' | 'upRelease' | 'twirl';
   drawPull?: number; // 0..1
+  stringTwang?: number;
+  bowTwirlRad?: number;
+  goldArrow?: boolean;
   motionBlur?: boolean;
   dangling?: boolean;
   oneHandGrab?: boolean;
@@ -102,6 +111,8 @@ interface ArcherPoseOpts {
   armsUp?: boolean;
   squash?: boolean;
   stretch?: boolean;
+  wink?: boolean;
+  happySmile?: boolean;
   faceMood?: 'normal' | 'surprised' | 'scared';
 }
 
@@ -374,7 +385,8 @@ function drawCreamFeatheredArrow(
   dirX: number,
   dirY: number,
   len = 7.2,
-  glowTip = false
+  glowTip = false,
+  goldStyle = false
 ) {
   const p = ARCHER_PAL;
   const mag = Math.hypot(dirX, dirY) || 1;
@@ -383,24 +395,24 @@ function drawCreamFeatheredArrow(
   const px = -uy;
   const py = ux;
 
-  // Cream or pure-white air-piercing fletching feathers at nock end
-  fg.set(nockX + px * 0.55, nockY + py * 0.55, glowTip ? p.fanStreakCore : p.creamHi);
-  fg.set(nockX - px * 0.55, nockY - py * 0.55, glowTip ? p.dustLit : p.creamLit);
-  fg.set(nockX + ux * 0.7 + px * 0.45, nockY + uy * 0.7 + py * 0.45, glowTip ? p.fanStreakCore : p.creamLit);
-  fg.set(nockX + ux * 0.7 - px * 0.45, nockY + uy * 0.7 - py * 0.45, glowTip ? p.dustLit : p.creamMid);
+  // Cream, white air-piercing, or golden Valor fletching feathers at nock end
+  fg.set(nockX + px * 0.55, nockY + py * 0.55, goldStyle ? p.goldHi : glowTip ? p.fanStreakCore : p.creamHi);
+  fg.set(nockX - px * 0.55, nockY - py * 0.55, goldStyle ? p.goldLit : glowTip ? p.dustLit : p.creamLit);
+  fg.set(nockX + ux * 0.7 + px * 0.45, nockY + uy * 0.7 + py * 0.45, goldStyle ? p.goldHi : glowTip ? p.fanStreakCore : p.creamLit);
+  fg.set(nockX + ux * 0.7 - px * 0.45, nockY + uy * 0.7 - py * 0.45, goldStyle ? p.goldLit : glowTip ? p.dustLit : p.creamMid);
 
-  // Wooden or pure-white air-piercing shaft
+  // Wooden, pure-white, or golden Valor shaft
   for (let d = 0.2; d <= len - 1.1; d += 0.32) {
-    fg.set(nockX + ux * d, nockY + uy * d, glowTip ? p.fanStreakCore : p.arrowShaft);
+    fg.set(nockX + ux * d, nockY + uy * d, goldStyle ? p.goldHi : glowTip ? p.fanStreakCore : p.arrowShaft);
   }
 
-  // Broadhead steel or pure-white spearhead tip
+  // Broadhead steel, pure-white, or bright golden Valor tip
   const tipX = nockX + ux * len;
   const tipY = nockY + uy * len;
-  fg.set(tipX - ux * 0.9, tipY - uy * 0.9, glowTip ? p.dustLit : p.arrowTipMid);
-  fg.set(tipX - ux * 0.45 + px * 0.38, tipY - uy * 0.45 + py * 0.38, glowTip ? p.fanStreakCore : p.arrowTipHi);
-  fg.set(tipX - ux * 0.45 - px * 0.38, tipY - uy * 0.45 - py * 0.38, glowTip ? p.dustLit : p.arrowTipMid);
-  fg.set(tipX, tipY, glowTip ? p.fanStreakCore : p.arrowTipHi);
+  fg.set(tipX - ux * 0.9, tipY - uy * 0.9, goldStyle ? p.goldLit : glowTip ? p.dustLit : p.arrowTipMid);
+  fg.set(tipX - ux * 0.45 + px * 0.38, tipY - uy * 0.45 + py * 0.38, goldStyle ? p.fanStreakCore : glowTip ? p.fanStreakCore : p.arrowTipHi);
+  fg.set(tipX - ux * 0.45 - px * 0.38, tipY - uy * 0.45 - py * 0.38, goldStyle ? p.goldHi : glowTip ? p.dustLit : p.arrowTipMid);
+  fg.set(tipX, tipY, goldStyle ? p.fanStreakCore : glowTip ? p.fanStreakCore : p.arrowTipHi);
 }
 
 function drawWoodenLongbow(
@@ -418,6 +430,7 @@ function drawWoodenLongbow(
     nockedCount?: 0 | 1 | 3;
     stringTwang?: number;
     glowTips?: boolean;
+    goldArrow?: boolean;
   }
 ) {
   const p = ARCHER_PAL;
@@ -482,7 +495,8 @@ function drawWoodenLongbow(
       bowHx - strMidX + ux * 1.5,
       bowHy - strMidY + uy * 1.5,
       6.8 + (1 - pull) * 0.4,
-      opts.glowTips
+      opts.glowTips,
+      opts.goldArrow
     );
   } else if (count === 3) {
     const fanAngles = [-0.21, 0, 0.21];
@@ -696,16 +710,24 @@ function drawArcherHead(
     g.set(hpx - 3.8, eyeY, p.eyeDark);
     g.set(hpx - 5.0, eyeY - 1.2, p.eyeWhite);
 
-    g.rect(hpx + 2.5, eyeY - 1.2, 3.8, eyeH, p.eyeWhite);
-    g.rect(hpx + 2.5, eyeY - 1.2, 2.4, eyeH, p.eyeIris);
-    g.set(hpx + 3.8, eyeY, p.eyeDark);
-    g.set(hpx + 2.5, eyeY - 1.2, p.eyeWhite);
+    if (opts.wink) {
+      g.line(hpx + 2.5, eyeY + 0.6, hpx + 6.2, eyeY + 0.6, p.eyeDark);
+      g.set(hpx + 5.4, eyeY - 0.4, p.eyeDark);
+    } else {
+      g.rect(hpx + 2.5, eyeY - 1.2, 3.8, eyeH, p.eyeWhite);
+      g.rect(hpx + 2.5, eyeY - 1.2, 2.4, eyeH, p.eyeIris);
+      g.set(hpx + 3.8, eyeY, p.eyeDark);
+      g.set(hpx + 2.5, eyeY - 1.2, p.eyeWhite);
+    }
 
     // Subtle rosy cheeks & smile/surprise mouth
     g.set(hpx - 6.2, eyeY + 3.6, p.skinMid);
     g.set(hpx + 6.2, eyeY + 3.6, p.skinMid);
     if (surprised) {
       g.ellipse(hpx, hpy + 6.1, 1.6, 1.7, p.skinDark);
+    } else if (opts.happySmile) {
+      g.line(hpx - 1.7, hpy + 5.7, hpx, hpy + 6.4, p.skinDark);
+      g.line(hpx, hpy + 6.4, hpx + 1.7, hpy + 5.7, p.skinDark);
     } else {
       g.line(hpx - 1.3, hpy + 6.0, hpx + 1.3, hpy + 6.0, p.skinDark);
     }
@@ -738,15 +760,23 @@ function drawArcherHead(
     const farEyeX = fCx - 3.6 * fSign;
     g.line(nearEyeX - 1.7, eyeY - 2.4, nearEyeX + 1.7, eyeY - 2.4, p.hairDark);
     g.line(farEyeX - 1.7, eyeY - 2.4, farEyeX + 1.7, eyeY - 2.4, p.hairDark);
-    g.rect(nearEyeX - 1.7, eyeY - 1.2, 3.5, eyeH, p.eyeWhite);
-    g.rect(nearEyeX - (flipLookX ? 1.7 : 0), eyeY - 1.2, 2.0, eyeH, p.eyeIris);
-    g.set(nearEyeX - (flipLookX ? 1.1 : -0.5), eyeY - 1.2, p.eyeWhite);
+    if (opts.wink) {
+      g.line(nearEyeX - 1.7, eyeY + 0.6, nearEyeX + 1.7, eyeY + 0.6, p.eyeDark);
+      g.set(nearEyeX + 1.1 * fSign, eyeY - 0.3, p.eyeDark);
+    } else {
+      g.rect(nearEyeX - 1.7, eyeY - 1.2, 3.5, eyeH, p.eyeWhite);
+      g.rect(nearEyeX - (flipLookX ? 1.7 : 0), eyeY - 1.2, 2.0, eyeH, p.eyeIris);
+      g.set(nearEyeX - (flipLookX ? 1.1 : -0.5), eyeY - 1.2, p.eyeWhite);
+    }
     g.rect(farEyeX - 1.7, eyeY - 1.2, 3.5, eyeH, p.eyeWhite);
     g.rect(farEyeX - (flipLookX ? 1.7 : 0), eyeY - 1.2, 2.0, eyeH, p.eyeIris);
     g.set(farEyeX - (flipLookX ? 1.1 : -0.5), eyeY - 1.2, p.eyeWhite);
 
     if (surprised) {
       g.ellipse(fCx + 1.4 * fSign, hpy + 6.0, 1.35, 1.6, p.skinDark);
+    } else if (opts.happySmile) {
+      g.line(fCx + 0.1 * fSign, hpy + 5.7, fCx + 1.2 * fSign, hpy + 6.4, p.skinDark);
+      g.line(fCx + 1.2 * fSign, hpy + 6.4, fCx + 2.3 * fSign, hpy + 5.7, p.skinDark);
     } else {
       g.line(fCx + 0.25 * fSign, hpy + 5.9, fCx + 2.1 * fSign, hpy + 5.9, p.skinDark);
     }
@@ -773,9 +803,14 @@ function drawArcherHead(
     const eyeY = hpy + 1.7;
     const eyeX = fCx + 0.4 * pDir;
     g.line(eyeX - 1.6, eyeY - 2.4, eyeX + 1.6, eyeY - 2.4, p.hairDark);
-    g.rect(eyeX - 1.6, eyeY - 1.2, 3.2, surprised ? 4.5 : 3.5, p.eyeWhite);
-    g.rect(eyeX + (pDir > 0 ? -0.1 : -1.5), eyeY - 1.2, 1.75, surprised ? 4.5 : 3.5, p.eyeIris);
-    g.set(eyeX + (pDir > 0 ? 0 : -1.1), eyeY - 1.2, p.eyeWhite);
+    if (opts.wink) {
+      g.line(eyeX - 1.6, eyeY + 0.6, eyeX + 1.6, eyeY + 0.6, p.eyeDark);
+      g.set(eyeX - 1.1 * pDir, eyeY - 0.3, p.eyeDark);
+    } else {
+      g.rect(eyeX - 1.6, eyeY - 1.2, 3.2, surprised ? 4.5 : 3.5, p.eyeWhite);
+      g.rect(eyeX + (pDir > 0 ? -0.1 : -1.5), eyeY - 1.2, 1.75, surprised ? 4.5 : 3.5, p.eyeIris);
+      g.set(eyeX + (pDir > 0 ? 0 : -1.1), eyeY - 1.2, p.eyeWhite);
+    }
 
     drawBlondeHairLock(g, hpx - 1.4 * pDir, hpy - 5.4, hpx - 1.75 * pDir, hpy + 5.2, 2.3, true);
     drawBlondeHairLock(g, fCx - 1.6 * pDir, hpy - 7.9, fCx + 2.1 * pDir, hpy - 1.5, 2.2, true);
@@ -817,6 +852,7 @@ interface BowHandPose {
   heldIdleArrow: boolean;
   stringTwang: number;
   glowTips: boolean;
+  goldArrow?: boolean;
 }
 
 function getArcherBowPose(
@@ -944,6 +980,69 @@ function getArcherBowPose(
     };
   }
 
+  if (mode === 'upAim' || mode === 'upRelease') {
+    const isUpRel = mode === 'upRelease';
+    const sideShift =
+      base === 'S'
+        ? -3.8
+        : base === 'N'
+        ? 4.0
+        : base === 'E'
+        ? 3.8
+        : base === 'W'
+        ? -3.8
+        : 3.6 * fSign;
+    const bowHx = bx + sideShift;
+    const bowHy = torsoY - 4.6;
+    const pullBack = isUpRel ? 0 : 1.1 + pull * 2.4;
+    return {
+      bowHx,
+      bowHy,
+      aimDx: 0.05 * (sideShift >= 0 ? 1 : -1),
+      aimDy: -1.0,
+      drawHx: bowHx - 0.15 * (sideShift >= 0 ? 1 : -1),
+      drawHy: bowHy + pullBack,
+      bowBehind: false,
+      drawBehind: base === 'N' || base === 'NE',
+      drawPull: isUpRel ? 0 : pull,
+      nockedCount: isUpRel ? 0 : 1,
+      heldIdleArrow: false,
+      stringTwang: isUpRel ? 1.1 : 0,
+      glowTips: Boolean(opts.goldArrow),
+      goldArrow: Boolean(opts.goldArrow),
+    };
+  }
+
+  if (mode === 'twirl') {
+    const twirlAng = opts.bowTwirlRad ?? 0.9;
+    const bowHx =
+      base === 'S'
+        ? bx - 4.8
+        : base === 'N'
+        ? bx + 4.6
+        : base === 'E'
+        ? bx + 4.2
+        : base === 'W'
+        ? bx - 4.2
+        : bx + 4.4 * fSign;
+    const bowHy = torsoY - 0.4;
+    return {
+      bowHx,
+      bowHy,
+      aimDx: Math.cos(twirlAng),
+      aimDy: Math.sin(twirlAng),
+      drawHx: bx + (bowHx <= bx ? 4.4 : -4.4),
+      drawHy: torsoY + 1.2,
+      bowBehind: base === 'N' || base === 'NE',
+      drawBehind: base === 'N' || base === 'NE',
+      drawPull: 0,
+      nockedCount: 0,
+      heldIdleArrow: false,
+      stringTwang: 0,
+      glowTips: false,
+    };
+  }
+
   // Raised aiming / drawing / releasing pose
   const isTri = mode === 'triAim' || mode === 'triRelease';
   const isRelease = mode === 'release' || mode === 'triRelease';
@@ -993,7 +1092,7 @@ function getArcherBowPose(
     drawPull: isRelease ? 0 : pull,
     nockedCount: isRelease ? 0 : mode === 'raise' ? 1 : isTri ? 3 : 1,
     heldIdleArrow: false,
-    stringTwang: isRelease ? 0.9 : 0,
+    stringTwang: opts.stringTwang ?? (isRelease ? 0.9 : 0),
     glowTips: isTri && pull >= 0.85,
   };
 }
@@ -1010,38 +1109,58 @@ export function getArcherSuperBowTipOffset(
 ): { dxPx: number; dyPx: number } {
   const maxF = 12;
   const frame = ((rawFrame % maxF) + maxF) % maxF;
-  // Lock position at frame 6 release once arrows have been loosed (frames 6..11)
-  const evalFrame = frame <= 6 ? frame : 6;
+  // Lock position at frame 7 release once arrows have been loosed (frames 7..11)
+  const evalFrame = frame <= 7 ? frame : 7;
   const info = DIRECTION_MAP[dir];
   const base = info.baseSide;
   const BASE_CY = 20;
 
   let offX = 0;
+  let offY = 0;
   let squash = false;
   let bowMode: ArcherPoseOpts['bowMode'] = 'lowered';
   let drawPull = 0;
 
   if (evalFrame === 0) {
     bowMode = 'triAim';
-    drawPull = 0.25;
+    drawPull = 0.22;
   } else if (evalFrame === 1) {
-    offX = -0.3;
+    offX = -0.25;
     bowMode = 'triAim';
-    drawPull = 0.52;
+    drawPull = 0.45;
     squash = true;
   } else if (evalFrame === 2) {
-    offX = -0.6;
+    offX = -0.55;
     bowMode = 'triAim';
-    drawPull = 0.82;
+    drawPull = 0.72;
     squash = true;
-  } else if (evalFrame <= 5) {
-    offX = evalFrame === 3 ? -0.8 : -1.0;
+  } else if (evalFrame === 3) {
+    offX = -0.85;
+    bowMode = 'triAim';
+    drawPull = 0.94;
+    squash = true;
+  } else if (evalFrame === 4) {
+    offX = -1.1;
+    bowMode = 'triAim';
+    drawPull = 1.0;
+    squash = true;
+  } else if (evalFrame === 5) {
+    offX = -1.25;
+    offY = -0.15;
+    bowMode = 'triAim';
+    drawPull = 1.0;
+    squash = true;
+  } else if (evalFrame === 6) {
+    offX = -1.4;
+    offY = 0.15;
     bowMode = 'triAim';
     drawPull = 1.0;
     squash = true;
   } else {
-    offX = 0.65;
+    offX = -2.1;
+    offY = 0.4;
     bowMode = 'triRelease';
+    squash = true;
   }
 
   const rad = (info.degrees * Math.PI) / 180;
@@ -1057,7 +1176,7 @@ export function getArcherSuperBowTipOffset(
       ? 0.5
       : -0.5;
   const dx = offX * dirForwardX;
-  const dy = offX * dirForwardY * 0.45;
+  const dy = offY + offX * dirForwardY * 0.45;
   const bx = 16 + dx;
   const torsoY = BASE_CY + dy + (squash ? 1 : 0);
 
@@ -1172,6 +1291,7 @@ function drawStandingArcher(
         nockedCount: bowPose.nockedCount,
         stringTwang: bowPose.stringTwang,
         glowTips: bowPose.glowTips,
+        goldArrow: bowPose.goldArrow,
       });
     }
     if (bowPose.drawBehind) {
@@ -1380,6 +1500,7 @@ function drawStandingArcher(
         nockedCount: bowPose.nockedCount,
         stringTwang: bowPose.stringTwang,
         glowTips: bowPose.glowTips,
+        goldArrow: bowPose.goldArrow,
       });
     }
     if (!bowPose.drawBehind) {
@@ -1416,6 +1537,9 @@ export function drawArcherDirectional(
   let offX = 0;
   let offY = 0;
   let whiteFlash = false;
+  let flashColor: ColorRGBA = [255, 255, 255, 255];
+  let flashMix = 0.92;
+  let levelUpGlow = 0;
   let shadowRx = 5.8;
   let shadowAlpha = 90;
   const pose: ArcherPoseOpts = {};
@@ -1514,37 +1638,77 @@ export function drawArcherDirectional(
       pose.bowMode = 'lowered';
     }
   } else if (state === 'super') {
-    // 12-frame Tri-Piercing Volley: reach quiver -> nock 3 -> draw -> hold aim -> fire tri-fan -> lower & settle
+    // 12-frame Air-Piercing Volley: long wind charge draw & hold (frames 0..6) -> punchy release + heavy backward recoil (7..9) -> recover & settle (10..11)
     if (frame === 0) {
       pose.bowMode = 'triAim';
-      pose.drawPull = 0.25;
+      pose.drawPull = 0.22;
     } else if (frame === 1) {
-      offX = -0.3;
+      offX = -0.25;
       pose.bowMode = 'triAim';
-      pose.drawPull = 0.52;
+      pose.drawPull = 0.45;
       pose.squash = true;
     } else if (frame === 2) {
-      offX = -0.6;
+      offX = -0.55;
       pose.bowMode = 'triAim';
-      pose.drawPull = 0.82;
+      pose.drawPull = 0.72;
       pose.squash = true;
-    } else if (frame === 3 || frame === 4 || frame === 5) {
-      offX = frame === 3 ? -0.8 : -1.0;
+    } else if (frame === 3) {
+      offX = -0.85;
+      pose.bowMode = 'triAim';
+      pose.drawPull = 0.94;
+      pose.squash = true;
+    } else if (frame === 4) {
+      offX = -1.1;
       pose.bowMode = 'triAim';
       pose.drawPull = 1.0;
       pose.squash = true;
+      pose.cloakSway = 0.3;
+    } else if (frame === 5) {
+      offX = -1.25;
+      offY = -0.15;
+      pose.bowMode = 'triAim';
+      pose.drawPull = 1.0;
+      pose.squash = true;
+      pose.cloakSway = 0.55;
+      pose.hairBob = -0.2;
     } else if (frame === 6) {
-      // Tri-Fan Fire!
-      offX = 0.65;
-      pose.bowMode = 'triRelease';
-      pose.hairBob = -0.5;
+      // Compressed peak charge tension right before launch
+      offX = -1.4;
+      offY = 0.15;
+      pose.bowMode = 'triAim';
+      pose.drawPull = 1.0;
+      pose.squash = true;
+      pose.cloakSway = 0.75;
+      pose.hairBob = -0.35;
     } else if (frame === 7) {
-      offX = 0.35;
+      // Volley Loose + Heavy Backward Recoil Kick!
+      offX = -2.1;
+      offY = 0.4;
       pose.bowMode = 'triRelease';
-      pose.hairBob = -0.25;
+      pose.squash = true;
+      pose.stringTwang = 1.35;
+      pose.hairBob = 0.75;
+      pose.cloakSway = 1.0;
     } else if (frame === 8) {
-      offX = 0.12;
+      // Recoil follow-through brace
+      offX = -1.55;
+      offY = 0.25;
       pose.bowMode = 'triRelease';
+      pose.squash = true;
+      pose.stringTwang = 0.85;
+      pose.hairBob = 0.45;
+      pose.cloakSway = 0.7;
+    } else if (frame === 9) {
+      // Recover upright from recoil
+      offX = -0.8;
+      pose.bowMode = 'triRelease';
+      pose.stringTwang = 0.35;
+      pose.hairBob = 0.15;
+      pose.cloakSway = 0.35;
+    } else if (frame === 10) {
+      offX = -0.3;
+      pose.bowMode = 'lowered';
+      pose.cloakSway = 0.15;
     } else {
       pose.bowMode = 'lowered';
     }
@@ -1706,6 +1870,133 @@ export function drawArcherDirectional(
       shadowRx = 5.6;
       shadowAlpha = 82;
     }
+  } else if (state === 'level_up') {
+    // 8-frame Upgrade: crouch -> float up glowing gold -> gather golden Valor light on 1 arrow -> fire straight up -> twirl bow & wink -> renewal flash + sparkles -> float down -> settle
+    pose.cloakSway = frame >= 1 && frame <= 5 ? 0.65 : 0.15;
+    pose.hairBob = frame >= 1 && frame <= 5 ? 0.45 : 0;
+    if (frame === 0) {
+      offY = 1.0;
+      pose.bowMode = 'lowered';
+      pose.squash = true;
+      shadowRx = 6.8;
+      shadowAlpha = 100;
+    } else if (frame === 1) {
+      offY = -3.4;
+      pose.bowMode = 'upAim';
+      pose.drawPull = 0.35;
+      pose.goldArrow = true;
+      pose.stretch = true;
+      shadowRx = 4.5;
+      shadowAlpha = 56;
+      levelUpGlow = 0.36;
+    } else if (frame === 2) {
+      // Golden Valor light gathers on one upward-drawn arrow
+      offY = -4.2;
+      pose.bowMode = 'upAim';
+      pose.drawPull = 1.0;
+      pose.goldArrow = true;
+      shadowRx = 4.2;
+      shadowAlpha = 48;
+      levelUpGlow = 0.68;
+    } else if (frame === 3) {
+      // Fires the golden arrow straight up at peak glow!
+      offY = -4.7;
+      pose.bowMode = 'upRelease';
+      pose.stretch = true;
+      shadowRx = 4.0;
+      shadowAlpha = 44;
+      levelUpGlow = 1.0;
+    } else if (frame === 4) {
+      // Twirls the bow playfully and winks!
+      offY = -4.1;
+      pose.bowMode = 'twirl';
+      pose.bowTwirlRad = dir === 'W' || dir === 'SW' || dir === 'NW' ? 2.25 : 0.85;
+      pose.wink = true;
+      shadowRx = 4.2;
+      shadowAlpha = 46;
+      levelUpGlow = 0.72;
+    } else if (frame === 5) {
+      // Bright renewal flash + sparkles
+      offY = -3.6;
+      pose.bowMode = 'lowered';
+      shadowRx = 4.5;
+      shadowAlpha = 54;
+      levelUpGlow = 0.85;
+      whiteFlash = true;
+      flashColor = [255, 250, 224, 255];
+      flashMix = 0.82;
+    } else if (frame === 6) {
+      offY = -1.6;
+      pose.bowMode = 'lowered';
+      shadowRx = 5.4;
+      shadowAlpha = 74;
+      levelUpGlow = 0.3;
+    } else {
+      offY = 0.3;
+      pose.bowMode = 'lowered';
+      shadowRx = 6.3;
+      shadowAlpha = 95;
+    }
+  } else if (state === 'victory') {
+    // Archer victory: jumps and fires happy shot straight up, then twirls bow and winks
+    if (frame === 0) {
+      offY = 1.0;
+      pose.squash = true;
+      pose.bowMode = 'upAim';
+      pose.drawPull = 0.65;
+      pose.cloakSway = 0.2;
+      shadowRx = 6.8;
+    } else if (frame === 1) {
+      offY = -3.4;
+      pose.stretch = true;
+      pose.bowMode = 'upAim';
+      pose.drawPull = 1.0;
+      pose.hairBob = 0.5;
+      pose.cloakSway = 0.7;
+      shadowRx = 4.4;
+      shadowAlpha = 56;
+    } else if (frame === 2) {
+      offY = -4.2;
+      pose.stretch = true;
+      pose.bowMode = 'upRelease';
+      pose.hairBob = 0.7;
+      pose.cloakSway = 0.85;
+      pose.happySmile = true;
+      shadowRx = 4.0;
+      shadowAlpha = 46;
+    } else if (frame === 3) {
+      offY = 0.5;
+      pose.squash = true;
+      pose.bowMode = 'twirl';
+      pose.bowTwirlRad = 1.1;
+      pose.cloakSway = 0.4;
+      pose.happySmile = true;
+      shadowRx = 6.7;
+    } else if (frame === 4) {
+      offY = -0.3;
+      pose.bowMode = 'twirl';
+      pose.bowTwirlRad = 2.65;
+      pose.wink = true;
+      pose.happySmile = true;
+      shadowRx = 6.0;
+    } else if (frame === 5) {
+      offY = -0.15;
+      pose.bowMode = 'twirl';
+      pose.bowTwirlRad = 4.25;
+      pose.wink = true;
+      pose.happySmile = true;
+    } else if (frame === 6) {
+      offY = 0;
+      pose.bowMode = 'twirl';
+      pose.bowTwirlRad = 5.65;
+      pose.wink = true;
+      pose.happySmile = true;
+    } else {
+      offY = 0;
+      pose.bowMode = 'lowered';
+      pose.wink = true;
+      pose.happySmile = true;
+    }
   }
 
   // DEATH ANIMATION (8 frames)
@@ -1775,21 +2066,25 @@ export function drawArcherDirectional(
 
   const flipLookX = dir === 'SW' || dir === 'NW';
   drawStandingArcher(fg, base, 16 + dx, BASE_CY + dy, pose, flipLookX);
+  const actualBowPose = getArcherBowPose(
+    base,
+    16 + dx,
+    BASE_CY + dy + (pose.squash ? 1 : 0),
+    pose,
+    flipLookX
+  );
+  if (state === 'victory' && frame === 2) {
+    // Crisp happy arrow fired straight up above bow (character action only, no particles)
+    drawCreamFeatheredArrow(fg, actualBowPose.bowHx, Math.max(4.5, actualBowPose.bowHy - 4.4), 0, -1, 4.4, false, false);
+  }
   if (whiteFlash) {
-    fg.applyFlash([255, 255, 255, 255], 0.92);
+    fg.applyFlash(flashColor, flashMix);
   }
   fg.outline(p.outline);
 
   const acx = 16 + dx;
   const acy = BASE_CY + dy;
   const fwdAngle = (info.degrees * Math.PI) / 180;
-  const actualBowPose = getArcherBowPose(
-    base,
-    acx,
-    acy + (pose.squash ? 1 : 0),
-    pose,
-    flipLookX
-  );
   const bowAimMag = Math.hypot(actualBowPose.aimDx, actualBowPose.aimDy) || 1;
   const bowAnchorX = actualBowPose.bowHx + (actualBowPose.aimDx / bowAimMag) * 0.6;
   const bowAnchorY = actualBowPose.bowHy + (actualBowPose.aimDy / bowAimMag) * 0.6;
@@ -1808,27 +2103,39 @@ export function drawArcherDirectional(
     fx.set(bowAnchorX + Math.cos(fwdAngle) * 1.4, bowAnchorY + Math.sin(fwdAngle) * 1.4, p.fanStreakCore);
   }
 
-  // SUPER VFX (12-frame Air-Piercing Volley): Pure white wind glints on frames 4..5 + crisp pure white bow release flash on 6..7!
+  // SUPER VFX (12-frame Air-Piercing Volley): Escalating wind charge glints (frames 4..6) + punchy release flash & recoil foot dust (7..8)
   if (state === 'super') {
-    if (frame === 4 || frame === 5) {
-      const tipX = bowAnchorX + Math.cos(fwdAngle) * 2.1;
-      const tipY = bowAnchorY + Math.sin(fwdAngle) * 1.4;
+    if (frame >= 4 && frame <= 6) {
+      const tipX = bowAnchorX + Math.cos(fwdAngle) * (frame === 6 ? 2.4 : 2.0);
+      const tipY = bowAnchorY + Math.sin(fwdAngle) * (frame === 6 ? 1.6 : 1.3);
       fx.set(tipX, tipY, p.fanStreakCore);
-      fx.set(tipX + Math.cos(fwdAngle + 0.22) * 1.3, tipY + Math.sin(fwdAngle + 0.22) * 1.1, p.dustLit);
-      fx.set(tipX + Math.cos(fwdAngle - 0.22) * 1.3, tipY + Math.sin(fwdAngle - 0.22) * 1.1, p.dustLit);
-    } else if (frame === 6 || frame === 7) {
+      fx.set(tipX + Math.cos(fwdAngle + 0.24) * 1.4, tipY + Math.sin(fwdAngle + 0.24) * 1.1, p.dustLit);
+      fx.set(tipX + Math.cos(fwdAngle - 0.24) * 1.4, tipY + Math.sin(fwdAngle - 0.24) * 1.1, p.dustLit);
+      if (frame === 6) {
+        const px = -Math.sin(fwdAngle);
+        const py = Math.cos(fwdAngle);
+        fx.set(bowAnchorX + px * 1.7, bowAnchorY + py * 1.7, p.fanStreakCore);
+        fx.set(bowAnchorX - px * 1.7, bowAnchorY - py * 1.7, p.fanStreakCore);
+      }
+    } else if (frame === 7 || frame === 8) {
       const px = -Math.sin(fwdAngle);
       const py = Math.cos(fwdAngle);
-      const span = frame === 6 ? 2.4 : 1.5;
+      const span = frame === 7 ? 3.1 : 1.8;
       fx.line(
         bowAnchorX - px * span,
         bowAnchorY - py * span,
         bowAnchorX + px * span,
         bowAnchorY + py * span,
-        frame === 6 ? p.fanStreakCore : p.dustLit
+        frame === 7 ? p.fanStreakCore : p.dustLit
       );
-      if (frame === 6) {
-        fx.set(bowAnchorX + Math.cos(fwdAngle) * 1.8, bowAnchorY + Math.sin(fwdAngle) * 1.4, p.fanStreakCore);
+      if (frame === 7) {
+        fx.set(bowAnchorX + Math.cos(fwdAngle) * 2.2, bowAnchorY + Math.sin(fwdAngle) * 1.6, p.fanStreakCore);
+        fx.ring(bowAnchorX, bowAnchorY, 2.2, 2.2, 0.7, p.releaseFlash, true);
+        // Kickback recoil dust puffs behind braced boots
+        fx.ellipse(acx + Math.cos(fwdAngle) * 2.6, GROUND_Y - 0.6, 1.8, 1.0, p.dustLit, true);
+        fx.set(acx + Math.cos(fwdAngle) * 4.0, GROUND_Y - 1.6, p.dustMid);
+      } else {
+        fx.set(acx + Math.cos(fwdAngle) * 3.0, GROUND_Y - 1.1, p.dustMid);
       }
     }
   }
@@ -1874,6 +2181,37 @@ export function drawArcherDirectional(
     } else {
       fx.set(6, GROUND_Y - 2, p.dustMid);
       fx.set(26, GROUND_Y - 2, p.dustMid);
+    }
+  }
+
+  // LEVEL UP VFX: Soft golden Valor glow, Valor light gathering onto arrow, straight-up shot, bow twirl glint, and renewal sparkles
+  if (state === 'level_up') {
+    if (levelUpGlow > 0.02) {
+      drawLevelUpGlow(bgAura, acx, acy - 2.0, levelUpGlow, 'gold');
+    }
+    if (frame === 2) {
+      const tipX = actualBowPose.bowHx + actualBowPose.aimDx * 0.2;
+      const tipY = actualBowPose.bowHy - 4.2;
+      drawValorLightMotes(bgAura, fx, acx, acy - 1.5, tipX, tipY, frame);
+      fx.ellipse(tipX, tipY, 1.9, 1.9, [254, 240, 138, 175], true);
+      fx.set(tipX, tipY, p.fanStreakCore);
+    } else if (frame === 3) {
+      // Fired golden arrow rising straight up cleanly above bow + twang release spark
+      const shotX = actualBowPose.bowHx;
+      const shotY = Math.max(4.5, actualBowPose.bowHy - 4.2);
+      drawCreamFeatheredArrow(fx, shotX, shotY, 0, -1, 4.4, true, true);
+      fx.line(actualBowPose.bowHx - 2.2, actualBowPose.bowHy - 1.0, actualBowPose.bowHx + 2.2, actualBowPose.bowHy - 1.0, p.releaseFlash);
+      fx.set(shotX, shotY - 4.4, p.fanStreakCore);
+    } else if (frame === 4) {
+      // Subtle spin glint ticks showing the bow twirl
+      const bx = actualBowPose.bowHx;
+      const by = actualBowPose.bowHy;
+      fx.blend(bx - 3.6, by - 3.0, p.goldHi);
+      fx.blend(bx + 3.6, by + 3.0, p.goldHi);
+      fx.set(bx + 3.4, by - 3.2, p.fanStreakCore);
+    }
+    if (frame === 5 || frame === 6) {
+      drawLevelUpSparkles(fx, acx, acy - 1.5, frame, 'gold');
     }
   }
 

@@ -25,27 +25,13 @@ import {
 import { BOARD_EFFECTS, makeBoardEffectSheet } from './engine/boardEffects';
 import { CALLOUT_EFFECTS, makeCalloutEffectSheet } from './engine/calloutEffects';
 import { STATUS_EFFECTS, makeStatusEffectSheet } from './engine/statusEffects';
+import { ExportFormat, canvasToPngBlob, canvasToSvgBlob } from './engine/svgExport';
 
 type ActiveTab = 'units' | 'skills' | 'effects' | 'matrix' | 'projectiles' | 'arena';
 
-function canvasToPngBlob(source: HTMLCanvasElement, scale = 1): Promise<Blob | null> {
-  return new Promise((resolve) => {
-    const out = document.createElement('canvas');
-    out.width = source.width * scale;
-    out.height = source.height * scale;
-    const ctx = out.getContext('2d');
-    if (!ctx) {
-      resolve(null);
-      return;
-    }
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(source, 0, 0, out.width, out.height);
-    out.toBlob((blob) => resolve(blob), 'image/png');
-  });
-}
-
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('units');
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('svg');
   const [exporting, setExporting] = useState(false);
 
   const handleExportZip = async () => {
@@ -53,19 +39,26 @@ export default function App() {
     setExporting(true);
     try {
       const zip = new JSZip();
-      const folder1x = zip.folder('sheets_1x');
-      const folder4x = zip.folder('sheets_4x');
-      const proj1x = zip.folder('projectiles_1x');
-      const proj4x = zip.folder('projectiles_4x');
-      const effects1x = zip.folder('effects_1x');
-      const effects4x = zip.folder('effects_4x');
-      const status1x = zip.folder('status_1x');
-      const status4x = zip.folder('status_4x');
-      const callouts1x = zip.folder('callouts_1x');
-      const callouts4x = zip.folder('callouts_4x');
+      const isSvg = exportFormat === 'svg';
+      const folderSvg = isSvg ? zip.folder('sheets_svg') : null;
+      const folder1x = !isSvg ? zip.folder('sheets_1x') : null;
+      const folder4x = !isSvg ? zip.folder('sheets_4x') : null;
+      const projSvg = isSvg ? zip.folder('projectiles_svg') : null;
+      const proj1x = !isSvg ? zip.folder('projectiles_1x') : null;
+      const proj4x = !isSvg ? zip.folder('projectiles_4x') : null;
+      const effectsSvg = isSvg ? zip.folder('effects_svg') : null;
+      const effects1x = !isSvg ? zip.folder('effects_1x') : null;
+      const effects4x = !isSvg ? zip.folder('effects_4x') : null;
+      const statusSvg = isSvg ? zip.folder('status_svg') : null;
+      const status1x = !isSvg ? zip.folder('status_1x') : null;
+      const status4x = !isSvg ? zip.folder('status_4x') : null;
+      const calloutsSvg = isSvg ? zip.folder('callouts_svg') : null;
+      const callouts1x = !isSvg ? zip.folder('callouts_1x') : null;
+      const callouts4x = !isSvg ? zip.folder('callouts_4x') : null;
 
       const manifest: Array<{
         category: 'unit' | 'projectile' | 'effect' | 'status' | 'callout';
+        format: ExportFormat;
         id: string;
         name: string;
         animation: string;
@@ -79,18 +72,26 @@ export default function App() {
         for (const anim of ANIM_STATE_META) {
           const frameCount = getUnitAnimFrameCount(unit, anim.id);
           const sheet = make8DirectionSheet(unit, anim.id);
-          const blob1x = await canvasToPngBlob(sheet, 1);
-          const blob4x = await canvasToPngBlob(sheet, 4);
+          if (isSvg && folderSvg) {
+            folderSvg.file(
+              `${unit.id}_${anim.id}_8dir_${frameCount}f.svg`,
+              canvasToSvgBlob(sheet, 1)
+            );
+          } else {
+            const blob1x = await canvasToPngBlob(sheet, 1);
+            const blob4x = await canvasToPngBlob(sheet, 4);
 
-          if (blob1x && folder1x) {
-            folder1x.file(`${unit.id}_${anim.id}_8dir_${frameCount}f_1x.png`, blob1x);
-          }
-          if (blob4x && folder4x) {
-            folder4x.file(`${unit.id}_${anim.id}_8dir_${frameCount}f_4x.png`, blob4x);
+            if (blob1x && folder1x) {
+              folder1x.file(`${unit.id}_${anim.id}_8dir_${frameCount}f_1x.png`, blob1x);
+            }
+            if (blob4x && folder4x) {
+              folder4x.file(`${unit.id}_${anim.id}_8dir_${frameCount}f_4x.png`, blob4x);
+            }
           }
 
           manifest.push({
             category: 'unit',
+            format: exportFormat,
             id: unit.id,
             name: unit.name,
             animation: anim.id,
@@ -105,18 +106,26 @@ export default function App() {
       for (const proj of PROJECTILES) {
         for (const phase of PROJECTILE_ANIM_META) {
           const sheet = makeProjectile8DirectionSheet(proj, phase.id);
-          const blob1x = await canvasToPngBlob(sheet, 1);
-          const blob4x = await canvasToPngBlob(sheet, 4);
+          if (isSvg && projSvg) {
+            projSvg.file(
+              `${proj.id}_${phase.id}_8dir_${proj.framesPerAnim}f.svg`,
+              canvasToSvgBlob(sheet, 1)
+            );
+          } else {
+            const blob1x = await canvasToPngBlob(sheet, 1);
+            const blob4x = await canvasToPngBlob(sheet, 4);
 
-          if (blob1x && proj1x) {
-            proj1x.file(`${proj.id}_${phase.id}_8dir_${proj.framesPerAnim}f_1x.png`, blob1x);
-          }
-          if (blob4x && proj4x) {
-            proj4x.file(`${proj.id}_${phase.id}_8dir_${proj.framesPerAnim}f_4x.png`, blob4x);
+            if (blob1x && proj1x) {
+              proj1x.file(`${proj.id}_${phase.id}_8dir_${proj.framesPerAnim}f_1x.png`, blob1x);
+            }
+            if (blob4x && proj4x) {
+              proj4x.file(`${proj.id}_${phase.id}_8dir_${proj.framesPerAnim}f_4x.png`, blob4x);
+            }
           }
 
           manifest.push({
             category: 'projectile',
+            format: exportFormat,
             id: proj.id,
             name: proj.name,
             animation: phase.id,
@@ -130,18 +139,26 @@ export default function App() {
 
       for (const eff of BOARD_EFFECTS) {
         const sheet = makeBoardEffectSheet(eff, 'SE');
-        const blob1x = await canvasToPngBlob(sheet, 1);
-        const blob4x = await canvasToPngBlob(sheet, 4);
+        if (isSvg && effectsSvg) {
+          effectsSvg.file(
+            `${eff.id}_SE_${eff.framesPerAnim}f.svg`,
+            canvasToSvgBlob(sheet, 1)
+          );
+        } else {
+          const blob1x = await canvasToPngBlob(sheet, 1);
+          const blob4x = await canvasToPngBlob(sheet, 4);
 
-        if (blob1x && effects1x) {
-          effects1x.file(`${eff.id}_SE_${eff.framesPerAnim}f_1x.png`, blob1x);
-        }
-        if (blob4x && effects4x) {
-          effects4x.file(`${eff.id}_SE_${eff.framesPerAnim}f_4x.png`, blob4x);
+          if (blob1x && effects1x) {
+            effects1x.file(`${eff.id}_SE_${eff.framesPerAnim}f_1x.png`, blob1x);
+          }
+          if (blob4x && effects4x) {
+            effects4x.file(`${eff.id}_SE_${eff.framesPerAnim}f_4x.png`, blob4x);
+          }
         }
 
         manifest.push({
           category: 'effect',
+          format: exportFormat,
           id: eff.id,
           name: eff.name,
           animation: eff.abilityName,
@@ -154,18 +171,26 @@ export default function App() {
 
       for (const status of STATUS_EFFECTS) {
         const sheet = makeStatusEffectSheet(status);
-        const blob1x = await canvasToPngBlob(sheet, 1);
-        const blob4x = await canvasToPngBlob(sheet, 4);
+        if (isSvg && statusSvg) {
+          statusSvg.file(
+            `${status.id}_${status.framesPerAnim}f.svg`,
+            canvasToSvgBlob(sheet, 1)
+          );
+        } else {
+          const blob1x = await canvasToPngBlob(sheet, 1);
+          const blob4x = await canvasToPngBlob(sheet, 4);
 
-        if (blob1x && status1x) {
-          status1x.file(`${status.id}_${status.framesPerAnim}f_1x.png`, blob1x);
-        }
-        if (blob4x && status4x) {
-          status4x.file(`${status.id}_${status.framesPerAnim}f_4x.png`, blob4x);
+          if (blob1x && status1x) {
+            status1x.file(`${status.id}_${status.framesPerAnim}f_1x.png`, blob1x);
+          }
+          if (blob4x && status4x) {
+            status4x.file(`${status.id}_${status.framesPerAnim}f_4x.png`, blob4x);
+          }
         }
 
         manifest.push({
           category: 'status',
+          format: exportFormat,
           id: status.id,
           name: status.name,
           animation: status.abilityName,
@@ -178,18 +203,26 @@ export default function App() {
 
       for (const callout of CALLOUT_EFFECTS) {
         const sheet = makeCalloutEffectSheet(callout);
-        const blob1x = await canvasToPngBlob(sheet, 1);
-        const blob4x = await canvasToPngBlob(sheet, 4);
+        if (isSvg && calloutsSvg) {
+          calloutsSvg.file(
+            `${callout.id}_${callout.framesPerAnim}f.svg`,
+            canvasToSvgBlob(sheet, 1)
+          );
+        } else {
+          const blob1x = await canvasToPngBlob(sheet, 1);
+          const blob4x = await canvasToPngBlob(sheet, 4);
 
-        if (blob1x && callouts1x) {
-          callouts1x.file(`${callout.id}_${callout.framesPerAnim}f_1x.png`, blob1x);
-        }
-        if (blob4x && callouts4x) {
-          callouts4x.file(`${callout.id}_${callout.framesPerAnim}f_4x.png`, blob4x);
+          if (blob1x && callouts1x) {
+            callouts1x.file(`${callout.id}_${callout.framesPerAnim}f_1x.png`, blob1x);
+          }
+          if (blob4x && callouts4x) {
+            callouts4x.file(`${callout.id}_${callout.framesPerAnim}f_4x.png`, blob4x);
+          }
         }
 
         manifest.push({
           category: 'callout',
+          format: exportFormat,
           id: callout.id,
           name: callout.name,
           animation: callout.abilityName,
@@ -206,7 +239,7 @@ export default function App() {
       const url = URL.createObjectURL(archiveBlob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'autobattler-sprite-suite.zip';
+      a.download = `autobattler-sprite-suite-${exportFormat}.zip`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -266,14 +299,46 @@ export default function App() {
           </nav>
 
           {/* Zone 3: Primary Action */}
-          <div className="shrink-0">
+          <div className="shrink-0 flex items-center gap-2">
+            <div
+              role="group"
+              aria-label="Export Format"
+              className="flex items-center bg-[#181d29] border border-[#262e40] rounded-lg p-0.5 text-[11px]"
+            >
+              <button
+                type="button"
+                onClick={() => setExportFormat('svg')}
+                className={`px-2 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                  exportFormat === 'svg'
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'text-[#94a3b8] hover:text-white'
+                }`}
+              >
+                SVG
+              </button>
+              <button
+                type="button"
+                onClick={() => setExportFormat('png')}
+                className={`px-2 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                  exportFormat === 'png'
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'text-[#94a3b8] hover:text-white'
+                }`}
+              >
+                PNG
+              </button>
+            </div>
             <button
               onClick={handleExportZip}
               disabled={exporting}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>{exporting ? 'Packing ZIP...' : 'Export All (ZIP)'}</span>
+              <span>
+                {exporting
+                  ? `Packing ${exportFormat.toUpperCase()} ZIP...`
+                  : `Export All (${exportFormat.toUpperCase()})`}
+              </span>
             </button>
           </div>
         </div>
@@ -293,7 +358,7 @@ export default function App() {
       <footer className="border-t border-[#262e40] py-5 px-6 text-xs text-[#64748b]">
         <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>AutoBattler Sprite Suite</span>
-          <span>8-Directional 10-Animation Engine · 1× / 4× PNG &amp; ZIP Export</span>
+          <span>8-Directional 10-Animation Engine · SVG &amp; 1× / 4× PNG ZIP Export</span>
         </div>
       </footer>
     </div>

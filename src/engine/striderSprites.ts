@@ -24,7 +24,7 @@ import { Direction8, DIRECTION_MAP } from './directions';
 import { AnimState } from './directionalSprites';
 import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
 import { drawMachineUfoAndBeam } from './machineUfo';
-import { mirrorCanvasX } from './spriteVfx';
+import { drawLevelUpGlow, drawLevelUpSparkles, drawNanoChipset, mirrorCanvasX } from './spriteVfx';
 
 const STRIDER_PAL = {
   outline: hex('#071117'),
@@ -36,12 +36,12 @@ const STRIDER_PAL = {
   hullLit: hex('#2d677c'),
   hullHi: hex('#4a92a6'),
   hullRim: hex('#76c4d4'),
-  // Solid black bladed spider legs with crisp steel-slate razor bevels
-  legNearBody: hex('#05070a'),
-  legNearBevel: hex('#334756'),
-  legFarBody: hex('#0b1016'),
-  legFarBevel: hex('#1b2733'),
-  legTip: hex('#4b6578'),
+  // Lighter charcoal-black bladed spider legs with crisp steel-slate razor bevels
+  legNearBody: hex('#222831'),
+  legNearBevel: hex('#4b6173'),
+  legFarBody: hex('#191e26'),
+  legFarBevel: hex('#334252'),
+  legTip: hex('#647f94'),
   // Solid black rail gun armor & subtle bevel edges
   railBlack: hex('#05070a'),
   railCharcoal: hex('#0d1218'),
@@ -125,12 +125,20 @@ interface StriderPose {
   hitSparks?: number;
   /** White flash hurt frame */
   whiteFlash?: boolean;
+  flashColor?: ColorRGBA;
+  flashMix?: number;
   /** Buckling progress for death (0..1) */
   buckleStage?: number;
   /** Glass crack & leaking plasma stage (0..1) */
   glassCrack?: number;
   /** Leg dangling sway during lift/float */
   dangling?: boolean;
+  hovering?: boolean;
+  legsStraight?: boolean;
+  suppressMuzzleRing?: boolean;
+  legDanceStep?: number;
+  happyMuzzleUpFlash?: number;
+  miniFireworks?: number;
   dangleSway?: number;
   lookUp?: boolean;
   shadowRx?: number;
@@ -658,7 +666,7 @@ function drawStriderChassisAndCannon(
           lensIntensity >= 1.1 ? p.whiteCore : p.tealCore
         );
       }
-      if (lensIntensity >= 1.05) {
+      if (lensIntensity >= 1.05 && !pose.suppressMuzzleRing) {
         const ringR = (isWing ? 1.55 : 2.15) * Math.min(1.4, lensIntensity);
         fx.ring(lensX, lensY, ringR, ringR * 0.82, 0.45, [94, 234, 212, 200], true);
         fx.ellipse(
@@ -671,6 +679,15 @@ function drawStriderChassisAndCannon(
         );
         const sp = isWing ? 1.6 : 2.2;
         fx.line(lensX - brx * sp, lensY - bry * sp * 0.7, lensX + brx * sp, lensY + bry * sp * 0.7, [255, 255, 255, 225]);
+      } else if (lensIntensity >= 1.05 && pose.suppressMuzzleRing) {
+        fx.ellipse(lensFwdX, lensFwdY, lensRx * 0.95, lensRy * 0.95, [224, 255, 254, 235], true);
+        fx.line(lensFwdX - 2.4, lensFwdY, lensFwdX + 2.4, lensFwdY, [255, 255, 255, 240]);
+        fx.line(lensFwdX, lensFwdY - 2.4, lensFwdX, lensFwdY + 2.4, [255, 255, 255, 240]);
+      }
+      if ((pose.happyMuzzleUpFlash ?? 0) > 0.2 && !isWing) {
+        const lenUp = 4.6 * (pose.happyMuzzleUpFlash ?? 1);
+        fx.line(lensFwdX, lensFwdY, lensFwdX + brx * 0.4, lensFwdY - lenUp, p.tealCore);
+        fx.line(lensFwdX, lensFwdY, lensFwdX + brx * 0.25, lensFwdY - lenUp * 0.72, p.whiteCore);
       }
     }
 
@@ -733,7 +750,7 @@ export function drawStriderDirectional(
   const hideCarryUfo = options?.hideCarryUfo ?? false;
   const rapidStacks = options?.rapidStacks ?? 0;
 
-  const key = `strider_v8_${dir}_${state}_${frame}${hideCarryUfo ? '_noufo' : ''}${
+  const key = `strider_v9_${dir}_${state}_${frame}${hideCarryUfo ? '_noufo' : ''}${
     rapidStacks > 0 ? `_r${rapidStacks}` : ''
   }`;
   const cached = spriteCache.get(key);
@@ -757,6 +774,8 @@ export function drawStriderDirectional(
   const fwdX = Math.cos(baseDirRad);
   const fwdY = Math.sin(baseDirRad);
   const stackPlasma = rapidStacks > 0 ? Math.min(4.2, rapidStacks) : 1.0;
+
+  let levelUpGlow = 0;
 
   const pose: StriderPose = {
     bodyHeight: 4.5, // Low-slung main body close to the ground!
@@ -1048,6 +1067,150 @@ export function drawStriderDirectional(
     pose.stanceSpread = frame === 3 ? 1.26 : frame <= 2 ? 1.12 : 1.0;
     pose.sloshTilt = frame === 3 ? 0.9 : frame === 4 ? -0.55 : 0;
     pose.shadowRx = frame === 3 ? 8.2 : 7.0;
+  } else if (state === 'level_up') {
+    pose.suppressMuzzleRing = true;
+    if (frame === 0) {
+      pose.bodyHeight = 3.5;
+      pose.kneeBend = 1.0;
+      pose.stanceSpread = 1.08;
+      pose.plasmaLevel = 1.0;
+      pose.lensGlow = 0.45;
+      pose.shadowRx = 8.0;
+      pose.shadowAlpha = 86;
+    } else if (frame === 1) {
+      pose.bodyHeight = 8.4;
+      pose.hovering = true;
+      pose.plasmaLevel = 1.35;
+      pose.lensGlow = 0.68;
+      levelUpGlow = 0.36;
+      pose.shadowRx = 5.4;
+      pose.shadowAlpha = 54;
+    } else if (frame === 2) {
+      pose.bodyHeight = 9.8;
+      pose.hovering = true;
+      pose.plasmaLevel = 2.85;
+      pose.pipeFlow = 0.85;
+      pose.lensGlow = 0.95;
+      levelUpGlow = 0.68;
+      pose.shadowRx = 4.8;
+      pose.shadowAlpha = 46;
+    } else if (frame === 3) {
+      pose.bodyHeight = 10.6;
+      pose.hovering = true;
+      pose.legsStraight = true;
+      pose.plasmaLevel = 4.35;
+      pose.pipeFlow = 1.0;
+      pose.lensGlow = 1.45;
+      pose.eyeGlow = 1.5;
+      levelUpGlow = 1.0;
+      pose.shadowRx = 4.5;
+      pose.shadowAlpha = 42;
+    } else if (frame === 4) {
+      pose.bodyHeight = 10.1;
+      pose.hovering = true;
+      pose.legsStraight = true;
+      pose.plasmaLevel = 4.15;
+      pose.pipeFlow = 0.9;
+      pose.lensGlow = 1.18;
+      pose.eyeGlow = 1.35;
+      levelUpGlow = 0.72;
+      pose.shadowRx = 4.7;
+      pose.shadowAlpha = 46;
+    } else if (frame === 5) {
+      pose.bodyHeight = 9.0;
+      pose.hovering = true;
+      pose.plasmaLevel = 3.6;
+      pose.lensGlow = 1.0;
+      pose.whiteFlash = true;
+      pose.flashColor = [224, 255, 252, 255];
+      pose.flashMix = 0.82;
+      levelUpGlow = 0.85;
+      pose.shadowRx = 5.2;
+      pose.shadowAlpha = 52;
+    } else if (frame === 6) {
+      pose.bodyHeight = 6.5;
+      pose.hovering = true;
+      pose.plasmaLevel = 1.8;
+      pose.lensGlow = 0.7;
+      levelUpGlow = 0.3;
+      pose.shadowRx = 6.2;
+      pose.shadowAlpha = 64;
+    } else {
+      pose.bodyHeight = 4.3;
+      pose.kneeBend = 0.2;
+      pose.plasmaLevel = 1.1;
+      pose.lensGlow = 0.5;
+      pose.shadowRx = 7.4;
+      pose.shadowAlpha = 76;
+    }
+  } else if (state === 'victory') {
+    // ==> victory: stands tall on long legs, one short happy lens flash upward, plasma rig very small fireworks, small leg dance
+    pose.suppressMuzzleRing = true;
+    pose.stanceSpread = 0.88;
+    if (frame === 0) {
+      pose.bodyHeight = 6.3;
+      pose.pitchRad = 0.36;
+      pose.plasmaLevel = 2.4;
+      pose.lensGlow = 0.75;
+      pose.eyeGlow = 1.2;
+      pose.shadowRx = 6.9;
+    } else if (frame === 1) {
+      pose.bodyHeight = 6.8;
+      pose.pitchRad = 0.72;
+      pose.plasmaLevel = 3.2;
+      pose.lensGlow = 1.35;
+      pose.happyMuzzleUpFlash = 1.0;
+      pose.legDanceStep = 1;
+      pose.eyeGlow = 1.5;
+      pose.shadowRx = 6.7;
+    } else if (frame === 2) {
+      pose.bodyHeight = 6.7;
+      pose.pitchRad = 0.56;
+      pose.gunRecoil = -0.45;
+      pose.plasmaLevel = 3.9;
+      pose.lensGlow = 0.95;
+      pose.happyMuzzleUpFlash = 0.45;
+      pose.legDanceStep = 2;
+      pose.eyeGlow = 1.4;
+    } else if (frame === 3) {
+      pose.bodyHeight = 6.8;
+      pose.pitchRad = 0.28;
+      pose.plasmaLevel = 4.2;
+      pose.lensGlow = 0.85;
+      pose.miniFireworks = 1;
+      pose.legDanceStep = 3;
+      pose.eyeGlow = 1.5;
+    } else if (frame === 4) {
+      pose.bodyHeight = 6.45;
+      pose.pitchRad = 0.16;
+      pose.plasmaLevel = 3.1;
+      pose.lensGlow = 0.75;
+      pose.miniFireworks = 2;
+      pose.legDanceStep = 4;
+      pose.eyeGlow = 1.4;
+    } else if (frame === 5) {
+      pose.bodyHeight = 6.8;
+      pose.pitchRad = 0.12;
+      pose.plasmaLevel = 2.0;
+      pose.lensGlow = 0.65;
+      pose.miniFireworks = 3;
+      pose.legDanceStep = 5;
+      pose.eyeGlow = 1.3;
+    } else if (frame === 6) {
+      pose.bodyHeight = 6.55;
+      pose.pitchRad = 0.08;
+      pose.plasmaLevel = 1.4;
+      pose.lensGlow = 0.55;
+      pose.legDanceStep = 6;
+      pose.eyeGlow = 1.2;
+    } else {
+      pose.bodyHeight = 6.35;
+      pose.pitchRad = 0.04;
+      pose.plasmaLevel = 1.2;
+      pose.lensGlow = 0.5;
+      pose.legDanceStep = 7;
+      pose.eyeGlow = 1.15;
+    }
   }
 
   const bodyX = CX + (pose.offX ?? 0) + (pose.swayX ?? 0) + fwdX * (pose.alongOffset ?? 0);
@@ -1078,6 +1241,53 @@ export function drawStriderDirectional(
     bgFx.ellipse(CX + 0.8, GROUND_Y - 0.6, 4.2 + (frame - 3) * 0.45, 1.25, [20, 184, 166, pAlpha], true);
     if (frame <= 5) {
       bgFx.ellipse(CX + 0.6, GROUND_Y - 0.7, 2.2, 0.7, [94, 234, 212, Math.round(215 * leakAlpha)], true);
+    }
+  }
+
+  // LEVEL UP VFX: Radial teal glow + nano chipset sliding into plasma rig + plasma light burst + sparkles
+  if (state === 'level_up') {
+    if (levelUpGlow > 0) {
+      drawLevelUpGlow(bgFx, bodyX, bodyY - 2.2, levelUpGlow, 'teal');
+    }
+    const rigX = bodyX + fwdX * 2.2;
+    const rigY = bodyY - 6.0 + fwdY * 1.1;
+    if (frame === 1) {
+      drawNanoChipset(lightFx, rigX - fwdX * 2.0, rigY - 4.4, 0.25, 1.0);
+    } else if (frame === 2) {
+      drawNanoChipset(lightFx, rigX, rigY, 0.85, 0.85);
+      lightFx.line(rigX - fwdX * 1.8, rigY - 1.4, rigX, rigY, p.tealLight);
+    } else if (frame === 3) {
+      // Plasma fills up and bursts with teal-white light (star-cross burst, no rings)
+      lightFx.ellipse(rigX, rigY, 2.5, 1.5, [94, 234, 212, 195], true);
+      lightFx.ellipse(rigX, rigY, 1.3, 0.9, [224, 255, 252, 235], true);
+      lightFx.line(rigX - 4.2, rigY, rigX + 4.2, rigY, p.tealCore);
+      lightFx.line(rigX, rigY - 3.6, rigX, rigY + 3.6, p.tealCore);
+      lightFx.line(rigX - 2.6, rigY - 2.2, rigX + 2.6, rigY + 2.2, p.tealLight);
+      lightFx.line(rigX - 2.6, rigY + 2.2, rigX + 2.6, rigY - 2.2, p.tealLight);
+    }
+    if (frame === 5 || frame === 6) {
+      drawLevelUpSparkles(lightFx, bodyX, bodyY - 2.4, frame, 'teal');
+    }
+  }
+
+  if (state === 'victory' && pose.miniFireworks) {
+    // Very small fireworks popping directly out of/above the plasma rig tank
+    const rigX = bodyX + fwdX * 1.4;
+    const rigY = bodyY - 5.2 + fwdY * 0.7;
+    const step = pose.miniFireworks;
+    const r = step === 1 ? 1.3 : step === 2 ? 2.3 : 2.9;
+    const sparks: Array<[number, number, ColorRGBA]> = [
+      [-r * 0.7, -r * 0.9, [254, 240, 138, 250]],
+      [r * 0.75, -r * 0.85, [34, 211, 238, 250]],
+      [0, -r * 1.15, [255, 255, 255, 250]],
+      [-r * 0.95, -r * 0.25, [251, 113, 133, 240]],
+      [r * 0.95, -r * 0.25, [253, 224, 71, 245]],
+    ];
+    for (const [sx, sy, col] of sparks) {
+      lightFx.set(rigX + sx, rigY + sy, col);
+      if (step === 1) {
+        lightFx.set(rigX, rigY - 0.5, p.whiteCore);
+      }
     }
   }
 
@@ -1131,6 +1341,21 @@ export function drawStriderDirectional(
       footSide *= 0.7;
       footAlong *= 0.78;
       footLift = Math.max(0, (pose.bodyHeight ?? 4.5) - 5.2) * 0.75;
+    } else if (pose.hovering) {
+      if (pose.legsStraight) {
+        footAlong = spec.alongFoot * 1.15;
+        footSide = spec.sideFoot * 1.22;
+        footLift = Math.max(0, (pose.bodyHeight ?? 4.5) - 6.8) * 0.85;
+      } else {
+        footSide *= 0.85;
+        footLift = Math.max(0, (pose.bodyHeight ?? 4.5) - 4.5) * 0.82;
+      }
+    } else if (pose.legDanceStep !== undefined) {
+      const danceGroup = (spec.stridePhase ^ (pose.legDanceStep % 2)) === 0;
+      if (danceGroup) {
+        footLift = 1.45;
+        footSide += Math.sign(spec.sideFoot) * 0.55;
+      }
     }
 
     const swayFootX = pose.dangling ? (pose.dangleSway ?? 0) * (1.2 + (idx % 2) * 0.4) : 0;
@@ -1152,7 +1377,7 @@ export function drawStriderDirectional(
       GROUND_Y - footLift + (fwdY * footAlong + ry * footSide) * 0.34
     );
 
-    // Spider blade knee apex arches high and wide outside the body
+    // Spider blade knee apex arches high and wide outside the body (or stretches straight during level_up!)
     const outwardSide = Math.sign(spec.sideFoot);
     const kneeSpread = spec.isTallRear ? 1 + (spread - 1) * 0.42 : 1 + (spread - 1) * 0.62;
     const dangleKneeDrop = pose.dangling ? (spec.isTallRear ? 4.2 : 2.2) : 0;
@@ -1167,7 +1392,10 @@ export function drawStriderDirectional(
       (spec.isTallRear ? -kb * 0.45 : kb * 0.35) +
       (fwdY * spec.alongKnee + ry * spec.sideKnee) * 0.32;
 
-    if (isLegBuckled) {
+    if (pose.legsStraight) {
+      kneeX = hipX + (footX - hipX) * 0.46 + rx * outwardSide * 0.35;
+      kneeY = hipY + (footY - hipY) * 0.46 - 0.3;
+    } else if (isLegBuckled) {
       kneeX = hipX + rx * outwardSide * 3.8;
       kneeY = GROUND_Y - 1.2;
     }
@@ -1207,7 +1435,10 @@ export function drawStriderDirectional(
   // 3. Draw low-slung chassis, dorsal fins, pylon, and landscape plasma rig connected to cannon muzzle
   drawStriderChassisAndCannon(fg, lightFx, bodyX, bodyY, baseDirRad, pose, frame);
   if (pose.whiteFlash) {
-    fg.applyFlash(p.whiteFlash, 0.9);
+    const fCol = pose.flashColor ?? p.whiteFlash;
+    const fMix = pose.flashMix ?? 0.9;
+    backLegs.applyFlash(fCol, fMix);
+    fg.applyFlash(fCol, fMix);
   }
   fg.outline(p.outline);
 
@@ -1227,6 +1458,9 @@ export function drawStriderDirectional(
         leg.isLegBuckled
       );
     }
+  }
+  if (pose.whiteFlash) {
+    frontLegs.applyFlash(pose.flashColor ?? p.whiteFlash, pose.flashMix ?? 0.9);
   }
 
   // Surprise (!) callout when lifted

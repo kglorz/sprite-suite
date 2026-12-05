@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Coins,
   FastForward,
   Play,
   Plus,
@@ -116,6 +115,10 @@ function isNeutralZone(h: HexCoord): boolean {
 function isEnemyZone(h: HexCoord): boolean {
   const col = getHexCol(h);
   return isValidBoardHex(h) && col >= 6 && col <= 8;
+}
+
+function isLegalPlacementHex(h: HexCoord): boolean {
+  return isPlayerZone(h) || isEnemyZone(h);
 }
 
 type Phase = 'PREP' | 'COMBAT' | 'VICTORY' | 'DEFEAT';
@@ -319,11 +322,11 @@ export const HexAutobattler: React.FC = () => {
 
   const [phase, setPhase] = useState<Phase>('PREP');
   const [wave, setWave] = useState(1);
-  const [gold, setGold] = useState(8);
+  const [placeTeam, setPlaceTeam] = useState<'player' | 'enemy'>('player');
   const [speedMult, setSpeedMult] = useState<1 | 2>(1);
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [battleLog, setBattleLog] = useState<string>(
-    'Drag units to lift/float/drop onto emerald hexes, then start battle.'
+    'Place units on Green or Red side with no limit (grey zone is illegal), then start battle.'
   );
 
   const [playerUnits, setPlayerUnits] = useState<PlacedUnit[]>(() => [
@@ -333,8 +336,6 @@ export const HexAutobattler: React.FC = () => {
   const [enemyUnits, setEnemyUnits] = useState<PlacedUnit[]>(() =>
     generateEnemyWave(1)
   );
-
-  const maxTeamSize = Math.min(5, 2 + wave);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const combatUnitsRef = useRef<CombatUnit[]>([]);
@@ -373,8 +374,11 @@ export const HexAutobattler: React.FC = () => {
   speedRef.current = speedMult;
 
   const selectedUnit = useMemo(
-    () => playerUnits.find((u) => u.uid === selectedUid) ?? null,
-    [playerUnits, selectedUid]
+    () =>
+      playerUnits.find((u) => u.uid === selectedUid) ??
+      enemyUnits.find((u) => u.uid === selectedUid) ??
+      null,
+    [playerUnits, enemyUnits, selectedUid]
   );
 
   useEffect(() => {
@@ -385,48 +389,74 @@ export const HexAutobattler: React.FC = () => {
     return () => window.clearInterval(t);
   }, [phase]);
 
-  const handleRecruitKnight = () => {
+  const handlePlaceUnit = () => {
     if (phase !== 'PREP') return;
-    if (gold < recruitUnit.cost) {
-      setBattleLog(`Need ${recruitUnit.cost} gold to recruit ${recruitUnit.name}.`);
-      return;
-    }
-    if (playerUnits.length >= maxTeamSize) {
-      setBattleLog(`Squad cap (${maxTeamSize}/${maxTeamSize}) reached.`);
-      return;
-    }
 
-    const occupied = new Set(playerUnits.map((u) => hexKey(u.hex)));
-    const freeHex = ALL_HEXES.find(
-      (h) => isPlayerZone(h) && !occupied.has(hexKey(h))
-    );
-    if (!freeHex) return;
+    const occupied = new Set([
+      ...playerUnits.map((u) => hexKey(u.hex)),
+      ...enemyUnits.map((u) => hexKey(u.hex)),
+    ]);
+
+    const preferredCheck = placeTeam === 'player' ? isPlayerZone : isEnemyZone;
+    const zoneHexes = ALL_HEXES.filter(preferredCheck);
+    const freeHex =
+      zoneHexes.find((h) => !occupied.has(hexKey(h))) ??
+      zoneHexes[(placeTeam === 'player' ? playerUnits.length : enemyUnits.length) % zoneHexes.length];
 
     const newUnit: PlacedUnit = {
-      uid: `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      uid: `${placeTeam === 'player' ? 'p' : 'e'}_${Date.now()}_${Math.random()
+        .toString(36)
+        .slice(2, 6)}`,
       def: recruitUnit,
-      team: 'player',
+      team: placeTeam,
       hex: freeHex,
     };
 
-    setGold((g) => g - recruitUnit.cost);
-    setPlayerUnits((prev) => [...prev, newUnit]);
+    if (placeTeam === 'player') {
+      setPlayerUnits((prev) => [...prev, newUnit]);
+    } else {
+      setEnemyUnits((prev) => [...prev, newUnit]);
+    }
     setSelectedUid(newUnit.uid);
-    setBattleLog(`Recruited ${recruitUnit.name} onto hex (${freeHex.q}, ${freeHex.r}).`);
+    setBattleLog(
+      `Placed ${recruitUnit.name} on ${placeTeam === 'player' ? 'Green' : 'Red'} side (${freeHex.q}, ${freeHex.r}).`
+    );
   };
 
-  const handleSellSelected = () => {
+  const handleRemoveSelected = () => {
     if (phase !== 'PREP' || !selectedUnit) return;
-    setGold((g) => g + selectedUnit.def.cost);
-    setPlayerUnits((prev) => prev.filter((u) => u.uid !== selectedUnit.uid));
-    setBattleLog(`Dismissed ${selectedUnit.def.name} for +${selectedUnit.def.cost} gold.`);
+    if (selectedUnit.team === 'player') {
+      setPlayerUnits((prev) => prev.filter((u) => u.uid !== selectedUnit.uid));
+    } else {
+      setEnemyUnits((prev) => prev.filter((u) => u.uid !== selectedUnit.uid));
+    }
+    setBattleLog(
+      `Removed ${selectedUnit.def.name} from ${selectedUnit.team === 'player' ? 'Green' : 'Red'} side.`
+    );
     setSelectedUid(null);
+  };
+
+  const handleClearAll = () => {
+    setPlayerUnits([]);
+    setEnemyUnits([]);
+    setSelectedUid(null);
+    dragRef.current = null;
+    dropAnimsRef.current.clear();
+    combatUnitsRef.current = [];
+    floatersRef.current = [];
+    projectilesRef.current = [];
+    swipesRef.current = [];
+    wispsRef.current = [];
+    hexPulsesRef.current = [];
+    boardEffectsRef.current = [];
+    setPhase('PREP');
+    setBattleLog('Cleared all units from the arena.');
   };
 
   const handleStartBattle = () => {
     if (phase !== 'PREP') return;
-    if (playerUnits.length === 0) {
-      setBattleLog('Recruit at least 1 Royal Knight before starting battle.');
+    if (playerUnits.length === 0 || enemyUnits.length === 0) {
+      setBattleLog('Place at least 1 unit on both Green and Red sides before starting battle.');
       return;
     }
 
@@ -449,7 +479,7 @@ export const HexAutobattler: React.FC = () => {
         maxMana: u.def.maxMana,
         visualX: pt.x,
         visualY: pt.y,
-        facing: u.team === 'player' ? 'SE' : 'SW',
+        facing: u.team === 'enemy' || isEnemyZone(u.hex) ? 'SW' : 'SE',
         animState: isBarbarian || isRzr || isKnight || isE403 || isAssassin ? 'passive' : 'idle',
         animFrame: 0,
         animTimer: 0,
@@ -519,7 +549,6 @@ export const HexAutobattler: React.FC = () => {
   const handleNextWave = () => {
     const nextW = wave + 1;
     setWave(nextW);
-    setGold((g) => g + 4);
     setEnemyUnits(generateEnemyWave(nextW));
     floatersRef.current = [];
     projectilesRef.current = [];
@@ -528,11 +557,10 @@ export const HexAutobattler: React.FC = () => {
     hexPulsesRef.current = [];
     boardEffectsRef.current = [];
     setPhase('PREP');
-    setBattleLog(`Wave ${nextW} Prep — +4 gold earned.`);
+    setBattleLog(`Wave ${nextW} Prep — place or arrange Green & Red squads.`);
   };
 
   const handleRetryWave = () => {
-    setGold((g) => g + 2);
     floatersRef.current = [];
     projectilesRef.current = [];
     swipesRef.current = [];
@@ -540,12 +568,11 @@ export const HexAutobattler: React.FC = () => {
     hexPulsesRef.current = [];
     boardEffectsRef.current = [];
     setPhase('PREP');
-    setBattleLog(`Regrouped for Wave ${wave} (+2 bonus gold).`);
+    setBattleLog(`Regrouped for Wave ${wave}.`);
   };
 
   const handleResetRun = () => {
     setWave(1);
-    setGold(8);
     setPlayerUnits([
       { uid: 'p_init_1', def: knightUnit, team: 'player', hex: { q: 1, r: 2 } },
       { uid: 'p_init_2', def: assassinUnit, team: 'player', hex: { q: -1, r: 4 } },
@@ -711,12 +738,17 @@ export const HexAutobattler: React.FC = () => {
     if (phase !== 'PREP') return;
     const { px, py } = getBoardCoords(e);
     const clickedHex = pixelToHex({ x: px, y: py }, HEX_RADIUS, BOARD_ORIGIN);
-    if (!isPlayerZone(clickedHex)) {
+    if (!isLegalPlacementHex(clickedHex)) {
+      if (isNeutralZone(clickedHex) && selectedUid) {
+        setBattleLog('Illegal placement: cannot place or move units onto the grey zone.');
+      }
       setSelectedUid(null);
       return;
     }
 
-    const clickedUnit = playerUnits.find((u) => hexEquals(u.hex, clickedHex));
+    const clickedUnit =
+      playerUnits.find((u) => hexEquals(u.hex, clickedHex)) ??
+      enemyUnits.find((u) => hexEquals(u.hex, clickedHex));
     if (clickedUnit) {
       const unitPt = hexToPixel(clickedUnit.hex, HEX_RADIUS, BOARD_ORIGIN);
       dragRef.current = {
@@ -741,10 +773,22 @@ export const HexAutobattler: React.FC = () => {
       };
       setSelectedUid(clickedUnit.uid);
     } else if (selectedUid) {
-      setPlayerUnits((prev) =>
-        prev.map((u) => (u.uid === selectedUid ? { ...u, hex: clickedHex } : u))
-      );
-      dropAnimsRef.current.set(selectedUid, { frame: 0, timer: 0 });
+      const targetTeam: 'player' | 'enemy' = isEnemyZone(clickedHex) ? 'enemy' : 'player';
+      const moving =
+        playerUnits.find((u) => u.uid === selectedUid) ??
+        enemyUnits.find((u) => u.uid === selectedUid);
+      if (moving) {
+        const updated: PlacedUnit = { ...moving, hex: clickedHex, team: targetTeam };
+        setPlayerUnits((prev) => {
+          const filtered = prev.filter((u) => u.uid !== moving.uid);
+          return targetTeam === 'player' ? [...filtered, updated] : filtered;
+        });
+        setEnemyUnits((prev) => {
+          const filtered = prev.filter((u) => u.uid !== moving.uid);
+          return targetTeam === 'enemy' ? [...filtered, updated] : filtered;
+        });
+        dropAnimsRef.current.set(selectedUid, { frame: 0, timer: 0 });
+      }
       setSelectedUid(null);
     }
   };
@@ -759,7 +803,7 @@ export const HexAutobattler: React.FC = () => {
       drag.moved = true;
     }
     const h = pixelToHex({ x: px, y: py }, HEX_RADIUS, BOARD_ORIGIN);
-    drag.hoverHex = isPlayerZone(h) ? h : null;
+    drag.hoverHex = isLegalPlacementHex(h) ? h : null;
   };
 
   const handleCanvasMouseUp = () => {
@@ -772,21 +816,48 @@ export const HexAutobattler: React.FC = () => {
     }
 
     const targetHex = drag.hoverHex;
-    if (targetHex) {
-      const dragged = playerUnits.find((u) => u.uid === drag.uid);
-      const occupant = playerUnits.find(
+    if (targetHex && isLegalPlacementHex(targetHex)) {
+      const allPlaced = [...playerUnits, ...enemyUnits];
+      const dragged = allPlaced.find((u) => u.uid === drag.uid);
+      const occupant = allPlaced.find(
         (u) => u.uid !== drag.uid && hexEquals(u.hex, targetHex)
       );
       if (dragged) {
         const oldHex = dragged.hex;
-        setPlayerUnits((prev) =>
-          prev.map((u) => {
-            if (u.uid === dragged.uid) return { ...u, hex: targetHex };
-            if (occupant && u.uid === occupant.uid) return { ...u, hex: oldHex };
-            return u;
-          })
-        );
+        const draggedNewTeam: 'player' | 'enemy' = isEnemyZone(targetHex)
+          ? 'enemy'
+          : 'player';
+        const updatedDragged: PlacedUnit = {
+          ...dragged,
+          hex: targetHex,
+          team: draggedNewTeam,
+        };
+        const occupantNewTeam: 'player' | 'enemy' | null = occupant
+          ? isEnemyZone(oldHex)
+            ? 'enemy'
+            : 'player'
+          : null;
+        const updatedOccupant: PlacedUnit | null =
+          occupant && occupantNewTeam
+            ? { ...occupant, hex: oldHex, team: occupantNewTeam }
+            : null;
+
+        const applyTeamUpdate = (targetTeam: 'player' | 'enemy') => (list: PlacedUnit[]) => {
+          const next = list.filter(
+            (u) => u.uid !== dragged.uid && (!occupant || u.uid !== occupant.uid)
+          );
+          if (updatedDragged.team === targetTeam) next.push(updatedDragged);
+          if (updatedOccupant && updatedOccupant.team === targetTeam) {
+            next.push(updatedOccupant);
+          }
+          return next;
+        };
+
+        setPlayerUnits(applyTeamUpdate('player'));
+        setEnemyUnits(applyTeamUpdate('enemy'));
       }
+    } else {
+      setBattleLog('Illegal placement: units can only be placed on Green or Red hexes, not the grey zone.');
     }
     dropAnimsRef.current.set(drag.uid, { frame: 0, timer: 0 });
   };
@@ -802,11 +873,27 @@ export const HexAutobattler: React.FC = () => {
       const anyDying = units.some((u) => !u.alive && !u.deathDone);
 
       if (alivePlayers.length === 0 && !anyDying) {
+        for (const u of units) {
+          if (u.alive) {
+            u.animState = 'victory';
+            u.animFrame = 0;
+            u.animTimer = 0;
+            u.facing = 'S';
+          }
+        }
         setPhase('DEFEAT');
-        setBattleLog(`Wave ${wave} enemies defeated your Knights.`);
+        setBattleLog(`Wave ${wave} Red side claimed victory!`);
         return;
       }
       if (aliveEnemies.length === 0 && !anyDying) {
+        for (const u of units) {
+          if (u.alive) {
+            u.animState = 'victory';
+            u.animFrame = 0;
+            u.animTimer = 0;
+            u.facing = 'S';
+          }
+        }
         setPhase('VICTORY');
         setBattleLog(`Victory! Wave ${wave} cleared.`);
         return;
@@ -1273,7 +1360,8 @@ export const HexAutobattler: React.FC = () => {
               });
             }
           }
-          if (u.animState === 'super' && u.animFrame >= 6 && u.triVolleyPending) {
+          const volleyFireFrame = isStrider ? 6 : 7;
+          if (u.animState === 'super' && u.animFrame >= volleyFireFrame && u.triVolleyPending) {
             u.triVolleyPending = false;
             const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
             const tgt =
@@ -1604,6 +1692,8 @@ export const HexAutobattler: React.FC = () => {
           const frameDuration =
             u.def.id === 'mage' && u.animState === 'super'
               ? 0.115
+              : u.def.id === 'archer' && u.animState === 'super'
+              ? 0.092
               : u.animState === 'attack' || u.animState === 'super'
               ? 0.08
               : u.animState === 'move'
@@ -2013,6 +2103,16 @@ export const HexAutobattler: React.FC = () => {
 
       if (phaseRef.current === 'COMBAT') {
         stepCombat(rawDt * speedRef.current);
+      } else if (phaseRef.current === 'VICTORY' || phaseRef.current === 'DEFEAT') {
+        for (const u of combatUnitsRef.current) {
+          if (!u.alive) continue;
+          u.animTimer += rawDt;
+          if (u.animTimer >= 0.13) {
+            u.animTimer = 0;
+            const totalF = getUnitAnimFrameCount(u.def, 'victory');
+            u.animFrame = (u.animFrame + 1) % totalF;
+          }
+        }
       } else if (phaseRef.current === 'PREP') {
         if (dragRef.current) {
           const d = dragRef.current;
@@ -2111,7 +2211,9 @@ export const HexAutobattler: React.FC = () => {
               hexEquals(dragRef.current.hoverHex, h);
 
             ctx.fillStyle = isDragHover
-              ? '#24403e'
+              ? enemySide
+                ? '#3f1e2b'
+                : '#24403e'
               : playerSide
               ? '#172826'
               : neutralSide
@@ -2121,13 +2223,17 @@ export const HexAutobattler: React.FC = () => {
 
             ctx.lineWidth = isDragHover ? 2 : 1.5;
             ctx.strokeStyle = isDragHover
-              ? '#34d399'
+              ? enemySide
+                ? '#fb7185'
+                : '#34d399'
               : phaseRef.current === 'PREP' && playerSide
               ? 'rgba(52, 211, 153, 0.38)'
+              : phaseRef.current === 'PREP' && enemySide
+              ? 'rgba(244, 63, 94, 0.38)'
               : playerSide
               ? 'rgba(52, 211, 153, 0.22)'
               : neutralSide
-              ? 'rgba(148, 163, 184, 0.26)'
+              ? 'rgba(148, 163, 184, 0.18)'
               : enemySide
               ? 'rgba(244, 63, 94, 0.22)'
               : 'rgba(148, 163, 184, 0.18)';
@@ -2222,9 +2328,9 @@ export const HexAutobattler: React.FC = () => {
                       ? 'S'
                       : animState === 'drop'
                       ? 'N'
-                      : u.team === 'player'
-                      ? 'SE'
-                      : 'SW';
+                      : u.team === 'enemy' || isEnemyZone(u.hex)
+                      ? 'SW'
+                      : 'SE';
 
                   return {
                     ...u,
@@ -2306,7 +2412,7 @@ export const HexAutobattler: React.FC = () => {
               if (phaseRef.current === 'PREP' && u.uid === selectedUid) {
                 ctx.beginPath();
                 ctx.ellipse(u.visualX, u.visualY + 10, 22, 10, 0, 0, Math.PI * 2);
-                ctx.strokeStyle = '#34d399';
+                ctx.strokeStyle = u.team === 'player' ? '#34d399' : '#fb7185';
                 ctx.lineWidth = 2;
                 ctx.stroke();
               }
@@ -2997,7 +3103,10 @@ export const HexAutobattler: React.FC = () => {
     return () => cancelAnimationFrame(rafId);
   }, [playerUnits, enemyUnits, selectedUid, wave, applyDamage]);
 
-  const recruitThumb = useMemo(() => recruitUnit.drawFn('SE', 'idle', 0), [recruitUnit]);
+  const recruitThumb = useMemo(
+    () => recruitUnit.drawFn(placeTeam === 'enemy' ? 'SW' : 'SE', 'idle', 0),
+    [recruitUnit, placeTeam]
+  );
 
   return (
     <div className="max-w-[1440px] mx-auto px-6 py-8 space-y-6">
@@ -3016,13 +3125,9 @@ export const HexAutobattler: React.FC = () => {
           <div className="flex items-center gap-4 px-4 py-2 rounded-lg bg-[#181d29] border border-[#262e40] text-xs font-mono tabular-nums">
             <span className="text-[#cbd5e1]">Wave {wave}</span>
             <span aria-hidden="true" className="text-[#475569]">·</span>
-            <span className="text-amber-400 inline-flex items-center gap-1">
-              <Coins className="w-3.5 h-3.5" /> {gold} Gold
-            </span>
+            <span className="text-emerald-400">Green {playerUnits.length}</span>
             <span aria-hidden="true" className="text-[#475569]">·</span>
-            <span className="text-emerald-400">
-              Squad {playerUnits.length}/{maxTeamSize}
-            </span>
+            <span className="text-rose-400">Red {enemyUnits.length}</span>
           </div>
 
           <button
@@ -3058,6 +3163,14 @@ export const HexAutobattler: React.FC = () => {
           )}
 
           <button
+            onClick={handleClearAll}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-rose-500/15 border border-rose-500/40 hover:bg-rose-500/25 text-xs font-medium text-rose-300 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Clear All</span>
+          </button>
+
+          <button
             onClick={handleResetRun}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#181d29] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#cbd5e1] cursor-pointer"
           >
@@ -3070,8 +3183,32 @@ export const HexAutobattler: React.FC = () => {
       {/* Arena Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <aside className="xl:col-span-3 space-y-4">
-          {/* Recruit Unit Card */}
+          {/* Place Unit Card */}
           <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-4 space-y-3">
+            {/* Team Side Selector */}
+            <div className="grid grid-cols-2 gap-1.5 bg-[#12161f] border border-[#232a3b] rounded-lg p-1">
+              <button
+                onClick={() => setPlaceTeam('player')}
+                className={`py-1.5 px-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  placeTeam === 'player'
+                    ? 'bg-emerald-500/20 border border-emerald-400/60 text-emerald-300'
+                    : 'text-[#94a3b8] hover:text-white border border-transparent'
+                }`}
+              >
+                Green Side
+              </button>
+              <button
+                onClick={() => setPlaceTeam('enemy')}
+                className={`py-1.5 px-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  placeTeam === 'enemy'
+                    ? 'bg-rose-500/20 border border-rose-400/60 text-rose-300'
+                    : 'text-[#94a3b8] hover:text-white border border-transparent'
+                }`}
+              >
+                Red Side
+              </button>
+            </div>
+
             {BATTLER_UNITS.length > 1 && (
               <div className="space-y-2.5 bg-[#12161f] border border-[#232a3b] rounded-lg p-2">
                 {UNIT_FACTIONS.map((faction) => {
@@ -3119,7 +3256,7 @@ export const HexAutobattler: React.FC = () => {
               <div>
                 <h2 className="text-sm font-bold text-white">{recruitUnit.name}</h2>
                 <p className="text-xs text-[#94a3b8]">
-                  {recruitUnit.role} · {recruitUnit.cost} Gold
+                  {recruitUnit.role} · Unlimited
                 </p>
               </div>
             </div>
@@ -3141,26 +3278,45 @@ export const HexAutobattler: React.FC = () => {
             </div>
 
             <button
-              onClick={handleRecruitKnight}
-              disabled={
-                phase !== 'PREP' ||
-                gold < recruitUnit.cost ||
-                playerUnits.length >= maxTeamSize
-              }
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-xs font-semibold text-slate-950 cursor-pointer"
+              onClick={handlePlaceUnit}
+              disabled={phase !== 'PREP'}
+              className={`w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg disabled:opacity-45 text-xs font-semibold cursor-pointer ${
+                placeTeam === 'player'
+                  ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                  : 'bg-rose-500 hover:bg-rose-400 text-white'
+              }`}
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Recruit {recruitUnit.name} ({recruitUnit.cost}g)</span>
+              <span>
+                Place {recruitUnit.name} ({placeTeam === 'player' ? 'Green' : 'Red'})
+              </span>
             </button>
           </div>
 
           {/* Selected Unit or Battle Log */}
           {selectedUnit ? (
-            <div className="bg-[#181d29] border border-emerald-500/40 rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-white">
-                  {selectedUnit.def.name}
-                </span>
+            <div
+              className={`bg-[#181d29] border rounded-xl p-4 space-y-3 ${
+                selectedUnit.team === 'player'
+                  ? 'border-emerald-500/40'
+                  : 'border-rose-500/40'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-bold text-white">
+                    {selectedUnit.def.name}
+                  </span>
+                  <span
+                    className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded ${
+                      selectedUnit.team === 'player'
+                        ? 'bg-emerald-500/15 text-emerald-300'
+                        : 'bg-rose-500/15 text-rose-300'
+                    }`}
+                  >
+                    {selectedUnit.team === 'player' ? 'Green' : 'Red'}
+                  </span>
+                </div>
                 <span className="text-xs font-mono text-[#94a3b8]">
                   Hex ({selectedUnit.hex.q}, {selectedUnit.hex.r})
                 </span>
@@ -3177,11 +3333,11 @@ export const HexAutobattler: React.FC = () => {
               </div>
               {phase === 'PREP' && (
                 <button
-                  onClick={handleSellSelected}
+                  onClick={handleRemoveSelected}
                   className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-rose-500/15 border border-rose-500/40 text-xs font-medium text-rose-300 hover:bg-rose-500/25 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>Sell (+{selectedUnit.def.cost}g)</span>
+                  <span>Remove Unit</span>
                 </button>
               )}
             </div>
@@ -3208,20 +3364,20 @@ export const HexAutobattler: React.FC = () => {
             <div className="flex flex-wrap items-center justify-center gap-5 text-[11px] font-mono text-[#94a3b8]">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-xs bg-[#172826] border border-emerald-400/50 inline-block" />
-                Player Zone (Cols 1–3)
+                Green Zone (Cols 1–3)
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-xs bg-[#1c2230] border border-slate-400/40 inline-block" />
-                Neutral Zone (Cols 4–6)
+                Grey Zone (No Placement)
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-xs bg-[#261b28] border border-rose-400/40 inline-block" />
-                Enemy Zone (Cols 7–9)
+                Red Zone (Cols 7–9)
               </span>
             </div>
 
             {(phase === 'VICTORY' || phase === 'DEFEAT') && (
-              <div className="absolute inset-0 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="absolute inset-0 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
                 <div className="bg-[#181d29] border border-[#2c354a] rounded-2xl p-6 max-w-sm w-full text-center space-y-4">
                   <div className="flex justify-center">
                     <Trophy
@@ -3235,30 +3391,35 @@ export const HexAutobattler: React.FC = () => {
                   <div className="space-y-1">
                     <h3 className="text-xl font-bold text-white">
                       {phase === 'VICTORY'
-                        ? `Wave ${wave} Cleared`
-                        : `Wave ${wave} Defeat`}
+                        ? `Wave ${wave} Green Victory`
+                        : `Wave ${wave} Red Victory`}
                     </h3>
                     <p className="text-xs text-[#94a3b8]">
                       {phase === 'VICTORY'
-                        ? 'Your Royal Knights held the line! Claim +4 gold for the next wave.'
-                        : 'Enemy knights overwhelmed your formation. Regroup with +2 bonus gold.'}
+                        ? 'Green side held the line! Advance to the next wave or return to prep.'
+                        : 'Red side overwhelmed the Green formation. Retry or clear the board.'}
                     </p>
                   </div>
-                  {phase === 'VICTORY' ? (
+                  <div className="flex gap-2">
                     <button
-                      onClick={handleNextWave}
-                      className="w-full py-2.5 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 cursor-pointer"
+                      onClick={phase === 'VICTORY' ? handleNextWave : handleRetryWave}
+                      className={`flex-1 py-2.5 px-4 rounded-lg text-xs font-semibold text-slate-950 cursor-pointer ${
+                        phase === 'VICTORY'
+                          ? 'bg-emerald-500 hover:bg-emerald-400'
+                          : 'bg-amber-500 hover:bg-amber-400'
+                      }`}
                     >
-                      Advance to Wave {wave + 1}
+                      {phase === 'VICTORY'
+                        ? `Advance to Wave ${wave + 1}`
+                        : `Retry Wave ${wave}`}
                     </button>
-                  ) : (
                     <button
-                      onClick={handleRetryWave}
-                      className="w-full py-2.5 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 cursor-pointer"
+                      onClick={handleClearAll}
+                      className="py-2.5 px-3 rounded-lg bg-rose-500/20 border border-rose-500/40 hover:bg-rose-500/30 text-xs font-semibold text-rose-300 cursor-pointer"
                     >
-                      Retry Wave {wave}
+                      Clear All
                     </button>
-                  )}
+                  </div>
                 </div>
               </div>
             )}

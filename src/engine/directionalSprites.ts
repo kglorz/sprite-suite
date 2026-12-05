@@ -71,7 +71,8 @@ export type AnimState =
   | 'lift'
   | 'float'
   | 'drop'
-  | 'level_up';
+  | 'level_up'
+  | 'victory';
 
 export const ANIM_STATE_META: {
   id: AnimState;
@@ -246,6 +247,21 @@ export const ANIM_STATE_META: {
       'Renew Flash + Sparkles',
       'Float Down',
       'Land Settle',
+    ],
+  },
+  {
+    id: 'victory',
+    label: '12. VICTORY',
+    summary: '8-frame win celebration: cute, proud, and clear character pose at small size with unit-specific victory flair.',
+    frameLabels: [
+      'Prep / Wind-Up',
+      'Highlight Peak',
+      'Flourish 1',
+      'Flourish 2',
+      'Celebration 1',
+      'Celebration 2',
+      'Proud Settle',
+      'Victory Hold',
     ],
   },
 ];
@@ -483,6 +499,9 @@ interface PoseOpts {
   bellow?: boolean;
   swordBang?: number;
   swordPointUp?: 'raise' | 'up';
+  swordPlantDown?: boolean;
+  shieldFront?: boolean;
+  chinUp?: number;
   headNod?: number;
   shieldFlash?: boolean;
   faceMood?: 'normal' | 'surprised' | 'scared';
@@ -936,6 +955,47 @@ export function drawKnightDirectional(
       shadowRx = 6.3;
       shadowAlpha = 95;
     }
+  } else if (state === 'victory') {
+    // Knight victory: raises sword high, plants point-down, rests both hands on hilt, shield out front, chin up
+    if (frame === 0) {
+      offY = 0.7;
+      pose.squash = true;
+      pose.swordPointUp = 'raise';
+      pose.chinUp = 0.4;
+      shadowRx = 6.6;
+    } else if (frame === 1) {
+      offY = -1.2;
+      pose.stretch = true;
+      pose.swordPointUp = 'up';
+      pose.capeShift = 1;
+      pose.chinUp = 0.85;
+      shadowRx = 5.8;
+      shadowAlpha = 85;
+    } else if (frame === 2) {
+      offY = -0.3;
+      pose.swordPlantDown = true;
+      pose.shieldFront = true;
+      pose.capeShift = 1;
+      pose.chinUp = 0.7;
+      shadowRx = 6.2;
+    } else if (frame === 3) {
+      offY = 0.9;
+      pose.squash = true;
+      pose.swordPlantDown = true;
+      pose.shieldFront = true;
+      pose.chinUp = 1.05;
+      shadowRx = 6.9;
+      shadowAlpha = 102;
+    } else {
+      const bob = [0, 0, 0, 0, -0.35, -0.5, -0.2, 0][frame];
+      offY = bob;
+      pose.swordPlantDown = true;
+      pose.shieldFront = true;
+      pose.chinUp = frame === 4 || frame === 5 ? 1.25 : 1.1;
+      pose.capeShift = frame === 4 || frame === 5 ? 1 : 0;
+      shadowRx = 6.3;
+      shadowAlpha = 96;
+    }
   }
 
   // DEATH ANIMATION (8 frames)
@@ -1351,8 +1411,8 @@ function drawStandingKnight(
     } else if (!grab && opts.dangling) {
       drawKnightShield(fg, bx + 4 + sw, cy + 1, 'sideRight');
     } else if (!grab) {
-      const shx = cx + 4 + shieldDx;
-      const shy = cy + shieldDy + squashOffset;
+      const shx = opts.shieldFront ? cx + 4.4 : cx + 4 + shieldDx;
+      const shy = opts.shieldFront ? cy + 1.2 + squashOffset : cy + shieldDy + squashOffset;
       drawKnightShield(fg, shx, shy, 'sideRight');
       if (opts.shieldFlash) {
         fg.line(shx, shy - 2, shx + 1.5, shy + 2, [255, 252, 224, 245]);
@@ -1365,7 +1425,7 @@ function drawStandingKnight(
       base === 'W' ? bx - 1 : base === 'N' || base === 'NE' ? bx + 4 : bx - 4;
     fg.line(shX, cy - 1, attackPose.hx, attackPose.hy, k.armorDark);
     drawKnightSword(fg, attackPose.hx, attackPose.hy, attackPose.dx, attackPose.dy, attackPose.len);
-  } else if (!attackPose && (base === 'N' || base === 'NE' || base === 'W')) {
+  } else if (!attackPose && !opts.swordPlantDown && (base === 'N' || base === 'NE' || base === 'W')) {
     if (base === 'W') {
       if (opts.swordPointUp) {
         const isUp = opts.swordPointUp === 'up';
@@ -1477,7 +1537,8 @@ function drawStandingKnight(
   const hy = cy - 6 + stretchOffset + squashOffset + headDrop;
   const hTilt =
     (opts.faceMood === 'surprised' || opts.bellow ? -1 : drooping ? 1 : 0) +
-    (opts.headNod ?? 0);
+    (opts.headNod ?? 0) -
+    (opts.chinUp ?? 0);
   const showEyes = opts.bellow || opts.faceMood === 'surprised' || opts.faceMood === 'scared';
   const eyeCol = opts.bellow ? k.surpriseGold : k.visorEyeHi;
 
@@ -1695,6 +1756,48 @@ function drawStandingKnight(
       drawKnightShield(fg, bx - 3 + sw, cy + 1, 'side');
     } else {
       drawKnightShield(fg, bx - 5 + sw, cy + 1, 'side');
+    }
+  } else if (opts.swordPlantDown) {
+    // Victory planted-sword pose: sword planted point-down, both gauntlets resting on hilt, shield out front
+    if (base === 'S') {
+      const sx = bx - 0.5;
+      const sy = cy - 0.5 + squashOffset * 0.5;
+      drawKnightSword(fg, sx, sy, 0, 1, 8.0);
+      fg.line(bx - 4, cy - 1 + squashOffset, sx - 0.8, sy - 0.8, k.armorMid);
+      fg.line(bx + 4, cy - 1 + squashOffset, sx + 0.8, sy - 0.8, k.armorMid);
+      fg.rect(sx - 1.1, sy - 1.2, 2.2, 1.3, k.armorHi);
+      drawKnightShield(fg, bx + 3.8, cy + 1.4 + squashOffset * 0.5, 'front');
+    } else if (base === 'SE') {
+      const sx = bx + 1.3 * fSign;
+      const sy = cy - 0.5 + squashOffset * 0.5;
+      drawKnightSword(fg, sx, sy, 0.04 * fSign, 1, 8.0);
+      fg.line(bx - 3.6 * fSign, cy - 1 + squashOffset, sx - 0.5 * fSign, sy - 0.8, k.armorMid);
+      fg.line(bx + 3.4 * fSign, cy - 1 + squashOffset, sx + 0.6 * fSign, sy - 0.8, k.armorMid);
+      fg.rect(sx - 1.0, sy - 1.2, 2.0, 1.3, k.armorHi);
+      drawKnightShield(fg, bx + 4.3 * fSign, cy + 1.2 + squashOffset * 0.5, 'front');
+    } else if (base === 'E') {
+      const sx = bx + 2.8;
+      const sy = cy - 0.5 + squashOffset * 0.5;
+      drawKnightSword(fg, sx, sy, 0.05, 1, 8.0);
+      fg.line(bx - 0.5, cy - 1 + squashOffset, sx - 0.3, sy - 0.8, k.armorDark);
+      fg.line(bx + 1.4, cy - 1 + squashOffset, sx + 0.3, sy - 0.8, k.armorMid);
+      fg.rect(sx - 0.8, sy - 1.2, 1.8, 1.3, k.armorHi);
+    } else if (base === 'W') {
+      const sx = bx - 2.8;
+      const sy = cy - 0.5 + squashOffset * 0.5;
+      drawKnightSword(fg, sx, sy, -0.05, 1, 8.0);
+      fg.line(bx + 0.5, cy - 1 + squashOffset, sx + 0.3, sy - 0.8, k.armorDark);
+      fg.line(bx - 1.4, cy - 1 + squashOffset, sx - 0.3, sy - 0.8, k.armorMid);
+      fg.rect(sx - 1.0, sy - 1.2, 1.8, 1.3, k.armorHi);
+      drawKnightShield(fg, bx - 4.2, cy + 1.2 + squashOffset * 0.5, 'side');
+    } else {
+      const dirXSign = base === 'N' ? 1 : fSign;
+      const sx = bx + 2.5 * dirXSign;
+      const sy = cy - 0.5 + squashOffset * 0.5;
+      drawKnightSword(fg, sx, sy, 0.04 * dirXSign, 1, 8.0);
+      fg.line(bx + 3.5 * dirXSign, cy - 1 + squashOffset, sx, sy - 0.8, k.armorMid);
+      fg.rect(sx - 0.9, sy - 1.2, 1.8, 1.3, k.armorHi);
+      drawKnightShield(fg, bx - 4.7 * dirXSign, cy + 0.9 + squashOffset * 0.5, 'side');
     }
   } else {
     let fShieldX = cx + 5;
@@ -2245,19 +2348,19 @@ export const BATTLER_UNITS: UnitDef[] = [
     frontalReductionPct: 0,
     superName: 'Golden Lightning Volley',
     superDesc:
-      'Charges her bow with electricity (frames 1–6) and unleashes a board-scale volley of slightly-oversized golden lightning arrows leaving crackling lightning trails across enemy lanes (frames 7–12).',
+      'Draws and compresses a long wind-charged bow stance (frames 1–7), looses a piercing volley with heavy backward recoil kick (frames 8–9), and recovers back to ready stance (frames 10–12).',
     superFrameLabels: [
       'Reach Quiver',
       'Spark Nock',
       'Static Draw',
-      'Charge Bow',
-      'Arc Aim',
-      'Lock Target',
-      'Lightning Volley!',
-      'Trail Surge',
-      'Deep Pierce',
+      'Deep Pull',
+      'Charge Hold',
+      'Wind Tension',
+      'Peak Charge',
+      'Volley + Recoil!',
+      'Recoil Brace',
+      'Recover Stance',
       'Lower Bow',
-      'Static Crackle',
       'Ready Stance',
     ],
     designSpecs: [
@@ -2289,34 +2392,34 @@ export const BATTLER_UNITS: UnitDef[] = [
     armor: 16,
     attackName: 'Fire Bolt',
     attackDesc:
-      'Crisp flick of her twisted wooden staff that launches a small fire bolt from the glowing orb.',
+      'Crisp flick of her twisted wooden broom-staff while flying astride, launching a small fire bolt from its front orb.',
     attackFrameLabels: [
-      'Staff Draw',
+      'Pull Nose Up',
       'Ignite Orb',
-      'Staff Flick',
+      'Broom Flick',
       'Bolt Release',
       'Flick Follow',
       'Recover',
-      'Raise Upright',
+      'Level Hover',
       'Ready Stance',
     ],
     passiveName: 'Fiery Cascade',
     passiveDesc:
-      'Shares her staff-flick attack animation as Fire Bolt ignites flames that cascade and spread to enemies on nearby hexes.',
+      'Shares her broom-staff flick attack animation as Fire Bolt ignites flames that cascade and spread to enemies on nearby hexes.',
     passiveFrameLabels: [
-      'Staff Draw',
+      'Pull Nose Up',
       'Ignite Orb',
-      'Staff Flick',
+      'Broom Flick',
       'Flame Spread',
       'Flick Follow',
       'Recover',
-      'Raise Upright',
+      'Level Hover',
       'Ready Stance',
     ],
     frontalReductionPct: 0,
     superName: 'Glacial Nova',
     superDesc:
-      'Gathers power and lifts off (frames 1–3), floats high in the air surrounded by circling ice shards while channeling Glacial Nova (frames 4–9), and descends cleanly without any ground circle (frames 10–12).',
+      'Gathers power and rears upward on her broom-staff (frames 1–3), floats high in the air surrounded by circling ice shards while channeling Glacial Nova (frames 4–9), and swoops back down cleanly (frames 10–12).',
     superFrameLabels: [
       'Gather Power',
       'Lift Off',
@@ -2328,15 +2431,15 @@ export const BATTLER_UNITS: UnitDef[] = [
       'Glacier Impact',
       'Shard Peak',
       'Descend',
-      'Land Absorb',
+      'Hover Cushion',
       'Ready Stance',
     ],
     designSpecs: [
       '100×100 big purple witch hat with cream brim edge, orange-brown band & square gold buckle',
       'Long wavy red hair cascading over a purple collar & shoulders',
       'Flowing purple robe with cream trim, brown waist belt & slim cuffed brown boots',
-      'Twisted wooden staff crowned with a glowing lavender orb (turns frost blue in Glacial Nova)',
-      'Grounded default stance & movement; levitates mid-air during Glacial Nova until landing',
+      'Dual-use twisted wooden broom-staff: golden-straw broom tail behind, glowing lavender orb in front',
+      'Rides hovering astride her flying broom-staff by default across all 8 directions',
     ],
     drawFn: drawMageDirectional,
   },

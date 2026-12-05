@@ -61,7 +61,6 @@ import {
 import {
   CalloutEffectKind,
   drawAngryCalloutEffect,
-  drawStunnedCalloutEffect,
   drawTauntedCalloutEffect,
   getCalloutAnchor,
 } from '../engine/calloutEffects';
@@ -579,15 +578,15 @@ function getSkillMeta(
         'Reach Quiver',
         'Spark Nock',
         'Static Draw',
-        'Charge Bow',
-        'Arc Aim',
-        'Lock Lanes',
-        'Lightning Volley!',
-        'Trail Surge',
-        'Deep Pierce',
-        'Trail Peak',
-        'Static Crackle',
-        'Fade Sparks',
+        'Deep Pull',
+        'Charge Hold',
+        'Wind Tension',
+        'Peak Charge',
+        'Volley + Recoil!',
+        'Recoil Brace',
+        'Recover Stance',
+        'Lower Bow',
+        'Ready Stance',
       ],
     };
   }
@@ -1185,7 +1184,8 @@ export const SkillsStudio: React.FC = () => {
           }
           return { inZone: true, hitNow: lastHit === 0, hitAge: lastHit };
         } else {
-          const impactStep = 6 + Math.max(0, distFromOrigin - 2);
+          const releaseStep = unit.id === 'archer' ? 7 : 6;
+          const impactStep = releaseStep + Math.max(0, distFromOrigin - 2);
           const hitAge = safeStep >= impactStep ? safeStep - impactStep : -1;
           return {
             inZone: true,
@@ -1580,8 +1580,9 @@ export const SkillsStudio: React.FC = () => {
       ctx.restore();
     }
 
-    // 1d. Archer & ==> aiming corridor guides during Super frames 3..5
-    if ((unit.id === 'archer' || unit.id === 'strider') && skillKind === 'super' && safeStep >= 2 && safeStep <= 5) {
+    // 1d. Archer (frames 2..6) & ==> (frames 2..5) aiming corridor guides during Super charge
+    const aimGuideEndStep = unit.id === 'archer' ? 6 : 5;
+    if ((unit.id === 'archer' || unit.id === 'strider') && skillKind === 'super' && safeStep >= 2 && safeStep <= aimGuideEndStep) {
       const aPt = hexToPixel(casterOriginHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
       const bowOff =
         unit.id === 'archer'
@@ -2021,17 +2022,15 @@ export const SkillsStudio: React.FC = () => {
         ctx.fillRect(bx, by, Math.round(barW * hpRatio), 3);
       }
 
-      // Unit Callout Effect (Taunted !, Angry Passive, or Stunned) anchored to unit head
+      // Unit Callout Effect (Taunted ! or Angry Passive) anchored to unit head
       if (actor.calloutKind) {
         const calloutCanvas =
           actor.calloutKind === 'taunted'
             ? drawTauntedCalloutEffect(safeStep)
-            : actor.calloutKind === 'stunned'
-            ? drawStunnedCalloutEffect(safeStep)
             : drawAngryCalloutEffect(Math.max(0, safeStep - 1));
         const anchor = getCalloutAnchor(actor.calloutKind);
-        const tipX = Math.round(actor.x + (actor.calloutKind === 'stunned' ? 0 : 10));
-        const tipY = Math.round(actor.y - (actor.calloutKind === 'stunned' ? 29 : 31));
+        const tipX = Math.round(actor.x + 10);
+        const tipY = Math.round(actor.y - 31);
         ctx.drawImage(calloutCanvas, tipX - anchor.x, tipY - anchor.y);
       }
 
@@ -2547,7 +2546,7 @@ export const SkillsStudio: React.FC = () => {
             color: '#facc15',
           };
         }
-        if (skillKind === 'super' && safeStep >= 6 && safeStep <= 10) {
+        if (skillKind === 'super' && safeStep >= 7 && safeStep <= 11) {
           return {
             text: tier3Super ? 'GOLDEN LIGHTNING STORM III!' : 'LIGHTNING VOLLEY!',
             color: '#fde047',

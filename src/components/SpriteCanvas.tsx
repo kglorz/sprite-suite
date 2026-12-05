@@ -1,4 +1,7 @@
 import React, { useEffect, useRef } from 'react';
+import { canvasToPngBlob, downloadBlob, downloadCanvasSvg } from '../engine/svgExport';
+
+export { downloadCanvasSvg };
 
 interface SheetCanvasProps {
   sheet: HTMLCanvasElement;
@@ -142,23 +145,7 @@ export function downloadCanvasPng(
   filename: string,
   scale = 1
 ): void {
-  const out = document.createElement('canvas');
-  out.width = source.width * scale;
-  out.height = source.height * scale;
-  const ctx = out.getContext('2d');
-  if (!ctx) return;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(source, 0, 0, out.width, out.height);
-
-  out.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }, 'image/png');
+  canvasToPngBlob(source, scale).then((blob) => {
+    if (blob) downloadBlob(blob, filename);
+  });
 }

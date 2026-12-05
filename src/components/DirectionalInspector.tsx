@@ -26,7 +26,12 @@ import {
   make8DirectionSheet,
 } from '../engine/directionalSprites';
 import { SPRITE_SIZE, ScaledPixelGrid, extractPaletteColors } from '../engine/pixel';
-import { DirectCanvas, SheetCanvas, downloadCanvasPng } from './SpriteCanvas';
+import {
+  DirectCanvas,
+  SheetCanvas,
+  downloadCanvasPng,
+  downloadCanvasSvg,
+} from './SpriteCanvas';
 
 const DIR_ROW_ORDER: Direction8[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
@@ -173,7 +178,7 @@ export const DirectionalInspector: React.FC = () => {
             8-Directional Unit Sprite Studio
           </h1>
           <p className="text-sm text-[#94a3b8]">
-            Inspect all {ANIM_STATE_META.length} standard combat, passive &amp; cursor animations (8f standard, 12f super) across 8 directions with barrier bubble testing and PNG export.
+            Inspect all {ANIM_STATE_META.length} standard combat, passive &amp; cursor animations (8f standard, 12f super) across 8 directions with barrier bubble testing and SVG/PNG export.
           </p>
         </div>
 
@@ -519,13 +524,26 @@ export const DirectionalInspector: React.FC = () => {
                 </button>
                 <button
                   onClick={() =>
+                    downloadCanvasSvg(
+                      fullSheet,
+                      `${unit.id}_${animState}_8dir_${animFrameCount}f.svg`,
+                      1
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>SVG</span>
+                </button>
+                <button
+                  onClick={() =>
                     downloadCanvasPng(
                       fullSheet,
                       `${unit.id}_${animState}_8dir_${animFrameCount}f_1x.png`,
                       1
                     )
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#e2e8f0] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#e2e8f0] cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>1× PNG</span>
@@ -538,7 +556,7 @@ export const DirectionalInspector: React.FC = () => {
                       4
                     )
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#e2e8f0] cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>4× PNG</span>

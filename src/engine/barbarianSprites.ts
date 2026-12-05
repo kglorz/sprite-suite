@@ -239,6 +239,8 @@ interface BarbPoseOpts {
   oneHandGrab?: boolean;
   dangleSway?: number;
   armsUp?: boolean;
+  armsUpCheer?: boolean;
+  bigGrin?: boolean;
   squash?: boolean;
   stretch?: boolean;
   faceMood?: 'normal' | 'surprised' | 'scared';
@@ -642,6 +644,11 @@ function drawRefinedBarbarianFace(
     } else if (opts.rageFace) {
       g.ellipse(hpx, hpy + 4.4, 3.8, 1.5, b.mouthDark);
       g.line(hpx - 2.4, hpy + 4.6, hpx + 2.4, hpy + 4.6, b.snarlWhite);
+    } else if (opts.bigGrin) {
+      g.ellipse(hpx, hpy + 4.8, 4.1, 1.8, b.mouthDark);
+      g.ellipse(hpx, hpy + 4.4, 3.3, 1.1, b.snarlWhite);
+      g.set(hpx - 4.0, hpy + 3.6, b.skinDark);
+      g.set(hpx + 4.0, hpy + 3.6, b.skinDark);
     } else if (scared) {
       g.ellipse(hpx, hpy + 4.9, 2.1, 2.3, b.mouthDark);
     } else {
@@ -711,6 +718,11 @@ function drawRefinedBarbarianFace(
     } else if (opts.rageFace) {
       g.ellipse(fCenter + fSign, hpy + 4.4, 3.3, 1.4, b.mouthDark);
       g.line(fCenter - 1.2, hpy + 4.6, fCenter + 2.4, hpy + 4.6, b.snarlWhite);
+    } else if (opts.bigGrin) {
+      g.ellipse(fCenter + fSign, hpy + 4.8, 3.5, 1.7, b.mouthDark);
+      g.ellipse(fCenter + fSign, hpy + 4.4, 2.8, 1.0, b.snarlWhite);
+      g.set(fCenter - 2.6 * fSign, hpy + 3.6, b.skinDark);
+      g.set(fCenter + 4.0 * fSign, hpy + 3.6, b.skinDark);
     } else if (scared) {
       g.ellipse(fCenter + fSign, hpy + 4.9, 1.9, 2.1, b.mouthDark);
     } else {
@@ -777,6 +789,9 @@ function drawRefinedBarbarianFace(
     } else if (opts.rageFace) {
       g.ellipse(hpx + 7.7 * pDir, hpy + 4.2, 2.6, 1.3, b.mouthDark);
       g.line(hpx + 6.0 * pDir, hpy + 4.6, hpx + 9.4 * pDir, hpy + 4.6, b.snarlWhite);
+    } else if (opts.bigGrin) {
+      g.ellipse(hpx + 7.8 * pDir, hpy + 4.6, 2.7, 1.5, b.mouthDark);
+      g.ellipse(hpx + 8.0 * pDir, hpy + 4.2, 2.1, 0.9, b.snarlWhite);
     } else if (scared) {
       g.ellipse(hpx + 7.7 * pDir, hpy + 4.7, 1.65, 1.9, b.mouthDark);
     } else {
@@ -1528,6 +1543,29 @@ function drawStandingBarbarian(
     if (base === 'N' || base === 'NE') {
       drawBarbarianAxe(fg, bx - 4.0, cy + 3.0, 0.72, -0.69, 10.5);
     }
+  } else if (opts.armsUpCheer) {
+    if (base === 'E' || base === 'W') {
+      const pDir = base === 'E' ? 1 : -1;
+      const fx = bx + 2.4 * pDir;
+      const fy = cy - 8.6 + squashOffset;
+      const bxH = bx - 0.6 * pDir;
+      const byH = cy - 7.9 + squashOffset;
+      drawArmToHand(fg, bx - 0.5 * pDir, cy - 1, bxH, byH, -0.5 * pDir, true);
+      drawBarbarianAxe(fg, fx, fy, 0.28 * pDir, -0.96, 10.5);
+      drawArmToHand(fg, bx + 0.6 * pDir, cy - 1, fx, fy, 0.55 * pDir, false);
+      drawBarbAxeGripHand(fg, fx, fy, false);
+    } else {
+      const isSw = base === 'SE' && flipLookX;
+      const lhX = bx - 5.6;
+      const rhX = bx + 5.6;
+      const handY = cy - 8.5 + squashOffset;
+      const axeHandX = base === 'N' || base === 'NE' ? bx + 5.2 : bx - 5.4;
+      drawArmToHand(fg, bx - 3.5, cy - 1, lhX, handY, -0.8, isSw);
+      drawArmToHand(fg, bx + 3.5, cy - 1, rhX, handY, 0.8, !isSw && base === 'SE');
+      drawBarbarianAxe(fg, axeHandX, handY, axeHandX < bx ? -0.42 : 0.42, -0.9, 10.5);
+      drawBarbAxeGripHand(fg, lhX, handY, isSw);
+      drawBarbAxeGripHand(fg, rhX, handY, !isSw && base === 'SE');
+    }
   } else if (opts.spinAxeAngle !== undefined) {
     drawSpinArmsAndAxe('front');
   } else if (opts.armsUp) {
@@ -2034,6 +2072,44 @@ export function drawBarbarianDirectional(
       offY = 0.3;
       shadowRx = 6.3;
       shadowAlpha = 95;
+    }
+  } else if (state === 'victory') {
+    // Barbarian victory: roars & bangs fists on chest, then raises both arms with a big grin
+    if (frame === 0) {
+      offY = 0.8;
+      pose.squash = true;
+      pose.roarPose = true;
+      pose.bothFistsChest = true;
+      shadowRx = 6.8;
+      shadowAlpha = 100;
+    } else if (frame === 1) {
+      offY = -0.3;
+      pose.roarPose = true;
+      pose.chestPound = true;
+      pose.axeWindup = 0.7;
+      shadowRx = 6.2;
+    } else if (frame === 2) {
+      offY = 0.9;
+      pose.squash = true;
+      pose.roarPose = true;
+      pose.roarPeak = true;
+      pose.bothFistsChest = true;
+      shadowRx = 6.9;
+      shadowAlpha = 102;
+    } else if (frame === 3) {
+      offY = -1.9;
+      pose.stretch = true;
+      pose.roarPose = true;
+      pose.armsUpCheer = true;
+      shadowRx = 5.4;
+      shadowAlpha = 78;
+    } else {
+      offY = [-1.8, -0.8, 0.2, 0][frame - 4];
+      pose.armsUpCheer = true;
+      pose.bigGrin = true;
+      if (frame === 4) pose.stretch = true;
+      shadowRx = frame === 4 ? 5.6 : 6.4;
+      shadowAlpha = frame === 4 ? 82 : 95;
     }
   }
 

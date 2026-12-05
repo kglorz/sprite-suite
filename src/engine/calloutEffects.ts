@@ -10,7 +10,7 @@ export const CALLOUT_H = 32;
 // Pixel inside the 36x32 frame where the slanted arrow tip points (aimed at unit's head)
 export const CALLOUT_TIP_ANCHOR = { x: 4, y: 26 };
 
-export type CalloutEffectKind = 'taunted' | 'angry' | 'stunned';
+export type CalloutEffectKind = 'taunted' | 'angry';
 
 export interface CalloutEffectDef {
   id: string;
@@ -41,10 +41,6 @@ const CALLOUT_PAL = {
   redCore: hex('#ef4444'),
   redDeep: hex('#b91c1c'),
   redGlint: hex('#fca5a5'),
-  goldCore: hex('#fde047'),
-  goldMid: hex('#f59e0b'),
-  goldTrail: hex('#fef08a'),
-  goldDim: hex('#d97706'),
 };
 
 function fillSharpTriangle(
@@ -265,132 +261,7 @@ export function drawAngryCalloutEffect(rawFrame: number): HTMLCanvasElement {
   return canvas;
 }
 
-const stunnedCache = new Map<number, HTMLCanvasElement>();
-
-function drawFourPointStar(
-  grid: PixelGrid,
-  cx: number,
-  cy: number,
-  large: boolean
-): void {
-  const x = Math.round(cx);
-  const y = Math.round(cy);
-
-  if (large) {
-    // 1px dark contrast backing around the 5x5 star arms
-    const darkOffsets: Array<[number, number]> = [
-      [0, -3],
-      [0, 3],
-      [-3, 0],
-      [3, 0],
-      [-1, -2],
-      [1, -2],
-      [-2, -1],
-      [2, -1],
-      [-2, 1],
-      [2, 1],
-      [-1, 2],
-      [1, 2],
-    ];
-    for (const [dx, dy] of darkOffsets) {
-      grid.set(x + dx, y + dy, CALLOUT_PAL.outline);
-    }
-
-    // Crisp golden 4-point star with white sparkle core
-    grid.set(x, y - 2, CALLOUT_PAL.goldMid);
-    grid.set(x, y + 2, CALLOUT_PAL.goldMid);
-    grid.set(x - 2, y, CALLOUT_PAL.goldMid);
-    grid.set(x + 2, y, CALLOUT_PAL.goldMid);
-    grid.rect(x - 1, y - 1, 3, 3, CALLOUT_PAL.goldCore);
-    grid.set(x, y, CALLOUT_PAL.white);
-  } else {
-    // Back-orbit 3x3 compact warm gold star with dark backing
-    grid.set(x, y - 2, CALLOUT_PAL.outline);
-    grid.set(x, y + 2, CALLOUT_PAL.outline);
-    grid.set(x - 2, y, CALLOUT_PAL.outline);
-    grid.set(x + 2, y, CALLOUT_PAL.outline);
-    grid.set(x, y - 1, CALLOUT_PAL.goldMid);
-    grid.set(x, y + 1, CALLOUT_PAL.goldMid);
-    grid.set(x - 1, y, CALLOUT_PAL.goldMid);
-    grid.set(x + 1, y, CALLOUT_PAL.goldMid);
-    grid.set(x, y, CALLOUT_PAL.goldCore);
-  }
-}
-
-/**
- * Renders 1 frame (0..7) of the Stunned Callout Effect:
- * Typical spinning stunned animation with 3 golden 4-point stars orbiting in 3D perspective above the unit's head.
- */
-export function drawStunnedCalloutEffect(rawFrame: number): HTMLCanvasElement {
-  const frame = ((rawFrame % 8) + 8) % 8;
-  const cached = stunnedCache.get(frame);
-  if (cached) return cached;
-
-  const grid = new PixelGrid(CALLOUT_W, CALLOUT_H);
-
-  const cx = 18;
-  const bobY = frame % 4 === 1 || frame % 4 === 2 ? -1 : 0;
-  const cy = 15 + bobY;
-  const rx = 11.5;
-  const ry = 4.2;
-  const baseAng = (frame / 8) * Math.PI * 2;
-
-  // Faint elliptical dizzy motion swirl arc connecting the orbiting stars
-  const arcSteps = 44;
-  for (let i = 0; i < arcSteps; i++) {
-    const a = (i / arcSteps) * Math.PI * 2;
-    const ax = Math.round(cx + Math.cos(a) * rx);
-    const ay = Math.round(cy + Math.sin(a) * ry);
-    if ((i + frame * 2) % 3 !== 0) {
-      grid.blend(
-        ax,
-        ay,
-        Math.sin(a) >= 0 ? [254, 240, 138, 125] : [245, 158, 11, 75]
-      );
-    }
-  }
-
-  // Build 3 evenly spaced orbiting stars and sort back-to-front by Y depth
-  const stars = [0, 1, 2].map((idx) => {
-    const ang = baseAng + (idx * Math.PI * 2) / 3;
-    const sx = cx + Math.cos(ang) * rx;
-    const sy = cy + Math.sin(ang) * ry;
-    const trailAng = ang - 0.38;
-    const tx = cx + Math.cos(trailAng) * rx;
-    const ty = cy + Math.sin(trailAng) * ry;
-    const trailAng2 = ang - 0.68;
-    const t2x = cx + Math.cos(trailAng2) * rx;
-    const t2y = cy + Math.sin(trailAng2) * ry;
-    return {
-      ang,
-      sx,
-      sy,
-      tx,
-      ty,
-      t2x,
-      t2y,
-      isFront: Math.sin(ang) > -0.1,
-    };
-  });
-
-  stars.sort((a, b) => a.sy - b.sy);
-
-  for (const st of stars) {
-    // Trailing motion-blur sparkle dots behind each star
-    grid.set(Math.round(st.t2x), Math.round(st.t2y), CALLOUT_PAL.goldDim);
-    grid.set(Math.round(st.tx), Math.round(st.ty), CALLOUT_PAL.goldTrail);
-    drawFourPointStar(grid, st.sx, st.sy, st.isFront);
-  }
-
-  const canvas = grid.toCanvas();
-  stunnedCache.set(frame, canvas);
-  return canvas;
-}
-
-export function getCalloutAnchor(kind: CalloutEffectKind): { x: number; y: number } {
-  if (kind === 'stunned') {
-    return { x: 18, y: 26 };
-  }
+export function getCalloutAnchor(_kind: CalloutEffectKind): { x: number; y: number } {
   return CALLOUT_TIP_ANCHOR;
 }
 
@@ -462,40 +333,6 @@ export const CALLOUT_EFFECTS: CalloutEffectDef[] = [
       'Loop Dip',
     ],
     drawFn: (frame) => drawAngryCalloutEffect(frame),
-  },
-  {
-    id: 'stunned_callout',
-    name: 'Stunned Callout (💫)',
-    category: 'callout',
-    effectKind: 'stunned',
-    sourceUnitId: 'knight',
-    sourceUnitName: 'All Units (Dizzy Stun)',
-    abilityName: 'Spinning Dizzy Stars',
-    trigger: 'Unit Stunned / Knocked Dizzy',
-    targetDescription: 'Centered Above Stunned Head',
-    anchor: { x: 18, y: 26 },
-    framesPerAnim: 8,
-    cellW: CALLOUT_W,
-    cellH: CALLOUT_H,
-    summary:
-      'Classic spinning stunned callout with 3 golden 4-pointed pixel stars orbiting smoothly in a 3D perspective ring above a stunned unit’s head.',
-    designSpecs: [
-      '36×32 crisp 1:1 native pixel art bottom-center anchored directly over unit head',
-      '3 golden 4-point stars with #161922 pixel contrast backing and white cores',
-      'Depth-scaled foreground (5×5) & background (3×3) stars orbiting a dizzy swirl ring',
-      'Smooth 8-frame 360° rotational loop with trailing motion-blur sparkle dots',
-    ],
-    frameLabels: [
-      'Orbit 0°',
-      'Orbit 45°',
-      'Orbit 90°',
-      'Orbit 135°',
-      'Orbit 180°',
-      'Orbit 225°',
-      'Orbit 270°',
-      'Orbit 315°',
-    ],
-    drawFn: (frame) => drawStunnedCalloutEffect(frame),
   },
 ];
 

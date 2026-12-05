@@ -8,7 +8,12 @@ import {
   getUnitAnimFrameCount,
   make8DirectionSheet,
 } from '../engine/directionalSprites';
-import { DirectCanvas, SheetCanvas, downloadCanvasPng } from './SpriteCanvas';
+import {
+  DirectCanvas,
+  SheetCanvas,
+  downloadCanvasPng,
+  downloadCanvasSvg,
+} from './SpriteCanvas';
 
 export const AnimationMatrixView: React.FC = () => {
   const [selectedUnitId, setSelectedUnitId] = useState(BATTLER_UNITS[0].id);
@@ -63,7 +68,7 @@ export const AnimationMatrixView: React.FC = () => {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#262e40] pb-6">
         <div className="space-y-1.5">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f1f5f9] text-balance">
-            {unit.name} — 10-Animation Sheet Matrix
+            {unit.name} — {ANIM_STATE_META.length}-Animation Sheet Matrix
           </h1>
           <p className="text-sm text-[#94a3b8]">
             Side-by-side comparison of all {ANIM_STATE_META.length} combat, passive, and cursor-carry animation sheets (8 directions × 8f standard, 12f super) with synchronized playback.
@@ -264,33 +269,48 @@ export const AnimationMatrixView: React.FC = () => {
               </div>
 
               {/* Downloads */}
-              <div className="grid grid-cols-2 gap-2 pt-1">
+              <div className="space-y-2 pt-1">
                 <button
                   onClick={() =>
-                    downloadCanvasPng(
+                    downloadCanvasSvg(
                       sheet,
-                      `${unit.id}_${meta.id}_8dir_${cardFrames}f_1x.png`,
+                      `${unit.id}_${meta.id}_8dir_${cardFrames}f.svg`,
                       1
                     )
                   }
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#cbd5e1] cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>1× Sheet</span>
+                  <span>Export SVG Sheet</span>
                 </button>
-                <button
-                  onClick={() =>
-                    downloadCanvasPng(
-                      sheet,
-                      `${unit.id}_${meta.id}_8dir_${cardFrames}f_4x.png`,
-                      4
-                    )
-                  }
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>4× Sheet</span>
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() =>
+                      downloadCanvasPng(
+                        sheet,
+                        `${unit.id}_${meta.id}_8dir_${cardFrames}f_1x.png`,
+                        1
+                      )
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#cbd5e1] cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>1× PNG</span>
+                  </button>
+                  <button
+                    onClick={() =>
+                      downloadCanvasPng(
+                        sheet,
+                        `${unit.id}_${meta.id}_8dir_${cardFrames}f_4x.png`,
+                        4
+                      )
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#cbd5e1] cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>4× PNG</span>
+                  </button>
+                </div>
               </div>
             </article>
           );

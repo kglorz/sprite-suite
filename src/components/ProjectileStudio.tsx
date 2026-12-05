@@ -21,25 +21,15 @@ import {
   makeProjectile8DirectionSheet,
 } from '../engine/projectileSprites';
 import { extractPaletteColors } from '../engine/pixel';
-import { DirectCanvas, SheetCanvas, downloadCanvasPng } from './SpriteCanvas';
+import { ExportFormat, canvasToPngBlob, canvasToSvgBlob } from '../engine/svgExport';
+import {
+  DirectCanvas,
+  SheetCanvas,
+  downloadCanvasPng,
+  downloadCanvasSvg,
+} from './SpriteCanvas';
 
 const DIR_ROW_ORDER: Direction8[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-
-function canvasToPngBlob(source: HTMLCanvasElement, scale = 1): Promise<Blob | null> {
-  return new Promise((resolve) => {
-    const out = document.createElement('canvas');
-    out.width = source.width * scale;
-    out.height = source.height * scale;
-    const ctx = out.getContext('2d');
-    if (!ctx) {
-      resolve(null);
-      return;
-    }
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(source, 0, 0, out.width, out.height);
-    out.toBlob((blob) => resolve(blob), 'image/png');
-  });
-}
 
 export const ProjectileStudio: React.FC = () => {
   const [selectedProjId, setSelectedProjId] = useState<string>(PROJECTILES[0].id);
@@ -53,6 +43,7 @@ export const ProjectileStudio: React.FC = () => {
   const [zoom, setZoom] = useState(2);
   const [copiedColor, setCopiedColor] = useState<string | null>(null);
   const [deflectTestMode, setDeflectTestMode] = useState(false);
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('svg');
   const [packingZip, setPackingZip] = useState(false);
 
   const proj = useMemo<ProjectileDef>(
@@ -140,10 +131,13 @@ export const ProjectileStudio: React.FC = () => {
     setPackingZip(true);
     try {
       const zip = new JSZip();
-      const folder1x = zip.folder('sheets_1x');
-      const folder4x = zip.folder('sheets_4x');
+      const isSvg = exportFormat === 'svg';
+      const folderSvg = isSvg ? zip.folder('sheets_svg') : null;
+      const folder1x = !isSvg ? zip.folder('sheets_1x') : null;
+      const folder4x = !isSvg ? zip.folder('sheets_4x') : null;
       const manifest: Array<{
         projectileId: string;
+        format: ExportFormat;
         name: string;
         phase: string;
         directions: string[];
@@ -154,16 +148,24 @@ export const ProjectileStudio: React.FC = () => {
 
       for (const meta of PROJECTILE_ANIM_META) {
         const sheet = makeProjectile8DirectionSheet(proj, meta.id);
-        const blob1x = await canvasToPngBlob(sheet, 1);
-        const blob4x = await canvasToPngBlob(sheet, 4);
-        if (blob1x && folder1x) {
-          folder1x.file(`${proj.id}_${meta.id}_8dir_${proj.framesPerAnim}f_1x.png`, blob1x);
-        }
-        if (blob4x && folder4x) {
-          folder4x.file(`${proj.id}_${meta.id}_8dir_${proj.framesPerAnim}f_4x.png`, blob4x);
+        if (isSvg && folderSvg) {
+          folderSvg.file(
+            `${proj.id}_${meta.id}_8dir_${proj.framesPerAnim}f.svg`,
+            canvasToSvgBlob(sheet, 1)
+          );
+        } else {
+          const blob1x = await canvasToPngBlob(sheet, 1);
+          const blob4x = await canvasToPngBlob(sheet, 4);
+          if (blob1x && folder1x) {
+            folder1x.file(`${proj.id}_${meta.id}_8dir_${proj.framesPerAnim}f_1x.png`, blob1x);
+          }
+          if (blob4x && folder4x) {
+            folder4x.file(`${proj.id}_${meta.id}_8dir_${proj.framesPerAnim}f_4x.png`, blob4x);
+          }
         }
         manifest.push({
           projectileId: proj.id,
+          format: exportFormat,
           name: proj.name,
           phase: meta.id,
           directions: DIR_ROW_ORDER,
@@ -178,7 +180,7 @@ export const ProjectileStudio: React.FC = () => {
       const url = URL.createObjectURL(archiveBlob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${proj.id}-sprite-pack.zip`;
+      a.download = `${proj.id}-sprite-pack-${exportFormat}.zip`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -197,7 +199,7 @@ export const ProjectileStudio: React.FC = () => {
             8-Directional Projectile Sprite Studio
           </h1>
           <p className="text-sm text-[#94a3b8]">
-            Inspect all {PROJECTILE_ANIM_META.length} projectile phases (Launch, Flight, Impact, Deflect) across 8 trajectories with live ballistics preview and PNG/ZIP export.
+            Inspect all {PROJECTILE_ANIM_META.length} projectile phases (Launch, Flight, Impact, Deflect) across 8 trajectories with live ballistics preview and SVG/PNG ZIP export.
           </p>
         </div>
 
@@ -492,13 +494,26 @@ export const ProjectileStudio: React.FC = () => {
                 </button>
                 <button
                   onClick={() =>
+                    downloadCanvasSvg(
+                      fullSheet,
+                      `${proj.id}_${animState}_8dir_${proj.framesPerAnim}f.svg`,
+                      1
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>SVG</span>
+                </button>
+                <button
+                  onClick={() =>
                     downloadCanvasPng(
                       fullSheet,
                       `${proj.id}_${animState}_8dir_${proj.framesPerAnim}f_1x.png`,
                       1
                     )
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#e2e8f0] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#e2e8f0] cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>1× PNG</span>
@@ -511,7 +526,7 @@ export const ProjectileStudio: React.FC = () => {
                       4
                     )
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#e2e8f0] cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>4× PNG</span>
@@ -623,16 +638,44 @@ export const ProjectileStudio: React.FC = () => {
             </div>
 
             {/* Export Projectile Pack */}
-            <button
-              onClick={handleExportProjectileZip}
-              disabled={packingZip}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>
-                {packingZip ? 'Packing Projectile ZIP...' : 'Export Projectile Pack (ZIP)'}
-              </span>
-            </button>
+            <div className="space-y-2 pt-2 border-t border-[#262e40]">
+              <div className="grid grid-cols-2 gap-1 bg-[#12161f] border border-[#262e40] rounded-lg p-1 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setExportFormat('svg')}
+                  className={`py-1 rounded font-semibold transition-colors cursor-pointer ${
+                    exportFormat === 'svg'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-[#94a3b8] hover:text-white'
+                  }`}
+                >
+                  SVG (Default)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExportFormat('png')}
+                  className={`py-1 rounded font-semibold transition-colors cursor-pointer ${
+                    exportFormat === 'png'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-[#94a3b8] hover:text-white'
+                  }`}
+                >
+                  PNG (1× / 4×)
+                </button>
+              </div>
+              <button
+                onClick={handleExportProjectileZip}
+                disabled={packingZip}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>
+                  {packingZip
+                    ? `Packing ${exportFormat.toUpperCase()} ZIP...`
+                    : `Export Projectile Pack (${exportFormat.toUpperCase()} ZIP)`}
+                </span>
+              </button>
+            </div>
           </div>
         </aside>
       </div>

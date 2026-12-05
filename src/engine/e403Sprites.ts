@@ -11,9 +11,15 @@
  */
 import { Direction8, DIRECTION_MAP } from './directions';
 import { AnimState } from './directionalSprites';
-import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, drawEtchedCodeName, hex } from './pixel';
+import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
 import { drawMachineUfoAndBeam } from './machineUfo';
-import { drawRedBarrierBubble, mirrorCanvasX } from './spriteVfx';
+import {
+  drawLevelUpGlow,
+  drawLevelUpSparkles,
+  drawNanoChipset,
+  drawRedBarrierBubble,
+  mirrorCanvasX,
+} from './spriteVfx';
 
 const E403_PAL = {
   outline: hex('#0a131a'),
@@ -69,6 +75,7 @@ interface E403Pose {
   eyeBright?: number;
   eyesBlink?: boolean;
   eyesNarrow?: boolean;
+  happyEyes?: boolean;
   alarmFlash?: boolean;
   lookUp?: boolean;
   rockTilt?: number;
@@ -88,10 +95,142 @@ interface E403Pose {
   /** Asymmetric wave tilt between left/right raised front legs during taunt */
   tauntWave?: number;
   dangling?: boolean;
+  hovering?: boolean;
   oneHandGrab?: boolean;
   dangleSway?: number;
   squash?: boolean;
   stretch?: boolean;
+}
+
+const FLAT_TOP_ETCH_GLYPHS: Record<string, string[]> = {
+  E: ['1111', '1110', '1111'],
+  '-': ['00', '11', '00'],
+  '4': ['1001', '1111', '0001'],
+  '0': ['0110', '1001', '0110'],
+  '3': ['1110', '0111', '1110'],
+};
+
+/**
+ * Draws a sleek, smoothly shaded crown cap (no flat horizontal bar or stepped concentric rings)
+ * and etches `E-403` flat onto the top surface in top-down perspective.
+ */
+function drawE403SmoothCrownAndFlatEtch(
+  fg: ScaledPixelGrid,
+  base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W',
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  bodyGlow: number,
+  flipLookX: boolean,
+  showEtch: boolean,
+  drawBottomSeam: boolean
+): void {
+  const p = E403_PAL;
+  const g = fg.grid;
+  const s = fg.scale;
+  const cxPx = cx * s;
+  const cyPx = cy * s;
+  const rxPx = rx * s;
+  const ryPx = ry * s;
+  const x0 = Math.floor(cxPx - rxPx - 1);
+  const x1 = Math.ceil(cxPx + rxPx + 1);
+  const y0 = Math.floor(cyPx - ryPx - 1);
+  const y1 = Math.ceil(cyPx + ryPx + 1);
+
+  for (let py = y0; py <= y1; py++) {
+    const ny = (py - cyPx) / ryPx;
+    for (let px = x0; px <= x1; px++) {
+      const nx = (px - cxPx) / rxPx;
+      const r2 = nx * nx + ny * ny;
+      if (r2 > 1.0) continue;
+
+      const nz = Math.sqrt(Math.max(0, 1.0 - r2));
+      const ndotl = nx * -0.36 + ny * -0.58 + nz * 0.72;
+
+      let col: ColorRGBA;
+      if (drawBottomSeam && ny > 0.72 && r2 > 0.56) {
+        col = p.seamDark;
+      } else if (bodyGlow > 0.6) {
+        col = ndotl > 0.45 ? p.shellHi : ndotl > 0.1 ? p.shellLit : p.crownMid;
+      } else if (ndotl > 0.72 && ny < 0.05) {
+        col = p.shellRim;
+      } else if (ndotl > 0.52) {
+        col = p.crownHi;
+      } else if (ndotl > 0.22) {
+        col = p.crownMid;
+      } else if (ndotl > -0.1) {
+        col = p.crownDark;
+      } else {
+        col = p.shellDeep;
+      }
+
+      g.set(px, py, col);
+    }
+  }
+
+  if (!showEtch || base === 'N' || base === 'NE') return;
+
+  const fSign = flipLookX ? -1 : 1;
+  const browShift =
+    base === 'S'
+      ? 0
+      : base === 'SE'
+      ? 0.48 * fSign
+      : base === 'E'
+      ? 0.65
+      : -0.65;
+  const etchCxPx = fg.sx(cx + browShift);
+  // Positioned right on the smooth top plane of the crown, foreshortened like top-down writing
+  const etchCyPx = fg.sy(cy - ry * 0.16);
+  const scaleX = base === 'E' || base === 'W' ? 0.85 : base === 'SE' ? 0.94 : 1.0;
+  const slopeY = base === 'E' ? -0.1 : base === 'W' ? 0.1 : base === 'SE' ? -0.07 * fSign : 0;
+
+  const chars = ['E', '-', '4', '0', '3'];
+  const widths = chars.map((ch) => FLAT_TOP_ETCH_GLYPHS[ch][0].length);
+  const totalW = widths.reduce((sum, w) => sum + w, 0) + (chars.length - 1);
+  const halfSpan = Math.max(1, (totalW * scaleX) / 2);
+
+  const groovePts: Array<{ x: number; y: number }> = [];
+  let cursor = -totalW / 2;
+
+  for (let i = 0; i < chars.length; i++) {
+    const rows = FLAT_TOP_ETCH_GLYPHS[chars[i]];
+    const gw = widths[i];
+    for (let gy = 0; gy < rows.length; gy++) {
+      for (let gx = 0; gx < gw; gx++) {
+        if (rows[gy][gx] !== '1') continue;
+        const localX = (cursor + gx) * scaleX;
+        const nx = localX / halfSpan;
+        const px = Math.round(etchCxPx + localX);
+        // Gentle downward dome curve + slight top-plane perspective tilt
+        const py = Math.round(etchCyPx + (gy - 1) + localX * slopeY + 0.85 * (nx * nx));
+        groovePts.push({ x: px, y: py });
+      }
+    }
+    cursor += gw + 1;
+  }
+
+  const isCrownOpaque = (x: number, y: number): boolean => {
+    if (x < 0 || y < 0 || x >= g.w || y >= g.h) return false;
+    return g.data[(y * g.w + x) * 4 + 3] > 180;
+  };
+
+  const grooveCol: ColorRGBA = [8, 22, 30, 240];
+  const rimCol: ColorRGBA = [132, 214, 226, 155];
+
+  // Subtle recessed metallic catch-light below each flattened stroke
+  for (const pt of groovePts) {
+    if (isCrownOpaque(pt.x, pt.y + 1)) {
+      g.blend(pt.x, pt.y + 1, rimCol);
+    }
+  }
+  // Crisp flat-top engraved groove
+  for (const pt of groovePts) {
+    if (isCrownOpaque(pt.x, pt.y)) {
+      g.set(pt.x, pt.y, grooveCol);
+    }
+  }
 }
 
 function getEyeTones(bright: number, alarmFlash = false): { halo: ColorRGBA; mid: ColorRGBA; core: ColorRGBA } {
@@ -151,6 +290,9 @@ export function drawE403Directional(
   let offX = 0;
   let offY = 0;
   let whiteFlash = false;
+  let flashColor: ColorRGBA = [255, 255, 255, 255];
+  let flashMix = 0.92;
+  let levelUpGlow = 0;
   let shadowRx = 8.6;
   let shadowAlpha = 104;
   const pose: E403Pose = { openness: hasShield ? 0 : 0.48 };
@@ -639,6 +781,160 @@ export function drawE403Directional(
       pose.padSquash = frame === 6 ? -0.2 : 0;
     }
     pose.tealPulse = 0.48;
+  } else if (state === 'level_up') {
+    if (frame === 0) {
+      offY = 0.85;
+      pose.openness = hasShield ? 0 : 0.56;
+      pose.squash = true;
+      pose.padSquash = 0.8;
+      pose.tealPulse = 0.45;
+      shadowRx = 9.0;
+      shadowAlpha = 112;
+    } else if (frame === 1) {
+      offY = -3.4;
+      pose.hovering = true;
+      pose.stretch = true;
+      pose.openness = 0.68;
+      pose.eyeBright = 1.4;
+      pose.tealPulse = 0.72;
+      levelUpGlow = 0.36;
+      shadowRx = 6.4;
+      shadowAlpha = 68;
+    } else if (frame === 2) {
+      offY = -4.2;
+      pose.hovering = true;
+      pose.openness = 0.95;
+      pose.padFlare = 0.3;
+      pose.eyeBright = 1.75;
+      pose.tealPulse = 0.92;
+      levelUpGlow = 0.68;
+      shadowRx = 5.8;
+      shadowAlpha = 58;
+    } else if (frame === 3) {
+      offY = -4.6;
+      pose.hovering = true;
+      pose.openness = 0; // Pads clank shut!
+      pose.squash = true;
+      pose.bodyGlow = 0.68;
+      pose.eyeBright = 1.95;
+      pose.tealPulse = 1.0;
+      levelUpGlow = 1.0;
+      shadowRx = 5.6;
+      shadowAlpha = 54;
+    } else if (frame === 4) {
+      offY = -4.1;
+      pose.hovering = true;
+      pose.openness = 0.88; // Pads open again!
+      pose.padFlare = 0.28;
+      pose.bodyGlow = 0.35;
+      pose.eyeBright = 1.8;
+      pose.tealPulse = 1.0;
+      levelUpGlow = 0.72;
+      shadowRx = 6.0;
+      shadowAlpha = 60;
+    } else if (frame === 5) {
+      offY = -3.6;
+      pose.hovering = true;
+      pose.openness = hasShield ? 0 : 0.62;
+      pose.eyeBright = 1.55;
+      pose.tealPulse = 0.95;
+      whiteFlash = true;
+      flashColor = [224, 255, 252, 255];
+      flashMix = 0.82;
+      levelUpGlow = 0.85;
+      shadowRx = 6.2;
+      shadowAlpha = 64;
+    } else if (frame === 6) {
+      offY = -1.5;
+      pose.hovering = true;
+      pose.openness = hasShield ? 0 : 0.54;
+      pose.eyeBright = 1.25;
+      pose.tealPulse = 0.68;
+      levelUpGlow = 0.3;
+      shadowRx = 7.6;
+      shadowAlpha = 86;
+    } else {
+      offY = 0.25;
+      pose.openness = hasShield ? 0 : 0.48;
+      pose.padSquash = 0.3;
+      pose.eyeBright = 1.05;
+      pose.tealPulse = 0.5;
+      shadowRx = 8.6;
+      shadowAlpha = 104;
+    }
+  } else if (state === 'victory') {
+    // E-403 victory: pads bloom wide open, two eye-lights turn into happy arcs, little bounce on petal-legs, settle open
+    if (frame === 0) {
+      offY = 0.7;
+      pose.openness = 0.54;
+      pose.squash = true;
+      pose.padSquash = 0.65;
+      pose.eyeBright = 1.25;
+      pose.tealPulse = 0.65;
+      shadowRx = 9.0;
+      shadowAlpha = 108;
+    } else if (frame === 1) {
+      offY = -0.3;
+      pose.openness = 0.92;
+      pose.padFlare = 0.3;
+      pose.happyEyes = true;
+      pose.eyeBright = 1.6;
+      pose.tealPulse = 0.85;
+      shadowRx = 8.2;
+    } else if (frame === 2) {
+      offY = -0.5;
+      pose.openness = 1.12;
+      pose.padFlare = 0.55;
+      pose.happyEyes = true;
+      pose.eyeBright = 1.75;
+      pose.tealPulse = 0.95;
+      shadowRx = 7.9;
+    } else if (frame === 3) {
+      offY = -2.2;
+      pose.hovering = true;
+      pose.stretch = true;
+      pose.openness = 1.04;
+      pose.padFlare = 0.35;
+      pose.happyEyes = true;
+      pose.eyeBright = 1.7;
+      pose.tealPulse = 0.9;
+      shadowRx = 6.5;
+      shadowAlpha = 70;
+    } else if (frame === 4) {
+      offY = -1.3;
+      pose.hovering = true;
+      pose.openness = 0.96;
+      pose.padFlare = 0.28;
+      pose.happyEyes = true;
+      pose.eyeBright = 1.55;
+      pose.tealPulse = 0.8;
+      shadowRx = 7.2;
+      shadowAlpha = 80;
+    } else if (frame === 5) {
+      offY = 0.8;
+      pose.squash = true;
+      pose.padSquash = 0.8;
+      pose.openness = 0.94;
+      pose.happyEyes = true;
+      pose.eyeBright = 1.45;
+      pose.tealPulse = 0.75;
+      shadowRx = 9.0;
+      shadowAlpha = 110;
+    } else if (frame === 6) {
+      offY = -0.2;
+      pose.openness = 0.84;
+      pose.padFlare = 0.2;
+      pose.happyEyes = true;
+      pose.eyeBright = 1.35;
+      pose.tealPulse = 0.68;
+    } else {
+      offY = 0;
+      pose.openness = 0.78;
+      pose.padFlare = 0.15;
+      pose.happyEyes = true;
+      pose.eyeBright = 1.25;
+      pose.tealPulse = 0.6;
+    }
   }
 
   // DEATH ANIMATION (8 frames):
@@ -730,7 +1026,7 @@ export function drawE403Directional(
   drawE403Body(fg, base, 16 + dx, BASE_CY + dy, GROUND_Y, pose, flipLookX);
 
   if (whiteFlash) {
-    fg.applyFlash([255, 255, 255, 255], 0.92);
+    fg.applyFlash(flashColor, flashMix);
   }
 
   fg.outline(p.outline);
@@ -863,6 +1159,34 @@ export function drawE403Directional(
       } else {
         fx.line(cx + 2.0, ballCy - 11.3, cx + 5.5, ballCy - 10.1, p.barrierHi);
       }
+    }
+  }
+
+  // LEVEL UP VFX: Nano chipset drops into black core, flaring eyes & pad clank sparks + glow & sparkles
+  if (state === 'level_up') {
+    if (levelUpGlow > 0) {
+      drawLevelUpGlow(bgFx, cx, cy, levelUpGlow, 'teal');
+    }
+    if (frame === 1) {
+      drawNanoChipset(fx, cx + dirForwardX * 1.4, cy - 8.4, 0.25, 1.0);
+    } else if (frame === 2) {
+      drawNanoChipset(fx, cx + dirForwardX * 1.5, cy - 0.8, 0.75, 0.95);
+      fx.set(cx + dirForwardX * 1.5, cy - 3.6, p.sparkTeal);
+      fx.set(cx + dirForwardX * 1.5, cy - 5.4, p.tealBright);
+    } else if (frame === 3) {
+      // Pads clank shut: sharp metallic sparks at equator seam
+      fx.line(cx - 7.8, cy + 0.4, cx - 9.8, cy - 0.8, p.sparkWhite);
+      fx.line(cx + 7.8, cy + 0.4, cx + 9.8, cy - 0.8, p.sparkWhite);
+      fx.set(cx - 9.2, cy + 1.8, p.sparkTeal);
+      fx.set(cx + 9.2, cy + 1.8, p.sparkTeal);
+      fx.set(cx, cy - 5.6, p.sparkTeal);
+    } else if (frame === 4) {
+      // Pads pop open again
+      fx.set(cx - 8.4, cy + 2.2, p.sparkTeal);
+      fx.set(cx + 8.4, cy + 2.2, p.sparkTeal);
+    }
+    if (frame === 5 || frame === 6) {
+      drawLevelUpSparkles(fx, cx, cy, frame, 'teal');
     }
   }
 
@@ -1018,6 +1342,22 @@ function drawVoidEyes(
       g.line(ex - 1, ey, ex + 1, ey, tones.core);
       return;
     }
+    if (opts.happyEyes) {
+      g.blend(ex - 2, ey, tones.halo);
+      g.blend(ex + 2, ey, tones.halo);
+      g.blend(ex, ey - 2, tones.halo);
+      if (tiny) {
+        g.set(ex - 1, ey, tones.mid);
+        g.set(ex + 1, ey, tones.mid);
+        g.set(ex, ey - 1, tones.core);
+      } else {
+        g.set(ex - 2, ey, tones.mid);
+        g.set(ex + 2, ey, tones.mid);
+        g.line(ex - 1, ey - 1, ex + 1, ey - 1, tones.core);
+        g.set(ex, ey - 2, tones.mid);
+      }
+      return;
+    }
 
     const rOuter = tiny ? 1 : 2;
     for (let dy = -rOuter; dy <= rOuter; dy++) {
@@ -1085,7 +1425,7 @@ function drawE403Body(
   if (open <= 0.08) {
     const shellW = 8.4 + (opts.squash ? 0.35 : 0);
     const shellH = 7.1 - (opts.squash ? 0.3 : 0);
-    const shellCy = opts.dangling ? cy + 0.8 : groundY - shellH + 0.15 + squashY * 0.25;
+    const shellCy = opts.dangling || opts.hovering ? cy + 0.8 : groundY - shellH + 0.15 + squashY * 0.25;
     const tiltX = rock * (base === 'E' ? 0.75 : base === 'W' ? -0.75 : 0.32 * fSign);
 
     if (bodyGlow > 0.25) {
@@ -1278,30 +1618,19 @@ function drawE403Body(
       fg.blend(bx + tiltX + x, edgeY - 0.35, padEdgeCol);
     }
 
-    // 2. Upper Crown Hinge Cap (no top black line in ball mode) + etched 'E-403' nameplate
-    fg.ellipse(bx + tiltX, crownCapY + 0.15, 6.0, 2.35, p.crownDark);
-    fg.ellipse(bx + tiltX, crownCapY - 0.05, 5.7, 2.05, bodyGlow > 0.6 ? p.shellLit : p.crownMid);
-    fg.ellipse(bx + tiltX, crownCapY - 1.05, 4.2, 0.85, p.crownHi);
-
-    if (base !== 'N' && base !== 'NE' && rollShiftY > -1.05) {
-      const browShift =
-        base === 'S'
-          ? 0
-          : base === 'SE'
-          ? 0.55 * fSign
-          : base === 'E'
-          ? 0.75
-          : -0.75;
-      drawEtchedCodeName(
-        g,
-        fg.sx(bx + tiltX + browShift),
-        fg.sy(crownCapY + 0.05),
-        'E-403',
-        [195, 246, 250, 250],
-        [6, 16, 24, 245],
-        0
-      );
-    }
+    // 2. Smooth Upper Crown Hinge Cap (flush with spherical dome) + flat top-down etched 'E-403'
+    drawE403SmoothCrownAndFlatEtch(
+      fg,
+      base,
+      bx + tiltX,
+      crownCapY + 0.15,
+      5.65,
+      1.95,
+      bodyGlow,
+      flipLookX,
+      rollShiftY > -1.05,
+      false
+    );
 
     // ONLY a T-shaped visor hole in the front (wide horizontal slit + short vertical slit down from its middle)
     if (base !== 'N' && base !== 'NE') {
@@ -1411,7 +1740,11 @@ function drawE403Body(
 
     const swayOffset = opts.dangling ? (opts.dangleSway ?? 0) * 1.4 : 0;
     let tipX = bx + sx * rTip + swayOffset;
-    const baseTipY = opts.dangling ? coreCy + 6.4 - open * 0.8 : groundY - 0.75;
+    const baseTipY = opts.dangling
+      ? coreCy + 6.4 - open * 0.8
+      : opts.hovering
+      ? coreCy + 7.2 - open * 0.7
+      : groundY - 0.75;
     let tipY = baseTipY + cz * 1.25;
 
     // Poking articulation for the active front padded petal!
@@ -1524,32 +1857,19 @@ function drawE403Body(
   // ONLY two small round glowing teal eye-lights floating inside the #16142A void!
   drawVoidEyes(fg, base, bx, coreCy + 0.2, opts, flipLookX, false);
 
-  // 3. Upper Crown Hinge Cap bridging all 6 petals + clear high-contrast etched 'E-403' code name
-  fg.ellipse(bx, crownY + 0.15, 6.2, 2.55, p.crownDark);
-  fg.ellipse(bx, crownY - 0.05, 5.9, 2.25, bodyGlow > 0.55 ? p.shellLit : p.crownMid);
-  fg.ellipse(bx, crownY - 1.15, 4.4, 0.9, p.crownHi);
-  fg.line(bx - 3.8, crownY - 1.75, bx + 3.8, crownY - 1.75, p.shellRim);
-  fg.line(bx - 4.9, crownY + 1.55, bx + 4.9, crownY + 1.55, p.seamDark);
-
-  if (base !== 'N' && base !== 'NE') {
-    const browShift =
-      base === 'S'
-        ? 0
-        : base === 'SE'
-        ? 0.55 * fSign
-        : base === 'E'
-        ? 0.75
-        : -0.75;
-    drawEtchedCodeName(
-      g,
-      fg.sx(bx + browShift),
-      fg.sy(crownY + 0.05),
-      'E-403',
-      [195, 246, 250, 250],
-      [6, 16, 24, 245],
-      0
-    );
-  }
+  // 3. Smooth Upper Crown Hinge Cap bridging all 6 petals + flat top-down etched 'E-403'
+  drawE403SmoothCrownAndFlatEtch(
+    fg,
+    base,
+    bx,
+    crownY,
+    5.95,
+    2.3,
+    bodyGlow,
+    flipLookX,
+    true,
+    true
+  );
 
   // 4. Mid & front curved padded armor petals framing the core (standing on tips or poking!)
   for (const pt of frontPetals) {

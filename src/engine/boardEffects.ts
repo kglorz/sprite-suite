@@ -2239,7 +2239,7 @@ export function drawArcherLightningArrowsBoardEffect(
   spreadTier: 1 | 3 = 1
 ): HTMLCanvasElement {
   const frame = ((rawFrame % 12) + 12) % 12;
-  const key = `archer_air_arrows_v8_${spreadTier}_${dir}_${frame}`;
+  const key = `archer_air_arrows_v9_${spreadTier}_${dir}_${frame}`;
   const cached = lightningArrowCache.get(key);
   if (cached) return cached;
 
@@ -2271,52 +2271,74 @@ export function drawArcherLightningArrowsBoardEffect(
         );
       }
     }
-  } else if (frame >= 3 && frame <= 5) {
-    // Frames 3..5: Tight rotating pure white wind ribbons at the bow + crisp piercing sightlines
-    const chargeIntensity = frame === 3 ? 0.55 : frame === 4 ? 0.8 : 1.0;
-    const arcRadius = frame === 5 ? 4.0 : 3.0;
+  } else if (frame >= 3 && frame <= 6) {
+    // Frames 3..6: Longer rotating pure white wind charge ribbons at the bow + tightening piercing sightlines
+    const chargeIntensity = frame === 3 ? 0.48 : frame === 4 ? 0.72 : frame === 5 ? 0.94 : 1.15;
+    const arcRadius = frame === 3 ? 2.6 : frame === 4 ? 3.2 : frame === 5 ? 3.9 : 4.5;
     for (let s = 0; s < 3; s++) {
-      const a0 = dirRad - 0.72 + s * 0.72 + frame * 0.2;
-      const a1 = a0 + 0.55;
+      const a0 = dirRad - 0.72 + s * 0.72 + frame * 0.24;
+      const a1 = a0 + 0.58;
       drawAirPiercingTrail(
         g,
-        bowX + Math.cos(a0) * 1.4,
-        bowY + Math.sin(a0) * 1.4,
+        bowX + Math.cos(a0) * 1.3,
+        bowY + Math.sin(a0) * 1.3,
         bowX + Math.cos(a1) * arcRadius,
         bowY + Math.sin(a1) * arcRadius,
         frame,
         s * 1.9,
-        chargeIntensity
+        Math.min(1.0, chargeIntensity)
       );
     }
     if (frame >= 4) {
-      const sightReach = frame === 4 ? 8.8 : 14.0;
+      const sightReach = frame === 4 ? 7.8 : frame === 5 ? 12.2 : 16.5;
+      const sightAlpha = frame === 4 ? 72 : frame === 5 ? 105 : 145;
       for (let idx = 0; idx < offsets.length; idx++) {
         const a = dirRad + offsets[idx];
-        const sx0 = clampBp(bowX + Math.cos(a) * 2.2) * sc;
-        const sy0 = clampBp(bowY + Math.sin(a) * 2.2) * sc;
+        const sx0 = clampBp(bowX + Math.cos(a) * 2.0) * sc;
+        const sy0 = clampBp(bowY + Math.sin(a) * 2.0) * sc;
         const sx1 = clampBp(bowX + Math.cos(a) * sightReach) * sc;
         const sy1 = clampBp(bowY + Math.sin(a) * sightReach) * sc;
-        drawThin1PxLine(g, sx0, sy0, sx1, sy1, [255, 255, 255, frame === 4 ? 80 : 115], true);
+        drawThin1PxLine(g, sx0, sy0, sx1, sy1, [255, 255, 255, sightAlpha], true);
       }
     }
     g.grid.set(Math.round(bowX * sc), Math.round(bowY * sc), AIR_ARROW_PAL.whitePure);
-    g.grid.set(Math.round((bowX + ux * 0.7) * sc), Math.round((bowY + uy * 0.7) * sc), AIR_ARROW_PAL.whitePure);
-  } else if (frame >= 6 && frame <= 9) {
-    // Frames 6..9: Large solid white arrowheads ahead + air warping starting below the arrowhead + spaced-out rotating trail
-    const travelDist = frame === 6 ? 15.0 : frame === 7 ? 27.0 : frame === 8 ? 39.5 : 51.0;
-    const trailBackStart = frame === 6 ? 1.0 : frame === 7 ? 3.0 : frame === 8 ? 8.5 : 16.5;
-    const trailIntensity = frame === 9 ? 0.85 : 1.0;
-    const arrowAlpha = frame === 9 ? 0.9 : 1.0;
-
-    // Crisp 1px white air-burst snap at bow on frame 6
+    g.grid.set(Math.round((bowX + ux * 0.75) * sc), Math.round((bowY + uy * 0.75) * sc), AIR_ARROW_PAL.whitePure);
     if (frame === 6) {
+      // Peak compressed wind core spark right before release
+      g.grid.set(Math.round((bowX + px * 0.9) * sc), Math.round((bowY + py * 0.9) * sc), AIR_ARROW_PAL.whitePure);
+      g.grid.set(Math.round((bowX - px * 0.9) * sc), Math.round((bowY - py * 0.9) * sc), AIR_ARROW_PAL.whitePure);
+    }
+  } else if (frame >= 7 && frame <= 10) {
+    // Frames 7..10: Heavy launch shockwave + large solid white arrowheads + air warping & rotating trails
+    const travelDist = frame === 7 ? 15.5 : frame === 8 ? 28.0 : frame === 9 ? 40.5 : 52.0;
+    const trailBackStart = frame === 7 ? 1.0 : frame === 8 ? 3.5 : frame === 9 ? 9.0 : 17.5;
+    const trailIntensity = frame === 10 ? 0.85 : 1.0;
+    const arrowAlpha = frame === 10 ? 0.9 : 1.0;
+
+    // Punchy 1px white air-burst snap & recoil blast ring at bow on launch frame 7
+    if (frame === 7) {
       drawThin1PxLine(
         g,
-        clampBp(bowX - px * 2.2) * sc,
-        clampBp(bowY - py * 2.2) * sc,
-        clampBp(bowX + px * 2.2) * sc,
-        clampBp(bowY + py * 2.2) * sc,
+        clampBp(bowX - px * 3.1) * sc,
+        clampBp(bowY - py * 3.1) * sc,
+        clampBp(bowX + px * 3.1) * sc,
+        clampBp(bowY + py * 3.1) * sc,
+        AIR_ARROW_PAL.whitePure
+      );
+      drawThin1PxLine(
+        g,
+        clampBp(bowX - ux * 1.4 - px * 1.6) * sc,
+        clampBp(bowY - uy * 1.4 - py * 1.6) * sc,
+        clampBp(bowX + ux * 1.8) * sc,
+        clampBp(bowY + uy * 1.8) * sc,
+        AIR_ARROW_PAL.whitePure
+      );
+      drawThin1PxLine(
+        g,
+        clampBp(bowX - ux * 1.4 + px * 1.6) * sc,
+        clampBp(bowY - uy * 1.4 + py * 1.6) * sc,
+        clampBp(bowX + ux * 1.8) * sc,
+        clampBp(bowY + uy * 1.8) * sc,
         AIR_ARROW_PAL.whitePure
       );
       g.grid.set(Math.round(bowX * sc), Math.round(bowY * sc), AIR_ARROW_PAL.whitePure);
@@ -2421,10 +2443,10 @@ export function drawArcherLightningArrowsBoardEffect(
       }
     }
   } else {
-    // Frames 10..11: Residual thin pure white air-piercing slipstream streaks fade cleanly
-    const fade = frame === 10 ? 0.62 : 0.28;
-    const startD = frame === 10 ? 15 : 24;
-    const endD = frame === 10 ? 48 : 49;
+    // Frame 11: Residual thin pure white air-piercing slipstream streaks fade cleanly
+    const fade = 0.36;
+    const startD = 20;
+    const endD = 49;
     for (let idx = 0; idx < offsets.length; idx++) {
       const a = dirRad + offsets[idx];
       const aux = Math.cos(a);
@@ -4852,20 +4874,20 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
     designSpecs: [
       '200×200 native pixel art board effect anchored along the Archer firing corridor',
       'Pure white air-piercing arrows with minimal shading and curved aerodynamic air-warp envelopes bending around the spearheads',
-      'Counter-rotating 3D helical pure white wind ribbons coiling around the arrow shafts and trails (frames 6–11)',
+      'Extended wind charge build-up (frames 1–7) followed by counter-rotating 3D helical wind trails and heavy recoil follow-through (frames 8–12)',
     ],
     frameLabels: [
       'Reach Quiver',
       'Wind Nock',
       'Air Draw',
       'Gather Gale',
-      'Wind Aim',
-      'Lock Lanes',
-      'Air Volley!',
-      'Slipstream',
+      'Full Tension',
+      'Wind Vortex',
+      'Peak Charge',
+      'Volley + Recoil!',
+      'Recoil Follow',
       'Deep Pierce',
-      'Wake Peak',
-      'Wind Shear',
+      'Wake Shear',
       'Fade Mist',
     ],
     getAffectedHexes: (dir) => {
@@ -4909,20 +4931,20 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
     designSpecs: [
       'Expands from 3 to 5 pure white air-piercing arrows across a wider piercing cone',
       'Minimal cool-white shading with razor-thin 1px Mach chevrons and slipstream trails',
-      'Clean piercing wind bursts slice through all hit target hexes across frames 7–8',
+      'Long compressed wind charge (frames 1–7) releasing into clean piercing bursts across frames 8–11',
     ],
     frameLabels: [
       'Reach Quiver',
       'Wind Nock',
       'Air Draw',
       'Gather Gale',
-      '5-Wind Aim',
-      'Lock Cone',
-      'Storm Volley!',
-      'Wide Gale',
+      'Full Tension',
+      '5-Wind Vortex',
+      'Peak Charge',
+      'Storm + Recoil!',
+      'Recoil Follow',
       'Storm Pierce',
-      'Wake Peak',
-      'Wind Shear',
+      'Wake Shear',
       'Fade Mist',
     ],
     getAffectedHexes: (dir) => {

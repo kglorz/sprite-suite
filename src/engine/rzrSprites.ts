@@ -12,7 +12,7 @@ import { Direction8, DIRECTION_MAP } from './directions';
 import { AnimState } from './directionalSprites';
 import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, drawEtchedCodeName, hex } from './pixel';
 import { drawMachineUfoAndBeam } from './machineUfo';
-import { mirrorCanvasX } from './spriteVfx';
+import { drawLevelUpGlow, drawLevelUpSparkles, drawNanoChipset, mirrorCanvasX } from './spriteVfx';
 
 const RZR_PAL = {
   outline: hex('#0a131a'),
@@ -197,6 +197,9 @@ export function drawRzrDirectional(
   let shakeX = 0;
   let shakeY = 0;
   let whiteFlash = false;
+  let flashColor: ColorRGBA = [255, 255, 255, 255];
+  let flashMix = 0.92;
+  let levelUpGlow = 0;
   let shadowRx = 6.8;
   let shadowAlpha = 84;
   const pose: RzrPose = {
@@ -455,6 +458,121 @@ export function drawRzrDirectional(
     } else {
       offY = 0;
     }
+  } else if (state === 'level_up') {
+    if (frame === 0) {
+      offY = 1.4;
+      pose.squash = true;
+      pose.hoverFlame = 0.45;
+      pose.tealPulse = 0.4;
+      shadowRx = 7.4;
+      shadowAlpha = 96;
+    } else if (frame === 1) {
+      offY = -3.2;
+      pose.stretch = true;
+      pose.hoverFlame = 1.05;
+      pose.tealPulse = 0.75;
+      levelUpGlow = 0.36;
+      shadowRx = 5.4;
+      shadowAlpha = 56;
+    } else if (frame === 2) {
+      offY = -4.0;
+      pose.sirenActive = true;
+      pose.sirenBright = 1.0;
+      pose.sirenSweep = 0;
+      pose.sawActive = true;
+      pose.sawPhase = 2.6;
+      pose.sawBlur = 0.72;
+      pose.sawRadius = 7.4;
+      pose.splitGap = 1.3;
+      pose.hoverFlame = 1.15;
+      pose.tealPulse = 0.92;
+      levelUpGlow = 0.68;
+      shadowRx = 5.1;
+      shadowAlpha = 52;
+    } else if (frame === 3) {
+      offY = -4.3;
+      pose.sirenActive = true;
+      pose.sirenBright = 1.0;
+      pose.sirenSweep = 0.3;
+      pose.sawActive = true;
+      pose.sawPhase = 6.8;
+      pose.sawBlur = 1.0;
+      pose.sawRadius = 7.8;
+      pose.splitGap = 0; // Shells & saw claws clang together!
+      pose.hoverFlame = 1.2;
+      pose.tealPulse = 1.0;
+      levelUpGlow = 1.0;
+      shadowRx = 4.9;
+      shadowAlpha = 48;
+    } else if (frame === 4) {
+      offY = -3.8;
+      pose.sirenActive = true;
+      pose.sirenBright = 0.95;
+      pose.sirenSweep = -0.25;
+      pose.sawActive = true;
+      pose.sawPhase = 10.6;
+      pose.sawBlur = 0.68;
+      pose.sawRadius = 7.0;
+      pose.hoverFlame = 1.05;
+      pose.tealPulse = 1.0;
+      levelUpGlow = 0.72;
+      shadowRx = 5.2;
+      shadowAlpha = 54;
+    } else if (frame === 5) {
+      offY = -3.2;
+      pose.sirenActive = true;
+      pose.sirenBright = 0.85;
+      pose.sawActive = true;
+      pose.sawPhase = 12.4;
+      pose.sawBlur = 0.25;
+      pose.hoverFlame = 0.95;
+      pose.tealPulse = 0.95;
+      whiteFlash = true;
+      flashColor = [224, 255, 252, 255];
+      flashMix = 0.82;
+      levelUpGlow = 0.85;
+      shadowRx = 5.5;
+      shadowAlpha = 58;
+    } else if (frame === 6) {
+      offY = -1.4;
+      pose.hoverFlame = 0.85;
+      pose.tealPulse = 0.72;
+      pose.sawPhase = 12.8;
+      levelUpGlow = 0.3;
+      shadowRx = 6.2;
+      shadowAlpha = 72;
+    } else {
+      offY = 0.2;
+      pose.hoverFlame = 0.75;
+      pose.tealPulse = 0.55;
+      shadowRx = 6.8;
+      shadowAlpha = 84;
+    }
+  } else if (state === 'victory') {
+    // rzr victory: sawblade spins very rapidly, red lights flash, happy scuttle in place, claws clang twice
+    pose.sawActive = true;
+    pose.sawPhase = frame * 3.15;
+    pose.sawBlur = 0.96;
+    pose.sawRadius = 6.95;
+    pose.sirenActive = true;
+    pose.sirenBright = frame % 2 === 0 ? 1.0 : 0.42;
+    pose.sirenSweep = Math.sin(frame * 1.7);
+    pose.hoverFlame = frame % 2 === 1 ? 1.15 : 0.85;
+    pose.tealPulse = 0.88;
+    shakeX = [-1.15, 1.15, -0.95, 0.95, -1.05, 1.05, -0.55, 0][frame];
+    offY = [0.3, -1.0, 0.55, -0.8, 0.45, -1.0, 0.35, 0][frame];
+    if (frame === 1 || frame === 4) {
+      pose.splitGap = 1.65; // Claws open wide right before clang!
+      pose.stretch = true;
+    } else if (frame === 2 || frame === 5) {
+      pose.splitGap = 0; // Clang shut!
+      pose.squash = true;
+      pose.sawRadius = 7.25;
+      shadowRx = 7.4;
+      shadowAlpha = 94;
+    } else {
+      pose.splitGap = 0.25;
+    }
   }
 
   // DEATH ANIMATION (8 frames): thruster sputters out and sphere drops onto the floor
@@ -525,7 +643,7 @@ export function drawRzrDirectional(
   drawFloatingRzr(fg, fx, bgFx, base, 16 + dx, BASE_CY + dy, pose, flipLookX);
 
   if (whiteFlash) {
-    fg.applyFlash([255, 255, 255, 255], 0.92);
+    fg.applyFlash(flashColor, flashMix);
   }
 
   fg.outline(p.outline);
@@ -592,6 +710,37 @@ export function drawRzrDirectional(
       bgFx.set(cx - ringR, cy + 0.4, p.redCore);
       bgFx.set(cx + ringR, cy + 0.4, p.redCore);
     }
+  }
+
+  // LEVEL UP VFX: Nano chipset slots into shell, saw claws clang together with sparks, teal glow & sparkles
+  if (state === 'level_up') {
+    if (levelUpGlow > 0) {
+      drawLevelUpGlow(bgFx, cx, cy, levelUpGlow, 'teal');
+    }
+    const chipSide = dirForwardX !== 0 ? dirForwardX : 1;
+    if (frame === 1) {
+      drawNanoChipset(fx, cx + chipSide * 4.2, cy - 5.2, 0.25, 1.0);
+    } else if (frame === 2) {
+      drawNanoChipset(fx, cx + chipSide * 1.6, cy - 2.6, 0.8, 0.88);
+      fx.set(cx + chipSide * 2.8, cy - 3.6, p.sparkTeal);
+    } else if (frame === 3) {
+      // Claws clang together along equator
+      fx.line(cx - 7.4, cy + 0.4, cx - 9.4, cy - 0.7, p.sparkWhite);
+      fx.line(cx + 7.4, cy + 0.4, cx + 9.4, cy - 0.7, p.sparkWhite);
+      fx.set(cx - 8.6, cy + 1.6, p.sparkTeal);
+      fx.set(cx + 8.6, cy + 1.6, p.sparkTeal);
+    }
+    if (frame === 5 || frame === 6) {
+      drawLevelUpSparkles(fx, cx, cy, frame, 'teal');
+    }
+  }
+
+  // VICTORY VFX: Crisp saw-claw clang sparks right at the equator on frames 2 & 5 (both clangs)
+  if (state === 'victory' && (frame === 2 || frame === 5)) {
+    fx.line(cx - 7.4, cy + 0.4, cx - 9.2, cy - 0.6, p.sparkWhite);
+    fx.line(cx + 7.4, cy + 0.4, cx + 9.2, cy - 0.6, p.sparkWhite);
+    fx.set(cx - 8.4, cy + 1.4, p.redBright);
+    fx.set(cx + 8.4, cy + 1.4, p.redBright);
   }
 
   // LIFT surprise glint
@@ -776,16 +925,57 @@ function drawPoliceAlarmBeacon(
   const p = RZR_PAL;
   const s = fg.scale;
 
-  // Stepped metallic collar seated cleanly onto the crown of the upper half-sphere
-  const collarBotY = crownY + 0.25;
-  const collarTopY = crownY - 0.75;
-  fg.ellipse(bx, collarBotY - 0.15, 1.7, 0.45, p.shellDeep);
-  fg.rect(bx - 1.55, collarTopY + 0.35, 3.1, 0.55, p.shellDark);
-  fg.ellipse(bx, collarTopY + 0.2, 1.55, 0.32, p.shellLit);
-  fg.line(bx - 1.2, collarTopY + 0.12, bx + 1.2, collarTopY + 0.12, p.shellHi);
+  // Smoothly rounded metallic bezel collar hugging the spherical crown
+  const collarTopY = crownY - 0.72;
+  const collarBotY = crownY + 0.42;
+  const collarTopPx = Math.floor(collarTopY * s);
+  const collarBotPx = Math.ceil((collarBotY + 0.25) * s);
+  const topCollarHalfPx = 1.38 * s;
+  const maxCollarHalfPx = 1.98 * s;
+  const cxCollarPx = bx * s;
 
-  // Tall tapered cylindrical police-alarm glass housing with rounded dome cap
-  const glassBotY = collarTopY + 0.15;
+  for (let py = collarTopPx; py <= collarBotPx; py++) {
+    const vt = Math.max(0, Math.min(1, (py - collarTopPx) / Math.max(1, collarBotPx - collarTopPx)));
+    // Smooth rounded flare: convex rounded shoulder curving softly down onto the spherical crown
+    const roundProfile = Math.sin(vt * Math.PI * 0.68);
+    const halfW = topCollarHalfPx + (maxCollarHalfPx - topCollarHalfPx) * roundProfile;
+    const xStart = Math.ceil(cxCollarPx - halfW);
+    const xEnd = Math.floor(cxCollarPx + halfW);
+
+    for (let px = xStart; px <= xEnd; px++) {
+      const nx = (px - cxCollarPx) / Math.max(0.5, halfW);
+      // Curve the bottom connection seam smoothly along the spherical surface curvature
+      const localBottomPx = collarBotPx - (1 - Math.sqrt(Math.max(0, 1 - nx * nx * 0.65))) * 0.9 * s;
+      if (py > localBottomPx) continue;
+
+      const nz = Math.sqrt(Math.max(0, 1 - nx * nx));
+      const nyCollar = (vt - 0.42) * 1.15;
+      const ndotl = nx * -0.44 + nyCollar * -0.5 + nz * 0.72;
+
+      let col: ColorRGBA;
+      if (localBottomPx - py < 1.1) {
+        // Subtle rounded seam hugging the sphere junction
+        col = p.shellDeep;
+      } else if (vt < 0.22 && nx < 0.35) {
+        col = p.shellHi;
+      } else if (ndotl > 0.56) {
+        col = p.shellHi;
+      } else if (ndotl > 0.34) {
+        col = p.shellLit;
+      } else if (ndotl > 0.08) {
+        col = p.shellMid;
+      } else if (ndotl > -0.18) {
+        col = p.shellDark;
+      } else {
+        col = p.shellDeep;
+      }
+
+      fg.grid.set(px, py, col);
+    }
+  }
+
+  // Tapered cylindrical police-alarm glass housing with rounded dome cap seated into rounded collar
+  const glassBotY = collarTopY + 0.24;
   const cylHeight = 1.95;
   const domeRx = 1.22;
   const domeRy = 1.18;
@@ -795,7 +985,7 @@ function drawPoliceAlarmBeacon(
   const botPx = Math.round(glassBotY * s);
   const shoulderPx = Math.round(domeCenterY * s);
   const topPx = Math.floor((domeCenterY - domeRy) * s) - 1;
-  const baseHalfPx = 1.38 * s;
+  const baseHalfPx = 1.34 * s;
   const topHalfPx = domeRx * s;
   const domeRyPx = domeRy * s;
 
@@ -803,12 +993,12 @@ function drawPoliceAlarmBeacon(
   const dormantGlint: ColorRGBA = hex('#dc2626');
   const dormantBody: ColorRGBA = hex('#6b1414');
 
-  for (let py = topPx; py <= botPx; py++) {
+  for (let py = topPx; py <= botPx + 2; py++) {
     let halfW: number;
     let ny = 0;
     if (py >= shoulderPx) {
       // Slightly tapered cylindrical skirt
-      const t = (botPx - py) / Math.max(1, botPx - shoulderPx);
+      const t = Math.max(0, Math.min(1, (botPx - py) / Math.max(1, botPx - shoulderPx)));
       halfW = baseHalfPx + (topHalfPx - baseHalfPx) * t;
       ny = 0;
     } else {
@@ -822,6 +1012,10 @@ function drawPoliceAlarmBeacon(
     const xEnd = Math.floor(cxPx + halfW);
     for (let px = xStart; px <= xEnd; px++) {
       const nx = (px - cxPx) / Math.max(0.5, halfW);
+      // Curved bottom lip where the rounded glass seats into the rounded collar socket
+      const curvedBotPx = botPx + Math.sqrt(Math.max(0, 1 - nx * nx)) * 0.28 * s;
+      if (py > curvedBotPx) continue;
+
       let col: ColorRGBA;
 
       if (sirenActive) {

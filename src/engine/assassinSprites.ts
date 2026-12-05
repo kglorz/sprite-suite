@@ -117,6 +117,8 @@ interface AssassinPoseOpts {
   oneHandGrab?: boolean;
   dangleSway?: number;
   armsUp?: boolean;
+  hideDaggers?: boolean;
+  coolPose?: boolean;
   squash?: boolean;
   stretch?: boolean;
   faceMood?: 'normal' | 'surprised' | 'scared';
@@ -1360,6 +1362,71 @@ function drawStandingAssassin(
       ? getAssassinAttackPose(base, bx, torsoY, opts.attackFrame, flipLookX)
       : opts.superFrame !== undefined
       ? getAssassinSuperLungePose(base, bx, torsoY, opts.superFrame, flipLookX)
+      : opts.coolPose
+      ? base === 'S'
+        ? {
+            vlHx: bx - 5.2,
+            vlHy: torsoY - 1.2,
+            vlDx: -0.92,
+            vlDy: -0.4,
+            vlBehind: false,
+            vrHx: bx + 4.8,
+            vrHy: torsoY + 1.6,
+            vrDx: 0.72,
+            vrDy: 0.7,
+            vrBehind: false,
+          }
+        : base === 'SE'
+        ? {
+            vlHx: bx - 4.4 * fSign,
+            vlHy: torsoY - 1.2,
+            vlDx: -0.9 * fSign,
+            vlDy: -0.45,
+            vlBehind: false,
+            vrHx: bx + 4.4 * fSign,
+            vrHy: torsoY + 1.4,
+            vrDx: 0.75 * fSign,
+            vrDy: 0.65,
+            vrBehind: false,
+          }
+        : base === 'E'
+        ? {
+            vlHx: bx + 3.4,
+            vlHy: torsoY - 1.0,
+            vlDx: 0.85,
+            vlDy: -0.52,
+            vlBehind: false,
+            vrHx: bx - 3.6,
+            vrHy: torsoY + 1.8,
+            vrDx: -0.78,
+            vrDy: 0.62,
+            vrBehind: true,
+          }
+        : base === 'W'
+        ? {
+            vlHx: bx - 3.4,
+            vlHy: torsoY - 1.0,
+            vlDx: -0.85,
+            vlDy: -0.52,
+            vlBehind: false,
+            vrHx: bx + 3.6,
+            vrHy: torsoY + 1.8,
+            vrDx: 0.78,
+            vrDy: 0.62,
+            vrBehind: true,
+          }
+        : {
+            vlHx: bx - 4.8,
+            vlHy: torsoY - 0.8,
+            vlDx: -0.88,
+            vlDy: -0.45,
+            vlBehind: true,
+            vrHx: bx + 4.8,
+            vrHy: torsoY + 1.2,
+            vrDx: 0.82,
+            vrDy: 0.56,
+            vrBehind: true,
+          }
       : getAssassinCrouchedReadyPose(base, bx, torsoY, flipLookX);
 
   const shVlX =
@@ -1381,7 +1448,7 @@ function drawStandingAssassin(
   const shY = torsoY - 1.0;
 
   // 3. BACK-LAYER DAGGERS & ARMS
-  if (!grab && !opts.armsUp) {
+  if (!grab && !opts.armsUp && !opts.hideDaggers) {
     if (daggerPose.vlBehind) {
       drawAssassinArm(fg, shVlX, shY, daggerPose.vlHx, daggerPose.vlHy, -0.5, true);
       drawAssassinDagger(
@@ -1523,6 +1590,9 @@ function drawStandingAssassin(
     const offHandY = cy + 2.5;
     drawAssassinArm(fg, offShX, shY, offHandX, offHandY, 0.3, false, 'dangle');
     drawAssassinDagger(fg, offHandX, offHandY, base === 'W' ? -0.25 : 0.25, 1, 5.0, false);
+  } else if (opts.hideDaggers) {
+    drawAssassinArm(fg, shVlX, shY, bx - 4.9, torsoY - 5.4, -0.5, base === 'E');
+    drawAssassinArm(fg, shVrX, shY, bx + 4.9, torsoY - 5.4, 0.5, base === 'W');
   } else if (opts.armsUp) {
     drawAssassinArm(fg, bx - 3.5, shY, bx - 5.1, torsoY - 6.5, -0.5, false);
     drawAssassinArm(fg, bx + 3.5, shY, bx + 5.1, torsoY - 6.5, 0.5, false);
@@ -2242,6 +2312,56 @@ export function drawAssassinDirectional(
       shadowRx = 6.3;
       shadowAlpha = 95;
     }
+  } else if (state === 'victory') {
+    // Assassin victory: quick spin, daggers flip in air, catches both, strikes cool pose with flowing scarf
+    if (frame === 0) {
+      offY = 0.8;
+      pose.crouch = 1.6;
+      pose.squash = true;
+      pose.scarfTrail = 1.1;
+      shadowRx = 6.6;
+    } else if (frame === 1) {
+      offY = -1.1;
+      pose.crouch = 1.0;
+      pose.hideDaggers = true;
+      pose.scarfTrail = 2.0;
+      pose.scarfSway = -1.0;
+      shadowRx = 5.4;
+      shadowAlpha = 78;
+    } else if (frame === 2) {
+      offY = -0.8;
+      pose.crouch = 1.0;
+      pose.hideDaggers = true;
+      pose.scarfTrail = 2.1;
+      pose.scarfSway = 1.0;
+      shadowRx = 5.5;
+      shadowAlpha = 80;
+    } else if (frame === 3) {
+      offY = 0.2;
+      pose.crouch = 1.15;
+      pose.hideDaggers = true;
+      pose.scarfTrail = 1.9;
+      pose.scarfSway = -0.7;
+      shadowRx = 6.0;
+    } else if (frame === 4) {
+      offY = 0.65;
+      pose.squash = true;
+      pose.crouch = 1.4;
+      pose.armsUp = true;
+      pose.scarfTrail = 1.65;
+      pose.scarfSway = 0.4;
+      shadowRx = 6.8;
+      shadowAlpha = 100;
+    } else {
+      const fIdx = frame - 5;
+      offY = [0.25, 0, 0][fIdx];
+      pose.coolPose = true;
+      pose.crouch = 1.65;
+      pose.scarfTrail = [2.05, 1.9, 1.75][fIdx];
+      pose.scarfSway = [1.0, 0.7, 0.35][fIdx];
+      shadowRx = 6.4;
+      shadowAlpha = 96;
+    }
   }
 
   // DEATH ANIMATION (8 frames)
@@ -2314,7 +2434,13 @@ export function drawAssassinDirectional(
 
   shadowGrid.ellipse(16 + dx, GROUND_Y, shadowRx, 2.1, [12, 14, 20, shadowAlpha], true);
 
-  const effectiveDir = dir;
+  const spinOrder: Direction8[] = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
+  let effectiveDir = dir;
+  if (state === 'victory') {
+    const victorySpinStep = [0, 2, 4, 6, 0, 0, 0, 0][frame];
+    const startIdx = spinOrder.indexOf(dir);
+    effectiveDir = spinOrder[(startIdx + victorySpinStep) % 8];
+  }
   const effectiveBase = DIRECTION_MAP[effectiveDir].baseSide;
   const effectiveFlip = effectiveDir === 'SW' || effectiveDir === 'NW';
 
@@ -2327,6 +2453,18 @@ export function drawAssassinDirectional(
         (BASE_CY + dy - 0.8) * fg.scale,
         (bodyRotateDeg * Math.PI) / 180
       );
+    }
+    if (state === 'victory' && frame >= 1 && frame <= 3) {
+      // Both daggers spinning cleanly mid-air before Assassin catches them
+      const airOffsets = [
+        { y: -11.5, ang: 0.7 },
+        { y: -13.8, ang: 2.5 },
+        { y: -10.8, ang: 4.4 },
+      ][frame - 1];
+      const cxA = 16 + dx;
+      const cyA = BASE_CY + dy + airOffsets.y;
+      drawAssassinDagger(fg, cxA - 5.4, cyA, Math.cos(airOffsets.ang), Math.sin(airOffsets.ang), 4.9, false);
+      drawAssassinDagger(fg, cxA + 5.4, cyA, Math.cos(-airOffsets.ang), Math.sin(-airOffsets.ang), 4.9, false);
     }
     if (whiteFlash) {
       fg.applyFlash(flashColor, flashMix);

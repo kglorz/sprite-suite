@@ -6,7 +6,7 @@ import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid } from './pixel';
 
 export const STATUS_SIZE = SPRITE_SIZE;
 
-export type StatusEffectKind = 'frozen' | 'paralyzed';
+export type StatusEffectKind = 'frozen' | 'paralyzed' | 'stunned';
 
 export interface StatusEffectLayerSprites {
   bg: HTMLCanvasElement;
@@ -18,7 +18,7 @@ export interface StatusEffectDef {
   name: string;
   category: 'status';
   effectKind: StatusEffectKind;
-  sourceUnitId: 'mage' | 'z4p';
+  sourceUnitId: 'mage' | 'z4p' | 'knight';
   sourceUnitName: string;
   abilityName: string;
   trigger: string;
@@ -59,6 +59,15 @@ const PARALYZE_PAL = {
   webArc: [56, 189, 248, 224] as ColorRGBA,    // #38bdf8 spiderweb bridge
   boltWhite: [255, 255, 255, 255] as ColorRGBA,
   groundGlow: [34, 211, 238, 92] as ColorRGBA,
+};
+
+const STUN_PAL = {
+  outline: [22, 25, 34, 255] as ColorRGBA,     // #161922
+  white: [255, 255, 255, 255] as ColorRGBA,    // #ffffff
+  goldCore: [253, 224, 71, 255] as ColorRGBA,  // #fde047
+  goldMid: [245, 158, 11, 255] as ColorRGBA,   // #f59e0b
+  goldTrail: [254, 240, 138, 255] as ColorRGBA,// #fef08a
+  goldDim: [217, 119, 6, 255] as ColorRGBA,    // #d97706
 };
 
 const frozenLayerCache = new Map<number, StatusEffectLayerSprites>();
@@ -329,13 +338,161 @@ export function drawParalyzedStatusSprites(rawFrame: number): StatusEffectLayerS
   return result;
 }
 
+const stunnedLayerCache = new Map<number, StatusEffectLayerSprites>();
+const stunnedCombinedCache = new Map<number, HTMLCanvasElement>();
+
+function drawStunFourPointStar(
+  grid: ScaledPixelGrid['grid'],
+  cx: number,
+  cy: number,
+  large: boolean
+): void {
+  const x = Math.round(cx);
+  const y = Math.round(cy);
+
+  if (large) {
+    // Crisp 9x9 foreground golden 4-point star with 1px dark contrast backing
+    const darkPts: Array<[number, number]> = [
+      [0, -5],
+      [-1, -4], [1, -4],
+      [-1, -3], [1, -3],
+      [-2, -2], [2, -2],
+      [-3, -1], [-4, -1], [3, -1], [4, -1],
+      [-5, 0], [5, 0],
+      [-3, 1], [-4, 1], [3, 1], [4, 1],
+      [-2, 2], [2, 2],
+      [-1, 3], [1, 3],
+      [-1, 4], [1, 4],
+      [0, 5],
+    ];
+    for (const [dx, dy] of darkPts) {
+      grid.set(x + dx, y + dy, STUN_PAL.outline);
+    }
+
+    // Outer tapered arms
+    for (const [dx, dy] of [
+      [0, -4], [0, -3], [0, 3], [0, 4],
+      [-4, 0], [-3, 0], [3, 0], [4, 0],
+    ] as Array<[number, number]>) {
+      grid.set(x + dx, y + dy, STUN_PAL.goldMid);
+    }
+    // Bright gold core cross & shoulders
+    grid.rect(x - 1, y - 2, 3, 5, STUN_PAL.goldCore);
+    grid.rect(x - 2, y - 1, 5, 3, STUN_PAL.goldCore);
+    // Pure white sparkle core
+    grid.set(x, y, STUN_PAL.white);
+    grid.set(x, y - 1, STUN_PAL.white);
+    grid.set(x - 1, y, STUN_PAL.white);
+    grid.set(x + 1, y, STUN_PAL.white);
+    grid.set(x, y + 1, STUN_PAL.white);
+  } else {
+    // Compact 7x7 background golden 4-point star with 1px dark contrast backing
+    const darkPts: Array<[number, number]> = [
+      [0, -4],
+      [-1, -3], [1, -3],
+      [-2, -2], [2, -2],
+      [-3, -1], [3, -1],
+      [-4, 0], [4, 0],
+      [-3, 1], [3, 1],
+      [-2, 2], [2, 2],
+      [-1, 3], [1, 3],
+      [0, 4],
+    ];
+    for (const [dx, dy] of darkPts) {
+      grid.set(x + dx, y + dy, STUN_PAL.outline);
+    }
+    for (const [dx, dy] of [
+      [0, -3], [0, -2], [0, 2], [0, 3],
+      [-3, 0], [-2, 0], [2, 0], [3, 0],
+    ] as Array<[number, number]>) {
+      grid.set(x + dx, y + dy, STUN_PAL.goldMid);
+    }
+    grid.rect(x - 1, y - 1, 3, 3, STUN_PAL.goldCore);
+    grid.set(x, y, STUN_PAL.goldTrail);
+  }
+}
+
+/**
+ * Stunned Status Effect (8 frames, 100x100 native):
+ * Classic spinning stunned animation with 3 golden 4-point stars orbiting in 3D perspective
+ * around/above the unit's head (bg stars pass behind head, fg stars pass in front).
+ */
+export function drawStunnedStatusSprites(rawFrame: number): StatusEffectLayerSprites {
+  const frame = ((rawFrame % 8) + 8) % 8;
+  const cached = stunnedLayerCache.get(frame);
+  if (cached) return cached;
+
+  const bg = new ScaledPixelGrid(STATUS_SIZE, STATUS_SIZE);
+  const fg = new ScaledPixelGrid(STATUS_SIZE, STATUS_SIZE);
+
+  const cx = 50;
+  const bobY = frame % 4 === 1 || frame % 4 === 2 ? -2 : 0;
+  const cy = 14 + bobY;
+  const rx = 24;
+  const ry = 7.5;
+  const baseAng = (frame / 8) * Math.PI * 2;
+
+  // Faint elliptical dizzy swirl arc split into back (bg) & front (fg) depth layers
+  const arcSteps = 72;
+  for (let i = 0; i < arcSteps; i++) {
+    const a = (i / arcSteps) * Math.PI * 2;
+    const ax = Math.round(cx + Math.cos(a) * rx);
+    const ay = Math.round(cy + Math.sin(a) * ry);
+    if ((i + frame * 2) % 3 !== 0) {
+      const isFrontArc = Math.sin(a) >= 0;
+      const target = isFrontArc ? fg.grid : bg.grid;
+      target.blend(
+        ax,
+        ay,
+        isFrontArc ? [254, 240, 138, 135] : [245, 158, 11, 85]
+      );
+    }
+  }
+
+  // 3 evenly spaced orbiting stars sorted back-to-front by Y depth
+  const stars = [0, 1, 2].map((idx) => {
+    const ang = baseAng + (idx * Math.PI * 2) / 3;
+    const sx = cx + Math.cos(ang) * rx;
+    const sy = cy + Math.sin(ang) * ry;
+    const trailAng = ang - 0.34;
+    const tx = cx + Math.cos(trailAng) * rx;
+    const ty = cy + Math.sin(trailAng) * ry;
+    const trailAng2 = ang - 0.62;
+    const t2x = cx + Math.cos(trailAng2) * rx;
+    const t2y = cy + Math.sin(trailAng2) * ry;
+    return {
+      sx,
+      sy,
+      tx,
+      ty,
+      t2x,
+      t2y,
+      isFront: Math.sin(ang) > -0.1,
+    };
+  });
+
+  stars.sort((a, b) => a.sy - b.sy);
+
+  for (const st of stars) {
+    const targetGrid = st.isFront ? fg.grid : bg.grid;
+    // Trailing motion-blur sparkle dots behind each star
+    targetGrid.rect(Math.round(st.t2x) - 1, Math.round(st.t2y) - 1, 2, 2, STUN_PAL.goldDim);
+    targetGrid.rect(Math.round(st.tx) - 1, Math.round(st.ty) - 1, 2, 2, STUN_PAL.goldTrail);
+    drawStunFourPointStar(targetGrid, st.sx, st.sy, st.isFront);
+  }
+
+  const result = { bg: bg.toCanvas(), fg: fg.toCanvas() };
+  stunnedLayerCache.set(frame, result);
+  return result;
+}
+
 export function getStatusEffectLayeredSprites(
   kind: StatusEffectKind,
   rawFrame: number
 ): StatusEffectLayerSprites {
-  return kind === 'frozen'
-    ? drawFrozenStatusSprites(rawFrame)
-    : drawParalyzedStatusSprites(rawFrame);
+  if (kind === 'frozen') return drawFrozenStatusSprites(rawFrame);
+  if (kind === 'stunned') return drawStunnedStatusSprites(rawFrame);
+  return drawParalyzedStatusSprites(rawFrame);
 }
 
 function combineLayers(layers: StatusEffectLayerSprites): HTMLCanvasElement {
@@ -366,6 +523,15 @@ export function drawParalyzedStatusCombined(rawFrame: number): HTMLCanvasElement
   if (cached) return cached;
   const c = combineLayers(drawParalyzedStatusSprites(frame));
   paralyzedCombinedCache.set(frame, c);
+  return c;
+}
+
+export function drawStunnedStatusCombined(rawFrame: number): HTMLCanvasElement {
+  const frame = ((rawFrame % 8) + 8) % 8;
+  const cached = stunnedCombinedCache.get(frame);
+  if (cached) return cached;
+  const c = combineLayers(drawStunnedStatusSprites(frame));
+  stunnedCombinedCache.set(frame, c);
   return c;
 }
 
@@ -437,6 +603,40 @@ export const STATUS_EFFECTS: StatusEffectDef[] = [
     ],
     drawLayeredFn: (frame) => drawParalyzedStatusSprites(frame),
     drawFn: (frame) => drawParalyzedStatusCombined(frame),
+  },
+  {
+    id: 'stunned_status',
+    name: 'Stunned (Dizzy Stars)',
+    category: 'status',
+    effectKind: 'stunned',
+    sourceUnitId: 'knight',
+    sourceUnitName: 'All Units (Dizzy Stun)',
+    abilityName: 'Spinning Dizzy Stars',
+    trigger: 'Unit Stunned / Knocked Dizzy',
+    targetDescription: 'Orbits Stunned Unit Head',
+    framesPerAnim: 8,
+    cellW: STATUS_SIZE,
+    cellH: STATUS_SIZE,
+    summary:
+      'Classic spinning stunned status overlay with 3 golden 4-pointed pixel stars orbiting smoothly in a 3D perspective ring around and above a stunned unit’s head, splitting into back and front depth layers.',
+    designSpecs: [
+      '100×100 unit-aligned BG/FG depth-split overlay orbiting above unit head',
+      '3 golden 4-point stars with #161922 pixel contrast backing and pure-white sparkle cores',
+      'Depth-scaled foreground (9×9) & background (7×7) stars orbiting a dizzy swirl ring',
+      'Smooth 8-frame 360° rotational loop with trailing motion-blur sparkle dots',
+    ],
+    frameLabels: [
+      'Orbit 0°',
+      'Orbit 45°',
+      'Orbit 90°',
+      'Orbit 135°',
+      'Orbit 180°',
+      'Orbit 225°',
+      'Orbit 270°',
+      'Orbit 315°',
+    ],
+    drawLayeredFn: (frame) => drawStunnedStatusSprites(frame),
+    drawFn: (frame) => drawStunnedStatusCombined(frame),
   },
 ];
 

@@ -20,7 +20,7 @@ import { Direction8, DIRECTION_MAP } from './directions';
 import type { AnimState } from './directionalSprites';
 import { PixelGrid, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
 import { drawMachineUfoAndBeam } from './machineUfo';
-import { mirrorCanvasX } from './spriteVfx';
+import { drawLevelUpGlow, drawLevelUpSparkles, drawNanoChipset, mirrorCanvasX } from './spriteVfx';
 
 const EXE_PAL = {
   outline: hex('#090d14'),
@@ -144,6 +144,11 @@ interface ExePose {
   slashArcStrength?: number;
   backflipTrail?: number;
   landingPulse?: number;
+  /** Sequential cloak panel reboot flash index during level_up (1..3) */
+  rebootPanel?: 1 | 2 | 3;
+  levelUpGlow?: number;
+  /** Brain jar fluid illumination intensity (0..1) */
+  fluidGlow?: number;
 }
 
 // Crisp 5px-tall small-caps glyph bitmaps for `.exe` inside the rotating visor on the black disk
@@ -420,16 +425,30 @@ function drawExeBrainJarHead(
         continue;
       }
 
+      const glowAmt = pose.fluidGlow ?? 0;
       if (row >= meniscusY && crack < 0.85) {
         const nearMeniscus = row - meniscusY < 0.35;
         const depthT = (row - meniscusY) / Math.max(1, domeBotY - meniscusY);
-        const col = nearMeniscus
-          ? p.chemMeniscus
-          : depthT < 0.35
-          ? p.chemMid
-          : depthT < 0.75
-          ? p.chemDeep
-          : p.chemAbyss;
+        const col =
+          glowAmt > 0.65
+            ? nearMeniscus
+              ? p.tealWhite
+              : depthT < 0.55
+              ? p.chemBubble
+              : p.chemMeniscus
+            : glowAmt > 0.25
+            ? nearMeniscus
+              ? p.chemBubble
+              : depthT < 0.45
+              ? p.chemMeniscus
+              : p.chemMid
+            : nearMeniscus
+            ? p.chemMeniscus
+            : depthT < 0.35
+            ? p.chemMid
+            : depthT < 0.75
+            ? p.chemDeep
+            : p.chemAbyss;
         fg.set(worldX, row, col);
       } else {
         fg.set(worldX, row, row < hy - 3.0 ? p.glassVoid : p.glassAir);
@@ -499,7 +518,11 @@ function drawExeBrainJarHead(
       fg.set(
         impX,
         brainCy - 0.15,
-        eyeState === 'off' ? p.dishMid : frame % 2 === 0 ? p.chemBubble : p.implantNode
+        eyeState === 'off'
+          ? p.dishMid
+          : (pose.fluidGlow ?? 0) > 0.45 || frame % 2 === 0
+          ? p.chemBubble
+          : p.implantNode
       );
       // Left temple micro sensor pin
       if (!isSide) {
@@ -1247,6 +1270,134 @@ export function drawExeDirectional(
     } else {
       pose.offY = 0;
     }
+  } else if (state === 'level_up') {
+    if (frame === 0) {
+      pose.offY = 1.0;
+      pose.cloakWrap = 0.2;
+      pose.shadowRx = 6.2;
+      pose.shadowAlpha = 80;
+    } else if (frame === 1) {
+      pose.offY = -3.2;
+      pose.cloakBurst = 1.1;
+      pose.glitchTear = 0.42;
+      pose.levelUpGlow = 0.36;
+      pose.shadowRx = 4.4;
+      pose.shadowAlpha = 46;
+    } else if (frame === 2) {
+      pose.offY = -4.0;
+      pose.cloakBurst = 1.14;
+      pose.glitchTear = 0.55;
+      pose.eyeState = 'flare';
+      pose.rebootPanel = 1;
+      pose.levelUpGlow = 0.68;
+      pose.shadowRx = 4.2;
+      pose.shadowAlpha = 42;
+    } else if (frame === 3) {
+      pose.offY = -4.3;
+      pose.cloakBurst = 1.18;
+      pose.bladeFlash = 0.72;
+      pose.bladeFlashSide = 'all';
+      pose.eyeState = 'flare';
+      pose.rebootPanel = 2;
+      pose.levelUpGlow = 1.0;
+      pose.shadowRx = 4.0;
+      pose.shadowAlpha = 40;
+    } else if (frame === 4) {
+      pose.offY = -3.8;
+      pose.cloakBurst = 1.14;
+      pose.bladeFlash = 0.55;
+      pose.bladeFlashSide = 'all';
+      pose.eyeState = 'flare';
+      pose.rebootPanel = 3;
+      pose.levelUpGlow = 0.72;
+      pose.shadowRx = 4.2;
+      pose.shadowAlpha = 44;
+    } else if (frame === 5) {
+      pose.offY = -3.2;
+      pose.cloakBurst = 1.12;
+      pose.eyeState = 'flare';
+      pose.whiteFlash = true;
+      pose.levelUpGlow = 0.85;
+      pose.shadowRx = 4.5;
+      pose.shadowAlpha = 48;
+    } else if (frame === 6) {
+      pose.offY = -1.3;
+      pose.levelUpGlow = 0.3;
+      pose.shadowRx = 5.1;
+      pose.shadowAlpha = 58;
+    } else {
+      pose.offY = 0.3;
+      pose.shadowRx = 5.8;
+      pose.shadowAlpha = 72;
+    }
+  } else if (state === 'victory') {
+    // .exe victory: cloak flourishes outward in a big sweep, brain fluid head lights up and settles
+    if (frame === 0) {
+      pose.offY = 0.55;
+      pose.cloakWrap = 0.45;
+      pose.cloakSwing = -0.35;
+      pose.fluidGlow = 0.12;
+      pose.shadowRx = 5.4;
+    } else if (frame === 1) {
+      pose.offY = -1.2;
+      pose.cloakBurst = 1.68;
+      pose.cloakWild = 0.9;
+      pose.cloakSwing = -1.3;
+      pose.bladeFlash = 0.65;
+      pose.bladeFlashSide = 'all';
+      pose.fluidGlow = 0.52;
+      pose.eyeState = 'flare';
+      pose.shadowRx = 6.8;
+    } else if (frame === 2) {
+      pose.offY = -1.85;
+      pose.cloakBurst = 1.92;
+      pose.cloakWild = 1.35;
+      pose.cloakSwing = 0.25;
+      pose.bladeFlash = 0.9;
+      pose.bladeFlashSide = 'all';
+      pose.fluidGlow = 0.94;
+      pose.eyeState = 'flare';
+      pose.shadowRx = 7.4;
+    } else if (frame === 3) {
+      pose.offY = -1.65;
+      pose.cloakBurst = 1.86;
+      pose.cloakWild = 1.2;
+      pose.cloakSwing = 1.35;
+      pose.bladeFlash = 0.85;
+      pose.bladeFlashSide = 'all';
+      pose.fluidGlow = 1.0;
+      pose.eyeState = 'flare';
+      pose.shadowRx = 7.2;
+    } else if (frame === 4) {
+      pose.offY = -1.1;
+      pose.cloakBurst = 1.52;
+      pose.cloakWild = 0.65;
+      pose.cloakSwing = 0.75;
+      pose.bladeFlash = 0.5;
+      pose.bladeFlashSide = 'all';
+      pose.fluidGlow = 0.78;
+      pose.eyeState = 'flare';
+      pose.shadowRx = 6.6;
+    } else if (frame === 5) {
+      pose.offY = -0.5;
+      pose.cloakBurst = 1.24;
+      pose.cloakWild = 0.2;
+      pose.cloakSwing = -0.25;
+      pose.fluidGlow = 0.45;
+      pose.eyeState = 'normal';
+      pose.shadowRx = 6.0;
+    } else if (frame === 6) {
+      pose.offY = -0.15;
+      pose.cloakBurst = 1.08;
+      pose.cloakSwing = 0.08;
+      pose.fluidGlow = 0.2;
+      pose.shadowRx = 5.7;
+    } else {
+      pose.offY = 0;
+      pose.cloakBurst = 1.0;
+      pose.fluidGlow = 0;
+      pose.shadowRx = 5.6;
+    }
   }
 
   // 1. Ground shadow
@@ -1277,6 +1428,10 @@ export function drawExeDirectional(
   const fSign = Math.cos(facingRad) >= 0 ? 1 : -1;
   const cx = CX + (pose.offX ?? 0) + (base === 'SE' ? fSign * 0.35 : 0);
   const cy = BASE_CY + (pose.offY ?? 0) + (pose.sinkY ?? 0);
+
+  if ((pose.levelUpGlow ?? 0) > 0) {
+    drawLevelUpGlow(bgFx, cx, cy, pose.levelUpGlow!, 'teal');
+  }
 
   // 3. Death resting pile & shredded fragments
   if (state === 'death') {
@@ -1434,6 +1589,31 @@ export function drawExeDirectional(
       applyOpaqueGhostDither(backCloak.grid, pose.vanishStage as 1 | 2 | 3, frame, edgeGlint);
       applyOpaqueGhostDither(fg.grid, pose.vanishStage as 1 | 2 | 3, frame, edgeGlint);
       applyOpaqueGhostDither(frontCloak.grid, pose.vanishStage as 1 | 2 | 3, frame, edgeGlint);
+    }
+
+    if (state === 'level_up') {
+      if (frame === 1) {
+        drawNanoChipset(fx, cx - fSign * 4.5, cy + 1.2, 0.25, 1.0);
+      } else if (frame === 2) {
+        drawNanoChipset(fx, cx - fSign * 1.1, cy + 2.0, 0.85, 0.88);
+        fx.line(cx - fSign * 3.8, cy + 1.6, cx - fSign * 1.8, cy + 2.0, p.tealEdge);
+      }
+      if (pose.rebootPanel) {
+        const panelX =
+          pose.rebootPanel === 1
+            ? neckX - 2.1 * fSign
+            : pose.rebootPanel === 2
+            ? neckX + 0.5 * fSign
+            : neckX + 2.0 * fSign;
+        const panelY =
+          pose.rebootPanel === 1 ? neckY + 2.4 : pose.rebootPanel === 2 ? neckY + 5.0 : neckY + 7.5;
+        fx.rect(panelX - 1.5, panelY - 0.9, 3.0, 1.8, p.tealBright);
+        fx.rect(panelX - 1.1, panelY - 0.5, 2.2, 1.0, p.tealWhite);
+        fx.line(panelX - 1.9, panelY, panelX + 1.9, panelY, p.tealEdge);
+      }
+      if (frame === 5 || frame === 6) {
+        drawLevelUpSparkles(fx, cx, cy, frame, 'teal');
+      }
     }
   }
 

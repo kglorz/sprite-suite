@@ -33,7 +33,7 @@ import { Direction8, DIRECTION_MAP } from './directions';
 import { AnimState } from './directionalSprites';
 import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, drawEtchedCodeName, hex } from './pixel';
 import { drawMachineUfoAndBeam } from './machineUfo';
-import { mirrorCanvasX } from './spriteVfx';
+import { drawLevelUpGlow, drawLevelUpSparkles, drawNanoChipset, mirrorCanvasX } from './spriteVfx';
 
 const Z4P_PAL = {
   outline: hex('#0a131a'),
@@ -1142,7 +1142,7 @@ export function drawZ4pDirectional(
   const maxF = state === 'super' ? 12 : 8;
   const frame = ((rawFrame % maxF) + maxF) % maxF;
   const hideUfo = Boolean(options?.hideCarryUfo);
-  const key = `z4p_v6_${dir}_${state}_${frame}${hideUfo ? '_noufo' : ''}`;
+  const key = `z4p_v7_${dir}_${state}_${frame}${hideUfo ? '_noufo' : ''}`;
   const cached = z4pCache.get(key);
   if (cached) return cached;
 
@@ -1161,6 +1161,7 @@ export function drawZ4pDirectional(
   }
 
   const shadow = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
+  const bgAura = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
   const fx = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
   const topFx = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
   const cx = 16;
@@ -1169,6 +1170,8 @@ export function drawZ4pDirectional(
   // Compute poses for main body + Drone A (left) + Drone B (right)
   let mainX = cx;
   let mainY = 20.3;
+  let mainUx = ux;
+  let mainUy = uy;
   let mainTiltX = ux * 0.2;
   let mainThruster = 1.0;
   let mainTdx = 0;
@@ -1180,10 +1183,8 @@ export function drawZ4pDirectional(
   let mainDead = false;
   let mainCracked = false;
 
-  // Out-of-sync idle bobs
+  // Mother hover bob
   const bobMain = Math.sin((frame / 8) * Math.PI * 2) * 0.6;
-  const bobA = Math.sin((frame / 8) * Math.PI * 2 + 2.05) * 0.55;
-  const bobB = Math.sin((frame / 8) * Math.PI * 2 + 4.35) * 0.55;
 
   const baseForm = getDroneFormationOffsets(ux, uy, 8.6, 3.2);
   let ax = cx + baseForm.ax;
@@ -1211,6 +1212,7 @@ export function drawZ4pDirectional(
   let sparkB = 0.45;
   let flashA = 0;
   let flashB = 0;
+  let droneFlashCol: ColorRGBA = Z4P_PAL.whiteFlash;
   let alphaA = 1;
   let alphaB = 1;
   let deadA = false;
@@ -1222,24 +1224,43 @@ export function drawZ4pDirectional(
 
   let carryUfoPos: { ufoX: number; ufoY: number; beam: number; tilt: number } | null = null;
   let showSurprise = false;
+  let levelUpGlow = 0;
 
   if (state === 'idle') {
-    // Lift hover base slightly during idle orbit so front-sweeping drone thruster stays well clear of floor
-    mainY = 19.7 + bobMain * 0.85;
+    // Dynamic 3D tilted dual-orbit weave around the mother core with figure-8 vertical banking
+    mainY = 18.9 + bobMain * 0.75;
     const orbitRad = (frame / 8) * Math.PI * 2;
-    const cosO = Math.cos(orbitRad);
-    const sinO = Math.sin(orbitRad);
-    const uaX = baseForm.ax;
-    const uaY = baseForm.ay / 0.66;
-    const ubX = baseForm.bx;
-    const ubY = baseForm.by / 0.66;
-    const orbitIsoY = 0.44;
-    ax = mainX + (uaX * cosO - uaY * sinO);
-    ay = mainY + (uaX * sinO + uaY * cosO) * orbitIsoY + bobA * 0.55;
-    bx = mainX + (ubX * cosO - ubY * sinO);
-    by = mainY + (ubX * sinO + ubY * cosO) * orbitIsoY + bobB * 0.55;
+    const thA = rad + orbitRad + Math.PI * 0.65;
+    const thB = rad + orbitRad + Math.PI * 1.65;
+    const radA = 8.2 + Math.sin(orbitRad * 2) * 1.05;
+    const radB = 8.2 - Math.sin(orbitRad * 2) * 1.05;
+    const waveY = Math.cos(orbitRad + 0.55) * 1.75;
+
+    ax = mainX + Math.cos(thA) * radA;
+    ay = mainY + Math.sin(thA) * radA * 0.36 - waveY;
+    bx = mainX + Math.cos(thB) * radB;
+    by = mainY + Math.sin(thB) * radB * 0.36 + waveY;
+
+    const tanAx = -Math.sin(thA);
+    const tanAy = Math.cos(thA) * 0.36;
+    const tanBx = -Math.sin(thB);
+    const tanBy = Math.cos(thB) * 0.36;
+
+    uxA = ux * 0.72 + tanAx * 0.28;
+    uyA = uy * 0.72 + tanAy * 0.28;
+    uxB = ux * 0.72 + tanBx * 0.28;
+    uyB = uy * 0.72 + tanBy * 0.28;
+    tiltA = tanAx * 0.78;
+    tiltB = tanBx * 0.78;
+    thrustA = 0.95 + Math.max(0, -tanAy) * 0.25;
+    thrustB = 0.95 + Math.max(0, -tanBy) * 0.25;
+    tdxA = -tanAx * 0.85;
+    tdyA = -tanAy * 0.45;
+    tdxB = -tanBx * 0.85;
+    tdyB = -tanBy * 0.45;
+
     mainSpark = frame % 2 === 0 ? 1.05 : 0.72;
-    // Tiny crackling sparks between central coil and orbiting drones
+    // Tiny crackling sparks between central coil and weaving drones
     if (frame === 1 || frame === 4) {
       drawJaggedArc(fx, mainX, mainY - 7.8, ax, ay - 3.6, frame * 3.1, 0.55, true);
     }
@@ -1247,41 +1268,88 @@ export function drawZ4pDirectional(
       drawJaggedArc(fx, mainX, mainY - 7.8, bx, by - 3.6, frame * 4.3, 0.55, false);
     }
   } else if (state === 'move') {
-    // {HOP FLAVOR}: main body boosts forward in a quick arc, drones trail in tight V, then re-form
+    // Main body boosts forward while both drones corkscrew-slalom around her slipstream, then flare wide to brake
     const mainAlong = [0, -0.9, 1.8, 3.1, 2.2, 0.8, 0.2, 0][frame];
     const mainLift = [0, 0.5, -1.5, -2.3, -1.2, 0.3, -0.1, 0][frame];
     mainX = cx + ux * mainAlong;
-    mainY = 20.3 + uy * mainAlong * 0.55 + mainLift;
-    mainTiltX = ux * (frame >= 2 && frame <= 4 ? 1.1 : -0.3);
+    mainY = 20.1 + uy * mainAlong * 0.55 + mainLift;
+    mainTiltX = ux * (frame >= 2 && frame <= 4 ? 1.15 : -0.3);
     mainThruster = frame >= 1 && frame <= 4 ? 1.55 : 1.0;
     mainTdx = -ux * (frame >= 2 && frame <= 4 ? 1.35 : 0);
     mainTdy = -uy * (frame >= 2 && frame <= 4 ? 0.5 : 0);
 
-    // Drones lag behind main body & tighten into V on f2..f4 before flaring back out
-    const droneLagDist = [0, 0.2, 3.6, 5.2, 4.4, 2.0, 0.5, 0][frame];
-    const spreadScale = [1.0, 1.05, 0.62, 0.5, 0.6, 0.84, 0.96, 1.0][frame];
-    const dForm = getDroneFormationOffsets(ux, uy, 8.6 * spreadScale, 3.2 + droneLagDist);
-    const dLift = [0, 0.1, -0.6, -1.6, -1.2, -0.3, 0.1, 0][frame];
-    ax = mainX + dForm.ax;
-    ay = mainY + dForm.ay + dLift;
-    bx = mainX + dForm.bx;
-    by = mainY + dForm.by + dLift;
-    thrustA = thrustB = frame >= 2 && frame <= 5 ? 1.4 : 0.9;
-    tdxA = tdxB = -ux * (frame >= 2 && frame <= 5 ? 1.1 : 0);
-    tdyA = tdyB = -uy * (frame >= 2 && frame <= 5 ? 0.4 : 0);
+    const droneLagA = [0, 0.5, 3.8, 4.6, 2.0, -0.6, 0.4, 0][frame];
+    const droneLagB = [0, -0.2, 2.2, 5.2, 4.0, 0.4, 0.4, 0][frame];
+    const sideA = [8.4, 9.2, 3.2, -4.4, -7.2, 6.2, 8.8, 8.4][frame];
+    const sideB = [-8.4, -9.2, -3.6, 4.4, 7.2, -6.2, -8.8, -8.4][frame];
+    const liftA = [0, -1.2, -2.5, -0.5, 0.9, -1.4, -0.4, 0][frame];
+    const liftB = [0, 0.6, 1.1, -2.4, -1.9, -1.1, -0.3, 0][frame];
+
+    ax = mainX - ux * (3.0 + droneLagA) + rxVec * sideA;
+    ay = mainY + (-uy * (3.0 + droneLagA) + ryVec * sideA) * 0.58 + liftA;
+    bx = mainX - ux * (3.0 + droneLagB) + rxVec * sideB;
+    by = mainY + (-uy * (3.0 + droneLagB) + ryVec * sideB) * 0.58 + liftB;
+
+    const bankA = [0, 0.4, -1.1, -1.2, 0.8, 1.1, 0.3, 0][frame];
+    const bankB = -bankA;
+    tiltA = rxVec * bankA * 0.85 + ux * 0.35;
+    tiltB = rxVec * bankB * 0.85 + ux * 0.35;
+    uxA = ux * 0.85 + rxVec * bankA * 0.25;
+    uyA = uy * 0.85 + ryVec * bankA * 0.25;
+    uxB = ux * 0.85 + rxVec * bankB * 0.25;
+    uyB = uy * 0.85 + ryVec * bankB * 0.25;
+
+    thrustA = thrustB = frame >= 1 && frame <= 5 ? 1.45 : 0.92;
+    tdxA = -ux * (frame >= 2 && frame <= 5 ? 1.15 : 0) - rxVec * bankA * 0.45;
+    tdyA = -uy * (frame >= 2 && frame <= 5 ? 0.4 : 0);
+    tdxB = -ux * (frame >= 2 && frame <= 5 ? 1.15 : 0) - rxVec * bankB * 0.45;
+    tdyB = -uy * (frame >= 2 && frame <= 5 ? 0.4 : 0);
 
     if (frame === 5) {
-      // Braking hover air-cushion ring
       fx.ellipse(mainX, groundY - 0.5, 4.2, 1.4, Z4P_PAL.dustLit, true);
     }
   } else if (state === 'attack') {
+    // Dynamic flanking attack swoops: Drone Z & Drone P weave around mother to front firing points in turn!
     mainY += bobMain * 0.4;
+    const placeDrone = (along: number, side: number, up: number) => ({
+      x: mainX + ux * along + rxVec * side,
+      y: mainY + uy * along * 0.5 + ryVec * side * 0.42 - up,
+    });
+
+    const pathA: Array<[number, number, number]> = [
+      [-2.4, 7.6, 1.6],  // f0: coil back-left high
+      [1.2, 6.4, 1.1],   // f1: surge forward on command
+      [4.3, 4.2, 0.4],   // f2: Z swoops to front flank & fires!
+      [1.6, 7.5, 2.2],   // f3: Z recoils high outward while follow-firing
+      [-3.2, 6.6, 1.4],  // f4: Z loops wide around rear flank
+      [-4.2, 3.0, -0.6], // f5: Z ducks under mother's tail
+      [-3.4, 7.2, 0.7],  // f6: Z climbs back to flank
+      [-3.2, 8.6, 0.0],  // f7: formation settle
+    ];
+    const pathB: Array<[number, number, number]> = [
+      [-2.4, -7.6, -0.5], // f0: drop low back-right
+      [-4.0, -5.8, 1.9],  // f1: slingshot high rear-right
+      [-0.4, -7.4, 1.8],  // f2: P banks wide around right flank
+      [2.8, -5.2, 0.8],   // f3: P darts forward into firing lane
+      [4.4, -4.0, 0.2],   // f4: P swoops to front flank & fires!
+      [1.5, -7.5, 2.0],   // f5: P recoils high outward while follow-firing
+      [-2.8, -7.4, 0.9],  // f6: P loops back into flank
+      [-3.2, -8.6, 0.0],  // f7: formation settle
+    ];
+
+    const pA = placeDrone(pathA[frame][0], pathA[frame][1], pathA[frame][2]);
+    const pB = placeDrone(pathB[frame][0], pathB[frame][1], pathB[frame][2]);
+    ax = pA.x;
+    ay = pA.y;
+    bx = pB.x;
+    by = pB.y;
+
     if (frame === 0) {
-      // Main body leans coil back slightly to prep command
       mainTiltX = -ux * 0.95;
       mainSpark = 1.15;
+      tiltA = -ux * 0.45;
+      tiltB = ux * 0.35;
     } else if (frame === 1) {
-      // Main body flicks its coil forward sharply to give the order!
       mainTiltX = ux * 1.65;
       mainSpark = 1.55;
       mainGlow = 1.35;
@@ -1290,42 +1358,57 @@ export function drawZ4pDirectional(
       fx.ring(tipX, tipY, 1.6, 1.6, 0.45, Z4P_PAL.sparkYellow, true);
       drawJaggedArc(fx, tipX, tipY, ax, ay - 3.6, 9, 0.45, true);
       drawJaggedArc(fx, tipX, tipY, bx, by - 3.6, 14, 0.45, true);
+      tiltA = ux * 0.75;
+      tiltB = -ux * 0.55;
+      thrustA = thrustB = 1.35;
     } else if (frame === 2 || frame === 3) {
-      // Drone A flares & fires short arc + recoil (f2 = flare+fire, f3 = recoil kick)
-      const shiftA = frame === 2 ? 1.4 : -1.35;
-      ax += ux * shiftA;
-      ay += uy * shiftA * 0.55 - (frame === 2 ? 0.4 : 0);
-      tiltA = frame === 2 ? ux * 0.6 : -ux * 0.7;
+      tiltA = frame === 2 ? ux * 0.85 : -ux * 0.9;
       flareA = true;
       fireA = frame === 2 || frame === 3;
       glowA = 1.6;
       sparkA = 1.45;
-      thrustA = frame === 3 ? 1.3 : 1.1;
-      // Drone B subtly coils ready
-      bx -= ux * 0.4;
+      thrustA = frame === 3 ? 1.45 : 1.2;
+      tdxA = -ux * (frame === 2 ? 0.9 : -0.9);
+      tiltB = ux * 0.65;
+      thrustB = 1.35;
     } else if (frame === 4 || frame === 5) {
-      // Drone B flares & fires short arc + recoil (f4 = flare+fire, f5 = recoil kick)
-      const shiftB = frame === 4 ? 1.4 : -1.35;
-      bx += ux * shiftB;
-      by += uy * shiftB * 0.55 - (frame === 4 ? 0.4 : 0);
-      tiltB = frame === 4 ? ux * 0.6 : -ux * 0.7;
+      tiltB = frame === 4 ? ux * 0.85 : -ux * 0.9;
       flareB = true;
       fireB = frame === 4 || frame === 5;
       glowB = 1.6;
       sparkB = 1.45;
-      thrustB = frame === 5 ? 1.3 : 1.1;
-      // Drone A recovers back toward formation
-      ax -= ux * (frame === 4 ? 0.55 : 0.2);
+      thrustB = frame === 5 ? 1.45 : 1.2;
+      tdxB = -ux * (frame === 4 ? 0.9 : -0.9);
+      tiltA = -ux * 0.65;
+      thrustA = 1.25;
     } else {
-      // f6–7: settle smoothly back to formation
-      ax += ux * (frame === 6 ? -0.25 : 0);
-      bx += ux * (frame === 6 ? -0.25 : 0);
+      thrustA = thrustB = 1.05;
     }
   } else if (state === 'passive') {
-    // Chain Lightning: f0..5 ring arcs hop clockwise spot-to-spot around body, drones flash when passed!
-    mainY += bobMain * 0.55;
-    ay += bobA * 0.6;
-    by += bobB * 0.6;
+    // Chain Lightning: both drones race swiftly around the mother on opposing tilted 3D orbits while arcs snap through them!
+    mainY = 19.2 + bobMain * 0.55;
+    const spinPhase = frame <= 5 ? frame * 0.92 : (5 + (frame - 5) * 0.45) * 0.92;
+    const radOrbit = frame <= 5 ? 8.8 : frame === 6 ? 8.5 : 8.2;
+    const angOrbA = rad + spinPhase + 0.85;
+    const angOrbB = rad + spinPhase + Math.PI + 0.85;
+    const vertWave = Math.sin(frame * 1.15) * 1.85;
+
+    ax = mainX + Math.cos(angOrbA) * radOrbit;
+    ay = mainY + Math.sin(angOrbA) * radOrbit * 0.42 - vertWave;
+    bx = mainX + Math.cos(angOrbB) * radOrbit;
+    by = mainY + Math.sin(angOrbB) * radOrbit * 0.42 + vertWave;
+
+    const tanAx = -Math.sin(angOrbA);
+    const tanBx = -Math.sin(angOrbB);
+    tiltA = tanAx * 0.95;
+    tiltB = tanBx * 0.95;
+    uxA = ux * 0.65 + tanAx * 0.35;
+    uyA = uy * 0.65 + Math.cos(angOrbA) * 0.3;
+    uxB = ux * 0.65 + tanBx * 0.35;
+    uyB = uy * 0.65 + Math.cos(angOrbB) * 0.3;
+    thrustA = thrustB = 1.3;
+    tdxA = -tanAx * 0.95;
+    tdxB = -tanBx * 0.95;
 
     if (frame <= 5) {
       mainSpark = 1.7;
@@ -1342,7 +1425,6 @@ export function drawZ4pDirectional(
       const p2x = mainX + Math.cos(a2) * ringRadius * 0.85;
       const p2y = mainY - 1.2 + Math.sin(a2) * ringRadius * 0.5;
 
-      // Coil head emits arc out to ring spot p0 -> hops to p1 -> trails toward p2
       const coilTipX = mainX + mainTiltX;
       const coilTipY = mainY - 8.1;
       drawJaggedArc(fx, coilTipX, coilTipY, p0x, p0y, frame * 5.2 + 1, 0.85, false);
@@ -1353,9 +1435,8 @@ export function drawZ4pDirectional(
       fx.ellipse(p0x, p0y, 0.95, 0.95, Z4P_PAL.sparkCore, true);
       fx.ellipse(p1x, p1y, 0.85, 0.85, Z4P_PAL.sparkCyan, true);
 
-      // Check angular proximity to Drone A and Drone B -> flash the drone as arc passes through it!
-      const angA = Math.atan2((ay - mainY) / 0.66, ax - mainX);
-      const angB = Math.atan2((by - mainY) / 0.66, bx - mainX);
+      const angA = Math.atan2((ay - mainY) / 0.42, ax - mainX);
+      const angB = Math.atan2((by - mainY) / 0.42, bx - mainX);
       const angDiff = (x: number, y: number) => {
         let d = (x - y) % (Math.PI * 2);
         if (d > Math.PI) d -= Math.PI * 2;
@@ -1375,7 +1456,6 @@ export function drawZ4pDirectional(
         drawJaggedArc(fx, p0x, p0y, bx, by - 2.5, frame * 2.7 + 9, 0.5, false);
       }
     } else {
-      // f6..7: arcs fade and sparks settle cleanly around coil head
       mainSpark = frame === 6 ? 0.95 : 0.6;
       const settleR = frame === 6 ? 6.5 : 4.2;
       for (let i = 0; i < 4; i++) {
@@ -1384,17 +1464,24 @@ export function drawZ4pDirectional(
       }
     }
   } else if (state === 'hit') {
-    // Main body jolts back, drones scatter outward a pixel & flicker + sparks, then snap back
+    // Main body jolts back while drones spin outward in wild reactive arcs around her before snapping back
     const jolt = [-1.4, -1.9, -1.3, -0.7, -0.35, 0.2, 0, 0][frame];
     mainX += ux * jolt;
     mainY += uy * jolt * 0.45 + (frame <= 2 ? -0.5 : 0);
     mainTiltX = -ux * (frame <= 3 ? 1.1 : 0.2);
 
-    const scatter = [1.2, 2.2, 1.9, 1.3, 0.8, 0.25, 0, 0][frame];
-    ax += (-rxVec * scatter) + (frame === 1 ? -0.6 : 0.4);
-    ay += (-ryVec * scatter * 0.65) + (frame === 2 ? -0.9 : 0.3);
-    bx += (rxVec * scatter) + (frame === 2 ? 0.6 : -0.3);
-    by += (ryVec * scatter * 0.65) + (frame === 1 ? 0.7 : -0.4);
+    const spinOutA = [0.2, 0.75, 1.35, 1.05, 0.6, 0.25, 0.08, 0][frame];
+    const spinOutB = [0.2, 0.85, 1.45, 1.15, 0.65, 0.28, 0.08, 0][frame];
+    const rHit = 8.6 + [1.0, 2.2, 2.4, 1.6, 0.9, 0.35, 0.1, 0][frame];
+    const baseAngA = rad + Math.PI * 0.6 + spinOutA;
+    const baseAngB = rad - Math.PI * 0.6 - spinOutB;
+
+    ax = mainX + Math.cos(baseAngA) * rHit;
+    ay = mainY + Math.sin(baseAngA) * rHit * 0.48 - [0.6, 2.0, 2.6, 1.4, 0.4, -0.2, 0, 0][frame];
+    bx = mainX + Math.cos(baseAngB) * rHit;
+    by = mainY + Math.sin(baseAngB) * rHit * 0.48 + [0.4, 1.4, 1.6, 0.6, -0.4, -0.3, 0, 0][frame];
+    tiltA = (frame <= 3 ? -1.1 : 0.4) * Math.sign(ax - mainX || 1);
+    tiltB = (frame <= 3 ? 1.1 : -0.4) * Math.sign(bx - mainX || 1);
 
     if (frame === 1 || frame === 2) {
       mainFlash = frame === 1 ? 0.88 : 0.62;
@@ -1407,7 +1494,6 @@ export function drawZ4pDirectional(
         fx.blend(mainX + Math.cos(sa) * 5.2, mainY + Math.sin(sa) * 3.4, s % 2 === 0 ? Z4P_PAL.sparkYellow : Z4P_PAL.sparkCore);
       }
     } else if (frame === 5) {
-      // Snap back into formation spark cue
       fx.blend(ax, ay - 2.6, Z4P_PAL.sparkCyan);
       fx.blend(bx, by - 2.6, Z4P_PAL.sparkCyan);
     }
@@ -1713,14 +1799,199 @@ export function drawZ4pDirectional(
       topFx.set(ufoTargetX + 5.6, ufoTargetY + 0.6, Z4P_PAL.sparkGold);
     }
   } else if (state === 'drop') {
+    // Drones swoop in wide high loops around the descending mother before flaring cleanly into formation
     const dropY = [-4.2, -3.5, -1.2, 1.3, -0.5, 0.25, 0, 0][frame];
     mainY = 20.3 + dropY;
-    ay = mainY + baseForm.ay + (frame <= 2 ? -0.6 : frame === 3 ? 0.5 : 0);
-    by = mainY + baseForm.by + (frame <= 2 ? -0.6 : frame === 3 ? 0.5 : 0);
+    const swoopAng = [1.3, 0.95, 0.5, 0.12, -0.15, 0.08, 0.03, 0][frame];
+    const sweepR = [9.8, 9.6, 9.0, 8.8, 9.2, 8.6, 8.6, 8.6][frame];
+    const dVert = [-2.2, -1.6, -0.6, 0.8, -0.5, 0.2, 0, 0][frame];
+    const aAng = rad + Math.PI * 0.68 + swoopAng;
+    const bAng = rad - Math.PI * 0.68 - swoopAng;
+
+    ax = mainX + Math.cos(aAng) * sweepR;
+    ay = mainY + Math.sin(aAng) * sweepR * 0.45 + dVert;
+    bx = mainX + Math.cos(bAng) * sweepR;
+    by = mainY + Math.sin(bAng) * sweepR * 0.45 + dVert;
+    tiltA = frame <= 3 ? -0.65 : 0.25;
+    tiltB = frame <= 3 ? 0.65 : -0.25;
     mainThruster = frame === 3 || frame === 4 ? 1.6 : 1.0;
-    thrustA = thrustB = frame === 3 || frame === 4 ? 1.45 : 0.88;
+    thrustA = thrustB = frame === 3 || frame === 4 ? 1.45 : 1.05;
     if (frame === 3 || frame === 4) {
       fx.ellipse(mainX, groundY, frame === 3 ? 6.2 : 7.0, 1.8, Z4P_PAL.dustLit, true);
+    }
+  } else if (state === 'level_up') {
+    const spiralAng = [0, 0.65, 1.45, 2.35, 0, 0.8, 0.35, 0][frame];
+    const spiralR = [8.8, 8.2, 7.4, 6.8, 7.6, 8.4, 8.6, 8.6][frame];
+    const placeOrbit = (angOff: number, liftDelta: number) => ({
+      x: mainX + Math.cos(angOff) * spiralR,
+      y: mainY + Math.sin(angOff) * spiralR * 0.42 + liftDelta,
+    });
+
+    if (frame === 0) {
+      mainY = 21.4;
+      ax = mainX + baseForm.ax * 1.05;
+      ay = mainY + baseForm.ay + 0.5;
+      bx = mainX + baseForm.bx * 1.05;
+      by = mainY + baseForm.by + 0.5;
+      mainThruster = 0.55;
+      thrustA = thrustB = 0.5;
+    } else if (frame === 1) {
+      mainY = 17.0;
+      const pA = placeOrbit(rad + Math.PI * 0.65 + spiralAng, -0.8);
+      const pB = placeOrbit(rad - Math.PI * 0.65 + spiralAng, 0.6);
+      ax = pA.x;
+      ay = pA.y;
+      bx = pB.x;
+      by = pB.y;
+      tiltA = -0.65;
+      tiltB = 0.65;
+      mainThruster = 1.25;
+      thrustA = thrustB = 1.2;
+      mainGlow = glowA = glowB = 1.2;
+      levelUpGlow = 0.36;
+      drawNanoChipset(fx, mainX, mainY - 10.2, 0.2, 1.0);
+    } else if (frame === 2) {
+      mainY = 16.3;
+      const pA = placeOrbit(rad + Math.PI * 0.65 + spiralAng, -1.4);
+      const pB = placeOrbit(rad - Math.PI * 0.65 + spiralAng, -0.4);
+      ax = pA.x;
+      ay = pA.y;
+      bx = pB.x;
+      by = pB.y;
+      tiltA = 0.7;
+      tiltB = -0.7;
+      mainThruster = 1.3;
+      thrustA = thrustB = 1.25;
+      mainGlow = glowA = glowB = 1.5;
+      mainSpark = 1.2;
+      sparkA = sparkB = 0.9;
+      levelUpGlow = 0.68;
+      // Splits into 3 tiny chips entering main body and each spiralling drone
+      drawNanoChipset(fx, mainX, mainY - 3.6, 0.75, 0.65);
+      drawNanoChipset(fx, ax, ay - 2.0, 0.75, 0.65);
+      drawNanoChipset(fx, bx, by - 2.0, 0.75, 0.65);
+      fx.line(mainX, mainY - 8.6, ax, ay - 3.6, Z4P_PAL.tealLight);
+      fx.line(mainX, mainY - 8.6, bx, by - 3.6, Z4P_PAL.tealLight);
+    } else if (frame === 3) {
+      mainY = 16.0;
+      const pA = placeOrbit(rad + Math.PI * 0.65 + spiralAng, -0.8);
+      const pB = placeOrbit(rad - Math.PI * 0.65 + spiralAng, 0.4);
+      ax = pA.x;
+      ay = pA.y;
+      bx = pB.x;
+      by = pB.y;
+      const spinA = rad + Math.PI * 0.85;
+      mainUx = Math.cos(spinA);
+      mainUy = Math.sin(spinA);
+      uxA = uxB = mainUx;
+      uyA = uyB = mainUy;
+      mainThruster = 1.35;
+      thrustA = thrustB = 1.3;
+      mainGlow = glowA = glowB = 1.65;
+      mainSpark = sparkA = sparkB = 1.35;
+      mainFlash = flashA = flashB = 0.3;
+      mainFlashCol = droneFlashCol = [153, 246, 228, 255];
+      levelUpGlow = 1.0;
+    } else if (frame === 4) {
+      mainY = 16.4;
+      const rankSide = 7.4;
+      ax = mainX + rxVec * rankSide;
+      ay = mainY + ryVec * rankSide * 0.45;
+      bx = mainX - rxVec * rankSide;
+      by = mainY - ryVec * rankSide * 0.45;
+      mainGlow = glowA = glowB = 1.55;
+      mainSpark = 1.1;
+      sparkA = sparkB = 0.85;
+      levelUpGlow = 0.72;
+      fx.set(mainX, mainY - 8.6, Z4P_PAL.tealCore);
+      fx.set(ax, ay - 4.2, Z4P_PAL.tealCore);
+      fx.set(bx, by - 4.2, Z4P_PAL.tealCore);
+    } else if (frame === 5) {
+      mainY = 16.8;
+      const pA = placeOrbit(rad + Math.PI * 0.65 - 0.55, -0.5);
+      const pB = placeOrbit(rad - Math.PI * 0.65 + 0.55, -0.5);
+      ax = pA.x;
+      ay = pA.y;
+      bx = pB.x;
+      by = pB.y;
+      mainFlash = flashA = flashB = 0.82;
+      mainFlashCol = droneFlashCol = [224, 255, 252, 255];
+      mainGlow = glowA = glowB = 1.5;
+      levelUpGlow = 0.85;
+      drawLevelUpSparkles(topFx, mainX, mainY - 1.2, 5, 'teal');
+    } else if (frame === 6) {
+      mainY = 18.8;
+      const pA = placeOrbit(rad + Math.PI * 0.65 - 0.2, 0.2);
+      const pB = placeOrbit(rad - Math.PI * 0.65 + 0.2, 0.2);
+      ax = pA.x;
+      ay = pA.y;
+      bx = pB.x;
+      by = pB.y;
+      mainGlow = glowA = glowB = 1.2;
+      levelUpGlow = 0.3;
+      drawLevelUpSparkles(topFx, mainX, mainY - 1.0, 6, 'teal');
+    } else {
+      mainY = 20.5;
+      ax = mainX + baseForm.ax;
+      ay = mainY + baseForm.ay;
+      bx = mainX + baseForm.bx;
+      by = mainY + baseForm.by;
+      mainGlow = glowA = glowB = 1.0;
+    }
+    if (levelUpGlow > 0) {
+      drawLevelUpGlow(bgAura, mainX, mainY - 1.5, levelUpGlow, 'teal');
+    }
+  } else if (state === 'victory') {
+    // Z4P victory: main body & both drones loop around each other in a lively 3D corkscrew victory lap, then snap into crisp formation
+    if (frame <= 4) {
+      const tLap = (frame / 4.0) * Math.PI * 2 + rad;
+      mainX = cx + Math.sin(tLap) * 3.0;
+      mainY = 18.2 + Math.cos(tLap) * 1.65;
+      mainUx = Math.cos(tLap);
+      mainUy = -Math.sin(tLap) * 0.55;
+      mainTiltX = Math.cos(tLap) * 0.6;
+      mainThruster = 1.25;
+      mainGlow = 1.55;
+      mainSpark = 1.35;
+
+      const angA = tLap + 1.85;
+      const angB = tLap + 4.45;
+      ax = cx + Math.sin(angA) * 8.4;
+      ay = 18.0 + Math.cos(angA) * 3.1 - Math.sin(angA * 2) * 1.4;
+      uxA = Math.cos(angA);
+      uyA = -Math.sin(angA) * 0.55;
+      tiltA = Math.cos(angA) * 0.95;
+
+      bx = cx + Math.sin(angB) * 8.4;
+      by = 18.0 + Math.cos(angB) * 3.1 + Math.sin(angB * 2) * 1.4;
+      uxB = Math.cos(angB);
+      uyB = -Math.sin(angB) * 0.55;
+      tiltB = Math.cos(angB) * 0.95;
+
+      thrustA = thrustB = 1.35;
+      tdxA = -uxA * 0.95;
+      tdyA = -uyA * 0.45;
+      tdxB = -uxB * 0.95;
+      tdyB = -uyB * 0.45;
+      glowA = glowB = 1.6;
+      sparkA = sparkB = 1.45;
+    } else {
+      const rankSide = 7.6;
+      const formY = frame === 5 ? 18.6 : frame === 6 ? 19.2 : 19.6;
+      mainX = cx;
+      mainY = formY;
+      ax = mainX + rxVec * rankSide;
+      ay = mainY + ryVec * rankSide * 0.42 - (frame === 5 ? 0.6 : 0);
+      bx = mainX - rxVec * rankSide;
+      by = mainY - ryVec * rankSide * 0.42 - (frame === 5 ? 0.6 : 0);
+      mainUx = ux;
+      mainUy = uy;
+      uxA = uxB = ux;
+      uyA = uyB = uy;
+      mainThruster = frame === 5 ? 1.15 : 0.92;
+      thrustA = thrustB = frame === 5 ? 1.1 : 0.88;
+      mainGlow = glowA = glowB = frame === 5 ? 1.5 : frame === 6 ? 1.35 : 1.15;
+      mainSpark = sparkA = sparkB = frame === 5 ? 1.25 : frame === 6 ? 1.0 : 0.7;
     }
   }
 
@@ -1729,8 +2000,8 @@ export function drawZ4pDirectional(
     y: mainY,
     rx: 5.0,
     ry: 4.45,
-    ux,
-    uy,
+    ux: mainUx,
+    uy: mainUy,
     isMain: true,
     tiltX: mainTiltX,
     thrusterStrength: mainThruster,
@@ -1762,6 +2033,7 @@ export function drawZ4pDirectional(
     sparkSeed: frame * 2.3 + 5,
     sparkStrength: sparkA,
     flashStrength: flashA,
+    flashColor: droneFlashCol,
     alpha: alphaA,
     dead: deadA,
     lensFlare: flareA,
@@ -1785,6 +2057,7 @@ export function drawZ4pDirectional(
     sparkSeed: frame * 2.9 + 9,
     sparkStrength: sparkB,
     flashStrength: flashB,
+    flashColor: droneFlashCol,
     alpha: alphaB,
     dead: deadB,
     lensFlare: flareB,
@@ -1807,6 +2080,7 @@ export function drawZ4pDirectional(
   const out = shadow.toCanvas();
   const ctx = out.getContext('2d');
   if (ctx) {
+    ctx.drawImage(bgAura.toCanvas(), 0, 0);
     if (carryUfoPos && !hideUfo) {
       const ufoBg = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
       const ufoLight = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);

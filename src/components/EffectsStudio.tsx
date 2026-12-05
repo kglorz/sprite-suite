@@ -38,7 +38,6 @@ import {
   CALLOUT_EFFECTS,
   CalloutEffectDef,
   drawAngryCalloutEffect,
-  drawStunnedCalloutEffect,
   drawTauntedCalloutEffect,
   getCalloutAnchor,
   makeCalloutEffectSheet,
@@ -62,7 +61,13 @@ import {
   pixelToHex,
 } from '../engine/hexMath';
 import { extractPaletteColors } from '../engine/pixel';
-import { DirectCanvas, SheetCanvas, downloadCanvasPng } from './SpriteCanvas';
+import { ExportFormat, canvasToPngBlob, canvasToSvgBlob } from '../engine/svgExport';
+import {
+  DirectCanvas,
+  SheetCanvas,
+  downloadCanvasPng,
+  downloadCanvasSvg,
+} from './SpriteCanvas';
 
 const SHOWCASE_HEX_RADIUS = 44;
 const BOARD_W = 540;
@@ -169,22 +174,6 @@ function getWhirlwindHexHitFrame(hex: HexCoord, startDir: Direction8): number {
   return 5;
 }
 
-function canvasToPngBlob(source: HTMLCanvasElement, scale = 1): Promise<Blob | null> {
-  return new Promise((resolve) => {
-    const out = document.createElement('canvas');
-    out.width = source.width * scale;
-    out.height = source.height * scale;
-    const ctx = out.getContext('2d');
-    if (!ctx) {
-      resolve(null);
-      return;
-    }
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(source, 0, 0, out.width, out.height);
-    out.toBlob((blob) => resolve(blob), 'image/png');
-  });
-}
-
 export const EffectsStudio: React.FC = () => {
   const [effectCategory, setEffectCategory] = useState<'board' | 'status' | 'callout'>('board');
   const [selectedEffectId, setSelectedEffectId] = useState<string>(BOARD_EFFECTS[0].id);
@@ -206,6 +195,7 @@ export const EffectsStudio: React.FC = () => {
     return init;
   });
   const [copiedColor, setCopiedColor] = useState<string | null>(null);
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('svg');
   const [packingZip, setPackingZip] = useState(false);
   const [zoneElapsedMs, setZoneElapsedMs] = useState(0);
 
@@ -389,12 +379,9 @@ export const EffectsStudio: React.FC = () => {
     if (isCalloutMode) {
       const isTauntedCallout = calloutEffect.effectKind === 'taunted';
       const isAngryCallout = calloutEffect.effectKind === 'angry';
-      const isStunnedCallout = calloutEffect.effectKind === 'stunned';
       const calloutSprite = isTauntedCallout
         ? drawTauntedCalloutEffect(safeFrame)
-        : isAngryCallout
-        ? drawAngryCalloutEffect(safeFrame)
-        : drawStunnedCalloutEffect(safeFrame);
+        : drawAngryCalloutEffect(safeFrame);
       const anchor = getCalloutAnchor(calloutEffect.effectKind);
 
       // 1. Draw 19-hex tactical showcase grid
@@ -412,29 +399,14 @@ export const EffectsStudio: React.FC = () => {
         ctx.closePath();
 
         if (dist === 0) {
-          ctx.fillStyle = isTauntedCallout
-            ? '#1a2735'
-            : isStunnedCallout
-            ? '#2a2214'
-            : '#2a181c';
+          ctx.fillStyle = isTauntedCallout ? '#1a2735' : '#2a181c';
           ctx.strokeStyle = isTauntedCallout
             ? 'rgba(56, 189, 248, 0.72)'
-            : isStunnedCallout
-            ? 'rgba(250, 204, 21, 0.78)'
             : 'rgba(248, 113, 113, 0.78)';
           ctx.lineWidth = 2;
-        } else if (
-          dist === 1 &&
-          showHexOverlay &&
-          (isTauntedCallout || isStunnedCallout) &&
-          targetOn
-        ) {
-          ctx.fillStyle = isStunnedCallout
-            ? 'rgba(250, 204, 21, 0.14)'
-            : 'rgba(56, 189, 248, 0.14)';
-          ctx.strokeStyle = isStunnedCallout
-            ? 'rgba(253, 224, 71, 0.62)'
-            : 'rgba(125, 211, 252, 0.62)';
+        } else if (dist === 1 && showHexOverlay && isTauntedCallout && targetOn) {
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.62)';
           ctx.lineWidth = 1.6;
         } else {
           ctx.fillStyle = '#151b26';
@@ -460,7 +432,7 @@ export const EffectsStudio: React.FC = () => {
       }
 
       const actors: CalloutActor[] = [];
-      if (showCaster && !isStunnedCallout) {
+      if (showCaster) {
         actors.push({
           key: 'caster',
           x: BOARD_ORIGIN.x,
@@ -496,22 +468,7 @@ export const EffectsStudio: React.FC = () => {
         }
       }
 
-      if (isStunnedCallout && showTargets) {
-        actors.push({
-          key: 'stunned_center',
-          x: BOARD_ORIGIN.x,
-          y: BOARD_ORIGIN.y,
-          unit: unitMap['knight'] ?? BATTLER_UNITS[0],
-          facing: direction,
-          animState: 'hit',
-          animFrame: safeFrame % 2 === 0 ? 2 : 3,
-          isCaster: false,
-          showCallout: true,
-          showRageAura: false,
-        });
-      }
-
-      if (showTargets && (isTauntedCallout || isStunnedCallout)) {
+      if (showTargets && isTauntedCallout) {
         RING_1_HEXES.forEach((h, idx) => {
           const k = hexKey(h);
           if (!activeTargets[k]) return;
@@ -525,8 +482,8 @@ export const EffectsStudio: React.FC = () => {
             y: pt.y,
             unit: targetUnit,
             facing,
-            animState: isStunnedCallout ? 'hit' : 'idle',
-            animFrame: isStunnedCallout ? (safeFrame % 2 === 0 ? 2 : 3) : safeFrame % 8,
+            animState: 'idle',
+            animFrame: safeFrame % 8,
             isCaster: false,
             showCallout: true,
             showRageAura: false,
@@ -570,8 +527,8 @@ export const EffectsStudio: React.FC = () => {
         }
 
         if (actor.showCallout) {
-          const tipX = Math.round(actor.x + (isStunnedCallout ? 0 : 10));
-          const tipY = Math.round(actor.y - (isStunnedCallout ? 29 : 31));
+          const tipX = Math.round(actor.x + 10);
+          const tipY = Math.round(actor.y - 31);
           ctx.drawImage(calloutSprite, tipX - anchor.x, tipY - anchor.y);
         }
       }
@@ -582,16 +539,10 @@ export const EffectsStudio: React.FC = () => {
       ctx.textAlign = 'center';
       const label = isTauntedCallout
         ? 'TAUNTED CALLOUT (!)'
-        : isStunnedCallout
-        ? 'STUNNED CALLOUT (SPINNING STARS)'
         : 'ANGRY PASSIVE CALLOUT (BARBARIAN & RZR)';
       ctx.fillStyle = 'rgba(0,0,0,0.8)';
       ctx.fillText(label, BOARD_ORIGIN.x + 1, 25);
-      ctx.fillStyle = isTauntedCallout
-        ? '#f8fafc'
-        : isStunnedCallout
-        ? '#fde047'
-        : '#fca5a5';
+      ctx.fillStyle = isTauntedCallout ? '#f8fafc' : '#fca5a5';
       ctx.fillText(label, BOARD_ORIGIN.x, 24);
       ctx.restore();
       return;
@@ -600,6 +551,7 @@ export const EffectsStudio: React.FC = () => {
     // Status Effects Interactive Hex Board Showcase
     if (isStatusMode) {
       const isFrozenStatus = statusEffect.effectKind === 'frozen';
+      const isStunnedStatus = statusEffect.effectKind === 'stunned';
       const statusCasterHex = getCasterHexForDirection(direction);
       const statusCasterKey = hexKey(statusCasterHex);
 
@@ -625,9 +577,13 @@ export const EffectsStudio: React.FC = () => {
         } else if (showHexOverlay && targetOn) {
           ctx.fillStyle = isFrozenStatus
             ? 'rgba(56, 189, 248, 0.22)'
+            : isStunnedStatus
+            ? 'rgba(250, 204, 21, 0.16)'
             : 'rgba(59, 130, 246, 0.24)';
           ctx.strokeStyle = isFrozenStatus
             ? 'rgba(186, 230, 253, 0.85)'
+            : isStunnedStatus
+            ? 'rgba(253, 224, 71, 0.78)'
             : 'rgba(147, 197, 253, 0.88)';
           ctx.lineWidth = dist === 0 ? 2 : 1.7;
         } else {
@@ -639,14 +595,14 @@ export const EffectsStudio: React.FC = () => {
         ctx.stroke();
       }
 
-      // 2. Collect caster + encased/paralyzed target actors
+      // 2. Collect caster + encased/paralyzed/stunned target actors
       interface StatusActor {
         key: string;
         x: number;
         y: number;
         unit: UnitDef;
         facing: Direction8;
-        animState: 'idle' | 'super' | 'hit';
+        animState: 'idle' | 'super' | 'hit' | 'attack';
         animFrame: number;
         isCaster: boolean;
         applyStatus: boolean;
@@ -661,8 +617,8 @@ export const EffectsStudio: React.FC = () => {
           y: cPt.y,
           unit: casterUnit,
           facing: getHexFacingDirection(statusCasterHex, { q: 0, r: 0 }, SHOWCASE_HEX_RADIUS),
-          animState: 'super',
-          animFrame: isFrozenStatus ? 7 : 6,
+          animState: isStunnedStatus ? 'attack' : 'super',
+          animFrame: isStunnedStatus ? 5 : isFrozenStatus ? 7 : 6,
           isCaster: true,
           applyStatus: false,
         });
@@ -675,8 +631,8 @@ export const EffectsStudio: React.FC = () => {
           y: BOARD_ORIGIN.y,
           unit: unitMap['knight'] ?? BATTLER_UNITS[0],
           facing: getHexFacingDirection({ q: 0, r: 0 }, statusCasterHex, SHOWCASE_HEX_RADIUS),
-          animState: 'idle',
-          animFrame: 0,
+          animState: isStunnedStatus ? 'hit' : 'idle',
+          animFrame: isStunnedStatus ? (safeFrame % 2 === 0 ? 2 : 3) : 0,
           isCaster: false,
           applyStatus: true,
         });
@@ -694,8 +650,8 @@ export const EffectsStudio: React.FC = () => {
             y: pt.y,
             unit: targetUnit,
             facing,
-            animState: 'idle',
-            animFrame: 0,
+            animState: isStunnedStatus ? 'hit' : 'idle',
+            animFrame: isStunnedStatus ? (safeFrame % 2 === 0 ? 2 : 3) : 0,
             isCaster: false,
             applyStatus: true,
           });
@@ -709,7 +665,11 @@ export const EffectsStudio: React.FC = () => {
 
       for (const actor of actors) {
         const shockJitterX =
-          actor.applyStatus && !isFrozenStatus && safeFrame % 2 === 1 ? (safeFrame % 4 === 1 ? -1 : 1) : 0;
+          actor.applyStatus && !isFrozenStatus && !isStunnedStatus && safeFrame % 2 === 1
+            ? safeFrame % 4 === 1
+              ? -1
+              : 1
+            : 0;
 
         ctx.beginPath();
         ctx.ellipse(actor.x, actor.y + 13, 18, 7, 0, 0, Math.PI * 2);
@@ -717,6 +677,8 @@ export const EffectsStudio: React.FC = () => {
           ? 'rgba(52, 211, 153, 0.30)'
           : isFrozenStatus
           ? 'rgba(56, 189, 248, 0.28)'
+          : isStunnedStatus
+          ? 'rgba(250, 204, 21, 0.25)'
           : 'rgba(59, 130, 246, 0.28)';
         ctx.fill();
 
@@ -740,7 +702,11 @@ export const EffectsStudio: React.FC = () => {
           const by = Math.round(drawY - 5);
           ctx.fillStyle = '#0f172a';
           ctx.fillRect(bx - 1, by - 1, barW + 2, 5);
-          ctx.fillStyle = isFrozenStatus ? '#7dd3fc' : '#67e8f9';
+          ctx.fillStyle = isFrozenStatus
+            ? '#7dd3fc'
+            : isStunnedStatus
+            ? '#fde047'
+            : '#67e8f9';
           ctx.fillRect(bx, by, barW, 3);
         }
       }
@@ -751,10 +717,16 @@ export const EffectsStudio: React.FC = () => {
       ctx.textAlign = 'center';
       const label = isFrozenStatus
         ? 'FROZEN STATUS — TRANSLUCENT ICE ENCASEMENT'
+        : isStunnedStatus
+        ? 'STUNNED STATUS — SPINNING DIZZY STARS'
         : 'PARALYZED STATUS — LIGHTNING RING';
       ctx.fillStyle = 'rgba(0,0,0,0.8)';
       ctx.fillText(label, BOARD_ORIGIN.x + 1, 25);
-      ctx.fillStyle = isFrozenStatus ? '#bae6fd' : '#93c5fd';
+      ctx.fillStyle = isFrozenStatus
+        ? '#bae6fd'
+        : isStunnedStatus
+        ? '#fde047'
+        : '#93c5fd';
       ctx.fillText(label, BOARD_ORIGIN.x, 24);
       ctx.restore();
       return;
@@ -830,8 +802,9 @@ export const EffectsStudio: React.FC = () => {
         }
       } else if (isBeamOrArrowVolley) {
         const dFromCaster = mageHex ? hexDistance(mageHex, h) : 2;
-        const hitFrame = (isThunderSignal ? 5 : 6) + Math.min(2, Math.max(0, dFromCaster - 2));
-        const isSweptNow = safeFrame >= hitFrame && safeFrame <= 9;
+        const releaseBase = isThunderSignal ? 5 : isLightningArrows ? 7 : 6;
+        const hitFrame = releaseBase + Math.min(2, Math.max(0, dFromCaster - 2));
+        const isSweptNow = safeFrame >= hitFrame && safeFrame <= (isLightningArrows ? 10 : 9);
         const hitAge = safeFrame >= hitFrame ? safeFrame - hitFrame : -1;
         hexStatuses.set(k, { isAffected: true, hitFrame, isSweptNow, hitAge });
       } else if (isGlacier) {
@@ -895,7 +868,7 @@ export const EffectsStudio: React.FC = () => {
                 : 'rgba(45, 212, 191, 0.12)';
           } else if (isLightningArrows) {
             ctx.fillStyle =
-              safeFrame >= 6 && safeFrame <= 9
+              safeFrame >= 7 && safeFrame <= 10
                 ? 'rgba(250, 204, 21, 0.28)'
                 : 'rgba(253, 224, 71, 0.10)';
           } else if (isThunderSignal) {
@@ -994,7 +967,7 @@ export const EffectsStudio: React.FC = () => {
             ? 'rgba(59, 130, 246, 0.65)'
             : 'rgba(148, 163, 184, 0.28)'
           : isLightningArrows
-          ? safeFrame >= 5 && safeFrame <= 9
+          ? safeFrame >= 6 && safeFrame <= 10
             ? 'rgba(253, 224, 71, 0.95)'
             : 'rgba(94, 234, 212, 0.48)'
           : isGlacier
@@ -1234,8 +1207,10 @@ export const EffectsStudio: React.FC = () => {
             ? safeFrame >= 5 && safeFrame <= 8
             : isChainLightning
             ? safeFrame <= 3
-            : isBeamOrArrowVolley
+            : isPlasmaBeams
             ? safeFrame >= 7 && safeFrame <= 9
+            : isLightningArrows
+            ? safeFrame >= 8 && safeFrame <= 10
             : isExeCyberSlash
             ? safeFrame >= 7 && safeFrame <= 9
             : isShadowSlash
@@ -1563,7 +1538,11 @@ export const EffectsStudio: React.FC = () => {
       ctx.fillStyle = '#2dd4bf';
       ctx.fillText('PORTAL DIVE...', BOARD_ORIGIN.x, BOARD_ORIGIN.y - 44);
       ctx.restore();
-    } else if (isBeamOrArrowVolley && safeFrame >= 3 && safeFrame <= 5) {
+    } else if (
+      isBeamOrArrowVolley &&
+      safeFrame >= 3 &&
+      safeFrame <= (isLightningArrows ? 6 : 5)
+    ) {
       ctx.save();
       ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
@@ -1581,16 +1560,20 @@ export const EffectsStudio: React.FC = () => {
           ? 5
           : isGlacier || isExeCyberSlash
           ? 4
-          : isShadowSlash || isBeamOrArrowVolley
+          : isLightningArrows
+          ? 7
+          : isShadowSlash || isPlasmaBeams
           ? 6
           : 1) &&
-      safeFrame <= 10
+      safeFrame <= (isLightningArrows ? 11 : 10)
     ) {
       const baseFrame = isThunderSignal
         ? 5
         : isGlacier || isExeCyberSlash
         ? 4
-        : isShadowSlash || isBeamOrArrowVolley
+        : isLightningArrows
+        ? 7
+        : isShadowSlash || isPlasmaBeams
         ? 6
         : 1;
       const lift = (safeFrame - baseFrame) * 1.3;
@@ -1750,19 +1733,27 @@ export const EffectsStudio: React.FC = () => {
     setPackingZip(true);
     try {
       const zip = new JSZip();
-      const folder1x = zip.folder('sheets_1x');
-      const folder4x = zip.folder('sheets_4x');
-      const framesFolder = zip.folder('frames_1x');
+      const isSvg = exportFormat === 'svg';
+      const folderSvg = isSvg ? zip.folder('sheets_svg') : null;
+      const framesSvgFolder = isSvg ? zip.folder('frames_svg') : null;
+      const folder1x = !isSvg ? zip.folder('sheets_1x') : null;
+      const folder4x = !isSvg ? zip.folder('sheets_4x') : null;
+      const framesFolder = !isSvg ? zip.folder('frames_1x') : null;
 
-      const blob1x = await canvasToPngBlob(fullSheet, 1);
-      const blob4x = await canvasToPngBlob(fullSheet, 4);
       const suffix = isBoardMode ? `${direction}_${activeFramesCount}f` : `${activeFramesCount}f`;
 
-      if (blob1x && folder1x) {
-        folder1x.file(`${activeId}_${suffix}_1x.png`, blob1x);
-      }
-      if (blob4x && folder4x) {
-        folder4x.file(`${activeId}_${suffix}_4x.png`, blob4x);
+      if (isSvg && folderSvg) {
+        folderSvg.file(`${activeId}_${suffix}.svg`, canvasToSvgBlob(fullSheet, 1));
+      } else {
+        const blob1x = await canvasToPngBlob(fullSheet, 1);
+        const blob4x = await canvasToPngBlob(fullSheet, 4);
+
+        if (blob1x && folder1x) {
+          folder1x.file(`${activeId}_${suffix}_1x.png`, blob1x);
+        }
+        if (blob4x && folder4x) {
+          folder4x.file(`${activeId}_${suffix}_4x.png`, blob4x);
+        }
       }
 
       for (let f = 0; f < activeFramesCount; f++) {
@@ -1771,22 +1762,30 @@ export const EffectsStudio: React.FC = () => {
           : isStatusMode
           ? statusEffect.drawFn(f)
           : boardEffect.drawFn(f, direction);
-        const frameBlob = await canvasToPngBlob(frameCanvas, 1);
-        if (frameBlob && framesFolder) {
-          framesFolder.file(
-            `${activeId}_${isBoardMode ? `${direction}_f` : 'f'}${String(f + 1).padStart(2, '0')}.png`,
-            frameBlob
-          );
+        const framePrefix = `${activeId}_${isBoardMode ? `${direction}_f` : 'f'}${String(f + 1).padStart(2, '0')}`;
+        if (isSvg && framesSvgFolder) {
+          framesSvgFolder.file(`${framePrefix}.svg`, canvasToSvgBlob(frameCanvas, 1));
+        } else {
+          const frameBlob = await canvasToPngBlob(frameCanvas, 1);
+          if (frameBlob && framesFolder) {
+            framesFolder.file(`${framePrefix}.png`, frameBlob);
+          }
         }
         if (isStatusMode) {
           const layered = statusEffect.drawLayeredFn(f);
-          const bgBlob = await canvasToPngBlob(layered.bg, 1);
-          const fgBlob = await canvasToPngBlob(layered.fg, 1);
-          if (bgBlob && framesFolder) {
-            framesFolder.file(`${activeId}_bg_f${String(f + 1).padStart(2, '0')}.png`, bgBlob);
-          }
-          if (fgBlob && framesFolder) {
-            framesFolder.file(`${activeId}_fg_f${String(f + 1).padStart(2, '0')}.png`, fgBlob);
+          const fNum = String(f + 1).padStart(2, '0');
+          if (isSvg && framesSvgFolder) {
+            framesSvgFolder.file(`${activeId}_bg_f${fNum}.svg`, canvasToSvgBlob(layered.bg, 1));
+            framesSvgFolder.file(`${activeId}_fg_f${fNum}.svg`, canvasToSvgBlob(layered.fg, 1));
+          } else {
+            const bgBlob = await canvasToPngBlob(layered.bg, 1);
+            const fgBlob = await canvasToPngBlob(layered.fg, 1);
+            if (bgBlob && framesFolder) {
+              framesFolder.file(`${activeId}_bg_f${fNum}.png`, bgBlob);
+            }
+            if (fgBlob && framesFolder) {
+              framesFolder.file(`${activeId}_fg_f${fNum}.png`, fgBlob);
+            }
           }
         }
       }
@@ -1797,6 +1796,7 @@ export const EffectsStudio: React.FC = () => {
           isCalloutMode
             ? {
                 effectType: 'callout',
+                format: exportFormat,
                 effectId: calloutEffect.id,
                 name: calloutEffect.name,
                 sourceUnit: calloutEffect.sourceUnitName,
@@ -1809,6 +1809,7 @@ export const EffectsStudio: React.FC = () => {
             : isStatusMode
             ? {
                 effectType: 'status',
+                format: exportFormat,
                 effectId: statusEffect.id,
                 name: statusEffect.name,
                 sourceUnit: statusEffect.sourceUnitName,
@@ -1820,6 +1821,7 @@ export const EffectsStudio: React.FC = () => {
               }
             : {
                 effectType: 'board',
+                format: exportFormat,
                 effectId: boardEffect.id,
                 name: boardEffect.name,
                 sourceUnit: boardEffect.sourceUnitName,
@@ -1839,7 +1841,7 @@ export const EffectsStudio: React.FC = () => {
       const url = URL.createObjectURL(archiveBlob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${activeId}-${effectCategory}-effect.zip`;
+      a.download = `${activeId}-${effectCategory}-effect-${exportFormat}.zip`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1863,10 +1865,10 @@ export const EffectsStudio: React.FC = () => {
           </h1>
           <p className="text-sm text-[#94a3b8]">
             {isCalloutMode
-              ? 'Inspect crisp head-anchored unit callouts triggered by Taunt, Stun, and Barbarian/RZR Passive activation, showcased live on the hex board.'
+              ? 'Inspect crisp head-anchored unit callouts triggered by Taunt and Barbarian/RZR Passive activation, showcased live on the hex board.'
               : isStatusMode
-              ? 'Inspect unit-layered BG/FG status overlays triggered on targets hit by Arcane Mage (Frozen Ice Block) and Z4P (Paralyzed Lightning Ring).'
-              : 'Inspect board-scale pixel art effects triggered by unit skills, showcased live on a tactical hex board with multi-hex impact preview and PNG/ZIP export.'}
+              ? 'Inspect unit-layered BG/FG status overlays triggered on targets affected by Frozen Ice Block, Paralyzed Lightning Ring, and Stunned (Dizzy Stars).'
+              : 'Inspect board-scale pixel art effects triggered by unit skills, showcased live on a tactical hex board with multi-hex impact preview and SVG/PNG ZIP export.'}
           </p>
         </div>
 
@@ -2342,13 +2344,26 @@ export const EffectsStudio: React.FC = () => {
                 </button>
                 <button
                   onClick={() =>
+                    downloadCanvasSvg(
+                      fullSheet,
+                      `${activeId}_${isBoardMode ? `${direction}_` : ''}${activeFramesCount}f.svg`,
+                      1
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>SVG</span>
+                </button>
+                <button
+                  onClick={() =>
                     downloadCanvasPng(
                       fullSheet,
                       `${activeId}_${isBoardMode ? `${direction}_` : ''}${activeFramesCount}f_1x.png`,
                       1
                     )
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#e2e8f0] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#e2e8f0] cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>1× PNG</span>
@@ -2361,7 +2376,7 @@ export const EffectsStudio: React.FC = () => {
                       4
                     )
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#e2e8f0] cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>4× PNG</span>
@@ -2437,12 +2452,12 @@ export const EffectsStudio: React.FC = () => {
                   {isCalloutMode
                     ? calloutEffect.effectKind === 'taunted'
                       ? 'Taunt (!)'
-                      : calloutEffect.effectKind === 'stunned'
-                      ? 'Stun (💫)'
                       : 'Angry (💢)'
                     : isStatusMode
                     ? statusEffect.effectKind === 'frozen'
                       ? 'Frozen Ice'
+                      : statusEffect.effectKind === 'stunned'
+                      ? 'Stunned (💫)'
                       : 'Paralyzed'
                     : boardEffect.damageText}
                 </dd>
@@ -2515,22 +2530,48 @@ export const EffectsStudio: React.FC = () => {
             </div>
 
             {/* Export ZIP */}
-            <button
-              onClick={handleExportEffectZip}
-              disabled={packingZip}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>
-                {packingZip
-                  ? 'Packing Effect ZIP...'
-                  : isCalloutMode
-                  ? 'Export Callout Pack (ZIP)'
-                  : isStatusMode
-                  ? 'Export Status Pack (ZIP)'
-                  : 'Export Effect Pack (ZIP)'}
-              </span>
-            </button>
+            <div className="space-y-2 pt-2 border-t border-[#262e40]">
+              <div className="grid grid-cols-2 gap-1 bg-[#12161f] border border-[#262e40] rounded-lg p-1 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setExportFormat('svg')}
+                  className={`py-1 rounded font-semibold transition-colors cursor-pointer ${
+                    exportFormat === 'svg'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-[#94a3b8] hover:text-white'
+                  }`}
+                >
+                  SVG (Default)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExportFormat('png')}
+                  className={`py-1 rounded font-semibold transition-colors cursor-pointer ${
+                    exportFormat === 'png'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-[#94a3b8] hover:text-white'
+                  }`}
+                >
+                  PNG (1× / 4×)
+                </button>
+              </div>
+              <button
+                onClick={handleExportEffectZip}
+                disabled={packingZip}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>
+                  {packingZip
+                    ? `Packing ${exportFormat.toUpperCase()} ZIP...`
+                    : isCalloutMode
+                    ? `Export Callout Pack (${exportFormat.toUpperCase()} ZIP)`
+                    : isStatusMode
+                    ? `Export Status Pack (${exportFormat.toUpperCase()} ZIP)`
+                    : `Export Effect Pack (${exportFormat.toUpperCase()} ZIP)`}
+                </span>
+              </button>
+            </div>
           </div>
         </aside>
       </div>
@@ -2601,8 +2642,16 @@ const StatusRosterRow: React.FC<{
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold truncate">{effect.name}</span>
-          <span className="text-[11px] font-mono tabular-nums text-sky-400 shrink-0">
-            {effect.effectKind === 'frozen' ? 'ICE' : 'ZAP'}
+          <span
+            className={`text-[11px] font-mono tabular-nums shrink-0 ${
+              effect.effectKind === 'stunned' ? 'text-amber-400' : 'text-sky-400'
+            }`}
+          >
+            {effect.effectKind === 'frozen'
+              ? 'ICE'
+              : effect.effectKind === 'stunned'
+              ? 'STUN'
+              : 'ZAP'}
           </span>
         </div>
         <div className="text-[11px] text-[#64748b] truncate">
@@ -2636,11 +2685,7 @@ const CalloutRosterRow: React.FC<{
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold truncate">{effect.name}</span>
           <span className="text-[11px] font-mono tabular-nums text-rose-400 shrink-0">
-            {effect.effectKind === 'taunted'
-              ? '(!)'
-              : effect.effectKind === 'stunned'
-              ? '(💫)'
-              : '(💢)'}
+            {effect.effectKind === 'taunted' ? '(!)' : '(💢)'}
           </span>
         </div>
         <div className="text-[11px] text-[#64748b] truncate">
