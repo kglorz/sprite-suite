@@ -393,7 +393,7 @@ export const EffectsStudio: React.FC = () => {
           animFrame: isTauntedCallout ? 5 : (safeFrame % 5) + 1,
           isCaster: true,
           showCallout: !isTauntedCallout,
-          showRageAura: !isTauntedCallout,
+          showRageAura: !isTauntedCallout && ((safeFrame % 5) + 1) >= 5,
         });
       }
 
@@ -983,8 +983,8 @@ export const EffectsStudio: React.FC = () => {
       ctx.fillText(actor.dmgText, actor.x + 1, actor.y - 31 - lift);
       ctx.fillStyle = isShadowSlash
         ? actor.hitAge <= 1
-          ? '#fef2f2'
-          : '#e879f9'
+          ? '#c084fc'
+          : '#9333ea'
         : isGlacier
         ? actor.hitAge <= 1
           ? '#e0f2fe'

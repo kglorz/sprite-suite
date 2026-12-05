@@ -30,6 +30,9 @@ const VFX_PAL = {
   barrierRim: [72, 199, 255, 235] as ColorRGBA,
   barrierHi: [214, 244, 255, 240] as ColorRGBA,
   barrierFill: [56, 189, 248, 68] as ColorRGBA,
+  redBarrierRim: [239, 68, 68, 240] as ColorRGBA,
+  redBarrierHi: [254, 202, 202, 245] as ColorRGBA,
+  redBarrierFill: [220, 38, 38, 72] as ColorRGBA,
   surpriseGold: [250, 204, 21, 240] as ColorRGBA,
   swipeCore: [255, 255, 255, 245] as ColorRGBA,
   swipeMid: [186, 230, 253, 210] as ColorRGBA,
@@ -54,6 +57,24 @@ export function drawBlueBarrierBubble(
   target.set(cx + rx * 0.5, cy + ry * 0.45, VFX_PAL.barrierHi);
 }
 
+export function drawRedBarrierBubble(
+  target: DrawTarget,
+  cx: number,
+  cy: number,
+  rx = 12,
+  ry = 13,
+  shimmerTick = 0
+): void {
+  target.ellipse(cx, cy, rx - 1, ry - 1, VFX_PAL.redBarrierFill, true);
+  target.ring(cx, cy, rx, ry, 1.15, VFX_PAL.redBarrierRim, true);
+
+  const pulse = shimmerTick % 2 === 0 ? 0 : 0.8;
+  target.set(cx - rx * 0.55, cy - ry * 0.55 + pulse, VFX_PAL.redBarrierHi);
+  target.set(cx - rx * 0.45, cy - ry * 0.65, VFX_PAL.redBarrierHi);
+  target.set(cx - rx * 0.3, cy - ry * 0.72, VFX_PAL.redBarrierHi);
+  target.set(cx + rx * 0.5, cy + ry * 0.45, VFX_PAL.redBarrierHi);
+}
+
 export function drawBarrierBreakCanvas(w = SPRITE_SIZE, h = SPRITE_SIZE): HTMLCanvasElement {
   const g = new ScaledPixelGrid(w, h);
   const cx = 16;
@@ -70,6 +91,26 @@ export function drawBarrierBreakCanvas(w = SPRITE_SIZE, h = SPRITE_SIZE): HTMLCa
   for (const [x0, y0, x1, y1] of shards) {
     g.line(cx + x0, cy + y0, cx + x1, cy + y1, VFX_PAL.barrierHi);
     g.set(cx + x1, cy + y1, VFX_PAL.barrierRim);
+  }
+  return g.toCanvas();
+}
+
+export function drawRedBarrierBreakCanvas(w = SPRITE_SIZE, h = SPRITE_SIZE): HTMLCanvasElement {
+  const g = new ScaledPixelGrid(w, h);
+  const cx = 16;
+  const cy = 16;
+  const shards = [
+    [-10, -8, -13, -11],
+    [10, -8, 13, -11],
+    [-12, 1, -15, 2],
+    [12, 1, 15, 2],
+    [-8, 9, -11, 12],
+    [8, 9, 11, 12],
+    [0, -12, 0, -15],
+  ];
+  for (const [x0, y0, x1, y1] of shards) {
+    g.line(cx + x0, cy + y0, cx + x1, cy + y1, VFX_PAL.redBarrierHi);
+    g.set(cx + x1, cy + y1, VFX_PAL.redBarrierRim);
   }
   return g.toCanvas();
 }

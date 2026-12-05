@@ -16,9 +16,12 @@ import {
   ANIM_STATE_META,
   AnimState,
   BATTLER_UNITS,
+  UNIT_FACTIONS,
   UnitDef,
   drawBarrierBreakCanvas,
   drawBlueBarrierBubble,
+  drawRedBarrierBreakCanvas,
+  drawRedBarrierBubble,
   getUnitAnimFrameCount,
   make8DirectionSheet,
 } from '../engine/directionalSprites';
@@ -115,10 +118,20 @@ export const DirectionalInspector: React.FC = () => {
       ctx.drawImage(base, 0, 0);
       if (barrierOverlay === 'active') {
         const bGrid = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
-        drawBlueBarrierBubble(bGrid, 16, 16, 12, 13, safeFrame);
+        if (unit.id === 'e403') {
+          drawRedBarrierBubble(bGrid, 16, 16, 12, 13, safeFrame);
+        } else {
+          drawBlueBarrierBubble(bGrid, 16, 16, 12, 13, safeFrame);
+        }
         ctx.drawImage(bGrid.toCanvas(), 0, 0);
       } else if (barrierOverlay === 'break') {
-        ctx.drawImage(drawBarrierBreakCanvas(base.width, base.height), 0, 0);
+        ctx.drawImage(
+          unit.id === 'e403'
+            ? drawRedBarrierBreakCanvas(base.width, base.height)
+            : drawBarrierBreakCanvas(base.width, base.height),
+          0,
+          0
+        );
       }
     }
     return composite;
@@ -182,18 +195,40 @@ export const DirectionalInspector: React.FC = () => {
                 {BATTLER_UNITS.length} {BATTLER_UNITS.length === 1 ? 'unit' : 'units'}
               </span>
             </div>
-            <div className="space-y-1.5">
-              {BATTLER_UNITS.map((u) => (
-                <UnitRosterRow
-                  key={u.id}
-                  unit={u}
-                  active={u.id === unit.id}
-                  onSelect={() => {
-                    setSelectedUnitId(u.id);
-                    setFrame(0);
-                  }}
-                />
-              ))}
+            <div className="space-y-3">
+              {UNIT_FACTIONS.map((faction) => {
+                const groupUnits = BATTLER_UNITS.filter((u) => u.faction === faction.id);
+                if (groupUnits.length === 0) return null;
+                return (
+                  <div key={faction.id} className="space-y-1.5">
+                    <div className="px-2 pt-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">
+                      <span
+                        className={
+                          faction.id === 'Machines' ? 'text-orange-400' : 'text-sky-300'
+                        }
+                      >
+                        {faction.label}
+                      </span>
+                      <span className="font-mono text-[#64748b] tabular-nums">
+                        {groupUnits.length}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {groupUnits.map((u) => (
+                        <UnitRosterRow
+                          key={u.id}
+                          unit={u}
+                          active={u.id === unit.id}
+                          onSelect={() => {
+                            setSelectedUnitId(u.id);
+                            setFrame(0);
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -623,6 +658,23 @@ export const DirectionalInspector: React.FC = () => {
                 {unit.superDesc}
               </p>
             </div>
+
+            {unit.conceptImageUrl && (
+              <div className="space-y-2 pt-2 border-t border-[#262e40] text-xs">
+                <span className="font-semibold text-[#cbd5e1] block">
+                  Design Reference
+                </span>
+                <div className="rounded-xl overflow-hidden bg-[#2b4d6b] border border-[#232a3b] aspect-square flex items-center justify-center p-2">
+                  <img
+                    src={unit.conceptImageUrl}
+                    alt={`${unit.name} reference concept artwork`}
+                    referrerPolicy="no-referrer"
+                    style={{ imageRendering: 'pixelated' }}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+              </div>
+            )}
 
             {/* Design Blueprint Specs */}
             <div className="space-y-2 pt-2 border-t border-[#262e40] text-xs">

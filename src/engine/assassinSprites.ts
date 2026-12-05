@@ -80,6 +80,15 @@ const ASSASSIN_PAL = {
   slashRedTrail: [153, 27, 27, 175] as ColorRGBA,
   slashWhite: [255, 255, 255, 245] as ColorRGBA,
   slashShadowEdge: [126, 34, 206, 215] as ColorRGBA,
+  // Dark purple abstract slash & blade flame wisps
+  slashVoidAbyss: [14, 6, 26, 250] as ColorRGBA,
+  slashDarkPlum: [48, 14, 82, 240] as ColorRGBA,
+  slashDarkViolet: [78, 22, 126, 235] as ColorRGBA,
+  slashDeepAmethyst: [102, 30, 160, 220] as ColorRGBA,
+  slashMidPurple: [126, 34, 206, 205] as ColorRGBA,
+  slashVioletEdge: [147, 51, 234, 185] as ColorRGBA,
+  slashRiftGlint: [180, 120, 240, 210] as ColorRGBA,
+  slashSmoke: [36, 12, 60, 140] as ColorRGBA,
   surpriseGold: [250, 204, 21, 240] as ColorRGBA,
   dustLit: [226, 232, 240, 210] as ColorRGBA,
   dustMid: [148, 163, 184, 170] as ColorRGBA,
@@ -97,6 +106,7 @@ interface AssassinPoseOpts {
   superPhase?: 'dissolve' | 'lunge' | 'slash' | 'recover';
   superFrame?: number;
   blueDaggerGlint?: boolean;
+  flameBlades?: boolean;
   dangling?: boolean;
   oneHandGrab?: boolean;
   dangleSway?: number;
@@ -113,7 +123,8 @@ function drawAssassinDagger(
   dirX: number,
   dirY: number,
   len = 5.4,
-  blueGlint = false
+  blueGlint = false,
+  flameBlades = false
 ) {
   const a = ASSASSIN_PAL;
   const mag = Math.hypot(dirX, dirY) || 1;
@@ -132,8 +143,16 @@ function drawAssassinDagger(
   fg.set(hx + ux * 0.8, hy + uy * 0.8, a.bladeEdge);
   fg.set(hx + ux * 0.8 - px * 0.9, hy + uy * 0.8 - py * 0.9, a.bladeDark);
 
-  const glintEdge = blueGlint ? a.blueGlintEdge : a.daggerRedGlint;
-  const glintCore = blueGlint ? a.blueGlintCore : a.daggerRedSpark;
+  const glintEdge = flameBlades
+    ? a.slashMidPurple
+    : blueGlint
+    ? a.blueGlintEdge
+    : a.daggerRedGlint;
+  const glintCore = flameBlades
+    ? a.slashRiftGlint
+    : blueGlint
+    ? a.blueGlintCore
+    : a.daggerRedSpark;
 
   const steps = Math.max(10, Math.ceil(len * 4));
   for (let i = 1; i <= steps; i++) {
@@ -150,12 +169,90 @@ function drawAssassinDagger(
       fg.set(bx, by, a.bladeEdge);
     }
 
-    // Crisp red (or blue during Vanish) edge glint along the cutting edge
+    // Crisp red (or blue or purple flame) edge glint along the cutting edge
     if (t >= 0.3 && t <= 0.86) {
       fg.set(bx + px * 0.64, by + py * 0.64, t >= 0.5 && t <= 0.72 ? glintCore : glintEdge);
     }
   }
   fg.set(hx + ux * (1.35 + len), hy + uy * (1.35 + len), glintCore);
+}
+
+/**
+ * Renders dark purple flames with licking flickers and curling ethereal wisps
+ * that wreathe only the Assassin's dagger blades during Vanish stealth.
+ */
+function drawDaggerPurpleFlameWisps(
+  bgAura: ScaledPixelGrid | undefined,
+  fx: ScaledPixelGrid | undefined,
+  hx: number,
+  hy: number,
+  dirX: number,
+  dirY: number,
+  len = 5.3,
+  frame = 0,
+  seed = 0
+): void {
+  if (!bgAura && !fx) return;
+  const a = ASSASSIN_PAL;
+  const mag = Math.hypot(dirX, dirY) || 1;
+  const ux = dirX / mag;
+  const uy = dirY / mag;
+  const px = -uy;
+  const py = ux;
+
+  const steps = Math.ceil(len * 3.6);
+  for (let i = 2; i <= steps + 1; i++) {
+    const u = i / steps;
+    const dist = 1.15 + u * len;
+    const bx = hx + ux * dist;
+    const by = hy + uy * dist;
+
+    // Flickering flame tongue dynamics
+    const flick1 = Math.sin(u * 5.4 + frame * 1.7 + seed) * 0.75;
+    const flick2 = Math.cos(u * 4.2 - frame * 1.5 + seed * 2.1) * 0.65;
+    const flameSpan = (0.85 + 0.55 * Math.sin(u * Math.PI)) * (1.05 + 0.35 * flick1);
+
+    for (const side of [-1, 1]) {
+      const tongueOff = side * flameSpan + flick2 * 0.35;
+      const fx0 = bx + px * tongueOff + flick1 * 0.28;
+      const fy0 = by + py * tongueOff - Math.abs(flick1 * 0.45); // natural upward drift
+
+      if (fx) {
+        fx.blend(fx0, fy0, a.slashDeepAmethyst);
+        if ((i + frame + (side > 0 ? 1 : 0)) % 3 === 0) {
+          fx.blend(fx0, fy0 - 0.3, a.slashRiftGlint);
+        }
+      }
+      if (bgAura) {
+        bgAura.blend(fx0 + px * side * 0.55, fy0 - 0.35, a.slashDarkViolet);
+        bgAura.blend(fx0 + px * side * 1.15, fy0 - 0.65, a.slashDarkPlum);
+      }
+    }
+  }
+
+  // Ethereal curling wisps detaching from blade tip & cutting edge
+  const tipX = hx + ux * (len + 1.25);
+  const tipY = hy + uy * (len + 1.25);
+
+  const tipWispCount = 5;
+  for (let w = 1; w <= tipWispCount; w++) {
+    const wt = w / tipWispCount;
+    const curl = Math.sin(frame * 1.1 + w * 0.85 + seed) * (0.45 + wt * 1.15);
+    const wx = tipX + ux * (wt * 2.0) + px * curl;
+    const wy = tipY - wt * 3.2 + uy * (wt * 0.75);
+    const col = wt < 0.4 ? a.slashMidPurple : wt < 0.75 ? a.slashDarkViolet : a.slashSmoke;
+    if (fx) fx.blend(wx, wy, col);
+    if (bgAura && wt > 0.45) {
+      bgAura.blend(wx + (curl > 0 ? 0.45 : -0.45), wy, a.slashDarkPlum);
+    }
+  }
+
+  // Detached floating ember flecks above tip
+  const fleckPhase = (frame + Math.round(seed * 3)) % 8;
+  const fleckY = tipY - 2.6 - (fleckPhase % 4) * 0.55;
+  const fleckX = tipX + Math.sin(frame * 1.25 + seed) * 1.15;
+  if (fx) fx.set(fleckX, fleckY, a.slashRiftGlint);
+  if (bgAura) bgAura.blend(fleckX + 0.45, fleckY + 0.35, a.slashDarkViolet);
 }
 
 /**
@@ -1141,7 +1238,10 @@ function drawStandingAssassin(
   cx: number,
   cy: number,
   opts: AssassinPoseOpts,
-  flipLookX = false
+  flipLookX = false,
+  bgAura?: ScaledPixelGrid,
+  fx?: ScaledPixelGrid,
+  frame = 0
 ) {
   const a = ASSASSIN_PAL;
   const fSign = flipLookX ? -1 : 1;
@@ -1285,8 +1385,22 @@ function drawStandingAssassin(
         daggerPose.vlDx,
         daggerPose.vlDy,
         5.3,
-        Boolean(opts.blueDaggerGlint)
+        Boolean(opts.blueDaggerGlint),
+        Boolean(opts.flameBlades)
       );
+      if (opts.flameBlades) {
+        drawDaggerPurpleFlameWisps(
+          bgAura,
+          fx,
+          daggerPose.vlHx,
+          daggerPose.vlHy,
+          daggerPose.vlDx,
+          daggerPose.vlDy,
+          5.3,
+          frame,
+          0
+        );
+      }
     }
     if (daggerPose.vrBehind) {
       drawAssassinArm(fg, shVrX, shY, daggerPose.vrHx, daggerPose.vrHy, 0.5, true);
@@ -1297,8 +1411,22 @@ function drawStandingAssassin(
         daggerPose.vrDx,
         daggerPose.vrDy,
         5.3,
-        Boolean(opts.blueDaggerGlint)
+        Boolean(opts.blueDaggerGlint),
+        Boolean(opts.flameBlades)
       );
+      if (opts.flameBlades) {
+        drawDaggerPurpleFlameWisps(
+          bgAura,
+          fx,
+          daggerPose.vrHx,
+          daggerPose.vrHy,
+          daggerPose.vrDx,
+          daggerPose.vrDy,
+          5.3,
+          frame,
+          2.7
+        );
+      }
     }
   }
 
@@ -1405,8 +1533,22 @@ function drawStandingAssassin(
         daggerPose.vlDx,
         daggerPose.vlDy,
         5.4,
-        Boolean(opts.blueDaggerGlint)
+        Boolean(opts.blueDaggerGlint),
+        Boolean(opts.flameBlades)
       );
+      if (opts.flameBlades) {
+        drawDaggerPurpleFlameWisps(
+          bgAura,
+          fx,
+          daggerPose.vlHx,
+          daggerPose.vlHy,
+          daggerPose.vlDx,
+          daggerPose.vlDy,
+          5.4,
+          frame,
+          0
+        );
+      }
     }
     if (!daggerPose.vrBehind) {
       const vrShaded = base === 'SE' && !flipLookX;
@@ -1418,8 +1560,22 @@ function drawStandingAssassin(
         daggerPose.vrDx,
         daggerPose.vrDy,
         5.4,
-        Boolean(opts.blueDaggerGlint)
+        Boolean(opts.blueDaggerGlint),
+        Boolean(opts.flameBlades)
       );
+      if (opts.flameBlades) {
+        drawDaggerPurpleFlameWisps(
+          bgAura,
+          fx,
+          daggerPose.vrHx,
+          daggerPose.vrHy,
+          daggerPose.vrDx,
+          daggerPose.vrDy,
+          5.4,
+          frame,
+          2.7
+        );
+      }
     }
   }
 }
@@ -1473,11 +1629,11 @@ function drawNinjaCloudPuff(
     Math.max(8, Math.min(255, Math.round(c[3] * alphaScale * mult))),
   ];
 
-  // Crisp shinobi jutsu "poof" cloud palette: light lavender-slate smoke (airy, not thick/muddy)
-  const rimCol: ColorRGBA = [98, 88, 138, 165];
-  const shadowCol: ColorRGBA = [144, 134, 182, 185];
-  const midCol: ColorRGBA = [202, 196, 228, 200];
-  const hiCol: ColorRGBA = [244, 242, 253, 220];
+  // Crisp black-accented purple ink smoke puffs for Shadow Slash super
+  const rimCol: ColorRGBA = [14, 10, 24, 210];
+  const shadowCol: ColorRGBA = [59, 7, 100, 195];
+  const midCol: ColorRGBA = [126, 34, 206, 205];
+  const hiCol: ColorRGBA = [168, 85, 247, 215];
 
   const r = radius;
   const lobes =
@@ -1566,13 +1722,16 @@ function drawShadowNinjaClouds(
     drawNinjaCloudPuff(layer, px, py, sp.r * sizeScale, alphaScale, sp.variant);
   }
 
-  // Tiny detached ninja puff beads popping outward for an airy shinobi "poof" read
+  // Tiny detached purple & black ink droplets popping outward
   if (intensity >= 0.35) {
-    const beadAlpha = Math.round(165 * Math.min(0.85, intensity));
-    const beadCol: ColorRGBA = [232, 228, 248, beadAlpha];
+    const beadAlpha = Math.round(190 * Math.min(0.88, intensity));
+    const beadCol: ColorRGBA = [147, 51, 234, beadAlpha];
+    const inkRim: ColorRGBA = [12, 8, 20, beadAlpha];
     const spread = 5.8 + expandFrac * 3.4;
-    fx.ellipse(cx - spread, groundY - 2.9 - expandFrac * 1.4, 0.52, 0.52, beadCol, true);
-    fx.ellipse(cx + spread, groundY - 2.7 - expandFrac * 1.3, 0.48, 0.48, beadCol, true);
+    fx.ellipse(cx - spread, groundY - 2.9 - expandFrac * 1.4, 0.62, 0.62, inkRim, true);
+    fx.ellipse(cx - spread, groundY - 2.9 - expandFrac * 1.4, 0.38, 0.38, beadCol, true);
+    fx.ellipse(cx + spread, groundY - 2.7 - expandFrac * 1.3, 0.58, 0.58, inkRim, true);
+    fx.ellipse(cx + spread, groundY - 2.7 - expandFrac * 1.3, 0.35, 0.35, beadCol, true);
   }
 }
 
@@ -1726,7 +1885,7 @@ export function drawAssassinDirectional(
     }
   } else if (state === 'passive') {
     // Vanish: slouched crouched stealth stance, enters a steady semi-transparent invisible state
-    // with a flowing purple aura along all silhouette edges (no blue blade shine)
+    // with dark purple flame wisps wreathing only the twin dagger blades (no body edge aura)
     const slouchedBreathe = [0, 0, -0.15, -0.25, -0.25, -0.15, 0, 0];
     const smoothScarf = [-0.45, -0.25, 0.05, 0.3, 0.4, 0.2, -0.1, -0.35];
     pose.crouch = 1.95;
@@ -1735,6 +1894,7 @@ export function drawAssassinDirectional(
     pose.scarfSway = smoothScarf[frame];
     pose.scarfTrail = 0.45;
     pose.blueDaggerGlint = false;
+    pose.flameBlades = true;
     const alphaPattern = [0.76, 0.60, 0.48, 0.44, 0.44, 0.44, 0.46, 0.50];
     bodyAlphaScale = alphaPattern[frame];
     shadowAlpha = Math.round(84 * (bodyAlphaScale * 0.7 + 0.3));
@@ -1747,6 +1907,7 @@ export function drawAssassinDirectional(
     // Frames 10-11: Clean ninja landing & crouch recovery
     const flipSign = dir === 'W' || dir === 'SW' || dir === 'NW' || dir === 'N' ? -1 : 1;
     pose.superFrame = frame;
+    pose.flameBlades = frame <= 10;
     pose.scarfTrail = 1.05;
     pose.scarfSway = Math.sin(frame * 1.1);
     if (frame === 0) {
@@ -2075,7 +2236,7 @@ export function drawAssassinDirectional(
   const effectiveFlip = effectiveDir === 'SW' || effectiveDir === 'NW';
 
   if (bodyAlphaScale > 0) {
-    drawStandingAssassin(fg, effectiveBase, 16 + dx, BASE_CY + dy, pose, effectiveFlip);
+    drawStandingAssassin(fg, effectiveBase, 16 + dx, BASE_CY + dy, pose, effectiveFlip, bgAura, fx, frame);
     if (Math.abs(bodyRotateDeg) > 0.5) {
       rotatePixelGridNearest(
         fg.grid,
@@ -2103,9 +2264,6 @@ export function drawAssassinDirectional(
           fg.grid.data[(y * fg.grid.w + x) * 4 + 3] = 0;
         }
       }
-    }
-    if (state === 'passive') {
-      applyFlowingPurpleEdgeAura(fg.grid, bgAura.grid, fx.grid, frame, 1.0);
     }
     if (shadowDissolveTint > 0) {
       fg.applyFlash([32, 14, 62, 255], shadowDissolveTint);
@@ -2136,22 +2294,81 @@ export function drawAssassinDirectional(
     }
   }
 
-  if (state === 'passive') {
-    // Soft purple shadow wisps curling at his feet to match the flowing purple edge aura
-    const wispDrift = Math.sin((frame / 8) * Math.PI * 2) * 0.7;
-    bgAura.ellipse(acx - 4.0 + wispDrift, GROUND_Y - 0.9, 2.3, 1.1, a.purpleAuraDeep, true);
-    bgAura.ellipse(acx + 4.0 - wispDrift, GROUND_Y - 0.8, 2.2, 1.0, a.purpleAuraDark, true);
-    fx.ellipse(acx - 3.2 + wispDrift * 0.7, GROUND_Y - 1.3 - (frame % 3) * 0.4, 1.7, 0.8, a.purpleAuraDark, true);
-    fx.ellipse(acx + 3.1 - wispDrift * 0.7, GROUND_Y - 1.1 - ((frame + 1) % 3) * 0.4, 1.6, 0.8, a.purpleAuraMid, true);
-    fx.blend(acx - 4.7 + wispDrift, GROUND_Y - 2.3 - (frame % 3) * 0.6, a.purpleAuraLit);
-    fx.blend(acx + 4.5 - wispDrift, GROUND_Y - 2.0 - ((frame + 2) % 3) * 0.6, a.purpleAuraLit);
-  }
-
   if (state === 'super') {
-    const crimsonSlashPalette = {
-      core: [254, 226, 226, 250] as ColorRGBA,
-      mid: [239, 68, 68, 240] as ColorRGBA,
-      edge: [153, 27, 27, 175] as ColorRGBA,
+    const drawMiniCrescentArc = (
+      cx: number,
+      cy: number,
+      ang: number,
+      radius: number,
+      spanRad: number,
+      maxThick: number,
+      phase: number,
+      curveSign: 1 | -1,
+      seed: number
+    ) => {
+      const ux = Math.cos(ang);
+      const uy = Math.sin(ang);
+      const px = -uy * curveSign;
+      const py = ux * curveSign;
+      const ox = cx - px * radius;
+      const oy = cy - py * radius;
+      const centerTheta = Math.atan2(py, px);
+      const startU =
+        phase < 0.22 ? 0.04 : phase < 0.56 ? (phase - 0.22) * 0.36 : Math.min(0.7, 0.12 + (phase - 0.56) * 1.28);
+      const endU = phase < 0.2 ? 0.48 + phase * 2.1 : 1.0;
+      const steps = 36;
+
+      for (let i = 0; i <= steps; i++) {
+        const rawU = i / steps;
+        if (rawU < startU || rawU > endU) continue;
+        const u = (rawU - startU) / Math.max(0.08, endU - startU);
+        const theta = centerTheta + (rawU - 0.5) * spanRad * curveSign;
+        const rx = Math.cos(theta);
+        const ry = Math.sin(theta);
+
+        const belly = Math.pow(Math.sin(Math.pow(u, 0.72) * Math.PI), 0.85);
+        const tipSharp = u > 0.82 ? Math.max(0.1, 1 - (u - 0.82) / 0.18) : 1;
+        const halfW = (0.18 + maxThick * belly * tipSharp) * (phase > 0.65 ? 0.65 : 1);
+
+        const breakNoise = Math.sin(u * 27.0 + seed * 4.3) * Math.cos(u * 15.0 - phase * 8.0);
+        if ((u < 0.32 || phase > 0.6) && breakNoise > (phase > 0.68 ? -0.05 : 0.44) && u < 0.66) {
+          if (i % 2 === 0) {
+            const sx = ox + rx * (radius + (breakNoise > 0 ? 0.85 : -0.5));
+            const sy = oy + ry * (radius + (breakNoise > 0 ? 0.85 : -0.5));
+            if (sx > 0.6 && sx < 31.4 && sy > 0.6 && sy < 31.4) {
+              fx.blend(sx, sy, breakNoise > 0.42 ? a.slashVoidAbyss : a.slashMidPurple);
+            }
+          }
+          continue;
+        }
+
+        for (let rOff = -halfW * 0.75; rOff <= halfW * 1.1; rOff += 0.28) {
+          const x = ox + rx * (radius + rOff);
+          const y = oy + ry * (radius + rOff);
+          if (x < 0.6 || x > 31.4 || y < 0.6 || y > 31.4) continue;
+          const normR = (rOff + halfW * 0.75) / Math.max(0.28, halfW * 1.85);
+          let col: ColorRGBA;
+          if (normR < 0.18) {
+            col = a.slashVoidAbyss;
+          } else if (normR < 0.42 && u > 0.3 && phase >= 0.18 && phase <= 0.7) {
+            col = normR < 0.3 && u > 0.48 && phase <= 0.56 ? a.purpleSparkCore : a.slashRiftGlint;
+          } else if (normR < 0.7) {
+            col = a.slashMidPurple;
+          } else {
+            col = Math.sin(u * 23.0 + seed) > 0.35 ? a.slashDarkPlum : a.slashVoidAbyss;
+          }
+          fx.blend(x, y, col);
+        }
+
+        if (u > 0.18 && u < 0.78 && phase >= 0.2 && phase <= 0.8 && Math.sin(u * 17.0 + seed * 2.1) > 0.25) {
+          const ribR = radius + halfW * 1.25 + (1 - u) * 0.95;
+          const fxX = ox + rx * ribR;
+          const fxY = oy + ry * ribR;
+          if (fxX > 0.6 && fxX < 31.4 && fxY > 0.6 && fxY < 31.4) {
+            fx.blend(fxX, fxY, i % 2 === 0 ? a.slashVoidAbyss : a.slashVioletEdge);
+          }
+        }
+      }
     };
 
     if (frame <= 4) {
@@ -2164,40 +2381,40 @@ export function drawAssassinDirectional(
         drawNinjaCloudPuff(bgAura, acx + 1.6, GROUND_Y - 1.6, 1.4, 0.52, 1);
       }
     } else if (frame === 5) {
-      // Resurface ninja poof ring + crimson windup sparks
+      // Resurface purple ink poof ring + tight curled crescent initiation
       drawShadowNinjaClouds(bgAura, fx, acx, GROUND_Y, 0.78, frame, 0.75);
       drawNinjaCloudPuff(bgAura, acx - 3.6, GROUND_Y - 3.0, 1.35, 0.54, 1);
       drawNinjaCloudPuff(bgAura, acx + 3.6, GROUND_Y - 2.9, 1.35, 0.54, 0);
-      fx.blend(acx + Math.cos(fwdAngle) * 7.8, acy + Math.sin(fwdAngle) * 4.2, a.slashCrimson);
-      fx.blend(acx + Math.cos(fwdAngle - 0.35) * 6.8, acy + Math.sin(fwdAngle - 0.35) * 3.8, a.slashRedTrail);
+      const ix = acx + Math.cos(fwdAngle) * 7.2;
+      const iy = acy + Math.sin(fwdAngle) * 4.2;
+      drawMiniCrescentArc(ix, iy, fwdAngle + 0.72, 5.2, 1.55, 0.75, 0.12, 1, 1.1);
     } else if (frame === 6) {
-      // Beat 1: Focused diagonal blade flash + light ninja cloud drift (huge X slash rendered by board effect)
+      // Beat 1: Sweeping purple crescent ink slash with razor rim & feathered ribbons + Beat 2 curl wind-up
       drawShadowNinjaClouds(bgAura, fx, acx, GROUND_Y, 0.46, frame, 0.92);
       const ix = acx + Math.cos(fwdAngle) * 7.4;
       const iy = acy + Math.sin(fwdAngle) * 4.4;
-      fx.line(ix - 3.6, iy - 3.4, ix + 3.6, iy + 3.4, a.slashCrimson);
-      fx.line(ix - 2.4, iy - 2.2, ix + 2.4, iy + 2.2, a.slashWhite);
+      drawMiniCrescentArc(ix, iy, fwdAngle + 0.72, 5.6, 1.9, 1.1, 0.35, 1, 1.1);
+      drawMiniCrescentArc(ix, iy, fwdAngle - 0.72, 5.2, 1.55, 0.75, 0.14, -1, 2.7);
     } else if (frame === 7) {
-      // Beat 2: Counter-diagonal blade flash completing the X + airy clouds
+      // Beat 2: Counter-swept purple crescent slash locking into a crescent X with black ink accents
       drawShadowNinjaClouds(bgAura, fx, acx, GROUND_Y, 0.32, frame, 1.05);
-      const ix = acx + Math.cos(fwdAngle) * 7.8;
-      const iy = acy + Math.sin(fwdAngle) * 4.6;
-      fx.line(ix - 3.6, iy + 3.4, ix + 3.6, iy - 3.4, a.slashCrimson);
-      fx.line(ix - 2.4, iy + 2.2, ix + 2.4, iy - 2.2, a.slashWhite);
-      fx.set(ix, iy, a.slashWhite);
+      const ix = acx + Math.cos(fwdAngle) * 7.6;
+      const iy = acy + Math.sin(fwdAngle) * 4.5;
+      drawMiniCrescentArc(ix, iy, fwdAngle + 0.72, 5.7, 1.92, 1.05, 0.52, 1, 1.1);
+      drawMiniCrescentArc(ix, iy, fwdAngle - 0.72, 5.6, 1.92, 1.15, 0.36, -1, 2.7);
     } else if (frame === 8) {
-      // Kick-back separation sparks while X blazes on target hex
+      // Kick-back separation: fragmenting crescent X ink tails & feathered flecks
       drawShadowNinjaClouds(bgAura, fx, acx, GROUND_Y, 0.22, frame, 1.15);
-      const ix = acx + Math.cos(fwdAngle) * 7.0;
-      const iy = acy + Math.sin(fwdAngle) * 4.2;
-      fx.blend(ix - 2.2, iy - 1.8, a.slashShadowEdge);
-      fx.blend(ix + 2.2, iy + 1.8, a.slashCrimson);
+      const ix = acx + Math.cos(fwdAngle) * 7.2;
+      const iy = acy + Math.sin(fwdAngle) * 4.3;
+      drawMiniCrescentArc(ix, iy, fwdAngle + 0.72, 5.8, 1.85, 0.85, 0.72, 1, 1.1);
+      drawMiniCrescentArc(ix, iy, fwdAngle - 0.72, 5.8, 1.85, 0.9, 0.64, -1, 2.7);
     } else if (frame === 9) {
-      // Touchdown crimson slash fade + faint drifting ninja cloud beads
-      const tipX = acx + Math.cos(fwdAngle) * 8.4;
-      const tipY = acy + Math.sin(fwdAngle) * 5.2;
-      fx.blend(tipX, tipY, a.slashCrimson);
-      fx.blend(tipX - Math.cos(fwdAngle) * 1.4, tipY - Math.sin(fwdAngle) * 1.0, a.slashRedTrail);
+      // Touchdown purple & black crescent tip wisps + drifting ink smoke puffs
+      const ix = acx + Math.cos(fwdAngle) * 7.8;
+      const iy = acy + Math.sin(fwdAngle) * 4.8;
+      drawMiniCrescentArc(ix, iy, fwdAngle + 0.72, 5.8, 1.72, 0.55, 0.88, 1, 1.1);
+      drawMiniCrescentArc(ix, iy, fwdAngle - 0.72, 5.8, 1.72, 0.58, 0.84, -1, 2.7);
       drawNinjaCloudPuff(bgAura, acx - 5.2, GROUND_Y - 1.6, 1.15, 0.36, 2);
       drawNinjaCloudPuff(bgAura, acx + 5.2, GROUND_Y - 1.5, 1.15, 0.34, 2);
     } else {
@@ -2357,8 +2574,18 @@ export function getAssassinStealthAuraSprite(
           const d2 = ox * ox + oy * oy;
           if (d2 === 0 || d2 > 10 || d2 >= minDistSq) continue;
           const nIdx = ((y + oy) * w + (x + ox)) * 4;
-          if (srcData[nIdx + 3] > 160) {
-            minDistSq = d2;
+          const na = srcData[nIdx + 3];
+          if (na > 80) {
+            const nr = srcData[nIdx];
+            const ng = srcData[nIdx + 1];
+            const nb = srcData[nIdx + 2];
+            // Only blade pixels (cool silver steel or purple flame edge) emit the purple aura!
+            const isBlade =
+              (nr >= 115 && ng >= 125 && nb >= 138 && Math.abs(nr - ng) <= 28 && nb >= ng - 2) ||
+              (nb >= 150 && nr >= 65 && (nb - ng >= 16 || nr - ng >= 16));
+            if (isBlade) {
+              minDistSq = d2;
+            }
           }
         }
       }
@@ -2366,24 +2593,24 @@ export function getAssassinStealthAuraSprite(
 
       const dist = Math.sqrt(minDistSq);
       const flow =
-        Math.sin(y * 0.24 + phase + Math.sin(x * 0.14 - phase) * 1.4) * 0.55 +
-        Math.cos(x * 0.26 - y * 0.14 + phase) * 0.45;
+        Math.sin((y - tick * 1.4) * 0.32 + phase + Math.sin(x * 0.18 - phase) * 1.3) * 0.55 +
+        Math.cos(x * 0.28 - y * 0.16 + phase) * 0.45;
       const wispGate = flow + (3.2 - dist) * 0.42;
       if (wispGate <= 0.25) continue;
 
       if (dist <= 1.55) {
-        const bright = flow > 0.38;
-        dst[i] = bright ? 192 : 147;
-        dst[i + 1] = bright ? 132 : 51;
-        dst[i + 2] = bright ? 252 : 234;
+        const bright = flow > 0.42;
+        dst[i] = bright ? 147 : 107;
+        dst[i + 1] = bright ? 51 : 33;
+        dst[i + 2] = bright ? 234 : 168;
         dst[i + 3] = Math.round(225 * (0.68 + 0.32 * flow));
       } else if (wispGate > 0.52) {
         const edgeFade = Math.max(0.25, 1 - (dist - 1.5) / 2.0);
         const midCol = wispGate > 0.92;
-        dst[i] = midCol ? 147 : 88;
-        dst[i + 1] = midCol ? 51 : 28;
-        dst[i + 2] = midCol ? 234 : 135;
-        dst[i + 3] = Math.round((midCol ? 190 : 155) * edgeFade);
+        dst[i] = midCol ? 107 : 78;
+        dst[i + 1] = midCol ? 33 : 22;
+        dst[i + 2] = midCol ? 168 : 126;
+        dst[i + 3] = Math.round((midCol ? 185 : 145) * edgeFade);
       }
     }
   }

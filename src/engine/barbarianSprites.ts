@@ -992,96 +992,131 @@ function drawStandingBarbarian(
   const headDrop = drooping ? 2 : grab ? 1 : 0;
   const bx = cx + hangDx + bodySway;
 
-  // 1. FUR-CUFFED BOOTS & LEGS (visible pants aligned cleanly above centered fur cuffs)
+  const isSideProfile = base === 'E' || base === 'W';
+
+  // 1. FUR-CUFFED BOOTS & LEGS (centered on bx with clear stance separation across all 8 directions)
   if (opts.dangling) {
     const legEnd = grab ? 5 : 6;
     if (base === 'S' || base === 'N') {
       const lKick = kickPhase > 0 ? -1 : 0;
       const rKick = kickPhase < 0 ? -1 : 0;
-      fg.rect(bx - 3 + legSwing, cy + 3, 2, Math.max(1.8, legEnd - 3 + lKick), b.pantsMid);
-      fg.rect(bx - 3.5 + legSwing, cy + 4.6 + lKick, 3, 1.4, b.furLit);
-      fg.set(bx - 3 + legSwing, cy + 4.6 + lKick, b.furHi);
-      fg.rect(bx - 3 + legSwing, cy + 6 + lKick, 2, 1, b.bootDark);
+      const lx = bx - 3.8 + legSwing;
+      const rx = bx + 1.8 + legSwing;
+      fg.rect(lx, cy + 3, 2, Math.max(1.8, legEnd - 3 + lKick), b.pantsMid);
+      fg.rect(lx - 0.5, cy + 4.6 + lKick, 3, 1.4, b.furLit);
+      fg.set(lx + 0.5, cy + 4.6 + lKick, b.furHi);
+      fg.rect(lx, cy + 6 + lKick, 2, 1, b.bootDark);
 
-      fg.rect(bx + 2 + legSwing, cy + 3, 2, Math.max(1.8, legEnd - 3 + rKick), b.pantsMid);
-      fg.rect(bx + 1.5 + legSwing, cy + 4.6 + rKick, 3, 1.4, b.furLit);
-      fg.set(bx + 2 + legSwing, cy + 4.6 + rKick, b.furHi);
-      fg.rect(bx + 2 + legSwing, cy + 6 + rKick, 2, 1, b.bootDark);
-    } else if (base === 'W') {
-      fg.rect(bx + legSwing, cy + 3, 2, 2.2, b.pantsDark);
-      fg.rect(bx - 0.5 + legSwing, cy + 4.6, 3, 1.4, b.furMid);
-      fg.rect(bx + legSwing, cy + 6, 2, 1, b.bootDark);
-      fg.rect(bx - 3 + legSwing, cy + 3, 2, 2.2, b.pantsMid);
-      fg.rect(bx - 3.5 + legSwing, cy + 4.6, 3, 1.4, b.furLit);
-      fg.rect(bx - 3 + legSwing, cy + 6, 2, 1, b.bootLit);
-    } else if (base === 'NE' && flipLookX) {
-      fg.rect(bx - 2 + legSwing, cy + 2.6, 2, 2.2, b.pantsDark);
-      fg.rect(bx - 2.5 + legSwing, cy + 4.2, 3, 1.4, b.furMid);
-      fg.rect(bx - 2 + legSwing, cy + 5.6, 2, 1, b.bootDark);
-      fg.rect(bx + 1 + legSwing, cy + 3, 2, 2.2, b.pantsMid);
-      fg.rect(bx + 0.5 + legSwing, cy + 4.6, 3, 1.4, b.furLit);
-      fg.rect(bx + 1 + legSwing, cy + 6, 2, 1, b.bootLit);
+      fg.rect(rx, cy + 3, 2, Math.max(1.8, legEnd - 3 + rKick), b.pantsMid);
+      fg.rect(rx - 0.5, cy + 4.6 + rKick, 3, 1.4, b.furLit);
+      fg.set(rx + 0.5, cy + 4.6 + rKick, b.furHi);
+      fg.rect(rx, cy + 6 + rKick, 2, 1, b.bootDark);
+    } else if (isSideProfile) {
+      const lx = bx - 3.1 + legSwing;
+      const rx = bx + 1.1 + legSwing;
+      const leftFront = base === 'W';
+      const backX = leftFront ? rx : lx;
+      const frontX = leftFront ? lx : rx;
+      fg.rect(backX, cy + 3, 2, 2.2, b.pantsDark);
+      fg.rect(backX - 0.4, cy + 4.6, 2.8, 1.4, b.furMid);
+      fg.rect(backX, cy + 6, 2, 1, b.bootDark);
+
+      fg.rect(frontX, cy + 3, 2, 2.2, b.pantsMid);
+      fg.rect(frontX - 0.4, cy + 4.6, 2.8, 1.4, b.furLit);
+      fg.set(frontX + 0.4, cy + 4.6, b.furHi);
+      fg.rect(frontX, cy + 6, 2, 1, b.bootLit);
     } else {
-      fg.rect(bx - 2 + legSwing, cy + 3, 2, 2.2, b.pantsDark);
-      fg.rect(bx - 2.5 + legSwing, cy + 4.6, 3, 1.4, b.furMid);
-      fg.rect(bx - 2 + legSwing, cy + 6, 2, 1, b.bootDark);
-      fg.rect(bx + 1 + legSwing, cy + 3, 2, 2.2, b.pantsMid);
-      fg.rect(bx + 0.5 + legSwing, cy + 4.6, 3, 1.4, b.furLit);
-      fg.rect(bx + 1 + legSwing, cy + 6, 2, 1, b.bootLit);
+      const lx = bx - 3.35 + legSwing;
+      const rx = bx + 1.35 + legSwing;
+      const farIsLeft = base === 'NE' ? flipLookX : !flipLookX;
+      const farX = farIsLeft ? lx : rx;
+      const nearX = farIsLeft ? rx : lx;
+      const farLift = base === 'NE' ? -0.35 : 0;
+
+      fg.rect(farX, cy + 3 + farLift, 2, 2.2, b.pantsDark);
+      fg.rect(farX - 0.4, cy + 4.6 + farLift, 2.8, 1.4, b.furMid);
+      fg.rect(farX, cy + 6 + farLift, 2, 1, b.bootDark);
+
+      fg.rect(nearX, cy + 3, 2, 2.2, b.pantsMid);
+      fg.rect(nearX - 0.4, cy + 4.6, 2.8, 1.4, b.furLit);
+      fg.set(nearX + 0.4, cy + 4.6, b.furHi);
+      fg.rect(nearX, cy + 6, 2, 1, b.bootLit);
     }
   } else if (opts.squash) {
-    fg.rect(bx - 3.5, cy + 3.2, 2.5, 1.4, b.pantsMid);
-    fg.rect(bx - 4, cy + 4.2, 3, 1.3, b.furLit);
-    fg.rect(bx - 3.5, cy + 5.2, 2.5, 1, b.bootDark);
-    fg.rect(bx + 2, cy + 3.2, 2.5, 1.4, b.pantsMid);
-    fg.rect(bx + 1.5, cy + 4.2, 3, 1.3, b.furLit);
-    fg.rect(bx + 2, cy + 5.2, 2.5, 1, b.bootDark);
+    const legW = 2.1;
+    const lx = isSideProfile ? bx - 3.15 : base === 'S' || base === 'N' ? bx - 3.9 : bx - 3.45;
+    const rx = isSideProfile ? bx + 1.05 : base === 'S' || base === 'N' ? bx + 1.8 : bx + 1.35;
+    const furW = isSideProfile ? 2.7 : 2.9;
+    const furPad = (furW - legW) * 0.5;
+    const leftShaded = (base === 'E') || (base === 'SE' && !flipLookX) || (base === 'NE' && flipLookX);
+    const rightShaded = (base === 'W') || (base === 'SE' && flipLookX) || (base === 'NE' && !flipLookX);
+
+    fg.rect(lx, cy + 4.0, legW, 1.3, leftShaded ? b.pantsDark : b.pantsMid);
+    fg.rect(lx - furPad, cy + 4.7, furW, 1.3, leftShaded ? b.furMid : b.furLit);
+    if (!leftShaded) fg.set(lx + 0.4, cy + 4.7, b.furHi);
+    fg.rect(lx, cy + 5.8, legW, 1.1, b.bootDark);
+
+    fg.rect(rx, cy + 4.0, legW, 1.3, rightShaded ? b.pantsDark : b.pantsMid);
+    fg.rect(rx - furPad, cy + 4.7, furW, 1.3, rightShaded ? b.furMid : b.furLit);
+    if (!rightShaded) fg.set(rx + 0.4, cy + 4.7, b.furHi);
+    fg.rect(rx, cy + 5.8, legW, 1.1, b.bootDark);
   } else if (base === 'S' || base === 'N') {
     const lFootY = cy + 6 + Math.min(0, legL);
     const rFootY = cy + 6 + Math.min(0, legR);
-    fg.rect(bx - 3, cy + 3.0, 2, 2.0, b.pantsMid);
-    fg.rect(bx - 3.5, lFootY - 1.4, 3, 1.4, b.furLit);
-    fg.set(bx - 2.5, lFootY - 1.4, b.furHi);
-    fg.rect(bx - 3, lFootY, 2, 1, b.bootDark);
+    const lx = bx - 3.8;
+    const rx = bx + 1.8;
+    fg.rect(lx, cy + 3.0, 2, Math.max(1.5, lFootY - (cy + 3.0)), b.pantsMid);
+    fg.rect(lx - 0.5, lFootY - 1.4, 3, 1.4, b.furLit);
+    fg.set(lx + 0.5, lFootY - 1.4, b.furHi);
+    fg.rect(lx, lFootY, 2, 1, b.bootDark);
 
-    fg.rect(bx + 2, cy + 3.0, 2, 2.0, b.pantsMid);
-    fg.rect(bx + 1.5, rFootY - 1.4, 3, 1.4, b.furLit);
-    fg.set(bx + 2.5, rFootY - 1.4, b.furHi);
-    fg.rect(bx + 2, rFootY, 2, 1, b.bootDark);
-  } else if (base === 'W') {
-    const lx = bx - 3 + legL;
-    const rx = bx + legR;
-    fg.rect(rx, cy + 3.0, 2, 2.0, b.pantsDark);
-    fg.rect(rx - 0.5, cy + 4.6, 3, 1.4, b.furMid);
-    fg.rect(rx, cy + 6, 2, 1, b.bootDark);
+    fg.rect(rx, cy + 3.0, 2, Math.max(1.5, rFootY - (cy + 3.0)), b.pantsMid);
+    fg.rect(rx - 0.5, rFootY - 1.4, 3, 1.4, b.furLit);
+    fg.set(rx + 0.5, rFootY - 1.4, b.furHi);
+    fg.rect(rx, rFootY, 2, 1, b.bootDark);
+  } else if (isSideProfile) {
+    const lx = bx - 3.1 + legL;
+    const rx = bx + 1.1 + legR;
+    const backX = base === 'W' ? rx : lx;
+    const frontX = base === 'W' ? lx : rx;
 
-    fg.rect(lx, cy + 3.0, 2, 2.0, b.pantsMid);
-    fg.rect(lx - 0.5, cy + 4.6, 3, 1.4, b.furLit);
-    fg.set(lx + 0.5, cy + 4.6, b.furHi);
-    fg.rect(lx, cy + 6, 2, 1, b.bootLit);
+    fg.rect(backX, cy + 3.0, 2, 2.0, b.pantsDark);
+    fg.rect(backX - 0.4, cy + 4.6, 2.8, 1.4, b.furMid);
+    fg.rect(backX, cy + 6, 2, 1, b.bootDark);
+
+    fg.rect(frontX, cy + 3.0, 2, 2.0, b.pantsMid);
+    fg.rect(frontX - 0.4, cy + 4.6, 2.8, 1.4, b.furLit);
+    fg.set(frontX + 0.4, cy + 4.6, b.furHi);
+    fg.rect(frontX, cy + 6, 2, 1, b.bootLit);
   } else if (base === 'NE') {
-    // 45-degree rear-diagonal stance centered under torso/belt: trailing near foot lower/lit, leading far foot higher/shaded
-    const nearX = bx + (flipLookX ? 1 + legR : -2 + legL);
-    const farX = bx + (flipLookX ? -2 + legL : 1 + legR);
+    // 45-degree rear-diagonal stance centered under torso/belt with clean boot spacing
+    const lx = bx - 3.35 + legL;
+    const rx = bx + 1.35 + legR;
+    const nearX = flipLookX ? rx : lx;
+    const farX = flipLookX ? lx : rx;
     fg.rect(farX, cy + 2.6, 2, 2.0, b.pantsDark);
-    fg.rect(farX - 0.5, cy + 4.2, 3, 1.4, b.furMid);
+    fg.rect(farX - 0.4, cy + 4.2, 2.8, 1.4, b.furMid);
     fg.rect(farX, cy + 5.6, 2, 1, b.bootDark);
 
     fg.rect(nearX, cy + 3.0, 2, 2.0, b.pantsMid);
-    fg.rect(nearX - 0.5, cy + 4.6, 3, 1.4, b.furLit);
-    fg.set(nearX + 0.5, cy + 4.6, b.furHi);
+    fg.rect(nearX - 0.4, cy + 4.6, 2.8, 1.4, b.furLit);
+    fg.set(nearX + 0.4, cy + 4.6, b.furHi);
     fg.rect(nearX, cy + 6, 2, 1, b.bootLit);
   } else {
-    const lx = bx - 2 + legL;
-    const rx = bx + 1 + legR;
-    fg.rect(lx, cy + 3.0, 2, 2.0, b.pantsDark);
-    fg.rect(lx - 0.5, cy + 4.6, 3, 1.4, b.furMid);
-    fg.rect(lx, cy + 6, 2, 1, b.bootDark);
+    // SE / SW: centered under hips with clean separation and proper near/far leg shading
+    const lx = bx - 3.35 + legL;
+    const rx = bx + 1.35 + legR;
+    const farX = flipLookX ? rx : lx;
+    const nearX = flipLookX ? lx : rx;
 
-    fg.rect(rx, cy + 3.0, 2, 2.0, b.pantsMid);
-    fg.rect(rx - 0.5, cy + 4.6, 3, 1.4, b.furLit);
-    fg.set(rx + 0.5, cy + 4.6, b.furHi);
-    fg.rect(rx, cy + 6, 2, 1, b.bootLit);
+    fg.rect(farX, cy + 3.0, 2, 2.0, b.pantsDark);
+    fg.rect(farX - 0.4, cy + 4.6, 2.8, 1.4, b.furMid);
+    fg.rect(farX, cy + 6, 2, 1, b.bootDark);
+
+    fg.rect(nearX, cy + 3.0, 2, 2.0, b.pantsMid);
+    fg.rect(nearX - 0.4, cy + 4.6, 2.8, 1.4, b.furLit);
+    fg.set(nearX + 0.4, cy + 4.6, b.furHi);
+    fg.rect(nearX, cy + 6, 2, 1, b.bootLit);
   }
 
   // 2. ARMS & AXE BEHIND TORSO (two-handed grip across N / NE / NW / E / W / SW)
@@ -1300,7 +1335,6 @@ function drawStandingBarbarian(
   }
 
   // 3. BARE MUSCULAR CHEST & SHOULDERS
-  const isSideProfile = base === 'E' || base === 'W';
   const isDiagBack = base === 'NE';
   const torsoW = (isSideProfile ? 3.2 : isDiagBack ? 3.8 : 4.4) + (opts.squash ? 1.0 : 0);
   const torsoH = opts.squash ? 2.2 : opts.stretch ? 3.2 : 2.8;
@@ -1368,7 +1402,7 @@ function drawStandingBarbarian(
 
   // 5. FUR-TRIMMED BROWN BELT WITH ENGRAVED ROUND BRONZE BUCKLE
   const beltY = cy + 1 + squashOffset;
-  const bx0 = isSideProfile ? bx - 3 : bx - 4;
+  const bx0 = isSideProfile ? bx - 3.5 : bx - 4.5;
   const bw = isSideProfile ? 7 : 9;
   fg.rect(bx0, beltY, bw, 1, b.furLit);
   for (let fx = bx0; fx < bx0 + bw; fx += 1.5) {
@@ -2019,18 +2053,15 @@ export function drawBarbarianDirectional(
     }
   }
 
-  // PASSIVE VFX: Inhale coil (0) -> Expanding sonic roar shockwaves + erupting rage flames (1-4) -> Chest pound & simmering rage (5-7)
+  // PASSIVE VFX: Inhale coil (0) -> Expanding sonic roar shockwaves (1-4) -> Chest pound & erupting rage flames AFTER the shout (5-7)
   if (state === 'passive') {
     const cx = 16 + dx;
     const cy = BASE_CY - 2 + dy;
     if (frame === 0) {
-      bgAura.set(cx - 4.8, cy + 7.5, b.rageMid);
-      bgAura.set(cx + 4.8, cy + 7.5, b.rageMid);
       fx.ellipse(cx - 4.2, cy - 5, 1.5, 1.0, b.steamHi, true);
       fx.ellipse(cx + 4.2, cy - 5, 1.5, 1.0, b.steamHi, true);
     } else if (frame >= 1 && frame <= 4) {
-      drawBarbarianRageFlames(bgAura, fx, cx, cy, frame);
-      // Expanding sonic scream shockwave arcs radiating around the roaring head (no cloud callout)
+      // Expanding sonic scream shockwave arcs radiating around the roaring head (no rage fire yet until after shout)
       const roarOriginX = cx + Math.cos(rad) * 2.2;
       const roarOriginY = cy - 6.8 + Math.sin(rad) * 1.4;
       const roarGold: ColorRGBA = [254, 240, 138, 225];

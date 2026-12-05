@@ -16,7 +16,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { DIRECTIONS_8, DIRECTION_MAP, Direction8 } from '../engine/directions';
-import { BATTLER_UNITS, UnitDef } from '../engine/directionalSprites';
+import { BATTLER_UNITS, UNIT_FACTIONS, UnitDef } from '../engine/directionalSprites';
 import {
   BOARD_EFFECT_BLUEPRINT,
   drawAssassinShadowSlashBoardEffect,
@@ -43,6 +43,7 @@ import {
   drawArcherRapidWispSprites,
   drawBarbarianRageFlameSprites,
   drawBlueBarrierBubble,
+  drawRedBarrierBubble,
 } from '../engine/spriteVfx';
 import {
   CALLOUT_TIP_ANCHOR,
@@ -64,6 +65,12 @@ const TOTAL_STEPS = 12;
 const BARRIER_BUBBLE_FRAMES = [0, 1].map((tick) => {
   const g = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
   drawBlueBarrierBubble(g, 16, 16, 12, 12, tick);
+  return g.toCanvas();
+});
+
+const RED_BARRIER_BUBBLE_FRAMES = [0, 1].map((tick) => {
+  const g = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
+  drawRedBarrierBubble(g, 16, 16, 12, 12, tick);
   return g.toCanvas();
 });
 
@@ -159,6 +166,65 @@ function getSkillMeta(
   tier2Passive: boolean,
   tier3Super: boolean
 ): SkillDetailMeta {
+  if (unitId === 'e403') {
+    if (skillKind === 'passive') {
+      return {
+        title: tier2Passive ? 'Provocation II' : 'Provocation',
+        tierLabel: tier2Passive ? 'Tier 2 Upgrade' : 'Tier 1 Base',
+        rangeText: tier2Passive ? '2-Hex Alarm Ring' : '1-Hex Alarm Ring',
+        outputText: tier2Passive ? 'Taunt + 120 Guard (0 Dmg)' : 'Area Taunt (0 Dmg)',
+        durationText: tier2Passive ? '3.5s Taunt' : '2.5s Taunt',
+        damageType: 'Control / Tank (0 Dmg)',
+        description:
+          'Deflects hits with sparks bouncing off its domed quilted shell (frames 1–4), vents pressurized steam from the seams (frame 5), emits a red alarm pulse ring along the ground (frames 6–7) to taunt nearby foes, and snaps back to guard (frame 8).',
+        tierUpgradeTitle: 'Tier 2 Bonus: Wide Alarm Ring & Fortify',
+        tierUpgradeDesc:
+          'Expands the red ground alarm pulse to a 2-hex radius, extends taunt lock, and engages a protective +120 shield pulse while dealing 0 damage.',
+        stepLabels: [
+          'Spark Bounce 1',
+          'Spark Bounce 2',
+          'Spark Bounce 3',
+          'Spark Bounce 4',
+          'Seam Steam!',
+          'Red Alarm Ring!',
+          'Alarm Expand',
+          'Back to Guard',
+          'Taunt Hold',
+          'Wall Guard',
+          'Stand Firm',
+          'Ready Guard',
+        ],
+      };
+    }
+    return {
+      title: tier3Super ? 'Aegis Barrier III' : 'Aegis Barrier',
+      tierLabel: tier3Super ? 'Tier 3 Upgrade' : 'Tier 1 Base',
+      rangeText: tier3Super ? '1-Hex + Adj. Allies' : 'Self + 1-Hex Pulse',
+      outputText: tier3Super ? '520 Team Shield (0 Dmg)' : '320 Self Shield (0 Dmg)',
+      durationText: tier3Super ? 'Barrier + Team Bubble' : '12-Frame Barrier',
+      damageType: 'Barrier / Protect (0 Dmg)',
+      description:
+        'Curls tight into an armored ball, flares its overlapping shell plates slightly as the shell glows bright teal, and holds a shimmering protective barrier over its whole body.',
+      tierUpgradeTitle: 'Tier 3 Bonus: Allied Barrier Bubbles',
+      tierUpgradeDesc:
+        'Extends the Aegis Barrier pulse to adjacent allies, projecting protective energy bubbles across nearby teammates without dealing damage.',
+      stepLabels: [
+        'Tuck Start',
+        'Curl Tight',
+        'Ball Lock',
+        'Plates Flare',
+        'Teal Core Peak',
+        'Emit Field',
+        'Barrier Lock!',
+        'Shimmer Hold',
+        'Ally Bubbles!',
+        'Field Hold',
+        'Plates Settle',
+        'Barrier Ready',
+      ],
+    };
+  }
+
   if (unitId === 'knight') {
     if (skillKind === 'passive') {
       return {
@@ -273,6 +339,65 @@ function getSkillMeta(
         '360° Slam!',
         'Outer Gale',
         'Recover',
+      ],
+    };
+  }
+
+  if (unitId === 'rzr') {
+    if (skillKind === 'passive') {
+      return {
+        title: tier2Passive ? 'Frenzy II' : 'Frenzy',
+        tierLabel: tier2Passive ? 'Tier 2 Upgrade' : 'Tier 1 Base',
+        rangeText: tier2Passive ? 'Front 3-Hex Cleave' : 'Single Melee',
+        outputText: tier2Passive ? '+65% Saw Spd' : '+40% Saw Spd',
+        durationText: '8f Siren + Saw Slash',
+        damageType: 'Mechanical Physical',
+        description:
+          'Activates its red police-alarm dome head to flash and sweep beacons while venting steam and spinning its torso sawblade faster each frame before a rotating saw slash.',
+        tierUpgradeTitle: 'Tier 2 Bonus: Overclocked Cleave & Siren Overdrive',
+        tierUpgradeDesc:
+          'Supercharges torso saw RPM for +65% attack speed and cleaves adjacent flanking foes on every saw slash.',
+        stepLabels: [
+          'Siren Ignite!',
+          'Steam Vent 1',
+          'Sweep Beacon',
+          'Steam Vent 2',
+          'High RPM!',
+          'Alarm Strobe 1',
+          'Alarm Strobe 2',
+          'Siren Overdrive',
+          'Torso Saw Slash!',
+          'Blade Impact',
+          'Overdrive Hold',
+          'Hover Idle',
+        ],
+      };
+    }
+    return {
+      title: tier3Super ? 'Core Split Saw III' : 'Core Split Saw',
+      tierLabel: tier3Super ? 'Tier 3 Upgrade' : 'Tier 1 Base',
+      rangeText: tier3Super ? '2 Rings (18 Hexes)' : 'Ring 1 (6 Hexes)',
+      outputText: tier3Super ? '265 Wide Shred' : '165 AoE Physical',
+      durationText: '12-Frame Split & Spin',
+      damageType: 'Expanding Saw AoE',
+      description:
+        'Separates its upper and lower bodies vertically while the middle torso sawblade expands outward wide and spins rapidly to shred all surrounding hexes.',
+      tierUpgradeTitle: 'Tier 3 Bonus: Dual-Ring Expanded Blade',
+      tierUpgradeDesc:
+        'Expands the spinning saw shockwave across Ring 2 hexes for 265 AoE damage and heavier knockback.',
+      stepLabels: [
+        'Core Charge',
+        'Begin Split',
+        'Bodies Separate',
+        'Saw Expands',
+        'Max Expansion!',
+        'Full Spin',
+        'Spinning Shred!',
+        'Wide Cyclone',
+        'Hold Split',
+        'Retract Saw',
+        'Snap Together',
+        'Hover Ready',
       ],
     };
   }
@@ -547,7 +672,7 @@ export const SkillsStudio: React.FC = () => {
       : { q: 0, r: 0 };
 
     const allyHexes: HexCoord[] = (() => {
-      if (unit.id !== 'knight') return [];
+      if (unit.id !== 'knight' && unit.id !== 'e403') return [];
       const oppRad = (DIRECTION_MAP[getOppositeDir(direction)].degrees * Math.PI) / 180;
       return [...RING_1_HEXES]
         .sort((a, b) => {
@@ -564,7 +689,7 @@ export const SkillsStudio: React.FC = () => {
 
     // Default active enemy hexes depend on skill geometry while still respecting user clicks on activeEnemies
     const defaultEnemyHexes: HexCoord[] = (() => {
-      if (unit.id === 'knight') {
+      if (unit.id === 'knight' || unit.id === 'e403') {
         const front = getRing1HexInDirection(direction);
         const opp = getOppositeDir(direction);
         const candidates = ALL_HEXES.filter(
@@ -583,7 +708,7 @@ export const SkillsStudio: React.FC = () => {
           return Math.abs(normalizeAngleDiff(angle, dirRad)) <= 1.85;
         });
       }
-      if (unit.id === 'barbarian') {
+      if (unit.id === 'barbarian' || unit.id === 'rzr') {
         return ALL_HEXES.filter((h) => {
           if (hexEquals(h, casterOriginHex)) return false;
           if (skillKind === 'super' && tier3Super) return true;
@@ -741,7 +866,7 @@ export const SkillsStudio: React.FC = () => {
       const distFromOrigin = hexDistance(casterOriginHex, h);
       const distFromCenter = hexDistance({ q: 0, r: 0 }, h);
 
-      if (unit.id === 'knight') {
+      if (unit.id === 'knight' || unit.id === 'e403') {
         if (skillKind === 'passive') {
           const maxR = tier2Passive ? 2 : 1;
           const inZone = distFromOrigin > 0 && distFromOrigin <= maxR && !allyKeySet.has(k);
@@ -762,6 +887,32 @@ export const SkillsStudio: React.FC = () => {
             inZone,
             hitNow: pulsingNow || (inZone && (safeStep === 6 || safeStep === 7)),
             hitAge: -1,
+          };
+        }
+      }
+
+      if (unit.id === 'rzr') {
+        if (skillKind === 'passive') {
+          const pt = hexToPixel(h, 1);
+          const ang = Math.atan2(pt.y, pt.x);
+          const isFrontMain = hexEquals(h, getRing1HexInDirection(direction));
+          const isFlank =
+            distFromCenter === 1 && Math.abs(normalizeAngleDiff(ang, dirRad)) <= 1.25;
+          const inZone = tier2Passive ? isFlank : isFrontMain;
+          const hitStep = safeStep === 8 || safeStep === 9;
+          const hitAge = inZone && safeStep >= 8 ? safeStep - 8 : -1;
+          return { inZone, hitNow: inZone && hitStep, hitAge };
+        } else {
+          const inZone = tier3Super
+            ? distFromCenter === 1 || distFromCenter === 2
+            : distFromCenter === 1;
+          if (!inZone) return { inZone: false, hitNow: false, hitAge: -1 };
+          const hitStart = distFromCenter === 2 ? 5 : 4;
+          const hitAge = safeStep >= hitStart ? safeStep - hitStart : -1;
+          return {
+            inZone: true,
+            hitNow: safeStep >= hitStart && safeStep <= hitStart + 4,
+            hitAge,
           };
         }
       }
@@ -917,7 +1068,15 @@ export const SkillsStudio: React.FC = () => {
           strokeCol = st.hitNow
             ? 'rgba(125, 211, 252, 0.9)'
             : 'rgba(56, 189, 248, 0.42)';
-        } else if (unit.id === 'barbarian') {
+        } else if (unit.id === 'e403') {
+          if (skillKind === 'passive') {
+            fillCol = st.hitNow ? 'rgba(239, 68, 68, 0.22)' : 'rgba(239, 68, 68, 0.08)';
+            strokeCol = st.hitNow ? 'rgba(252, 165, 165, 0.9)' : 'rgba(239, 68, 68, 0.42)';
+          } else {
+            fillCol = st.hitNow ? 'rgba(239, 68, 68, 0.24)' : 'rgba(239, 68, 68, 0.09)';
+            strokeCol = st.hitNow ? 'rgba(252, 165, 165, 0.92)' : 'rgba(239, 68, 68, 0.46)';
+          }
+        } else if (unit.id === 'barbarian' || unit.id === 'rzr') {
           fillCol = st.hitNow
             ? tier3Super || tier2Passive
               ? 'rgba(239, 68, 68, 0.28)'
@@ -964,8 +1123,13 @@ export const SkillsStudio: React.FC = () => {
       ctx.strokeStyle = strokeCol;
       ctx.stroke();
 
-      // Outward ring-by-ring hex color pulse for Knight Provocation (taunt) — no circle!
-      if (unit.id === 'knight' && skillKind === 'passive' && safeStep >= 5 && safeStep <= 10) {
+      // Outward ring-by-ring hex color pulse for Knight or E-403 Provocation (taunt)
+      if (
+        (unit.id === 'knight' || unit.id === 'e403') &&
+        skillKind === 'passive' &&
+        safeStep >= 5 &&
+        safeStep <= 10
+      ) {
         const dOrigin = hexDistance(casterOriginHex, h);
         const maxR = tier2Passive ? 2 : 1;
         const waveR = (safeStep - 5) * 0.72;
@@ -978,14 +1142,20 @@ export const SkillsStudio: React.FC = () => {
             idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)
           );
           ctx.closePath();
-          ctx.fillStyle = tier2Passive
-            ? `rgba(251, 191, 36, ${(0.12 + pulse * 0.34).toFixed(2)})`
-            : `rgba(56, 189, 248, ${(0.14 + pulse * 0.36).toFixed(2)})`;
+          ctx.fillStyle =
+            unit.id === 'e403'
+              ? `rgba(239, 68, 68, ${(0.14 + pulse * 0.36).toFixed(2)})`
+              : tier2Passive
+              ? `rgba(251, 191, 36, ${(0.12 + pulse * 0.34).toFixed(2)})`
+              : `rgba(56, 189, 248, ${(0.14 + pulse * 0.36).toFixed(2)})`;
           ctx.fill();
           ctx.lineWidth = 1.8 + pulse * 1.6;
-          ctx.strokeStyle = tier2Passive
-            ? `rgba(253, 224, 71, ${(0.4 + pulse * 0.58).toFixed(2)})`
-            : `rgba(186, 230, 253, ${(0.4 + pulse * 0.58).toFixed(2)})`;
+          ctx.strokeStyle =
+            unit.id === 'e403'
+              ? `rgba(254, 202, 202, ${(0.42 + pulse * 0.56).toFixed(2)})`
+              : tier2Passive
+              ? `rgba(253, 224, 71, ${(0.4 + pulse * 0.58).toFixed(2)})`
+              : `rgba(186, 230, 253, ${(0.4 + pulse * 0.58).toFixed(2)})`;
           ctx.stroke();
 
           // Inner hex ripple expanding cleanly to hex edges
@@ -1000,14 +1170,22 @@ export const SkillsStudio: React.FC = () => {
           );
           ctx.closePath();
           ctx.lineWidth = 1.5;
-          ctx.strokeStyle = `rgba(224, 242, 254, ${(pulse * 0.72).toFixed(2)})`;
+          ctx.strokeStyle =
+            unit.id === 'e403'
+              ? `rgba(248, 113, 113, ${(pulse * 0.78).toFixed(2)})`
+              : `rgba(224, 242, 254, ${(pulse * 0.72).toFixed(2)})`;
           ctx.stroke();
           ctx.restore();
         }
       }
 
-      // Outward ring-by-ring hex color pulse for Knight Aegis Slam (super) — stays 1-hex range even at Tier 3!
-      if (unit.id === 'knight' && skillKind === 'super' && safeStep >= 6 && safeStep <= 10) {
+      // Outward ring-by-ring hex color pulse for Knight Aegis Slam / E-403 Aegis Barrier (super)
+      if (
+        (unit.id === 'knight' || unit.id === 'e403') &&
+        skillKind === 'super' &&
+        safeStep >= 6 &&
+        safeStep <= 10
+      ) {
         const dOrigin = hexDistance(casterOriginHex, h);
         const maxR = 1;
         const waveR = (safeStep - 6) * 0.68 + 0.2;
@@ -1021,11 +1199,16 @@ export const SkillsStudio: React.FC = () => {
             idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)
           );
           ctx.closePath();
-          ctx.fillStyle = `rgba(56, 189, 248, ${(0.16 + pulse * 0.42 + allyBoost).toFixed(2)})`;
+          ctx.fillStyle =
+            unit.id === 'e403'
+              ? `rgba(239, 68, 68, ${(0.16 + pulse * 0.36 + allyBoost).toFixed(2)})`
+              : `rgba(56, 189, 248, ${(0.16 + pulse * 0.42 + allyBoost).toFixed(2)})`;
           ctx.fill();
           ctx.lineWidth = 1.9 + pulse * 1.8;
           ctx.strokeStyle =
-            isAlly && tier3Super
+            unit.id === 'e403'
+              ? `rgba(252, 165, 165, ${(0.5 + pulse * 0.5).toFixed(2)})`
+              : isAlly && tier3Super
               ? `rgba(125, 211, 252, ${(0.55 + pulse * 0.45).toFixed(2)})`
               : `rgba(186, 230, 253, ${(0.45 + pulse * 0.55).toFixed(2)})`;
           ctx.stroke();
@@ -1042,11 +1225,36 @@ export const SkillsStudio: React.FC = () => {
           );
           ctx.closePath();
           ctx.lineWidth = 1.6;
-          ctx.strokeStyle = `rgba(224, 242, 254, ${(pulse * 0.78).toFixed(2)})`;
+          ctx.strokeStyle =
+            unit.id === 'e403'
+              ? `rgba(254, 202, 202, ${(pulse * 0.8).toFixed(2)})`
+              : `rgba(224, 242, 254, ${(pulse * 0.78).toFixed(2)})`;
           ctx.stroke();
           ctx.restore();
         }
       }
+    }
+
+    // 1a-alarm. Expanding red alarm ground pulse ring when E-403 fires Provocation (steps 5..9 / frames 6..7+)
+    if (unit.id === 'e403' && skillKind === 'passive' && safeStep >= 5 && safeStep <= 9) {
+      const kPt = hexToPixel(casterOriginHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+      const prog = (safeStep - 5) / 4;
+      const maxRadius = SHOWCASE_HEX_RADIUS * (tier2Passive ? 2.15 : 1.55);
+      const rx = 28 + prog * maxRadius;
+      const ry = rx * 0.54;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.15, 0.88 - prog * 0.68);
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 4 - prog * 1.6;
+      ctx.beginPath();
+      ctx.ellipse(kPt.x, kPt.y + 10, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#fecaca';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(kPt.x, kPt.y + 10, Math.max(18, rx - 4), Math.max(10, ry - 2), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // 1a-dust. Outward-spreading ground dust particles when Knight activates Taunt (passive) or Aegis Slam (super)
@@ -1086,8 +1294,8 @@ export const SkillsStudio: React.FC = () => {
       ctx.restore();
     }
 
-    // 1b. Draw Provocation aggro tether lines behind actors when Knight taunts
-    if (unit.id === 'knight' && skillKind === 'passive' && safeStep >= 6) {
+    // 1b. Draw Provocation aggro tether lines behind actors when Knight or E-403 taunts
+    if ((unit.id === 'knight' || unit.id === 'e403') && skillKind === 'passive' && safeStep >= 6) {
       const kPt = hexToPixel(casterOriginHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
       for (const eh of enemyHexes) {
         const st = getHexEffectState(eh);
@@ -1095,9 +1303,12 @@ export const SkillsStudio: React.FC = () => {
         const ePt = hexToPixel(eh, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
         ctx.save();
         ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = tier2Passive
-          ? 'rgba(251, 191, 36, 0.55)'
-          : 'rgba(56, 189, 248, 0.48)';
+        ctx.strokeStyle =
+          unit.id === 'e403'
+            ? 'rgba(248, 113, 113, 0.58)'
+            : tier2Passive
+            ? 'rgba(251, 191, 36, 0.55)'
+            : 'rgba(56, 189, 248, 0.48)';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(ePt.x, ePt.y - 4);
@@ -1194,7 +1405,7 @@ export const SkillsStudio: React.FC = () => {
 
     let casterFacing: Direction8 = direction;
 
-    if (unit.id === 'knight') {
+    if (unit.id === 'knight' || unit.id === 'e403') {
       if (skillKind === 'passive') {
         casterAnimState = safeStep <= 7 ? 'passive' : 'idle';
         casterAnimFrame = safeStep <= 7 ? safeStep : safeStep % 8;
@@ -1210,6 +1421,19 @@ export const SkillsStudio: React.FC = () => {
         } else {
           casterAnimState = 'attack';
           casterAnimFrame = Math.min(7, safeStep - 4);
+        }
+      } else {
+        casterAnimState = 'super';
+        casterAnimFrame = safeStep;
+      }
+    } else if (unit.id === 'rzr') {
+      if (skillKind === 'passive') {
+        if (safeStep <= 7) {
+          casterAnimState = 'passive';
+          casterAnimFrame = safeStep;
+        } else {
+          casterAnimState = 'attack';
+          casterAnimFrame = Math.min(7, safeStep - 5);
         }
       } else {
         casterAnimState = 'super';
@@ -1269,12 +1493,13 @@ export const SkillsStudio: React.FC = () => {
       hitAge: -1,
       dmgText: '',
       showShieldBubble:
-        unit.id === 'knight' &&
-        ((skillKind === 'super' && safeStep >= 7) ||
-          (skillKind === 'passive' && tier2Passive && safeStep >= 6)),
-      showRageAura: unit.id === 'barbarian' && skillKind === 'passive' && safeStep >= 1,
+        (unit.id === 'knight' &&
+          ((skillKind === 'super' && safeStep >= 7) ||
+            (skillKind === 'passive' && tier2Passive && safeStep >= 6))) ||
+        (unit.id === 'e403' && skillKind === 'passive' && tier2Passive && safeStep >= 6),
+      showRageAura: unit.id === 'barbarian' && skillKind === 'passive' && safeStep >= 5,
       calloutKind:
-        unit.id === 'barbarian' && skillKind === 'passive' && safeStep >= 1 && safeStep <= 5
+        unit.id === 'barbarian' && skillKind === 'passive' && safeStep >= 1 && safeStep <= 4
           ? 'angry'
           : undefined,
       archerStacks:
@@ -1312,12 +1537,12 @@ export const SkillsStudio: React.FC = () => {
       });
     }
 
-    // Allied units for Knight showcase (shows adjacent allies behind vanguard & Tier 3 Team Bubbles after outward ground pulse)
+    // Allied units for Knight / E-403 showcase (shows adjacent allies behind vanguard & Tier 3 Team Bubbles)
     const allyRoster: Array<UnitDef['id']> = ['archer', 'mage', 'assassin'];
     allyHexes.forEach((aHex, idx) => {
       const aPt = hexToPixel(aHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
       const allyGainedBubble =
-        unit.id === 'knight' &&
+        (unit.id === 'knight' || unit.id === 'e403') &&
         skillKind === 'super' &&
         tier3Super &&
         safeStep >= 8;
@@ -1345,7 +1570,7 @@ export const SkillsStudio: React.FC = () => {
       const isHitAnim = st.hitAge >= 0 && st.hitAge <= 4;
       let joltX = 0;
       let joltY = 0;
-      if (st.hitAge >= 0 && st.hitAge <= 2 && unit.id !== 'knight') {
+      if (st.hitAge >= 0 && st.hitAge <= 2 && unit.id !== 'knight' && unit.id !== 'e403') {
         const push =
           (3 - st.hitAge) *
           (unit.id === 'assassin' && skillKind === 'super' ? 2.6 : 1.45);
@@ -1358,10 +1583,10 @@ export const SkillsStudio: React.FC = () => {
 
       const enemyFacing = getHexFacingDirection(eh, casterOriginHex, SHOWCASE_HEX_RADIUS);
       const dmgText = (() => {
-        if (unit.id === 'knight') {
+        if (unit.id === 'knight' || unit.id === 'e403') {
           return '';
         }
-        if (unit.id === 'barbarian') {
+        if (unit.id === 'barbarian' || unit.id === 'rzr') {
           return skillKind === 'passive'
             ? tier2Passive
               ? '-128'
@@ -1398,7 +1623,9 @@ export const SkillsStudio: React.FC = () => {
       })();
 
       const showTauntedCallout =
-        unit.id === 'knight' && skillKind === 'passive' && st.badge === 'TAUNTED';
+        (unit.id === 'knight' || unit.id === 'e403') &&
+        skillKind === 'passive' &&
+        st.badge === 'TAUNTED';
       actors.push({
         key: hexKey(eh),
         x: pt.x + joltX,
@@ -1458,12 +1685,13 @@ export const SkillsStudio: React.FC = () => {
       if (rageSprites) ctx.drawImage(rageSprites.fg, drawX, drawY, dw, dh);
       if (archerWisps) ctx.drawImage(archerWisps.fg, drawX, drawY, dw, dh);
 
-      // Knight Barrier Bubble (exact same blue bubble shield on Knight & Tier 3 adjacent allies)
+      // Barrier Bubble (Red for E-403, Blue for Knight & Tier 3 adjacent allies)
       if (
         actor.showShieldBubble &&
         !(actor.role === 'caster' && actor.animState === 'super' && actor.animFrame >= 7)
       ) {
-        const bubble = BARRIER_BUBBLE_FRAMES[safeStep % BARRIER_BUBBLE_FRAMES.length];
+        const frames = unit.id === 'e403' ? RED_BARRIER_BUBBLE_FRAMES : BARRIER_BUBBLE_FRAMES;
+        const bubble = frames[safeStep % frames.length];
         ctx.drawImage(bubble, drawX, drawY, dw, dh);
       }
 
@@ -1508,7 +1736,9 @@ export const SkillsStudio: React.FC = () => {
         ctx.fillText(actor.badge, actor.x + 1, drawY - 9);
         ctx.fillStyle =
           actor.badge === 'TAUNTED' || actor.badge === 'BUBBLED'
-            ? '#38bdf8'
+            ? unit.id === 'e403'
+              ? '#f87171'
+              : '#38bdf8'
             : actor.badge === 'STUNNED'
             ? '#fbbf24'
             : actor.badge === 'FROZEN'
@@ -1568,6 +1798,45 @@ export const SkillsStudio: React.FC = () => {
           ctx.stroke();
           ctx.restore();
         }
+      }
+    }
+
+    // RZR Frenzy saw sweep and Core Split Saw ground shockwave
+    if (unit.id === 'rzr') {
+      if (skillKind === 'passive') {
+        if (safeStep === 8 || safeStep === 9) {
+          ctx.save();
+          ctx.strokeStyle = '#2dd4bf';
+          ctx.lineWidth = 4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(casterPt.x, casterPt.y - 4, 46, dirRad - 1.12, dirRad + 1.12);
+          ctx.stroke();
+          ctx.strokeStyle = '#e0fffe';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(casterPt.x, casterPt.y - 4, 49, dirRad - 0.9, dirRad + 0.9);
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (safeStep >= 3 && safeStep <= 9) {
+        const prog = (safeStep - 3) / 6;
+        const maxRx = SHOWCASE_HEX_RADIUS * (tier3Super ? 2.2 : 1.45);
+        const rx = 28 + prog * maxRx;
+        const ry = rx * 0.48;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.22, 0.92 - prog * 0.65);
+        ctx.strokeStyle = '#2dd4bf';
+        ctx.lineWidth = 4.2 - prog * 1.6;
+        ctx.beginPath();
+        ctx.ellipse(casterPt.x, casterPt.y + 4, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#e0fffe';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(casterPt.x, casterPt.y + 4, Math.max(18, rx - 5), Math.max(9, ry - 3), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -1710,6 +1979,34 @@ export const SkillsStudio: React.FC = () => {
       if (inFrozenZonePhase) {
         const rem = ((zoneDurationMs - zoneElapsedMs) / 1000).toFixed(1);
         return { text: `FROZEN ZONE · ${rem}s`, color: '#7dd3fc' };
+      }
+      if (unit.id === 'e403') {
+        if (skillKind === 'passive' && safeStep >= 5 && safeStep <= 9) {
+          return {
+            text: tier2Passive ? 'PROVOCATION II (ALARM)!' : 'PROVOCATION ALARM!',
+            color: '#f87171',
+          };
+        }
+        if (skillKind === 'super' && safeStep >= 6 && safeStep <= 10) {
+          return {
+            text: tier3Super ? 'AEGIS BARRIER III!' : 'AEGIS BARRIER!',
+            color: '#f87171',
+          };
+        }
+      }
+      if (unit.id === 'rzr') {
+        if (skillKind === 'passive' && safeStep >= 1 && safeStep <= 9) {
+          return {
+            text: tier2Passive ? 'FRENZY II (OVERDRIVE)!' : 'FRENZY OVERDRIVE!',
+            color: '#f87171',
+          };
+        }
+        if (skillKind === 'super' && safeStep >= 3 && safeStep <= 9) {
+          return {
+            text: tier3Super ? 'CORE SPLIT SAW III!' : 'CORE SPLIT SAW!',
+            color: '#2dd4bf',
+          };
+        }
       }
       if (unit.id === 'knight') {
         if (skillKind === 'passive' && safeStep >= 5 && safeStep <= 9) {
@@ -1909,18 +2206,40 @@ export const SkillsStudio: React.FC = () => {
                 {BATTLER_UNITS.length} units
               </span>
             </div>
-            <div className="space-y-1.5">
-              {BATTLER_UNITS.map((u) => (
-                <UnitSkillRow
-                  key={u.id}
-                  unit={u}
-                  active={u.id === unit.id}
-                  onSelect={() => {
-                    setSelectedUnitId(u.id);
-                    resetPlayback();
-                  }}
-                />
-              ))}
+            <div className="space-y-3">
+              {UNIT_FACTIONS.map((faction) => {
+                const groupUnits = BATTLER_UNITS.filter((u) => u.faction === faction.id);
+                if (groupUnits.length === 0) return null;
+                return (
+                  <div key={faction.id} className="space-y-1.5">
+                    <div className="px-2 pt-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">
+                      <span
+                        className={
+                          faction.id === 'Machines' ? 'text-orange-400' : 'text-sky-300'
+                        }
+                      >
+                        {faction.label}
+                      </span>
+                      <span className="font-mono text-[#64748b] tabular-nums">
+                        {groupUnits.length}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {groupUnits.map((u) => (
+                        <UnitSkillRow
+                          key={u.id}
+                          unit={u}
+                          active={u.id === unit.id}
+                          onSelect={() => {
+                            setSelectedUnitId(u.id);
+                            resetPlayback();
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 

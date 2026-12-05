@@ -20,6 +20,8 @@ import {
   drawBlueBarrierBubble,
   drawHeaterShieldAuraShape,
   drawMeleeSwipeArc,
+  drawRedBarrierBreakCanvas,
+  drawRedBarrierBubble,
   drawShieldAuraSprite,
   isShieldAuraBehind,
   mirrorCanvasX,
@@ -28,14 +30,20 @@ import { drawBarbarianDirectional } from './barbarianSprites';
 import { drawAssassinDirectional } from './assassinSprites';
 import { drawArcherDirectional } from './archerSprites';
 import { drawMageDirectional } from './mageSprites';
+import { drawE403Directional } from './e403Sprites';
+import { drawRzrDirectional } from './rzrSprites';
 
 export {
   drawArcherDirectional,
   drawAssassinDirectional,
   drawBarbarianDirectional,
+  drawE403Directional,
   drawMageDirectional,
+  drawRzrDirectional,
   drawBarrierBreakCanvas,
   drawBlueBarrierBubble,
+  drawRedBarrierBreakCanvas,
+  drawRedBarrierBubble,
   drawHeaterShieldAuraShape,
   drawMeleeSwipeArc,
   drawShieldAuraSprite,
@@ -217,10 +225,31 @@ export const ANIM_STATE_META: {
   },
 ];
 
+export type UnitFaction = 'Humanity' | 'Machines';
+
+export const UNIT_FACTIONS: {
+  id: UnitFaction;
+  label: string;
+  subtitle: string;
+}[] = [
+  {
+    id: 'Humanity',
+    label: 'Humanity',
+    subtitle: 'Kingdom & arcane heroes wielding forged weapons and magic.',
+  },
+  {
+    id: 'Machines',
+    label: 'Machines',
+    subtitle: 'Dark slate-teal armored biomimetic machines with glowing teal seams and integrated systems.',
+  },
+];
+
 export interface UnitDef {
   id: string;
   name: string;
   title: string;
+  faction: UnitFaction;
+  conceptImageUrl?: string;
   role: 'Vanguard' | 'Tank' | 'Bruiser' | 'Assassin' | 'Ranger' | 'Mage' | 'AoE Controller';
   traits: string[];
   cost: number;
@@ -1817,6 +1846,7 @@ export const BATTLER_UNITS: UnitDef[] = [
     id: 'knight',
     name: 'Royal Knight',
     title: 'Chibi Plumed Armet · Buckler Vanguard',
+    faction: 'Humanity',
     role: 'Vanguard',
     traits: ['Kingdom', 'Guardian'],
     cost: 2,
@@ -1877,6 +1907,7 @@ export const BATTLER_UNITS: UnitDef[] = [
     id: 'barbarian',
     name: 'Wolf Barbarian',
     title: 'Wolf-Head Hood · Greataxe Berserker',
+    faction: 'Humanity',
     role: 'Bruiser',
     traits: ['Wild', 'Berserker'],
     cost: 3,
@@ -1927,6 +1958,7 @@ export const BATTLER_UNITS: UnitDef[] = [
     id: 'assassin',
     name: 'Shadow Assassin',
     title: 'Crimson-Masked Hood · Dual Dagger Rogue',
+    faction: 'Humanity',
     role: 'Assassin',
     traits: ['Shadow', 'Rogue'],
     cost: 3,
@@ -1997,6 +2029,7 @@ export const BATTLER_UNITS: UnitDef[] = [
     id: 'archer',
     name: 'Elven Archer',
     title: 'Leaf-Crowned Elf · Sustained Line DPS',
+    faction: 'Humanity',
     role: 'Ranger',
     traits: ['Sylvan', 'Marksman'],
     cost: 3,
@@ -2067,6 +2100,7 @@ export const BATTLER_UNITS: UnitDef[] = [
     id: 'mage',
     name: 'Arcane Mage',
     title: 'Witch-Hatted Sorceress · AoE Controller',
+    faction: 'Humanity',
     role: 'AoE Controller',
     traits: ['Arcane', 'Controller'],
     cost: 3,
@@ -2132,6 +2166,150 @@ export const BATTLER_UNITS: UnitDef[] = [
       'Grounded default stance & movement; levitates mid-air during Glacial Nova until landing',
     ],
     drawFn: drawMageDirectional,
+  },
+  {
+    id: 'e403',
+    name: 'E-403',
+    title: 'Armored Pill-Bug · Shellframe Vanguard',
+    faction: 'Machines',
+    conceptImageUrl: '/assets/aistudio/image_47ffdfb0.png',
+    role: 'Vanguard',
+    traits: ['Machines', 'Juggernaut'],
+    cost: 2,
+    cellW: SPRITE_SIZE,
+    cellH: SPRITE_SIZE,
+    framesPerAnim: 8,
+    animFrameCounts: { super: 12 },
+    maxHp: 880,
+    maxMana: 60,
+    attackDmg: 64,
+    attackSpeed: 0.85,
+    attackRange: 1,
+    armor: 46,
+    attackName: 'Shell Body Bump',
+    attackDesc:
+      'Rocks back onto its stubby rear legs, rams its whole domed pill-bug shell forward into the opponent, and rocks back into guard.',
+    attackFrameLabels: [
+      'Rock Back 1',
+      'Rock Back 2',
+      'Surge Forward',
+      'Shell Ram!',
+      'Impact Crush',
+      'Rock Recoil',
+      'Rebound',
+      'Planted Guard',
+    ],
+    passiveName: 'Provocation',
+    passiveDesc:
+      'Absorbs hits with sparks bouncing off its domed shell (frames 1–4), vents steam from the plate seams (frame 5), emits a red alarm pulse ring along the ground (frames 6–7), and returns to guard (frame 8).',
+    passiveFrameLabels: [
+      'Spark Bounce 1',
+      'Spark Bounce 2',
+      'Spark Bounce 3',
+      'Spark Bounce 4',
+      'Seam Steam',
+      'Red Alarm Ring',
+      'Pulse Expand',
+      'Back to Guard',
+    ],
+    frontalReductionPct: 0,
+    superName: 'Aegis Barrier',
+    superDesc:
+      'Curls tight into an armored ball, flares its overlapping plates slightly open as the shell glows bright teal, and holds a shimmering protective barrier over its whole body.',
+    superFrameLabels: [
+      'Tuck Start',
+      'Curl Tight',
+      'Ball Lock',
+      'Plates Flare',
+      'Teal Core Peak',
+      'Emit Field',
+      'Barrier Lock',
+      'Shimmer Hold',
+      'Barrier Pulse',
+      'Field Hold',
+      'Plates Settle',
+      'Barrier Ready',
+    ],
+    designSpecs: [
+      'Wide, low, chunky pill-bug / armadillo machine whose overlapping quilted shell IS the shield',
+      'Dark slate-teal armored plates with bright glowing teal lines pulsing in every overlapping seam',
+      'Tiny head with one wide glowing teal visor slit tucked low under the front rim of the shell',
+      'Stubby thick legs tucked cleanly underneath — no separate shield and no held weapon',
+      'Heavy thud hop with shell-plate jiggle and dust puffs on landing',
+    ],
+    drawFn: drawE403Directional,
+  },
+  {
+    id: 'rzr',
+    name: 'RZR',
+    title: 'Floating Saw-Core · Alarm Droid',
+    faction: 'Machines',
+    conceptImageUrl: '/assets/aistudio/image_47ffdfb0.png',
+    role: 'Bruiser',
+    traits: ['Machines', 'Sawframe'],
+    cost: 3,
+    cellW: SPRITE_SIZE,
+    cellH: SPRITE_SIZE,
+    framesPerAnim: 8,
+    animFrameCounts: { super: 12 },
+    maxHp: 920,
+    maxMana: 50,
+    attackDmg: 84,
+    attackSpeed: 0.92,
+    attackRange: 1,
+    armor: 30,
+    attackName: 'Torso Saw Slash',
+    attackDesc:
+      'Spins up the horizontal circular sawblade inside its middle torso and darts forward to cleave foes with a glowing teal saw arc.',
+    attackFrameLabels: [
+      'Pull Back',
+      'Rev Sawblade',
+      'Surge Forward',
+      'Torso Saw Slash!',
+      'Blade Cleave',
+      'Follow-Through',
+      'Recoil Hover',
+      'Hover Ready',
+    ],
+    passiveName: 'Frenzy',
+    passiveDesc:
+      'Activates its red police-alarm head to glow and sweep beacons while venting steam and accelerating its torso sawblade to peak RPM.',
+    passiveFrameLabels: [
+      'Siren Ignite!',
+      'Steam Vent 1',
+      'Sweep Beacon',
+      'Steam Burst',
+      'High RPM!',
+      'Alarm Strobe 1',
+      'Alarm Strobe 2',
+      'Siren Overdrive',
+    ],
+    frontalReductionPct: 0,
+    superName: 'Core Split Saw',
+    superDesc:
+      'Separates its upper and lower hemispheres vertically while the middle torso sawblade expands wide outwards and spins rapidly to shred surrounding enemies.',
+    superFrameLabels: [
+      'Core Charge',
+      'Begin Split',
+      'Hemispheres Split',
+      'Saw Expands',
+      'Max Expansion!',
+      'Full Spin',
+      'Spinning Shred!',
+      'Wide Cyclone',
+      'Hold Split',
+      'Retract Saw',
+      'Snap Together',
+      'Hover Ready',
+    ],
+    designSpecs: [
+      'Pure floating sphere droid in dark slate-teal armor hovering on a bright teal plasma thruster plume',
+      'Red police-alarm beacon mounted on the top pole—dormant dark ruby normally, glowing and sweeping siren beams ONLY when Frenzy is active',
+      'Horizontal circular sawblade seated inside its middle equator that stays idle at rest and spins up during attacks',
+      'Super splits the upper and lower hemispheres apart vertically while expanding the central sawblade wide outward at peak RPM',
+      'Thruster-boosted hover surge during movement hops with clean spherical silhouette',
+    ],
+    drawFn: drawRzrDirectional,
   },
 ];
 

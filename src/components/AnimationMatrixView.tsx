@@ -4,6 +4,7 @@ import { DIRECTIONS_8, Direction8 } from '../engine/directions';
 import {
   ANIM_STATE_META,
   BATTLER_UNITS,
+  UNIT_FACTIONS,
   getUnitAnimFrameCount,
   make8DirectionSheet,
 } from '../engine/directionalSprites';
@@ -36,9 +37,15 @@ export const AnimationMatrixView: React.FC = () => {
         id: u.id,
         name: u.name,
         title: u.title,
+        faction: u.faction,
         thumb: u.drawFn('SE', 'idle', 0),
       })),
     []
+  );
+
+  const visibleUnits = useMemo(
+    () => unitThumbs.filter((u) => u.faction === unit.faction),
+    [unitThumbs, unit.faction]
   );
 
   const sheets = useMemo(
@@ -75,10 +82,38 @@ export const AnimationMatrixView: React.FC = () => {
       {/* Controls Bar */}
       <div className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-4 bg-[#181d29] border border-[#262e40] rounded-xl p-4">
         <div className="flex flex-wrap items-center gap-3">
-          {/* Artstyle / Unit Switcher (when multiple units exist) */}
-          {unitThumbs.length > 1 && (
-            <div className="flex items-center gap-1 bg-[#12161f] p-1 rounded-lg border border-[#262e40]">
-              {unitThumbs.map((u) => {
+          {/* Faction Group Tabs (Humanity vs Machines) */}
+          <div className="flex items-center gap-1 bg-[#12161f] p-1 rounded-lg border border-[#262e40]">
+            {UNIT_FACTIONS.map((faction) => {
+              const active = unit.faction === faction.id;
+              return (
+                <button
+                  key={faction.id}
+                  onClick={() => {
+                    const first = unitThumbs.find((u) => u.faction === faction.id);
+                    if (first) {
+                      setSelectedUnitId(first.id);
+                      setFrame(0);
+                    }
+                  }}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    active
+                      ? faction.id === 'Machines'
+                        ? 'bg-orange-500 text-slate-950'
+                        : 'bg-sky-500 text-slate-950'
+                      : 'text-[#94a3b8] hover:text-white'
+                  }`}
+                >
+                  {faction.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Unit Switcher within Active Faction */}
+          {visibleUnits.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1 bg-[#12161f] p-1 rounded-lg border border-[#262e40]">
+              {visibleUnits.map((u) => {
                 const active = u.id === unit.id;
                 return (
                   <button
@@ -87,7 +122,7 @@ export const AnimationMatrixView: React.FC = () => {
                       setSelectedUnitId(u.id);
                       setFrame(0);
                     }}
-                    className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#21293b] text-white border border-emerald-500/60'
                         : 'text-[#94a3b8] hover:text-white border border-transparent'

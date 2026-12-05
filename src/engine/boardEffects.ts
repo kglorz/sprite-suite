@@ -301,79 +301,180 @@ export function drawBarbarianWhirlwindBoardEffect(
 }
 
 const SHADOW_SLASH_PAL = {
-  whiteCore: [255, 255, 255, 255] as ColorRGBA,
-  roseWhite: [254, 226, 226, 248] as ColorRGBA,
-  crimsonBright: [248, 113, 113, 242] as ColorRGBA,
-  crimsonMid: [239, 68, 68, 234] as ColorRGBA,
-  bloodDark: [185, 28, 28, 210] as ColorRGBA,
-  violetEdge: [168, 85, 247, 198] as ColorRGBA,
-  shadowInk: [59, 7, 100, 180] as ColorRGBA,
-  voidCore: [24, 16, 48, 175] as ColorRGBA,
+  inkBlack: [10, 8, 16, 252] as ColorRGBA,
+  inkDeep: [24, 10, 42, 245] as ColorRGBA,
+  purpleDeep: [59, 7, 100, 240] as ColorRGBA,
+  purpleDark: [88, 28, 135, 238] as ColorRGBA,
+  purpleMid: [126, 34, 206, 242] as ColorRGBA,
+  purpleBright: [168, 85, 247, 248] as ColorRGBA,
+  purpleGlow: [216, 180, 254, 248] as ColorRGBA,
+  purpleRimFlash: [243, 232, 255, 252] as ColorRGBA,
 };
 
-function drawSingleHugeSlashArm(
+/**
+ * Draws one sweeping curved crescent slash arm modeled after the dynamic
+ * crescent-arc progression (tight curled wind-up -> blazing razor-tipped crescent
+ * with shredded outer ribbons -> fragmenting wispy tail decay) in purple & black ink.
+ */
+function drawCrescentInkSlashArm(
   g: ScaledPixelGrid,
   cx: number,
   cy: number,
   ang: number,
-  halfLen: number,
-  maxHalfThick: number,
-  intensity = 1.0,
-  sparkBias = 1
+  radius: number,
+  spanRad: number,
+  maxThick: number,
+  phase: number, // 0..1 lifecycle along the slash progression
+  curveSign: 1 | -1,
+  seed: number
 ): void {
   const ux = Math.cos(ang);
   const uy = Math.sin(ang);
-  const px = -uy;
-  const py = ux;
-  const steps = 64;
+  const px = -uy * curveSign;
+  const py = ux * curveSign;
 
+  // Circle center offset so midpoint of arc cuts cleanly through (cx, cy)
+  const ox = cx - px * radius;
+  const oy = cy - py * radius;
+  const centerTheta = Math.atan2(py, px);
+
+  // Lifecycle shaping matching the attached reference frames:
+  // 0.00-0.20: tight dark initiation curl
+  // 0.20-0.55: full thick sweeping crescent with shredded outer bristles & hot leading rim
+  // 0.55-1.00: tail fragments into detached jagged ribbons while tip stays razor sharp
+  const startU =
+    phase < 0.22
+      ? 0.02
+      : phase < 0.55
+      ? (phase - 0.22) * 0.35
+      : Math.min(0.72, 0.12 + (phase - 0.55) * 1.32);
+  const endU = phase < 0.2 ? 0.44 + phase * 2.2 : 1.0;
+  const fadeAlpha = phase > 0.74 ? Math.max(0.28, 1 - (phase - 0.74) * 2.5) : 1.0;
+  const bodyScale = phase < 0.2 ? 0.68 : phase < 0.52 ? 1.0 : Math.max(0.35, 1.0 - (phase - 0.52) * 1.15);
+
+  const tint = (col: ColorRGBA, mult = 1): ColorRGBA => [
+    col[0],
+    col[1],
+    col[2],
+    Math.max(12, Math.min(255, Math.round(col[3] * fadeAlpha * mult))),
+  ];
+
+  const steps = 84;
   for (let i = 0; i <= steps; i++) {
-    const s = (i / steps) * 2 - 1; // -1..1
-    const absS = Math.abs(s);
-    const taper = Math.pow(Math.max(0, 1 - s * s), 0.65);
-    const w = (0.28 + taper * maxHalfThick) * intensity;
-    const bx = cx + ux * (s * halfLen);
-    const by = cy + uy * (s * halfLen);
+    const rawU = i / steps;
+    if (rawU < startU || rawU > endU) continue;
+    const u = (rawU - startU) / Math.max(0.08, endU - startU); // normalized 0 (tail) .. 1 (razor tip)
 
-    for (let t = -w; t <= w; t += 0.34) {
-      const x = bx + px * t;
-      const y = by + py * t;
-      if (x < 0.8 || x > 63.2 || y < 0.8 || y > 63.2) continue;
-      const absT = Math.abs(t) / Math.max(0.3, w);
-      let col: ColorRGBA;
-      if (absT < 0.28 && absS < 0.86) {
-        col = SHADOW_SLASH_PAL.whiteCore;
-      } else if (absT < 0.54 && absS < 0.94) {
-        col = SHADOW_SLASH_PAL.roseWhite;
-      } else if (absT < 0.78) {
-        col = SHADOW_SLASH_PAL.crimsonBright;
-      } else if (absT < 0.92) {
-        col = SHADOW_SLASH_PAL.crimsonMid;
-      } else {
-        col = SHADOW_SLASH_PAL.violetEdge;
+    // Angle sweep from tail (-span/2) across center (0) to razor leading tip (+span/2)
+    const sweepPos = (rawU - 0.5) * spanRad * curveSign;
+    const theta = centerTheta + sweepPos;
+    const rx = Math.cos(theta);
+    const ry = Math.sin(theta);
+
+    // Asymmetric crescent thickness: wisps at tail, bold belly around u=0.58, needle tip at u=1
+    const belly = Math.pow(Math.sin(Math.pow(u, 0.72) * Math.PI), 0.85);
+    const tipSharp = u > 0.84 ? Math.max(0.08, 1 - (u - 0.84) / 0.16) : 1;
+    const flutter = 1 + Math.sin(u * 23.0 + seed * 3.1 + phase * 6.0) * 0.18;
+    const halfW = (0.28 + maxThick * belly * tipSharp * flutter) * bodyScale;
+
+    // Shredded breakup in tail or late decay phase
+    const breakNoise = Math.sin(u * 31.0 + seed * 5.0) * Math.cos(u * 17.0 - phase * 9.0);
+    const tailFragmented = (u < 0.34 || phase > 0.58) && breakNoise > (phase > 0.65 ? -0.05 : 0.42);
+    if (tailFragmented && u < 0.68) {
+      // Leave floating jagged ink droplets instead of continuous solid stroke in broken tail
+      if (i % 3 === 0) {
+        const dropR = radius + (breakNoise > 0 ? 1.8 : -1.1) + Math.sin(i * 1.7) * 1.2;
+        const dx = ox + rx * dropR;
+        const dy = oy + ry * dropR;
+        if (dx > 1 && dx < 63 && dy > 1 && dy < 63) {
+          g.ellipse(
+            dx,
+            dy,
+            0.55,
+            0.48,
+            breakNoise > 0.45 ? tint(SHADOW_SLASH_PAL.inkBlack) : tint(SHADOW_SLASH_PAL.purpleMid),
+            true
+          );
+        }
       }
-      g.blend(x, y, col);
+      continue;
+    }
+
+    // Main swept crescent blade cross-section (inner radius -> outer radius)
+    for (let rOff = -halfW * 0.78; rOff <= halfW * 1.15; rOff += 0.32) {
+      const rPos = radius + rOff;
+      const x = ox + rx * rPos;
+      const y = oy + ry * rPos;
+      if (x < 0.8 || x > 63.2 || y < 0.8 || y > 63.2) continue;
+
+      const normR = (rOff + halfW * 0.78) / Math.max(0.35, halfW * 1.93); // 0 = inner edge, 1 = outer trailing edge
+      const bristleCut = Math.sin(u * 29.0 + rOff * 3.4 + seed) > 0.58;
+
+      let col: ColorRGBA;
+      if (normR < 0.16) {
+        // Razor-sharp black ink rim hugging the inner leading curve
+        col = SHADOW_SLASH_PAL.inkBlack;
+      } else if (normR < 0.4 && u > 0.28 && phase >= 0.18 && phase <= 0.72) {
+        // High-contrast luminous leading core (lavender-white flash -> bright neon purple)
+        col =
+          normR < 0.29 && u > 0.48 && phase >= 0.25 && phase <= 0.58
+            ? SHADOW_SLASH_PAL.purpleRimFlash
+            : SHADOW_SLASH_PAL.purpleGlow;
+      } else if (normR < 0.64) {
+        col = u > 0.35 ? SHADOW_SLASH_PAL.purpleBright : SHADOW_SLASH_PAL.purpleMid;
+      } else if (normR < 0.84) {
+        col = bristleCut ? SHADOW_SLASH_PAL.inkDeep : SHADOW_SLASH_PAL.purpleDark;
+      } else {
+        // Shredded outer ink border
+        col = bristleCut ? SHADOW_SLASH_PAL.purpleDeep : SHADOW_SLASH_PAL.inkBlack;
+      }
+      g.blend(x, y, tint(col));
+    }
+
+    // Feathered secondary shredded ink ribbons peeling off the outer back edge (signature look of reference sheet)
+    if (u > 0.16 && u < 0.82 && phase >= 0.18 && phase <= 0.82) {
+      const featherWave = Math.sin(u * 19.0 + seed * 2.4 + phase * 4.5);
+      if (featherWave > 0.15) {
+        const ribR = radius + halfW * 1.25 + (1 - u) * 2.1 + featherWave * 1.1;
+        const fx = ox + rx * ribR;
+        const fy = oy + ry * ribR;
+        if (fx > 1 && fx < 63 && fy > 1 && fy < 63) {
+          g.blend(
+            fx,
+            fy,
+            tint(featherWave > 0.62 ? SHADOW_SLASH_PAL.inkBlack : SHADOW_SLASH_PAL.purpleMid)
+          );
+          if (featherWave > 0.45 && i % 2 === 0) {
+            const outerFx = ox + rx * (ribR + 1.15);
+            const outerFy = oy + ry * (ribR + 1.15);
+            if (outerFx > 1 && outerFx < 63 && outerFy > 1 && outerFy < 63) {
+              g.blend(outerFx, outerFy, tint(SHADOW_SLASH_PAL.inkDeep, 0.9));
+            }
+          }
+        }
+      }
     }
   }
 
-  // Sharp tearing slash shock sparks whipping off both razor tips
-  if (intensity >= 0.65) {
-    for (const endSign of [-1, 1]) {
-      const tipX = cx + ux * (endSign * halfLen);
-      const tipY = cy + uy * (endSign * halfLen);
-      const extX = cx + ux * (endSign * (halfLen + 4.2));
-      const extY = cy + uy * (endSign * (halfLen + 4.2));
-      g.line(clampBp(tipX), clampBp(tipY), clampBp(extX), clampBp(extY), SHADOW_SLASH_PAL.whiteCore);
-      g.blend(
-        clampBp(tipX + px * 2.1 * sparkBias),
-        clampBp(tipY + py * 2.1 * sparkBias),
-        SHADOW_SLASH_PAL.crimsonBright
-      );
-      g.blend(
-        clampBp(tipX - px * 2.1 * sparkBias),
-        clampBp(tipY - py * 2.1 * sparkBias),
-        SHADOW_SLASH_PAL.violetEdge
-      );
+  // Sharp flying ink droplets & wisps flung behind the tail & off the leading razor tip
+  if (phase >= 0.15 && phase <= 0.9) {
+    for (let k = 0; k < 5; k++) {
+      const dRaw = Math.max(0.02, startU - 0.04 + k * 0.085);
+      const sweepPos = (dRaw - 0.5) * spanRad * curveSign;
+      const th = centerTheta + sweepPos;
+      const dist = radius + (k % 2 === 0 ? 2.6 : -1.5) + phase * 2.2;
+      const sx = ox + Math.cos(th) * dist;
+      const sy = oy + Math.sin(th) * dist;
+      if (sx > 1 && sx < 63 && sy > 1 && sy < 63) {
+        g.ellipse(
+          sx,
+          sy,
+          0.65,
+          0.52,
+          k % 2 === 0 ? tint(SHADOW_SLASH_PAL.inkBlack) : tint(SHADOW_SLASH_PAL.purpleBright),
+          true
+        );
+      }
     }
   }
 }
@@ -381,17 +482,16 @@ function drawSingleHugeSlashArm(
 const shadowSlashCache = new Map<string, HTMLCanvasElement>();
 
 /**
- * Renders 1 frame (0..11) of the Shadow Assassin's Super: Huge X Double Slash centered on the target hex.
- * Frame 6: First diagonal slash cuts across the target hex.
- * Frame 7: Second diagonal slash cuts across to complete the huge X.
- * Frames 8-11: Blazing X cross sear, then fade before disappearing.
+ * Renders 1 frame (0..11) of the Shadow Assassin's Super: Huge Purple Ink Crescent X-Slash.
+ * Inspired by sweeping crescent-arc slash kinematics with jagged feathered outer ribbons,
+ * bright luminous inner leading rims, and fragmenting dry-brush ink decay in purple & black.
  */
 export function drawAssassinShadowSlashBoardEffect(
   rawFrame: number,
   dir: Direction8 = 'SE'
 ): HTMLCanvasElement {
   const frame = ((rawFrame % 12) + 12) % 12;
-  const key = `shadow_x_slash_${dir}_${frame}`;
+  const key = `shadow_crescent_x_slash_v3_${dir}_${frame}`;
   const cached = shadowSlashCache.get(key);
   if (cached) return cached;
 
@@ -399,64 +499,40 @@ export function drawAssassinShadowSlashBoardEffect(
   const cx = 32;
   const cy = 32;
   const dirRad = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
-  // Crisp diagonal X arms tilted cleanly across the isometric target hex
-  const ang1 = dirRad + 0.74;
-  const ang2 = dirRad - 0.74;
+  // Two crisp intersecting diagonal crescent arcs crossing through (cx, cy)
+  const ang1 = dirRad + 0.72;
+  const ang2 = dirRad - 0.72;
 
   if (frame === 4) {
-    // Faint shadow target lock shimmer right before resurface
-    g.ring(cx, cy, 7.5, 6.2, 0.85, SHADOW_SLASH_PAL.shadowInk, true);
+    // Faint dark ink curl preview right before resurface
+    drawCrescentInkSlashArm(g, cx, cy, ang1, 18.0, 1.05, 1.1, 0.06, 1, 1.1);
   } else if (frame === 5) {
-    // Shadow resurface telegraph ring + crimson target flash at center of target hex
-    g.ring(cx, cy, 9.2, 7.6, 1.0, SHADOW_SLASH_PAL.violetEdge, true);
-    g.ellipse(cx, cy, 3.0, 2.4, SHADOW_SLASH_PAL.crimsonMid, true);
-    g.ellipse(cx, cy, 1.4, 1.2, SHADOW_SLASH_PAL.roseWhite, true);
+    // Frame 5: Tight curled dark ink initiation streak
+    drawCrescentInkSlashArm(g, cx, cy, ang1, 18.0, 1.55, 1.65, 0.1, 1, 1.1);
   } else if (frame === 6) {
-    // Beat 1: FIRST HUGE DIAGONAL SLASH across the target hex
-    drawSingleHugeSlashArm(g, cx, cy, ang1, 19.5, 3.15, 1.0, 1);
-    g.ellipse(cx, cy, 3.4, 2.8, SHADOW_SLASH_PAL.crimsonBright, true);
-    g.ellipse(cx, cy, 1.8, 1.5, SHADOW_SLASH_PAL.whiteCore, true);
+    // Frame 6: Beat 1 — FIRST HUGE SWEPT PURPLE CRESCENT SLASH + tight wind-up of Beat 2
+    drawCrescentInkSlashArm(g, cx, cy, ang1, 20.5, 1.92, 3.05, 0.34, 1, 1.1);
+    drawCrescentInkSlashArm(g, cx, cy, ang2, 18.2, 1.55, 1.6, 0.12, -1, 2.7);
   } else if (frame === 7) {
-    // Beat 2: SECOND HUGE DIAGONAL SLASH cuts across to form the huge X!
-    drawSingleHugeSlashArm(g, cx, cy, ang1, 18.8, 2.5, 0.88, 1);
-    drawSingleHugeSlashArm(g, cx, cy, ang2, 20.5, 3.35, 1.0, -1);
-    // Blinding central cross detonation where the two slashes intersect
-    g.ellipse(cx, cy, 5.0, 4.1, SHADOW_SLASH_PAL.crimsonBright, true);
-    g.ellipse(cx, cy, 3.0, 2.5, SHADOW_SLASH_PAL.roseWhite, true);
-    g.ellipse(cx, cy, 1.8, 1.6, SHADOW_SLASH_PAL.whiteCore, true);
+    // Frame 7: Beat 2 — SECOND HUGE SWEPT CRESCENT COUNTER-CUTS to form the blazing crescent X
+    drawCrescentInkSlashArm(g, cx, cy, ang1, 21.0, 1.96, 2.85, 0.5, 1, 1.1);
+    drawCrescentInkSlashArm(g, cx, cy, ang2, 20.8, 1.96, 3.15, 0.36, -1, 2.7);
   } else if (frame === 8) {
-    // Full Huge X Peak Lock — both diagonal blades blaze symmetrically across the target hex
-    drawSingleHugeSlashArm(g, cx, cy, ang1, 19.6, 2.8, 0.94, 1);
-    drawSingleHugeSlashArm(g, cx, cy, ang2, 19.6, 2.8, 0.94, -1);
-    g.ellipse(cx, cy, 4.2, 3.4, SHADOW_SLASH_PAL.crimsonBright, true);
-    g.ellipse(cx, cy, 2.1, 1.8, SHADOW_SLASH_PAL.whiteCore, true);
-    for (let k = 0; k < 8; k++) {
-      const a = dirRad + (k / 8) * Math.PI * 2;
-      g.blend(
-        clampBp(cx + Math.cos(a) * 14.5),
-        clampBp(cy + Math.sin(a) * 14.5),
-        k % 2 === 0 ? SHADOW_SLASH_PAL.whiteCore : SHADOW_SLASH_PAL.violetEdge
-      );
-    }
+    // Frame 8: Full Peak Crescent X-Slash Lock — razor glow rims & feathered purple/black ink plumes
+    drawCrescentInkSlashArm(g, cx, cy, ang1, 21.2, 1.92, 2.55, 0.64, 1, 1.1);
+    drawCrescentInkSlashArm(g, cx, cy, ang2, 21.2, 1.94, 2.75, 0.54, -1, 2.7);
   } else if (frame === 9) {
-    // Glowing X scar lingers & begins thinning
-    drawSingleHugeSlashArm(g, cx, cy, ang1, 17.6, 1.9, 0.72, 1);
-    drawSingleHugeSlashArm(g, cx, cy, ang2, 17.6, 1.9, 0.72, -1);
-    g.ellipse(cx, cy, 2.6, 2.2, SHADOW_SLASH_PAL.crimsonMid, true);
-    g.ellipse(cx, cy, 1.2, 1.0, SHADOW_SLASH_PAL.roseWhite, true);
+    // Frame 9: Crescent X arms fragment into shredding wispy ribbons & flying droplets
+    drawCrescentInkSlashArm(g, cx, cy, ang1, 21.4, 1.86, 2.0, 0.78, 1, 1.1);
+    drawCrescentInkSlashArm(g, cx, cy, ang2, 21.4, 1.88, 2.15, 0.7, -1, 2.7);
   } else if (frame === 10) {
-    // Fading thin crimson-violet X scar + dispersing sparks before disappearing
-    drawSingleHugeSlashArm(g, cx, cy, ang1, 14.8, 1.15, 0.44, 1);
-    drawSingleHugeSlashArm(g, cx, cy, ang2, 14.8, 1.15, 0.44, -1);
-    for (const a of [ang1, ang2, ang1 + Math.PI, ang2 + Math.PI]) {
-      g.blend(clampBp(cx + Math.cos(a) * 16.5), clampBp(cy + Math.sin(a) * 16.5), SHADOW_SLASH_PAL.violetEdge);
-    }
+    // Frame 10: Thin dissipating dark purple & black crescent tip traces
+    drawCrescentInkSlashArm(g, cx, cy, ang1, 21.5, 1.78, 1.45, 0.9, 1, 1.1);
+    drawCrescentInkSlashArm(g, cx, cy, ang2, 21.5, 1.8, 1.55, 0.84, -1, 2.7);
   } else if (frame === 11) {
-    // Final disappearing ember specks along the X corners
-    for (const a of [ang1, ang2, ang1 + Math.PI, ang2 + Math.PI]) {
-      g.blend(clampBp(cx + Math.cos(a) * 13.5), clampBp(cy + Math.sin(a) * 13.5), SHADOW_SLASH_PAL.bloodDark);
-      g.blend(clampBp(cx + Math.cos(a) * 8.5), clampBp(cy + Math.sin(a) * 8.5), SHADOW_SLASH_PAL.violetEdge);
-    }
+    // Frame 11: Final disappearing crescent ink wisps & specks
+    drawCrescentInkSlashArm(g, cx, cy, ang1, 21.6, 1.65, 1.0, 0.96, 1, 1.1);
+    drawCrescentInkSlashArm(g, cx, cy, ang2, 21.6, 1.65, 1.0, 0.94, -1, 2.7);
   }
 
   const canvas = g.toCanvas();
@@ -1505,12 +1581,12 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
     cellW: BOARD_EFFECT_SIZE,
     cellH: BOARD_EFFECT_SIZE,
     summary:
-      'Huge single-target X double slash centered directly on the target hex: the first diagonal slash cuts across first, followed immediately by the counter-diagonal slash to form a blazing crimson-violet X before fading.',
+      'Huge single-target sweeping crescent X-slash in deep purple and black ink centered on the target hex: two opposing curved crescent arcs whip across with luminous lavender leading rims, jagged feathered outer ink ribbons, and fragmenting droplet decay.',
     designSpecs: [
       '200×200 native pixel art centered on the single target hex (no wide AoE cleave)',
-      'Frame 6 carves the first massive diagonal crimson-white slash across the target hex',
-      'Frame 7 whips the second counter-diagonal slash to intersect and form the huge X',
-      'Frames 8–11 lock the glowing X sear before thinning and dissipating cleanly',
+      'Curved crescent blades with bright purple-white leading inner rims tapering to razor tips',
+      'Jagged feathered secondary ink ribbons peeling off the outer trailing edge',
+      'Tail-first dry-brush breakup into detached ink wisps and flying droplets across frames 9–11',
     ],
     frameLabels: [
       'Dive Prep',
@@ -1518,12 +1594,12 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
       'Submerge',
       'Shadow Travel',
       'Target Lock',
-      'Resurface',
-      'Slash 1',
-      'Slash 2 (X!)',
-      'X Impact Lock',
-      'X Sear',
-      'X Fade',
+      'Curl Wind-Up',
+      'Crescent 1',
+      'Crescent 2 (X!)',
+      'Crescent X Lock',
+      'Tail Shred',
+      'Ink Wisps',
       'Disappear',
     ],
     getAffectedHexes: () => [{ q: 0, r: 0 }],
