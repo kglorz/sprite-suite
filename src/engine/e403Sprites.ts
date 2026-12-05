@@ -12,6 +12,7 @@
 import { Direction8, DIRECTION_MAP } from './directions';
 import { AnimState } from './directionalSprites';
 import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, drawEtchedCodeName, hex } from './pixel';
+import { drawMachineUfoAndBeam } from './machineUfo';
 import { drawRedBarrierBubble, mirrorCanvasX } from './spriteVfx';
 
 const E403_PAL = {
@@ -51,6 +52,7 @@ const E403_PAL = {
 
 export interface E403RenderOptions {
   hasShield?: boolean;
+  hideCarryUfo?: boolean;
 }
 
 interface E403Pose {
@@ -129,11 +131,13 @@ export function drawE403Directional(
   const W = SPRITE_SIZE;
   const H = SPRITE_SIZE;
   const hasShield = Boolean(options?.hasShield);
+  const hideCarryUfo = Boolean(options?.hideCarryUfo);
 
   const shadowGrid = new ScaledPixelGrid(W, H);
   const bgFx = new ScaledPixelGrid(W, H);
   const fg = new ScaledPixelGrid(W, H);
   const fx = new ScaledPixelGrid(W, H);
+  const ufoLayer = new ScaledPixelGrid(W, H);
 
   const BASE_CY = 19.8;
   const GROUND_Y = 27.3;
@@ -520,78 +524,71 @@ export function drawE403Directional(
       offY = 0;
       pose.openness = hasShield ? 0 : 0.48;
     } else if (frame === 1) {
-      offY = -0.5;
+      offY = -0.25;
       pose.openness = hasShield ? 0 : 0.54;
       pose.lookUp = true;
     } else if (frame === 2) {
-      offY = -1.2;
+      offY = -0.75;
       pose.openness = hasShield ? 0 : 0.44;
       pose.stretch = true;
-      pose.oneHandGrab = true;
       pose.lookUp = true;
       shadowRx = 7.2;
       shadowAlpha = 84;
     } else if (frame === 3) {
-      offY = -1.8;
+      offY = -1.25;
       pose.openness = hasShield ? 0 : 0.4;
       pose.stretch = true;
-      pose.oneHandGrab = true;
       pose.lookUp = true;
       shadowRx = 6.5;
       shadowAlpha = 74;
     } else if (frame === 4) {
-      offY = -2.3;
+      offY = -1.65;
       pose.openness = hasShield ? 0 : 0.38;
       pose.dangling = true;
-      pose.oneHandGrab = true;
-      pose.dangleSway = -0.8;
+      pose.dangleSway = -0.65;
       pose.lookUp = true;
       shadowRx = 5.8;
       shadowAlpha = 64;
     } else if (frame === 5) {
-      offY = -2.7;
+      offY = -1.95;
       pose.openness = hasShield ? 0 : 0.4;
       pose.dangling = true;
-      pose.oneHandGrab = true;
-      pose.dangleSway = 0.8;
+      pose.dangleSway = 0.65;
       shadowRx = 5.2;
       shadowAlpha = 54;
     } else if (frame === 6) {
-      offY = -2.9;
+      offY = -2.1;
       pose.openness = hasShield ? 0 : 0.42;
       pose.dangling = true;
-      pose.oneHandGrab = true;
-      pose.dangleSway = -0.4;
+      pose.dangleSway = -0.3;
       shadowRx = 4.8;
       shadowAlpha = 48;
     } else {
-      offY = -2.9;
+      offY = -2.1;
       pose.openness = hasShield ? 0 : 0.42;
       pose.dangling = true;
-      pose.oneHandGrab = true;
       pose.dangleSway = 0;
       shadowRx = 4.8;
       shadowAlpha = 46;
     }
     pose.tealPulse = 0.52;
   } else if (state === 'float') {
-    const swayMap = [-0.85, -0.8, -0.4, 0, 0.85, 0.8, 0.4, 0];
-    const bobMap = [0, -0.7, -0.9, -0.3, 0.7, 0.9, 0.3, 0];
-    offX = 0;
-    offY = -2.1 + bobMap[frame];
+    const botXMap = [-0.25, -1.25, -2.0, -1.3, 0.25, 1.25, 2.0, 1.3];
+    const swayMap = [-0.75, -0.65, -0.15, 0.4, 0.75, 0.65, 0.15, -0.4];
+    const bobMap = [0.15, -0.35, -0.55, -0.15, 0.35, 0.55, 0.15, -0.15];
+    offX = botXMap[frame];
+    offY = -1.65 + bobMap[frame];
     pose.openness = hasShield ? 0 : 0.42;
     pose.dangling = true;
-    pose.oneHandGrab = true;
     pose.dangleSway = swayMap[frame];
     pose.tealPulse = 0.45;
     shadowRx = 5.0;
     shadowAlpha = 48;
   } else if (state === 'drop') {
     if (frame === 0) {
-      offY = -2.9;
+      offY = -2.1;
       pose.openness = hasShield ? 0 : 0.36;
       pose.dangling = true;
-      pose.oneHandGrab = true;
       shadowRx = 4.8;
       shadowAlpha = 48;
     } else if (frame === 1) {
@@ -884,12 +881,48 @@ export function drawE403Directional(
     }
   }
 
+  // LIFT / FLOAT: Cute propeller UFO-disk droid casts hover light & pulls E-403 (UFO moves first in float!)
+  if (!hideCarryUfo && (state === 'lift' || state === 'float')) {
+    if (state === 'lift') {
+      const ufoYMap = [3.5, 3.85, 4.0, 3.8, 3.65, 3.6, 3.6, 3.65];
+      const beamMap = [0, 0.42, 0.96, 1.0, 1.0, 1.0, 1.0, 1.0];
+      drawMachineUfoAndBeam(bgFx, fx, ufoLayer, {
+        ufoX: 16,
+        ufoY: ufoYMap[frame],
+        targetX: cx + (pose.dangleSway ?? 0) * 0.45,
+        targetY: cy + 2.2,
+        targetTopY: cy - 6.6,
+        tilt: 0,
+        beamStrength: beamMap[frame],
+        frame,
+        beamBottomRx: 6.2,
+        ufoScale: frame === 0 ? 0.88 : 1.0,
+      });
+    } else {
+      const ufoXMap = [-2.2, -2.8, -2.0, 0.7, 2.2, 2.8, 2.0, -0.7];
+      const ufoTiltMap = [-0.95, -0.75, 0.15, 0.9, 0.95, 0.75, -0.15, -0.9];
+      const ufoBobMap = [0.05, -0.18, -0.32, -0.1, 0.18, 0.32, 0.1, -0.05];
+      drawMachineUfoAndBeam(bgFx, fx, ufoLayer, {
+        ufoX: 16 + ufoXMap[frame],
+        ufoY: 3.7 + ufoBobMap[frame],
+        targetX: cx + (pose.dangleSway ?? 0) * 0.45,
+        targetY: cy + 2.0,
+        targetTopY: cy - 6.6,
+        tilt: ufoTiltMap[frame],
+        beamStrength: 1.0,
+        frame,
+        beamBottomRx: 6.2,
+      });
+    }
+  }
+
   const out = shadowGrid.toCanvas();
   const ctx = out.getContext('2d');
   if (ctx) {
     ctx.drawImage(bgFx.toCanvas(), 0, 0);
     ctx.drawImage(fg.toCanvas(), 0, 0);
     ctx.drawImage(fx.toCanvas(), 0, 0);
+    ctx.drawImage(ufoLayer.toCanvas(), 0, 0);
   }
   return out;
 }
@@ -1379,14 +1412,6 @@ function drawE403Body(
   // 4. Mid & front curved padded armor petals framing the core (standing on tips or poking!)
   for (const pt of frontPetals) {
     drawCurvedPetal(pt, false);
-  }
-
-  // 5. Cursor grab hook overhead
-  if (opts.oneHandGrab) {
-    const topY = crownY - 2.0;
-    const handY = Math.max(1.5, topY - 4.0);
-    fg.line(bx, topY + 0.4, bx, handY + 2, p.shellMid);
-    fg.rect(bx - 1.2, handY, 2.4, 2.0, p.shellHi);
   }
 }
 

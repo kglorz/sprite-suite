@@ -24,6 +24,7 @@ import {
 } from '../engine/directionalSprites';
 import { getAssassinStealthAuraSprite } from '../engine/assassinSprites';
 import { getExeVanishGhostSprite } from '../engine/exeSprites';
+import { drawStandaloneMachineUfo } from '../engine/machineUfo';
 import {
   drawArcherRapidWispSprites,
   drawBarbarianRageFlameSprites,
@@ -33,10 +34,12 @@ import {
   drawArcherLightningArrowsBoardEffect,
   drawAssassinShadowSlashBoardEffect,
   drawBarbarianWhirlwindBoardEffect,
+  drawExeCyberSlashBoardEffect,
   drawFallingGlacierSprite,
   drawFireballSpreadBoardEffect,
   drawGlacierImpactBoardEffect,
   drawRzrSawstormBoardEffect,
+  drawStriderPlasmaVolleyBoardEffect,
   getFireballSpreadHexes,
 } from '../engine/boardEffects';
 import {
@@ -154,6 +157,9 @@ interface CombatUnit extends PlacedUnit {
   rzrFrenzyTimer: number;
   rzrHealDone: boolean;
   rzrSlamPending: boolean;
+  exeOriginHex: HexCoord | null;
+  exeAttackTargetUid: string | null;
+  exeHitDone: boolean;
   alive: boolean;
 }
 
@@ -177,6 +183,7 @@ interface RangedProjectile {
   life: number;
   color: string;
   isArrow?: boolean;
+  isPlasmaLaser?: boolean;
   isFireBolt?: boolean;
   piercing?: boolean;
   team?: 'player' | 'enemy';
@@ -213,7 +220,7 @@ interface HexPulseWave {
 }
 
 interface BoardEffectInstance {
-  kind: 'fireball' | 'glacier';
+  kind: 'fireball' | 'glacier' | 'exe_bsod';
   x: number;
   y: number;
   dir: Direction8;
@@ -246,13 +253,23 @@ function getCombatSprite(
   dir: Direction8,
   state: AnimState,
   frame: number,
-  hasShield = false
+  hasShield = false,
+  hideCarryUfo = false,
+  rapidStacks = 0
 ): HTMLCanvasElement {
   const f = frame % getUnitAnimFrameCount(def, state);
-  const key = `${def.id}_${dir}_${state}_${f}${hasShield ? '_sh' : ''}`;
+  const key = `${def.id}_${dir}_${state}_${f}${hasShield ? '_sh' : ''}${hideCarryUfo ? '_noufo' : ''}${rapidStacks ? `_r${rapidStacks}` : ''}`;
   const cached = combatSpriteCache.get(key);
   if (cached) return cached;
-  const c = def.drawFn(dir, state, f, hasShield ? { hasShield: true } : undefined);
+  const opts =
+    hasShield || hideCarryUfo || rapidStacks > 0
+      ? {
+          ...(hasShield ? { hasShield: true } : {}),
+          ...(hideCarryUfo ? { hideCarryUfo: true } : {}),
+          ...(rapidStacks > 0 ? { rapidStacks } : {}),
+        }
+      : undefined;
+  const c = def.drawFn(dir, state, f, opts);
   combatSpriteCache.set(key, c);
   return c;
 }
@@ -321,6 +338,14 @@ export const HexAutobattler: React.FC = () => {
     frame: number;
     timer: number;
     hoverHex: HexCoord | null;
+    isMachine: boolean;
+    unitX: number;
+    unitY: number;
+    ufoX: number;
+    ufoY: number;
+    ufoTilt: number;
+    ufoPropFrame: number;
+    ufoPropTimer: number;
   } | null>(null);
   const dropAnimsRef = useRef<Map<string, { frame: number; timer: number }>>(new Map());
 
@@ -442,6 +467,9 @@ export const HexAutobattler: React.FC = () => {
         rzrFrenzyTimer: 0,
         rzrHealDone: false,
         rzrSlamPending: false,
+        exeOriginHex: null,
+        exeAttackTargetUid: null,
+        exeHitDone: false,
         alive: true,
       };
     };
@@ -663,6 +691,7 @@ export const HexAutobattler: React.FC = () => {
 
     const clickedUnit = playerUnits.find((u) => hexEquals(u.hex, clickedHex));
     if (clickedUnit) {
+      const unitPt = hexToPixel(clickedUnit.hex, HEX_RADIUS, BOARD_ORIGIN);
       dragRef.current = {
         uid: clickedUnit.uid,
         startX: px,
@@ -674,6 +703,14 @@ export const HexAutobattler: React.FC = () => {
         frame: 0,
         timer: 0,
         hoverHex: clickedHex,
+        isMachine: clickedUnit.def.faction === 'Machines',
+        unitX: unitPt.x,
+        unitY: unitPt.y,
+        ufoX: unitPt.x,
+        ufoY: unitPt.y - 42,
+        ufoTilt: 0,
+        ufoPropFrame: 0,
+        ufoPropTimer: 0,
       };
       setSelectedUid(clickedUnit.uid);
     } else if (selectedUid) {
@@ -1096,18 +1133,73 @@ export const HexAutobattler: React.FC = () => {
               floatersRef.current.push({
                 x: tgt.visualX,
                 y: tgt.visualY - 34,
-                text: isExe ? 'PORTAL SLASH!' : 'SHADOW X-SLASH!',
-                color: isExe ? '#5eead4' : '#c084fc',
+                text: isExe ? 'BSOD :(' : 'SHADOW X-SLASH!',
+                color: isExe ? '#60a5fa' : '#c084fc',
                 life: 0.9,
               });
               // Single-target ambush slash on target hex only
               applyDamage(tgt, 195, u, { isRanged: false });
             }
           }
+
+          // .exe Main Attack: f0-1 vanish wisps, f3 snap strike at enemy hex, f4-7 backflip home
+          if (isExe && u.animState === 'attack') {
+            if (u.animFrame <= 1) {
+              u.wispTimer -= dt;
+              if (u.wispTimer <= 0) {
+                u.wispTimer = 0.045;
+                wispsRef.current.push({
+                  x: u.visualX + (Math.random() - 0.5) * 14,
+                  y: u.visualY + (Math.random() - 0.5) * 8,
+                  vx: (Math.random() - 0.5) * 26,
+                  vy: -16 - Math.random() * 14,
+                  size: 2.2,
+                  life: 0.28,
+                  maxLife: 0.28,
+                  color: Math.random() < 0.5 ? '#5eead4' : '#e0fffe',
+                });
+              }
+            }
+            if (u.animFrame >= 3 && !u.exeHitDone) {
+              u.exeHitDone = true;
+              const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
+              const tgt =
+                foes.find((f) => f.uid === u.exeAttackTargetUid) ??
+                (foes.length > 0 ? foes[0] : undefined);
+              if (tgt && tgt.alive) {
+                const atkAngle = Math.atan2(
+                  tgt.visualY - u.visualY,
+                  tgt.visualX - u.visualX
+                );
+                const critMult = u.stealthEmpowered ? 1.45 : 1.0;
+                if (u.stealthEmpowered) {
+                  u.stealthEmpowered = false;
+                  u.vanishActiveTimer = 0;
+                }
+                for (let k = 0; k < 6; k++) {
+                  const spread = atkAngle + (k - 2.5) * 0.34;
+                  wispsRef.current.push({
+                    x: tgt.visualX + (Math.random() - 0.5) * 8,
+                    y: tgt.visualY - 6 + (Math.random() - 0.5) * 6,
+                    vx: Math.cos(spread) * 52,
+                    vy: Math.sin(spread) * 34 - 10,
+                    size: 2.5,
+                    life: 0.26,
+                    maxLife: 0.26,
+                    color: k % 2 === 0 ? '#5eead4' : '#e0fffe',
+                  });
+                }
+                applyDamage(tgt, Math.round(u.def.attackDmg * critMult), u, {
+                  isRanged: false,
+                });
+              }
+            }
+          }
         }
 
-        // Elven Archer single arrow launch (frame 4 release) + Tri-Piercing Volley narrow 3-arrow fan (frame 4)
-        if (u.def.id === 'archer') {
+        // Elven Archer & ==> Strider single shot (frame 4 release) + Tri-Piercing Volley (frame 6)
+        if (u.def.id === 'archer' || u.def.id === 'strider') {
+          const isStrider = u.def.id === 'strider';
           if (u.animState === 'attack' && u.animFrame >= 4 && u.arrowShotPending) {
             u.arrowShotPending = false;
             const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
@@ -1116,14 +1208,14 @@ export const HexAutobattler: React.FC = () => {
               (foes.length > 0 ? foes[0] : undefined);
             if (tgt && tgt.alive) {
               const ox = u.visualX;
-              const oy = u.visualY - 6;
+              const oy = u.visualY - (isStrider ? 8 : 6);
               const dxA = tgt.visualX - ox;
               const dyA = tgt.visualY - 4 - oy;
               const distA = Math.hypot(dxA, dyA) || 1;
-              const spd = 380;
+              const spd = isStrider ? 440 : 380;
               projectilesRef.current.push({
-                x: ox + (dxA / distA) * 10,
-                y: oy + (dyA / distA) * 10,
+                x: ox + (dxA / distA) * 11,
+                y: oy + (dyA / distA) * 11,
                 startX: ox,
                 startY: oy,
                 vx: (dxA / distA) * spd,
@@ -1131,17 +1223,22 @@ export const HexAutobattler: React.FC = () => {
                 targetUid: tgt.uid,
                 dmg: u.def.attackDmg,
                 life: 1.5,
-                color: '#fef3c7',
-                isArrow: true,
+                color: isStrider ? '#5eead4' : '#fef3c7',
+                isArrow: !isStrider,
+                isPlasmaLaser: isStrider,
               });
-              // Rapid Rhythm stacks up to 4 times, then resets cleanly on loop
+              // Rapid Rhythm stacks up to 4 times (visible 1..4 plasma notches on strider!), then loops
               u.rapidStacks = u.rapidStacks >= 4 ? 1 : u.rapidStacks + 1;
               u.atkCooldown = (1 / u.def.attackSpeed) / (1 + u.rapidStacks * 0.18);
               floatersRef.current.push({
                 x: u.visualX,
                 y: u.visualY - 30,
-                text: u.rapidStacks === 4 ? 'RAPID x4!' : `RAPID x${u.rapidStacks}`,
-                color: '#facc15',
+                text: isStrider
+                  ? `RIG ${u.rapidStacks}/4!`
+                  : u.rapidStacks === 4
+                  ? 'RAPID x4!'
+                  : `RAPID x${u.rapidStacks}`,
+                color: isStrider ? '#5eead4' : '#facc15',
                 life: 0.65,
               });
             }
@@ -1154,6 +1251,9 @@ export const HexAutobattler: React.FC = () => {
               (foes.length > 0 ? foes[0] : undefined);
             if (tgt && tgt.alive) {
               u.facing = getHexFacingDirection(u.hex, tgt.hex, HEX_RADIUS);
+              if (isStrider) {
+                u.rapidStacks = 1;
+              }
               const dirRad = (DIRECTION_MAP[u.facing].degrees * Math.PI) / 180;
               for (const opp of foes) {
                 if (!opp.alive) continue;
@@ -1175,7 +1275,13 @@ export const HexAutobattler: React.FC = () => {
                       size: k % 2 === 0 ? 2.8 : 2.1,
                       life: 0.32,
                       maxLife: 0.32,
-                      color: k % 2 === 0 ? '#fef9c3' : '#facc15',
+                      color: isStrider
+                        ? k % 2 === 0
+                          ? '#e0fffe'
+                          : '#2dd4bf'
+                        : k % 2 === 0
+                        ? '#fef9c3'
+                        : '#facc15',
                     });
                   }
                 }
@@ -1183,8 +1289,8 @@ export const HexAutobattler: React.FC = () => {
               floatersRef.current.push({
                 x: u.visualX,
                 y: u.visualY - 34,
-                text: 'LIGHTNING VOLLEY!',
-                color: '#fde047',
+                text: isStrider ? 'TRI-PIERCING VOLLEY!' : 'LIGHTNING VOLLEY!',
+                color: isStrider ? '#5eead4' : '#fde047',
                 life: 0.95,
               });
             }
@@ -1284,12 +1390,38 @@ export const HexAutobattler: React.FC = () => {
           }
         }
 
-        // Smooth visual movement between hexes + trailing red rage aura wisps
+        // Smooth visual movement between hexes + .exe vanish-appear-backflip strike path
         const prevX = u.visualX;
         const prevY = u.visualY;
         const targetPt = hexToPixel(u.hex, HEX_RADIUS, BOARD_ORIGIN);
-        u.visualX += (targetPt.x - u.visualX) * Math.min(1, dt * 10);
-        u.visualY += (targetPt.y - u.visualY) * Math.min(1, dt * 10);
+        if (u.def.id === 'exe' && u.animState === 'attack' && u.exeOriginHex) {
+          const originPt = hexToPixel(u.exeOriginHex, HEX_RADIUS, BOARD_ORIGIN);
+          const atkTarget = units.find((opp) => opp.uid === u.exeAttackTargetUid);
+          const tgtPt = atkTarget
+            ? hexToPixel(atkTarget.hex, HEX_RADIUS, BOARD_ORIGIN)
+            : originPt;
+          const dxAtk = tgtPt.x - originPt.x;
+          const dyAtk = tgtPt.y - originPt.y;
+          const distAtk = Math.hypot(dxAtk, dyAtk) || 1;
+          const standOff = Math.min(15, distAtk * 0.25);
+          const strikeX = tgtPt.x - (dxAtk / distAtk) * standOff;
+          const strikeY = tgtPt.y - (dyAtk / distAtk) * standOff;
+          const sub = Math.min(1, u.animTimer / 0.08);
+          if (u.animFrame <= 1) {
+            u.visualX = originPt.x;
+            u.visualY = originPt.y;
+          } else if (u.animFrame <= 3) {
+            u.visualX = strikeX;
+            u.visualY = strikeY;
+          } else {
+            const backT = Math.min(1, (u.animFrame - 4 + sub) / 3.2);
+            u.visualX = strikeX + (originPt.x - strikeX) * backT;
+            u.visualY = strikeY + (originPt.y - strikeY) * backT - Math.sin(backT * Math.PI) * 22;
+          }
+        } else {
+          u.visualX += (targetPt.x - u.visualX) * Math.min(1, dt * 10);
+          u.visualY += (targetPt.y - u.visualY) * Math.min(1, dt * 10);
+        }
 
         const moveDist = Math.hypot(u.visualX - prevX, u.visualY - prevY);
         if (u.rageActive && (u.animState === 'move' || moveDist > 0.35)) {
@@ -1340,6 +1472,23 @@ export const HexAutobattler: React.FC = () => {
               u.animState === 'passive' ||
               u.animState === 'move'
             ) {
+              if (u.animState === 'attack') {
+                u.exeOriginHex = null;
+                u.exeAttackTargetUid = null;
+                u.exeHitDone = false;
+              }
+              if (u.def.id === 'exe' && u.animState === 'super') {
+                const tgtUnit = units.find((c) => c.uid === u.shadowSlashTargetUid);
+                boardEffectsRef.current.push({
+                  kind: 'exe_bsod',
+                  x: tgtUnit ? tgtUnit.visualX : u.visualX,
+                  y: tgtUnit ? tgtUnit.visualY : u.visualY,
+                  dir: u.facing,
+                  tier: 1,
+                  frame: 8,
+                  timer: 0,
+                });
+              }
               u.animState = 'idle';
             }
           } else {
@@ -1456,7 +1605,7 @@ export const HexAutobattler: React.FC = () => {
                 u.shadowSlashPending = true;
                 u.shadowSlashTargetUid = nearest.uid;
                 u.vanishActiveTimer = u.def.id === 'exe' ? 0 : 0.7;
-              } else if (u.def.id === 'archer') {
+              } else if (u.def.id === 'archer' || u.def.id === 'strider') {
                 u.triVolleyPending = true;
                 u.triVolleyTargetUid = nearest.uid;
               } else if (u.def.id === 'mage') {
@@ -1472,12 +1621,16 @@ export const HexAutobattler: React.FC = () => {
               u.animFrame = 0;
               u.animTimer = 0;
               u.mana = Math.min(u.maxMana, u.mana + 18);
-              if (u.def.id === 'archer') {
+              if (u.def.id === 'archer' || u.def.id === 'strider') {
                 u.arrowShotPending = true;
                 u.arrowTargetUid = nearest.uid;
               } else if (u.def.id === 'mage') {
                 u.fireBoltPending = true;
                 u.fireBoltTargetUid = nearest.uid;
+              } else if (u.def.id === 'exe') {
+                u.exeOriginHex = { ...u.hex };
+                u.exeAttackTargetUid = nearest.uid;
+                u.exeHitDone = false;
               } else {
                 const atkAngle = Math.atan2(
                   nearest.visualY - u.visualY,
@@ -1488,8 +1641,8 @@ export const HexAutobattler: React.FC = () => {
                   u.stealthEmpowered = false;
                   u.vanishActiveTimer = 0;
                 }
-                if (u.def.id === 'e403' || u.def.id === 'exe') {
-                  // Shell body-bump or cloak dagger-tip glint sparks (no painted slash wave)
+                if (u.def.id === 'e403') {
+                  // Shell body-bump glint sparks
                   for (let k = 0; k < 5; k++) {
                     const spread = atkAngle + (k - 2) * 0.32;
                     wispsRef.current.push({
@@ -1639,15 +1792,16 @@ export const HexAutobattler: React.FC = () => {
 
       boardEffectsRef.current = boardEffectsRef.current
         .map((eff) => {
+          const stepSec = eff.kind === 'exe_bsod' ? 0.09 : 0.065;
           let nextTimer = eff.timer + dt;
           let nextFrame = eff.frame;
-          while (nextTimer >= 0.065) {
-            nextTimer -= 0.065;
+          while (nextTimer >= stepSec) {
+            nextTimer -= stepSec;
             nextFrame++;
           }
           return { ...eff, frame: nextFrame, timer: nextTimer };
         })
-        .filter((eff) => eff.frame < 12);
+        .filter((eff) => eff.frame < (eff.kind === 'exe_bsod' ? 10 : 12));
     };
 
     const renderArena = (now: number) => {
@@ -1660,6 +1814,12 @@ export const HexAutobattler: React.FC = () => {
         if (dragRef.current) {
           const d = dragRef.current;
           d.timer += rawDt;
+          d.ufoPropTimer += rawDt;
+          if (d.ufoPropTimer >= 0.055) {
+            d.ufoPropTimer = 0;
+            d.ufoPropFrame = (d.ufoPropFrame + 1) % 5;
+          }
+
           const stepTime = d.animState === 'lift' ? 0.055 : 0.09;
           if (d.timer >= stepTime) {
             d.timer = 0;
@@ -1671,6 +1831,41 @@ export const HexAutobattler: React.FC = () => {
               }
             } else {
               d.frame = (d.frame + 1) % 8;
+            }
+          }
+
+          if (d.isMachine && d.moved) {
+            const beamEngaged = d.animState === 'float' || d.frame >= 2;
+            const targetUfoX = beamEngaged ? d.x : d.unitX;
+            const targetUfoY = beamEngaged ? d.y - 34 : d.unitY - (d.frame === 0 ? 40 : 35);
+
+            // UFO moves first toward the cursor!
+            const prevUfoX = d.ufoX;
+            const ufoFollow = 1 - Math.exp(-(beamEngaged ? 26 : 18) * rawDt);
+            d.ufoX += (targetUfoX - d.ufoX) * ufoFollow;
+            d.ufoY += (targetUfoY - d.ufoY) * ufoFollow;
+
+            const ufoVx = rawDt > 0.001 ? (d.ufoX - prevUfoX) / rawDt : 0;
+            const desiredTilt = Math.max(-1, Math.min(1, ufoVx / 240));
+            d.ufoTilt += (desiredTilt - d.ufoTilt) * (1 - Math.exp(-14 * rawDt));
+
+            // Pulled machine trails behind the UFO's hover-light beam in float/lift
+            if (beamEngaged) {
+              const targetBotX = d.ufoX;
+              const targetBotY = d.ufoY + 34;
+              const lagRate = d.animState === 'float' ? 8.5 : 6.5;
+              const unitFollow = 1 - Math.exp(-lagRate * rawDt);
+              d.unitX += (targetBotX - d.unitX) * unitFollow;
+              d.unitY += (targetBotY - d.unitY) * unitFollow;
+
+              // Cap max tether lag so rapid mouse flicks stay connected inside the cone
+              const dxLag = d.unitX - targetBotX;
+              const dyLag = d.unitY - targetBotY;
+              const distLag = Math.hypot(dxLag, dyLag);
+              if (distLag > 30) {
+                d.unitX = targetBotX + (dxLag / distLag) * 30;
+                d.unitY = targetBotY + (dyLag / distLag) * 30;
+              }
             }
           }
         }
@@ -1836,8 +2031,16 @@ export const HexAutobattler: React.FC = () => {
                     maxShield: 260,
                     mana: 0,
                     maxMana: u.def.maxMana,
-                    visualX: isDragged ? activeDrag.x : pt.x,
-                    visualY: isDragged ? activeDrag.y : pt.y,
+                    visualX: isDragged
+                      ? activeDrag.isMachine
+                        ? activeDrag.unitX
+                        : activeDrag.x
+                      : pt.x,
+                    visualY: isDragged
+                      ? activeDrag.isMachine
+                        ? activeDrag.unitY
+                        : activeDrag.y
+                      : pt.y,
                     facing,
                     animState,
                     animFrame,
@@ -1871,6 +2074,9 @@ export const HexAutobattler: React.FC = () => {
                     rzrFrenzyTimer: 0,
                     rzrHealDone: false,
                     rzrSlamPending: false,
+                    exeOriginHex: null,
+                    exeAttackTargetUid: null,
+                    exeHitDone: false,
                     alive: true,
                   };
                 })
@@ -1912,12 +2118,17 @@ export const HexAutobattler: React.FC = () => {
               ctx.fill();
             }
 
+            const isLiveMachineUfoDrag = Boolean(
+              activeDrag?.moved && activeDrag.isMachine && activeDrag.uid === u.uid
+            );
             const sprite = getCombatSprite(
               u.def,
               u.facing,
               u.animState,
               u.animFrame,
-              u.def.id === 'e403' && u.shield > 0 && u.animState !== 'super'
+              u.def.id === 'e403' && u.shield > 0 && u.animState !== 'super',
+              isLiveMachineUfoDrag,
+              u.def.id === 'strider' ? u.rapidStacks : 0
             );
             const scale = 0.62;
             const dw = Math.round(sprite.width * scale);
@@ -1926,6 +2137,49 @@ export const HexAutobattler: React.FC = () => {
             const drawY = Math.round(u.visualY - dh * 0.65);
 
             ctx.imageSmoothingEnabled = false;
+
+            const ufoBeamStrength = isLiveMachineUfoDrag && activeDrag
+              ? activeDrag.animState === 'float'
+                ? 1
+                : activeDrag.frame === 0
+                ? 0
+                : activeDrag.frame === 1
+                ? 0.45
+                : 1
+              : 0;
+
+            // Dynamic angled hover-light cone from the leading UFO down onto the pulled Machine unit
+            if (isLiveMachineUfoDrag && activeDrag && ufoBeamStrength > 0.05) {
+              const beamTopX = activeDrag.ufoX;
+              const beamTopY = activeDrag.ufoY + 3;
+              const beamBotX = u.visualX;
+              const beamBotY = u.visualY + 8;
+              ctx.save();
+              const grad = ctx.createLinearGradient(beamTopX, beamTopY, beamBotX, beamBotY);
+              grad.addColorStop(0, `rgba(204, 251, 241, ${(0.36 * ufoBeamStrength).toFixed(2)})`);
+              grad.addColorStop(0.55, `rgba(94, 234, 212, ${(0.24 * ufoBeamStrength).toFixed(2)})`);
+              grad.addColorStop(1, `rgba(45, 212, 191, ${(0.1 * ufoBeamStrength).toFixed(2)})`);
+
+              ctx.beginPath();
+              ctx.moveTo(beamTopX - 4, beamTopY);
+              ctx.lineTo(beamTopX + 4, beamTopY);
+              ctx.lineTo(beamBotX + 20, beamBotY);
+              ctx.lineTo(beamBotX - 20, beamBotY);
+              ctx.closePath();
+              ctx.fillStyle = grad;
+              ctx.fill();
+
+              // Inner bright beam core
+              ctx.beginPath();
+              ctx.moveTo(beamTopX - 2, beamTopY);
+              ctx.lineTo(beamTopX + 2, beamTopY);
+              ctx.lineTo(beamBotX + 10, beamBotY);
+              ctx.lineTo(beamBotX - 10, beamBotY);
+              ctx.closePath();
+              ctx.fillStyle = `rgba(153, 246, 228, ${(0.16 * ufoBeamStrength).toFixed(2)})`;
+              ctx.fill();
+              ctx.restore();
+            }
 
             const showRageFlames =
               u.alive &&
@@ -2011,11 +2265,59 @@ export const HexAutobattler: React.FC = () => {
               );
             }
 
+            // Live UFO-disk droid + rising tractor pull rings on top when dragging a Machine unit
+            if (isLiveMachineUfoDrag && activeDrag) {
+              if (ufoBeamStrength > 0.35) {
+                const beamTopX = activeDrag.ufoX;
+                const beamTopY = activeDrag.ufoY + 4;
+                const beamBotX = u.visualX;
+                const beamBotY = u.visualY - 8;
+                ctx.save();
+                for (let r = 0; r < 2; r++) {
+                  const phase = ((now / 520 + r * 0.5) % 1);
+                  const t = 1 - phase;
+                  const rx = 4 + 10 * t;
+                  const ry = 1.6 + 2.6 * t;
+                  const ringX = beamTopX + (beamBotX - beamTopX) * t;
+                  const ringY = beamTopY + (beamBotY - beamTopY) * t;
+                  const rAlpha = Math.sin(phase * Math.PI) * 0.55 * ufoBeamStrength;
+                  ctx.beginPath();
+                  ctx.ellipse(ringX, ringY, rx, ry, 0, 0, Math.PI * 2);
+                  ctx.strokeStyle = `rgba(153, 246, 228, ${rAlpha.toFixed(2)})`;
+                  ctx.lineWidth = 1.5;
+                  ctx.stroke();
+                }
+                ctx.restore();
+              }
+
+              const tiltQuant = Math.round(activeDrag.ufoTilt * 2);
+              const tiltStep = Math.max(-2, Math.min(2, tiltQuant)) as -2 | -1 | 0 | 1 | 2;
+              const ufoSprite = drawStandaloneMachineUfo(
+                activeDrag.ufoPropFrame,
+                tiltStep,
+                ufoBeamStrength > 0.05
+              );
+              const uw = Math.round(ufoSprite.width * scale);
+              const uh = Math.round(ufoSprite.height * scale);
+              ctx.imageSmoothingEnabled = false;
+              ctx.drawImage(
+                ufoSprite,
+                Math.round(activeDrag.ufoX - uw / 2),
+                Math.round(activeDrag.ufoY - uh / 2),
+                uw,
+                uh
+              );
+            }
+
             // HP, Shield & Mana Bars for alive units
             if (u.alive) {
               const barW = 38;
               const bx = Math.round(u.visualX - barW / 2);
-              const by = Math.round(drawY - 6);
+              const topAnchorY =
+                isLiveMachineUfoDrag && activeDrag
+                  ? Math.min(drawY, activeDrag.ufoY - 14)
+                  : drawY;
+              const by = Math.round(topAnchorY - 6);
 
               ctx.fillStyle = '#0f172a';
               ctx.fillRect(bx - 1, by - 1, barW + 2, 7);
@@ -2062,7 +2364,9 @@ export const HexAutobattler: React.FC = () => {
           for (const eff of boardEffectsRef.current) {
             const isGlacierFalling = eff.kind === 'glacier' && (eff.frame === 4 || eff.frame === 5);
             const effCanvas =
-              eff.kind === 'glacier'
+              eff.kind === 'exe_bsod'
+                ? drawExeCyberSlashBoardEffect(eff.frame, eff.dir)
+                : eff.kind === 'glacier'
                 ? drawGlacierImpactBoardEffect(
                     eff.frame,
                     eff.tier === 3 ? 3 : 1,
@@ -2135,19 +2439,44 @@ export const HexAutobattler: React.FC = () => {
                 effSize,
                 effSize
               );
-            } else if (u.alive && u.def.id === 'archer' && u.animState === 'super') {
-              const archerEffSize = Math.round(HEX_RADIUS * 6.4);
-              const dirRad = (DIRECTION_MAP[u.facing].degrees * Math.PI) / 180;
-              const effX = u.visualX + Math.cos(dirRad) * HEX_RADIUS * 2.8;
-              const effY = u.visualY + Math.sin(dirRad) * HEX_RADIUS * 2.8;
-              const effCanvas = drawArcherLightningArrowsBoardEffect(u.animFrame, u.facing, 1);
+            } else if (
+              u.alive &&
+              u.def.id === 'exe' &&
+              u.animState === 'super' &&
+              u.animFrame >= 3
+            ) {
+              const tgtUnit = drawUnits.find((c) => c.uid === u.shadowSlashTargetUid);
+              const effX = tgtUnit ? tgtUnit.visualX : u.visualX;
+              const effY = tgtUnit ? tgtUnit.visualY : u.visualY;
+              const effCanvas = drawExeCyberSlashBoardEffect(u.animFrame, u.facing);
               ctx.imageSmoothingEnabled = false;
               ctx.drawImage(
                 effCanvas,
-                Math.round(effX - archerEffSize / 2),
-                Math.round(effY - archerEffSize / 2),
-                archerEffSize,
-                archerEffSize
+                Math.round(effX - effSize / 2),
+                Math.round(effY - effSize / 2),
+                effSize,
+                effSize
+              );
+            } else if (
+              u.alive &&
+              (u.def.id === 'archer' || u.def.id === 'strider') &&
+              u.animState === 'super'
+            ) {
+              const volleyEffSize = Math.round(HEX_RADIUS * 6.4);
+              const dirRad = (DIRECTION_MAP[u.facing].degrees * Math.PI) / 180;
+              const effX = u.visualX + Math.cos(dirRad) * HEX_RADIUS * 2.8;
+              const effY = u.visualY + Math.sin(dirRad) * HEX_RADIUS * 2.8;
+              const effCanvas =
+                u.def.id === 'strider'
+                  ? drawStriderPlasmaVolleyBoardEffect(u.animFrame, u.facing, 1)
+                  : drawArcherLightningArrowsBoardEffect(u.animFrame, u.facing, 1);
+              ctx.imageSmoothingEnabled = false;
+              ctx.drawImage(
+                effCanvas,
+                Math.round(effX - volleyEffSize / 2),
+                Math.round(effY - volleyEffSize / 2),
+                volleyEffSize,
+                volleyEffSize
               );
             }
           }
@@ -2224,6 +2553,44 @@ export const HexAutobattler: React.FC = () => {
               ctx.lineTo(pr.x - ux * 2 - px * 2.4, pr.y - uy * 2 - py * 2.4);
               ctx.closePath();
               ctx.fill();
+            } else if (pr.isPlasmaLaser) {
+              const laserLen = 17;
+              const ltx = pr.x - ux * laserLen;
+              const lty = pr.y - uy * laserLen;
+              // Glowing teal plasma jacket
+              ctx.strokeStyle = 'rgba(20, 184, 166, 0.45)';
+              ctx.lineWidth = 6.5;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(ltx - ux * 4, lty - uy * 4);
+              ctx.lineTo(pr.x, pr.y);
+              ctx.stroke();
+
+              // Bright cyan core laser bolt
+              ctx.strokeStyle = '#2dd4bf';
+              ctx.lineWidth = 3.2;
+              ctx.beginPath();
+              ctx.moveTo(ltx, lty);
+              ctx.lineTo(pr.x, pr.y);
+              ctx.stroke();
+
+              // Razor white-hot spine
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.moveTo(ltx + ux * 2.5, lty + uy * 2.5);
+              ctx.lineTo(pr.x + ux * 1.5, pr.y + uy * 1.5);
+              ctx.stroke();
+
+              // Containment ring mid-bolt
+              const rx = pr.x - ux * 6.5;
+              const ry = pr.y - uy * 6.5;
+              ctx.strokeStyle = '#99f6e4';
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.moveTo(rx - px * 2.8, ry - py * 2.8);
+              ctx.lineTo(rx + px * 2.8, ry + py * 2.8);
+              ctx.stroke();
             } else if (pr.isFireBolt) {
               const fireTx = pr.x - ux * 16;
               const fireTy = pr.y - uy * 16;

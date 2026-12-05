@@ -139,6 +139,13 @@ const PROJ_PAL = {
   fireDark: hex('#c2410c'),
   fireGlow: [251, 146, 60, 220] as ColorRGBA,
   fireTrail: [234, 88, 12, 175] as ColorRGBA,
+  plasmaCore: hex('#ffffff'),
+  plasmaWhite: hex('#e0fffe'),
+  plasmaLight: hex('#5eead4'),
+  plasmaBright: hex('#2dd4bf'),
+  plasmaDeep: hex('#0f766e'),
+  plasmaGlow: [45, 212, 191, 215] as ColorRGBA,
+  plasmaTrail: [20, 184, 166, 170] as ColorRGBA,
 };
 
 function renderArrowBody(
@@ -338,8 +345,65 @@ function renderFireBoltBody(
   fg.line(cx + ux * 0.8, cy + uy * 0.8, cx - ux * 3.8 - px * flick * 0.6, cy - uy * 3.8 - py * flick * 0.6, PROJ_PAL.fireLit);
 }
 
+function renderPlasmaLaserBody(
+  fg: ScaledPixelGrid,
+  cx: number,
+  cy: number,
+  ux: number,
+  uy: number,
+  len: number,
+  frame = 0
+): void {
+  const s = fg.scale;
+  const halfLen = len * 0.5;
+  const tipA = halfLen;
+  const tailA = -halfLen;
+  const pad = halfLen + 2.4;
+  const pxMin = Math.max(0, Math.floor((cx - pad) * s));
+  const pxMax = Math.min(fg.grid.w - 1, Math.ceil((cx + pad) * s));
+  const pyMin = Math.max(0, Math.floor((cy - pad) * s));
+  const pyMax = Math.min(fg.grid.h - 1, Math.ceil((cy + pad) * s));
+
+  for (let py = pyMin; py <= pyMax; py++) {
+    const by = (py + 0.5) / s;
+    for (let px = pxMin; px <= pxMax; px++) {
+      const bx = (px + 0.5) / s;
+      const dx = bx - cx;
+      const dy = by - cy;
+      const along = dx * ux + dy * uy;
+      const perp = Math.abs(-dx * uy + dy * ux);
+      if (along < tailA - 0.5 || along > tipA + 0.5) continue;
+
+      // Tapered razor nose at tipA and tail taper at tailA
+      const tNorm = (along - tailA) / Math.max(1, tipA - tailA);
+      const env =
+        along > tipA - 2.4
+          ? Math.max(0, (tipA - along) / 2.4)
+          : along < tailA + 2.0
+          ? Math.max(0.25, (along - tailA) / 2.0)
+          : 1.0;
+
+      // Subtle ion pulse nodes moving along the beam
+      const pulse = 1 + 0.22 * Math.sin(tNorm * 9 - frame * 1.4);
+      const coreW = 0.44 * env * (along > tipA - 1.2 ? 1.0 : pulse * 0.92);
+      const midW = 0.95 * env * pulse;
+      const rimW = 1.32 * env;
+
+      if (perp <= coreW) {
+        fg.grid.set(px, py, along > tipA - 3.2 ? PROJ_PAL.plasmaCore : PROJ_PAL.plasmaWhite);
+      } else if (perp <= midW) {
+        fg.grid.set(px, py, PROJ_PAL.plasmaLight);
+      } else if (perp <= rimW) {
+        fg.grid.set(px, py, PROJ_PAL.plasmaBright);
+      } else if (perp <= rimW + 0.3 && along > tailA + 1.0 && along < tipA - 0.1) {
+        fg.grid.set(px, py, PROJ_PAL.plasmaDeep);
+      }
+    }
+  }
+}
+
 function drawProjectileSprite(
-  kind: 'archer_arrow' | 'piercing_arrow' | 'tower_bolt' | 'shadow_dagger' | 'fire_bolt',
+  kind: 'archer_arrow' | 'piercing_arrow' | 'tower_bolt' | 'shadow_dagger' | 'fire_bolt' | 'plasma_laser',
   dir: Direction8,
   state: ProjectileAnimState,
   rawFrame: number
@@ -360,10 +424,23 @@ function drawProjectileSprite(
   const isBolt = kind === 'tower_bolt';
   const isDagger = kind === 'shadow_dagger';
   const isFireBolt = kind === 'fire_bolt';
-  const baseLen = isPiercing ? 13.5 : isBolt ? 12.2 : isDagger ? 11.4 : isFireBolt ? 11.4 : 12.6;
+  const isPlasma = kind === 'plasma_laser';
+  const baseLen = isPlasma
+    ? 14.2
+    : isPiercing
+    ? 13.5
+    : isBolt
+    ? 12.2
+    : isDagger
+    ? 11.4
+    : isFireBolt
+    ? 11.4
+    : 12.6;
 
   const drawBody = (cx: number, cy: number, ux: number, uy: number, flutter = 0) => {
-    if (isFireBolt) {
+    if (isPlasma) {
+      renderPlasmaLaserBody(fg, cx, cy, ux, uy, baseLen, frame);
+    } else if (isFireBolt) {
       renderFireBoltBody(fg, cx, cy, ux, uy, frame);
     } else if (isBolt) {
       renderBoltBody(fg, cx, cy, ux, uy, baseLen);
@@ -386,6 +463,8 @@ function drawProjectileSprite(
       const span = 2.6 - frame * 0.45;
       const col = isDagger
         ? PROJ_PAL.shadowBright
+        : isPlasma
+        ? PROJ_PAL.plasmaGlow
         : isFireBolt
         ? PROJ_PAL.fireGlow
         : isPiercing || isBolt
@@ -396,6 +475,9 @@ function drawProjectileSprite(
       if (isPiercing) {
         fx.blend(originX + dirUx * 2.5, originY + dirUy * 2.5, PROJ_PAL.emeraldGlow);
       }
+      if (isPlasma && frame <= 2) {
+        fx.ring(originX, originY, 1.4 + frame * 0.55, 1.4 + frame * 0.55, 0.45, PROJ_PAL.plasmaGlow, true);
+      }
     }
 
     drawBody(cx, cy, dirUx, dirUy, frame % 2 === 0 ? 0.5 : -0.3);
@@ -404,6 +486,8 @@ function drawProjectileSprite(
     if (frame >= 2) {
       const wakeCol = isDagger
         ? PROJ_PAL.shadowSmoke
+        : isPlasma
+        ? PROJ_PAL.plasmaTrail
         : isFireBolt
         ? PROJ_PAL.fireTrail
         : isPiercing || isBolt
@@ -436,8 +520,10 @@ function drawProjectileSprite(
       // Speed slipstream lines & glowing trail
       const tailX = cx - dirUx * (baseLen * 0.52);
       const tailY = cy - dirUy * (baseLen * 0.52);
-      const trailLen = isPiercing ? 7.5 : isBolt ? 6.2 : isFireBolt ? 5.8 : 5.0;
-      const trailCol = isPiercing || isBolt
+      const trailLen = isPlasma ? 8.2 : isPiercing ? 7.5 : isBolt ? 6.2 : isFireBolt ? 5.8 : 5.0;
+      const trailCol = isPlasma
+        ? PROJ_PAL.plasmaTrail
+        : isPiercing || isBolt
         ? PROJ_PAL.goldTrail
         : isFireBolt
         ? PROJ_PAL.fireTrail
@@ -451,17 +537,43 @@ function drawProjectileSprite(
         trailCol
       );
 
+      if (isPlasma) {
+        // Subtle pulsing ion containment rings along the plasma laser bolt
+        const ringOff = 1.6 - (frame % 4) * 1.1;
+        fx.ring(
+          cx + dirUx * ringOff,
+          cy + dirUy * ringOff,
+          1.4 + (frame % 2) * 0.25,
+          1.4 + (frame % 2) * 0.25,
+          0.35,
+          PROJ_PAL.plasmaBright,
+          true
+        );
+      }
+
       const slipOff = 1.6 + (frame % 3) * 0.35;
       const slipShift = (frame % 4) * 0.9;
       fx.blend(
         cx - dirUx * (1.5 + slipShift) + px * slipOff,
         cy - dirUy * (1.5 + slipShift) + py * slipOff,
-        isPiercing ? PROJ_PAL.emeraldGlow : isFireBolt ? PROJ_PAL.fireGlow : PROJ_PAL.windWhite
+        isPlasma
+          ? PROJ_PAL.plasmaGlow
+          : isPiercing
+          ? PROJ_PAL.emeraldGlow
+          : isFireBolt
+          ? PROJ_PAL.fireGlow
+          : PROJ_PAL.windWhite
       );
       fx.blend(
         cx - dirUx * (3.2 + slipShift) - px * slipOff,
         cy - dirUy * (3.2 + slipShift) - py * slipOff,
-        isFireBolt ? PROJ_PAL.goldCore : isBolt ? PROJ_PAL.goldCore : PROJ_PAL.windSoft
+        isPlasma
+          ? PROJ_PAL.plasmaCore
+          : isFireBolt
+          ? PROJ_PAL.goldCore
+          : isBolt
+          ? PROJ_PAL.goldCore
+          : PROJ_PAL.windSoft
       );
     }
   } else if (state === 'impact') {
@@ -475,7 +587,7 @@ function drawProjectileSprite(
       if (frame === 1) {
         fg.applyFlash([255, 255, 255, 255], 0.88);
       }
-    } else if (frame <= 4 && !isFireBolt) {
+    } else if (frame <= 4 && !isFireBolt && !isPlasma) {
       // Broken shaft stub recoil
       const stubX = hitX - dirUx * (frame === 3 ? 2.5 : 4.0);
       const stubY = hitY - dirUy * (frame === 3 ? 2.5 : 4.0);
@@ -495,6 +607,8 @@ function drawProjectileSprite(
         ? [255, 255, 255, 245]
         : isDagger
         ? PROJ_PAL.shadowBright
+        : isPlasma
+        ? PROJ_PAL.plasmaGlow
         : isFireBolt
         ? PROJ_PAL.fireGlow
         : isPiercing || isBolt
@@ -507,6 +621,8 @@ function drawProjectileSprite(
 
     const sparkCol: ColorRGBA = isDagger
       ? [239, 68, 68, Math.max(30, 240 - frame * 28)]
+      : isPlasma
+      ? [94, 234, 212, Math.max(35, 245 - frame * 26)]
       : isFireBolt
       ? [249, 115, 22, Math.max(35, 245 - frame * 26)]
       : isPiercing
@@ -582,7 +698,7 @@ function drawProjectileSprite(
 const spriteCache = new Map<string, HTMLCanvasElement>();
 
 function drawCachedProjectile(
-  kind: 'archer_arrow' | 'piercing_arrow' | 'tower_bolt' | 'shadow_dagger' | 'fire_bolt',
+  kind: 'archer_arrow' | 'piercing_arrow' | 'tower_bolt' | 'shadow_dagger' | 'fire_bolt' | 'plasma_laser',
   dir: Direction8,
   state: ProjectileAnimState,
   frame: number
@@ -716,6 +832,30 @@ export const PROJECTILES: ProjectileDef[] = [
       'Balanced 64×64 silhouette calibrated to Arcane Mage range 3 combat',
     ],
     drawFn: (dir, state, frame) => drawCachedProjectile('fire_bolt', dir, state, frame),
+  },
+  {
+    id: 'plasma_laser',
+    name: 'Plasma Laser Bolt',
+    sourceUnit: '==>',
+    abilityName: 'Plasma Focus Shot',
+    behavior: 'Single Target',
+    speedPxPerSec: 440,
+    rangeHexes: 4,
+    damage: 64,
+    cellW: PROJECTILE_SIZE,
+    cellH: PROJECTILE_SIZE,
+    framesPerAnim: 8,
+    primaryColor: '#2dd4bf',
+    accentColor: '#e0fffe',
+    description:
+      'High-velocity teal-cyan plasma laser bolt discharged from ==>\'s chevron muzzle lens with a razor-sharp white-hot core and pulsing ion rings.',
+    designSpecs: [
+      '64×64 native cell with crisp white-hot core inside a glowing #2dd4bf cyan plasma jacket',
+      'Clean tapered spearhead laser tip with pulsing ion rings trailing in flight',
+      'Muzzle ring flash on launch and teal-white plasma burst upon target impact',
+      'Ricochets with cyan-gold shield sparks when deflected by front-row barriers',
+    ],
+    drawFn: (dir, state, frame) => drawCachedProjectile('plasma_laser', dir, state, frame),
   },
 ];
 

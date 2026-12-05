@@ -1724,26 +1724,27 @@ export function drawArcherDirectional(
     fx.set(bowAnchorX + Math.cos(fwdAngle) * 1.4, bowAnchorY + Math.sin(fwdAngle) * 1.4, p.fanStreakCore);
   }
 
-  // SUPER VFX (12-frame Tri-Piercing Volley): Charge glints on hold frames 4..5 + 3 narrow fan streaks on release 6..7!
+  // SUPER VFX (12-frame Golden Lightning Volley): Pure golden charge sparks on frames 4..5 + crisp bow release flash on 6..7!
   if (state === 'super') {
     if (frame === 4 || frame === 5) {
-      const tipX = bowAnchorX + Math.cos(fwdAngle) * 2.4;
-      const tipY = bowAnchorY + Math.sin(fwdAngle) * 1.6;
-      fx.blend(tipX, tipY, p.fanStreakCore);
-      fx.blend(tipX + Math.cos(fwdAngle + 0.24) * 1.5, tipY + Math.sin(fwdAngle + 0.24) * 1.2, p.fanStreakGold);
-      fx.blend(tipX + Math.cos(fwdAngle - 0.24) * 1.5, tipY + Math.sin(fwdAngle - 0.24) * 1.2, p.fanStreakGold);
+      const tipX = bowAnchorX + Math.cos(fwdAngle) * 2.1;
+      const tipY = bowAnchorY + Math.sin(fwdAngle) * 1.4;
+      fx.set(tipX, tipY, p.fanStreakCore);
+      fx.set(tipX + Math.cos(fwdAngle + 0.22) * 1.3, tipY + Math.sin(fwdAngle + 0.22) * 1.1, p.fanStreakGold);
+      fx.set(tipX + Math.cos(fwdAngle - 0.22) * 1.3, tipY + Math.sin(fwdAngle - 0.22) * 1.1, p.fanStreakGold);
     } else if (frame === 6 || frame === 7) {
-      const fanOffsets = [-0.21, 0, 0.21];
-      const rStart = frame === 6 ? 1.2 : 3.2;
-      const rEnd = frame === 6 ? 7.8 : 9.8;
-      for (const da of fanOffsets) {
-        const a = fwdAngle + da;
-        const x0 = bowAnchorX + Math.cos(a) * rStart;
-        const y0 = bowAnchorY + Math.sin(a) * rStart * 0.72;
-        const x1 = bowAnchorX + Math.cos(a) * rEnd;
-        const y1 = bowAnchorY + Math.sin(a) * rEnd * 0.72;
-        fx.line(x0, y0, x1, y1, frame === 6 ? p.fanStreakCore : p.fanStreakGold);
-        fx.blend(x1, y1, p.fanStreakGreen);
+      const px = -Math.sin(fwdAngle);
+      const py = Math.cos(fwdAngle);
+      const span = frame === 6 ? 2.4 : 1.5;
+      fx.line(
+        bowAnchorX - px * span,
+        bowAnchorY - py * span,
+        bowAnchorX + px * span,
+        bowAnchorY + py * span,
+        frame === 6 ? p.fanStreakCore : p.fanStreakGold
+      );
+      if (frame === 6) {
+        fx.set(bowAnchorX + Math.cos(fwdAngle) * 1.8, bowAnchorY + Math.sin(fwdAngle) * 1.4, p.fanStreakCore);
       }
     }
   }

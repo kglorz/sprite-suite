@@ -11,12 +11,20 @@ export const BOARD_EFFECT_BLUEPRINT = 64; // 200 / 64 = 3.125 scale (matches 100
 const HEX_BP_DIST = 20.9; // Distance in 64x64 blueprint units from center hex to Ring-1 neighbor center (at 5.3x hex radius draw size)
 
 export type BoardEffectAnchor = 'caster' | 'target';
-export type BoardEffectKind = 'whirlwind' | 'sawstorm' | 'fireball' | 'glacier' | 'shadow_x_slash' | 'lightning_arrows';
+export type BoardEffectKind =
+  | 'whirlwind'
+  | 'sawstorm'
+  | 'fireball'
+  | 'glacier'
+  | 'shadow_x_slash'
+  | 'cyber_glitch_slash'
+  | 'lightning_arrows'
+  | 'plasma_beams';
 
 export interface BoardEffectDef {
   id: string;
   name: string;
-  sourceUnitId: 'barbarian' | 'knight' | 'archer' | 'assassin' | 'mage' | 'rzr';
+  sourceUnitId: 'barbarian' | 'knight' | 'archer' | 'assassin' | 'mage' | 'rzr' | 'exe' | 'strider';
   sourceUnitName: string;
   abilityName: string;
   trigger: string;
@@ -591,27 +599,32 @@ function drawSweepingPurpleSlashArm(
     const rx = Math.cos(theta);
     const ry = Math.sin(theta);
 
-    // Smooth aerodynamic crescent thickness matching Barbarian's drawSweepingCleaveWave
-    const taper = Math.pow(u, 0.72) * Math.sin(Math.min(1, u * 1.1) * Math.PI * 0.62);
-    const halfSpan = (0.32 + taper * maxHalfThick) * intensity;
-    const rOuter = radius + halfSpan * 0.85; // inner/leading convex side or outer curve
-    const rInner = radius - halfSpan;
+    // Asymmetric crescent thickness: slender tail (u=0), wide belly (u=0.66), converging to a razor-sharp point at the leading edge (u=1)
+    const peakU = 0.66;
+    const taper =
+      u < peakU
+        ? Math.pow(u / peakU, 0.85)
+        : Math.pow(Math.max(0, (1 - u) / (1 - peakU)), 1.25);
+    const tipBase = 0.06 + 0.22 * Math.sin(u * Math.PI);
+    const halfSpan = (tipBase + taper * maxHalfThick) * intensity;
+    const rOuter = radius + halfSpan * 0.78;
+    const rInner = radius - halfSpan * 1.05;
 
-    for (let r = rInner; r <= rOuter; r += 0.36) {
+    for (let r = rInner; r <= rOuter; r += 0.32) {
       const x = ox + rx * r;
       const y = oy + ry * r;
       if (x < 1 || x > 63 || y < 1 || y > 63) continue;
 
       // Normalized cross-section: 0 = trailing outer tail, 1 = hot leading cutting rim
-      const radFrac = 1 - (r - rInner) / Math.max(0.5, rOuter - rInner);
+      const radFrac = 1 - (r - rInner) / Math.max(0.2, rOuter - rInner);
       let col: ColorRGBA;
 
-      if (u > 0.72 && radFrac > 0.76) {
+      if (u > 0.68 && radFrac > 0.62) {
         col = SHADOW_SLASH_PAL.whiteCore;
-      } else if (u > 0.5 && radFrac > 0.6) {
-        col = radFrac > 0.82 ? SHADOW_SLASH_PAL.steelHi : SHADOW_SLASH_PAL.lavenderHi;
-      } else if (u > 0.32 && radFrac > 0.4) {
-        col = radFrac > 0.66 ? SHADOW_SLASH_PAL.purpleBright : SHADOW_SLASH_PAL.purpleMid;
+      } else if (u > 0.5 && radFrac > 0.54) {
+        col = radFrac > 0.78 ? SHADOW_SLASH_PAL.steelHi : SHADOW_SLASH_PAL.lavenderHi;
+      } else if (u > 0.32 && radFrac > 0.38) {
+        col = radFrac > 0.64 ? SHADOW_SLASH_PAL.purpleBright : SHADOW_SLASH_PAL.purpleMid;
       } else if (radFrac > 0.2) {
         col = u > 0.2 ? SHADOW_SLASH_PAL.violetMid : SHADOW_SLASH_PAL.violetDark;
       } else {
@@ -622,18 +635,30 @@ function drawSweepingPurpleSlashArm(
     }
   }
 
-  // Razor-sharp purple/white speed streaks shooting off the leading edge (same style as Barbarian & RZR)
+  // Razor-sharp purple/white speed streaks trailing from the belly + extending the pointy tip
   if (phase >= 0.16 && phase <= 0.82) {
+    const tipTheta = centerTheta + (endU - 0.5) * spanRad * curveSign;
+    const tipTx = -Math.sin(tipTheta) * curveSign;
+    const tipTy = Math.cos(tipTheta) * curveSign;
+    const tipX0 = clampBp(ox + Math.cos(tipTheta) * radius);
+    const tipY0 = clampBp(oy + Math.sin(tipTheta) * radius);
+    g.line(
+      tipX0,
+      tipY0,
+      clampBp(tipX0 + tipTx * 2.1),
+      clampBp(tipY0 + tipTy * 2.1),
+      tint(SHADOW_SLASH_PAL.whiteCore)
+    );
+
     const streakCount = intensity > 0.8 ? 3 : 2;
     for (let k = 0; k < streakCount; k++) {
-      const uPos = endU - 0.08 - k * 0.12;
+      const uPos = endU - 0.18 - k * 0.12;
       const sweepPos = (uPos - 0.5) * spanRad * curveSign;
       const th = centerTheta + sweepPos;
-      const rStart = radius - maxHalfThick * (0.65 - k * 0.1);
-      const rEnd = rStart - (2.4 - k * 0.4);
-      const tanSign = curveSign;
-      const tx = -Math.sin(th) * tanSign;
-      const ty = Math.cos(th) * tanSign;
+      const rStart = radius - maxHalfThick * (0.55 - k * 0.08);
+      const rEnd = rStart - (2.1 - k * 0.35);
+      const tx = -Math.sin(th) * curveSign;
+      const ty = Math.cos(th) * curveSign;
 
       const x0 = clampBp(ox + Math.cos(th) * rStart);
       const y0 = clampBp(oy + Math.sin(th) * rStart);
@@ -662,7 +687,7 @@ export function drawAssassinShadowSlashBoardEffect(
   dir: Direction8 = 'SE'
 ): HTMLCanvasElement {
   const frame = ((rawFrame % 12) + 12) % 12;
-  const key = `shadow_x_wave_v4_${dir}_${frame}`;
+  const key = `shadow_x_wave_v5_${dir}_${frame}`;
   const cached = shadowSlashCache.get(key);
   if (cached) return cached;
 
@@ -764,6 +789,278 @@ export function drawAssassinShadowSlashBoardEffect(
 
   const canvas = g.toCanvas();
   shadowSlashCache.set(key, canvas);
+  return canvas;
+}
+
+const EXE_CYBER_SLASH_PAL = {
+  whiteCore: [255, 255, 255, 250] as ColorRGBA,
+  cyanIce: [224, 255, 255, 244] as ColorRGBA,
+  cyanBright: [103, 232, 249, 238] as ColorRGBA,
+  tealBright: [45, 212, 191, 232] as ColorRGBA,
+  tealMid: [20, 184, 166, 214] as ColorRGBA,
+  tealDeep: [13, 148, 136, 188] as ColorRGBA,
+  tealDark: [17, 94, 89, 152] as ColorRGBA,
+  sparkTeal: [153, 246, 228, 224] as ColorRGBA,
+  glitchCyan: [34, 211, 238, 232] as ColorRGBA,
+  dustLit: [207, 250, 254, 175] as ColorRGBA,
+};
+
+const EXE_BSOD_PAL = {
+  outline: [10, 20, 46, 248] as ColorRGBA,
+  bezel: [147, 197, 253, 248] as ColorRGBA,
+  blueMain: [0, 120, 215, 246] as ColorRGBA,
+  blueStripe: [0, 102, 192, 246] as ColorRGBA,
+  whiteText: [255, 255, 255, 255] as ColorRGBA,
+  whiteSub: [219, 234, 254, 240] as ColorRGBA,
+  crackWhite: [240, 253, 250, 255] as ColorRGBA,
+  crackCyan: [45, 212, 191, 245] as ColorRGBA,
+};
+
+function drawBsodHalfPanel(
+  g: ScaledPixelGrid,
+  centerX: number,
+  centerY: number,
+  halfMode: 'full' | 'left' | 'right',
+  rotRad: number,
+  scaleFactor: number,
+  alphaMul: number,
+  crackGlow: boolean
+): void {
+  const s = g.scale;
+  const halfW = 9.0 * scaleFactor;
+  const halfH = 7.0 * scaleFactor;
+  const cosR = Math.cos(-rotRad);
+  const sinR = Math.sin(-rotRad);
+
+  const pxMin = Math.max(0, Math.floor((centerX - 13) * s));
+  const pxMax = Math.min(g.grid.w - 1, Math.ceil((centerX + 13) * s));
+  const pyMin = Math.max(0, Math.floor((centerY - 11) * s));
+  const pyMax = Math.min(g.grid.h - 1, Math.ceil((centerY + 11) * s));
+
+  // Jagged center fracture line down the middle of the screen
+  const splitAt = (ly: number): number =>
+    ly * 0.14 + (Math.round(ly * 1.15) % 2 === 0 ? 0.45 : -0.45);
+
+  const withAlpha = (c: ColorRGBA): ColorRGBA => [
+    c[0],
+    c[1],
+    c[2],
+    Math.max(12, Math.min(255, Math.round(c[3] * alphaMul))),
+  ];
+
+  for (let py = pyMin; py <= pyMax; py++) {
+    const by = (py + 0.5) / s;
+    for (let px = pxMin; px <= pxMax; px++) {
+      const bx = (px + 0.5) / s;
+      const dx = bx - centerX;
+      const dy = by - centerY;
+      // Inverse transform into local panel space [-9..+9, -7..+7]
+      const lx = (dx * cosR - dy * sinR) / scaleFactor;
+      const ly = (dx * sinR + dy * cosR) / scaleFactor;
+
+      if (Math.abs(lx) > 9.0 || Math.abs(ly) > 7.0) continue;
+
+      const seamX = splitAt(ly / scaleFactor) * scaleFactor;
+      const rawLx = lx * scaleFactor;
+      if (halfMode === 'left' && rawLx > seamX) continue;
+      if (halfMode === 'right' && rawLx <= seamX) continue;
+
+      // Normalized back to unscaled [-9..+9, -7..+7] for crisp internal features
+      const onSplitEdge =
+        halfMode === 'full'
+          ? crackGlow && Math.abs(rawLx - seamX) < 0.62
+          : Math.abs(rawLx - seamX) < 0.72;
+
+      const onOuterOutline = Math.abs(lx) > 8.2 || Math.abs(ly) > 6.2;
+      const onBezel = !onOuterOutline && (Math.abs(lx) > 7.45 || Math.abs(ly) > 5.45);
+
+      let col: ColorRGBA;
+      if (onSplitEdge && crackGlow) {
+        col = Math.abs(rawLx - seamX) < 0.32 ? EXE_BSOD_PAL.crackWhite : EXE_BSOD_PAL.crackCyan;
+      } else if (onOuterOutline) {
+        col = EXE_BSOD_PAL.outline;
+      } else if (onBezel) {
+        col = EXE_BSOD_PAL.bezel;
+      } else {
+        // Check iconic sideways sad face :( inside screen:
+        // Eyes `:` on left (lx: -5.2..-3.4, ly: -3.7..-1.9 and +0.1..+1.9)
+        const inTopEye = lx >= -5.2 && lx <= -3.3 && ly >= -3.8 && ly <= -1.9;
+        const inBotEye = lx >= -5.2 && lx <= -3.3 && ly >= 0.1 && ly <= 2.0;
+
+        // Sad frown `(` on right (curving left toward `:` with top/bottom tips pointing right)
+        const normY = (ly + 0.9) / 3.1;
+        const frownCenterX = 1.2 + normY * normY * 2.8;
+        const inFrown = ly >= -4.0 && ly <= 2.2 && Math.abs(lx - frownCenterX) < 0.85;
+
+        // Mini QR block + crash text lines underneath `:(`
+        const inMiniQr = lx >= -6.2 && lx <= -4.4 && ly >= 3.3 && ly <= 4.8;
+        const inErrLine1 =
+          ly >= 3.35 &&
+          ly <= 3.9 &&
+          lx >= -3.1 &&
+          lx <= 5.8 &&
+          !(lx > 0.1 && lx < 0.9) &&
+          !(lx > 3.2 && lx < 3.9);
+        const inErrLine2 =
+          ly >= 4.3 &&
+          ly <= 4.8 &&
+          lx >= -3.1 &&
+          lx <= 3.6 &&
+          !(lx > -0.4 && lx < 0.3);
+
+        if (inTopEye || inBotEye || inFrown) {
+          col = EXE_BSOD_PAL.whiteText;
+        } else if (inMiniQr || inErrLine1 || inErrLine2) {
+          col = EXE_BSOD_PAL.whiteSub;
+        } else {
+          col = Math.floor(ly * 2.2) % 2 === 0 ? EXE_BSOD_PAL.blueMain : EXE_BSOD_PAL.blueStripe;
+        }
+      }
+
+      if (halfW > 0 && halfH > 0) {
+        g.grid.set(px, py, withAlpha(col));
+      }
+    }
+  }
+}
+
+const exeCyberSlashCache = new Map<string, HTMLCanvasElement>();
+
+/**
+ * Renders 1 frame (0..9) of .exe's Super: Blue Screen of Death (BSOD) Crash.
+ * Once .exe appears from its portal (frame 4), a classic BSOD showing the iconic
+ * sideways sad face `:(` locks over the target unit, cracks under .exe's strike (frame 6),
+ * and breaks cleanly in half across frames 7–9 to reveal the damaged unit after the Super ends.
+ */
+export function drawExeCyberSlashBoardEffect(
+  rawFrame: number,
+  dir: Direction8 = 'SE'
+): HTMLCanvasElement {
+  const frame = ((rawFrame % 10) + 10) % 10;
+  const key = `exe_bsod_v2_${dir}_${frame}`;
+  const cached = exeCyberSlashCache.get(key);
+  if (cached) return cached;
+
+  const g = new ScaledPixelGrid(BOARD_EFFECT_SIZE, BOARD_EFFECT_SIZE, BOARD_EFFECT_BLUEPRINT);
+  const cx = 32;
+  const cy = 30.5;
+  const dirRad = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
+
+  // Small crisp cybernetic glitch bars/pixels fluttering around the BSOD perimeter
+  const drawSmallGlitchesAroundBsod = (
+    spreadX: number,
+    spreadY: number,
+    phase: number,
+    includeBlue = true
+  ): void => {
+    const spots: Array<[number, number, number, number, ColorRGBA]> = [
+      [-10.8 - spreadX, -5.6 - spreadY * 0.4, 1.5, 0.55, EXE_CYBER_SLASH_PAL.cyanBright],
+      [-9.8 - spreadX, -2.2, 0.8, 0.55, EXE_CYBER_SLASH_PAL.glitchCyan],
+      [-11.2 - spreadX, 2.8 + spreadY * 0.3, 1.6, 0.5, EXE_CYBER_SLASH_PAL.sparkTeal],
+      [-8.4 - spreadX * 0.5, -8.3 - spreadY, 1.3, 0.5, EXE_CYBER_SLASH_PAL.cyanIce],
+      [9.6 + spreadX, -4.8 - spreadY * 0.3, 1.4, 0.55, EXE_CYBER_SLASH_PAL.sparkTeal],
+      [9.4 + spreadX, 0.9, 1.7, 0.5, EXE_CYBER_SLASH_PAL.cyanBright],
+      [9.9 + spreadX, 4.9 + spreadY * 0.4, 1.1, 0.55, EXE_CYBER_SLASH_PAL.glitchCyan],
+      [5.8 + spreadX * 0.5, 7.9 + spreadY, 1.5, 0.5, EXE_CYBER_SLASH_PAL.cyanIce],
+      [-4.2 - spreadX * 0.4, 8.1 + spreadY, 1.1, 0.5, includeBlue ? EXE_BSOD_PAL.blueMain : EXE_CYBER_SLASH_PAL.tealBright],
+      [2.6 + spreadX * 0.3, -8.2 - spreadY, 1.2, 0.5, includeBlue ? EXE_BSOD_PAL.bezel : EXE_CYBER_SLASH_PAL.sparkTeal],
+    ];
+    for (let i = 0; i < spots.length; i++) {
+      if ((i + phase) % 4 === 3) continue;
+      const [ox, oy, w, h, col] = spots[i];
+      const jitterX = ((i + phase) % 3 - 1) * 0.35;
+      const gx = clampBp(cx + ox + jitterX);
+      const gy = clampBp(cy + oy);
+      g.rect(gx, gy, w, h, col);
+      if (i % 2 === 0) {
+        g.set(clampBp(gx - 0.55), gy + 0.3, EXE_CYBER_SLASH_PAL.cyanIce);
+      }
+    }
+  };
+
+  if (frame === 3) {
+    // Frame 3: Exit portal opens — faint cyber glitch boot corners appear on target tile
+    g.line(cx - 8.5, cy - 6.5, cx - 5.5, cy - 6.5, EXE_CYBER_SLASH_PAL.cyanBright);
+    g.line(cx - 8.5, cy - 6.5, cx - 8.5, cy - 3.5, EXE_CYBER_SLASH_PAL.cyanBright);
+    g.line(cx + 5.5, cy - 6.5, cx + 8.5, cy - 6.5, EXE_CYBER_SLASH_PAL.cyanBright);
+    g.line(cx + 8.5, cy - 6.5, cx + 8.5, cy - 3.5, EXE_CYBER_SLASH_PAL.cyanBright);
+    g.line(cx - 8.5, cy + 6.5, cx - 5.5, cy + 6.5, EXE_CYBER_SLASH_PAL.tealBright);
+    g.line(cx - 8.5, cy + 3.5, cx - 8.5, cy + 6.5, EXE_CYBER_SLASH_PAL.tealBright);
+    g.line(cx + 5.5, cy + 6.5, cx + 8.5, cy + 6.5, EXE_CYBER_SLASH_PAL.tealBright);
+    g.line(cx + 8.5, cy + 3.5, cx + 8.5, cy + 6.5, EXE_CYBER_SLASH_PAL.tealBright);
+    drawSmallGlitchesAroundBsod(0, 0, 3, false);
+  } else if (frame === 4) {
+    // Frame 4: .exe appears! Blue Screen of Death pops open showing the iconic :(
+    drawBsodHalfPanel(g, cx, cy, 'full', 0, 0.94, 0.96, false);
+    drawSmallGlitchesAroundBsod(0.2, 0.2, 4);
+  } else if (frame === 5) {
+    // Frame 5: BSOD holds full solid :( screen over target with crisp micro-glitches around edges
+    drawBsodHalfPanel(g, cx, cy, 'full', 0, 1.0, 1.0, false);
+    drawSmallGlitchesAroundBsod(0.5, 0.3, 5);
+  } else if (frame === 6) {
+    // Frame 6: .exe slashes the BSOD — bright cyan fracture splits down the center seam!
+    drawBsodHalfPanel(g, cx, cy, 'full', 0, 1.0, 1.0, true);
+    const ux = Math.cos(dirRad + 0.65);
+    const uy = Math.sin(dirRad + 0.65);
+    g.line(cx - ux * 10.5, cy - uy * 10.5, cx + ux * 10.5, cy + uy * 10.5, EXE_BSOD_PAL.crackWhite);
+    g.line(
+      cx - ux * 9.5 + 0.6,
+      cy - uy * 9.5 - 0.6,
+      cx + ux * 9.5 + 0.6,
+      cy + uy * 9.5 - 0.6,
+      EXE_BSOD_PAL.crackCyan
+    );
+    drawSmallGlitchesAroundBsod(0.8, 0.5, 6);
+  } else if (frame === 7) {
+    // Frame 7: BSOD breaks cleanly in half! Both halves separate to peek the damaged unit
+    drawBsodHalfPanel(g, cx - 2.6, cy + 0.4, 'left', -0.15, 1.0, 0.96, true);
+    drawBsodHalfPanel(g, cx + 2.6, cy - 0.3, 'right', 0.15, 1.0, 0.96, true);
+    for (let m = 0; m < 6; m++) {
+      const sy = cy - 5.5 + m * 2.1;
+      const sx = cx + (m % 2 === 0 ? -0.9 : 0.9);
+      g.rect(sx, sy, 0.75, 0.75, m % 2 === 0 ? EXE_BSOD_PAL.crackWhite : EXE_BSOD_PAL.blueMain);
+    }
+    drawSmallGlitchesAroundBsod(2.2, 0.8, 7);
+  } else if (frame === 8) {
+    // Frame 8 (after Super ends!): Halves break wide apart, clearly revealing the damaged unit!
+    drawBsodHalfPanel(g, cx - 5.5, cy + 1.0, 'left', -0.27, 0.96, 0.82, true);
+    drawBsodHalfPanel(g, cx + 5.5, cy - 0.6, 'right', 0.27, 0.96, 0.82, true);
+    for (let m = 0; m < 8; m++) {
+      const a = (m / 8) * Math.PI * 2 + 0.4;
+      const r = 6.2 + (m % 3) * 2.2;
+      const bx = clampBp(cx + Math.cos(a) * r);
+      const by = clampBp(cy + Math.sin(a) * r * 0.75);
+      g.rect(
+        bx,
+        by,
+        0.95,
+        0.65,
+        m % 2 === 0 ? EXE_BSOD_PAL.blueMain : EXE_BSOD_PAL.crackCyan
+      );
+    }
+    drawSmallGlitchesAroundBsod(4.6, 1.1, 8);
+  } else if (frame === 9) {
+    // Frame 9: Broken BSOD halves drift outward and dissolve, leaving the damaged unit visible
+    drawBsodHalfPanel(g, cx - 7.8, cy + 1.5, 'left', -0.36, 0.9, 0.38, false);
+    drawBsodHalfPanel(g, cx + 7.8, cy - 0.9, 'right', 0.36, 0.9, 0.38, false);
+    for (let m = 0; m < 8; m++) {
+      const a = (m / 8) * Math.PI * 2 + 0.15;
+      const r = 8.4 + (m % 3) * 2.0;
+      const bx = clampBp(cx + Math.cos(a) * r);
+      const by = clampBp(cy + Math.sin(a) * r * 0.75);
+      g.rect(
+        bx,
+        by,
+        0.8,
+        0.55,
+        m % 2 === 0 ? EXE_CYBER_SLASH_PAL.sparkTeal : EXE_BSOD_PAL.blueStripe
+      );
+    }
+    drawSmallGlitchesAroundBsod(6.2, 1.4, 9);
+  }
+
+  const canvas = g.toCanvas();
+  exeCyberSlashCache.set(key, canvas);
   return canvas;
 }
 
@@ -1586,15 +1883,15 @@ export function drawGlacierImpactBoardEffect(
 }
 
 const LIGHTNING_ARROW_PAL = {
-  outline: [22, 25, 34, 240] as ColorRGBA,
-  whiteCore: [255, 255, 255, 252] as ColorRGBA,
-  goldCore: [254, 249, 195, 248] as ColorRGBA,
-  goldBright: [253, 224, 71, 245] as ColorRGBA,
-  goldMid: [250, 204, 21, 232] as ColorRGBA,
-  amberMid: [245, 158, 11, 205] as ColorRGBA,
-  amberDeep: [217, 119, 6, 155] as ColorRGBA,
-  featherHi: [255, 251, 235, 245] as ColorRGBA,
-  featherGold: [253, 230, 138, 225] as ColorRGBA,
+  outline: [68, 32, 8, 240] as ColorRGBA,
+  whiteCore: [255, 255, 255, 254] as ColorRGBA,
+  goldCore: [254, 249, 195, 250] as ColorRGBA,
+  goldBright: [253, 224, 71, 248] as ColorRGBA,
+  goldMid: [250, 204, 21, 240] as ColorRGBA,
+  amberMid: [245, 158, 11, 225] as ColorRGBA,
+  amberDeep: [217, 119, 6, 185] as ColorRGBA,
+  featherHi: [255, 251, 235, 248] as ColorRGBA,
+  featherGold: [253, 230, 138, 235] as ColorRGBA,
 };
 
 function drawLightningSegment(
@@ -1604,13 +1901,13 @@ function drawLightningSegment(
   x1: number,
   y1: number,
   col: ColorRGBA,
-  thick = 0.65
+  thick = 0.25
 ): void {
   const dx = x1 - x0;
   const dy = y1 - y0;
   const dist = Math.hypot(dx, dy);
-  if (dist < 0.2) return;
-  const steps = Math.max(2, Math.ceil(dist * 2.4));
+  if (dist < 0.15) return;
+  const steps = Math.max(2, Math.ceil(dist * 3.0));
   const px = -dy / dist;
   const py = dx / dist;
   for (let i = 0; i <= steps; i++) {
@@ -1618,14 +1915,18 @@ function drawLightningSegment(
     const cx = x0 + dx * t;
     const cy = y0 + dy * t;
     if (cx < 0.8 || cx > 63.2 || cy < 0.8 || cy > 63.2) continue;
-    g.blend(cx, cy, col);
-    if (thick > 0.5) {
-      g.blend(clampBp(cx + px * thick * 0.6), clampBp(cy + py * thick * 0.6), col);
-      g.blend(clampBp(cx - px * thick * 0.6), clampBp(cy - py * thick * 0.6), col);
+    g.set(cx, cy, col);
+    if (thick > 0.28) {
+      g.blend(clampBp(cx + px * thick), clampBp(cy + py * thick), col);
+      g.blend(clampBp(cx - px * thick), clampBp(cy - py * thick), col);
     }
   }
 }
 
+/**
+ * Draws a crisp angular ZIGZAG lightning streak between (x0, y0) and (x1, y1)
+ * using alternating sawtooth vertices and sharp branching static snaps.
+ */
 function drawLightningBoltTrail(
   g: ScaledPixelGrid,
   x0: number,
@@ -1646,19 +1947,22 @@ function drawLightningBoltTrail(
   const px = -uy;
   const py = ux;
 
-  const segs = Math.max(4, Math.min(13, Math.round(dist / 2.4)));
+  // Angular alternating zigzag vertices (/\/\/\)
+  const segs = Math.max(4, Math.min(15, Math.round(dist / 2.5)));
   const pts: Array<{ x: number; y: number }> = [];
+  const baseFlip = (Math.round(seed) + frame) % 2 === 0 ? 1 : -1;
   for (let s = 0; s <= segs; s++) {
     const t = s / segs;
-    const env = Math.sin(t * Math.PI);
-    const jitter =
-      s === 0 || s === segs
-        ? 0
-        : Math.sin(s * 5.7 + frame * 3.9 + seed * 2.3) * 0.92 * env +
-          Math.cos(s * 9.3 - frame * 2.7 + seed) * 0.42 * env;
+    let offset = 0;
+    if (s > 0 && s < segs) {
+      const env = Math.min(1, Math.sin(t * Math.PI) * 1.35 + 0.18);
+      const zigDir = (s % 2 === 0 ? 1 : -1) * baseFlip;
+      const hashMag = 0.85 + (((s * 17 + frame * 11 + Math.round(seed * 7)) % 5) / 4) * 0.72;
+      offset = zigDir * hashMag * env;
+    }
     pts.push({
-      x: clampBp(x0 + dx * t + px * jitter),
-      y: clampBp(y0 + dy * t + py * jitter),
+      x: clampBp(x0 + dx * t + px * offset),
+      y: clampBp(y0 + dy * t + py * offset),
     });
   }
 
@@ -1666,31 +1970,39 @@ function drawLightningBoltTrail(
     c[0],
     c[1],
     c[2],
-    Math.max(18, Math.min(255, Math.round(c[3] * intensity))),
+    Math.max(20, Math.min(255, Math.round(c[3] * intensity))),
   ];
 
-  // Outer warm golden-amber lightning glow
+  // Crisp golden-amber outer zigzag halo (thin & clean, never blobby)
   for (let s = 0; s < pts.length - 1; s++) {
-    drawLightningSegment(g, pts[s].x, pts[s].y, pts[s + 1].x, pts[s + 1].y, tint(LIGHTNING_ARROW_PAL.amberMid), 0.45);
+    drawLightningSegment(
+      g,
+      pts[s].x,
+      pts[s].y,
+      pts[s + 1].x,
+      pts[s + 1].y,
+      tint(LIGHTNING_ARROW_PAL.amberMid),
+      0.32
+    );
   }
-  // Mid bright yellow bolt
+  // Sharp electric gold inner zigzag
   for (let s = 0; s < pts.length - 1; s++) {
-    drawLightningSegment(g, pts[s].x, pts[s].y, pts[s + 1].x, pts[s + 1].y, tint(LIGHTNING_ARROW_PAL.goldBright), 0.2);
+    g.line(pts[s].x, pts[s].y, pts[s + 1].x, pts[s + 1].y, tint(LIGHTNING_ARROW_PAL.goldBright));
   }
-  // Razor-sharp electric white inner filament
+  // Razor-crisp electric white-gold spine along alternating zigzag segments
   for (let s = 0; s < pts.length - 1; s++) {
     g.line(pts[s].x, pts[s].y, pts[s + 1].x, pts[s + 1].y, tint(LIGHTNING_ARROW_PAL.whiteCore));
   }
 
-  // Forking lightning sub-arcs snapping off vertices
+  // Sharp angular zigzag mini-forks snapping outward from zigzag corners
   if (drawBranches && intensity > 0.45) {
     for (let s = 1; s < pts.length - 1; s += 2) {
-      const side = ((s + frame + Math.round(seed)) % 2 === 0 ? 1 : -1);
-      const bLen = 1.6 + ((s + frame) % 3) * 0.65;
-      const bx = clampBp(pts[s].x + (ux * 0.65 + px * side * 0.9) * bLen);
-      const by = clampBp(pts[s].y + (uy * 0.65 + py * side * 0.9) * bLen);
-      const midBx = clampBp((pts[s].x + bx) * 0.5 + px * side * -0.45);
-      const midBy = clampBp((pts[s].y + by) * 0.5 + py * side * -0.45);
+      const side = (s + frame + Math.round(seed)) % 2 === 0 ? 1 : -1;
+      const bLen = 1.45 + ((s + frame) % 3) * 0.55;
+      const midBx = clampBp(pts[s].x + ux * (bLen * 0.42) + px * side * (bLen * 0.78));
+      const midBy = clampBp(pts[s].y + uy * (bLen * 0.42) + py * side * (bLen * 0.78));
+      const bx = clampBp(midBx + ux * (bLen * 0.45) + px * side * (bLen * 0.35));
+      const by = clampBp(midBy + uy * (bLen * 0.45) + py * side * (bLen * 0.35));
       g.line(pts[s].x, pts[s].y, midBx, midBy, tint(LIGHTNING_ARROW_PAL.goldBright));
       g.line(midBx, midBy, bx, by, tint(LIGHTNING_ARROW_PAL.whiteCore));
     }
@@ -1698,120 +2010,122 @@ function drawLightningBoltTrail(
 }
 
 /**
- * Draws a sleek golden lightning arrow slightly larger than Archer's normal arrow,
- * with a razor-sharp electric gold broadhead, glowing golden shaft, and luminous fletching.
+ * Draws a razor-sharp, laser-straight golden arrow via inverse integer-pixel sampling
+ * so every edge, barb, tip, and fletching feather stays crisp at any flight angle.
  */
 function drawGoldenLightningArrow(
   g: ScaledPixelGrid,
   cx: number,
   cy: number,
   ang: number,
-  len = 6.9,
+  len = 8.4,
   alphaScale = 1.0
 ): void {
+  const s = g.scale;
   const ux = Math.cos(ang);
   const uy = Math.sin(ang);
-  const px = -uy;
-  const py = ux;
-  const nockX = cx - ux * (len * 0.52);
-  const nockY = cy - uy * (len * 0.52);
-  const tipX = cx + ux * (len * 0.48);
-  const tipY = cy + uy * (len * 0.48);
+  const halfLen = len * 0.5;
+  const tipA = halfLen;
+  const headBaseA = tipA - 2.95; // Long slender 2.95bp razor spearhead
+  const nockA = -halfLen;
+  const fletchStartA = nockA + 1.95;
 
   const tint = (c: ColorRGBA): ColorRGBA => [
     c[0],
     c[1],
     c[2],
-    Math.max(20, Math.min(255, Math.round(c[3] * alphaScale))),
+    Math.max(24, Math.min(255, Math.round(c[3] * alphaScale))),
   ];
 
-  const headBaseX = tipX - ux * 2.05;
-  const headBaseY = tipY - uy * 2.05;
+  const pad = halfLen + 2.2;
+  const pxMin = Math.max(0, Math.floor((cx - pad) * s));
+  const pxMax = Math.min(g.grid.w - 1, Math.ceil((cx + pad) * s));
+  const pyMin = Math.max(0, Math.floor((cy - pad) * s));
+  const pyMax = Math.min(g.grid.h - 1, Math.ceil((cy + pad) * s));
 
-  // Subtle bright tip glint
-  g.ellipse(
-    clampBp(tipX - ux * 0.7),
-    clampBp(tipY - uy * 0.7),
-    1.15,
-    1.15,
-    tint([253, 224, 71, 95]),
-    true
-  );
+  for (let py = pyMin; py <= pyMax; py++) {
+    const by = (py + 0.5) / s;
+    for (let px = pxMin; px <= pxMax; px++) {
+      const bx = (px + 0.5) / s;
+      const dx = bx - cx;
+      const dy = by - cy;
+      // Project onto arrow-local axes: `along` (+tip, -nock) and `perp` (+right, -left)
+      const along = dx * ux + dy * uy;
+      const perp = -dx * uy + dy * ux;
+      const ap = Math.abs(perp);
 
-  // Crisp dark rim behind broadhead for razor silhouette contrast
-  g.line(
-    clampBp(headBaseX + px * 1.35),
-    clampBp(headBaseY + py * 1.35),
-    clampBp(tipX + ux * 0.3),
-    clampBp(tipY + uy * 0.3),
-    tint(LIGHTNING_ARROW_PAL.outline)
-  );
-  g.line(
-    clampBp(headBaseX - px * 1.35),
-    clampBp(headBaseY - py * 1.35),
-    clampBp(tipX + ux * 0.3),
-    clampBp(tipY + uy * 0.3),
-    tint(LIGHTNING_ARROW_PAL.outline)
-  );
+      let col: ColorRGBA | null = null;
 
-  // Sleek electrified golden shaft
-  const shaftSteps = 16;
-  for (let i = 0; i <= shaftSteps; i++) {
-    const t = i / shaftSteps;
-    const sx = nockX + (headBaseX - nockX) * t;
-    const sy = nockY + (headBaseY - nockY) * t;
-    g.blend(clampBp(sx + px * 0.32), clampBp(sy + py * 0.32), tint(LIGHTNING_ARROW_PAL.amberMid));
-    g.blend(clampBp(sx - px * 0.32), clampBp(sy - py * 0.32), tint(LIGHTNING_ARROW_PAL.goldBright));
-    g.set(clampBp(sx), clampBp(sy), tint(t > 0.65 ? LIGHTNING_ARROW_PAL.whiteCore : LIGHTNING_ARROW_PAL.goldCore));
+      // 1. Sharp tapered golden spearhead & swept barbs (headBaseA - 0.45 .. tipA)
+      if (along >= headBaseA - 0.45 && along <= tipA + 0.25) {
+        if (along >= headBaseA && along <= tipA) {
+          const tHead = Math.max(0, Math.min(1, (tipA - along) / (tipA - headBaseA)));
+          const innerW = tHead * 0.98;
+          const rimW = innerW + 0.34;
+          if (ap <= innerW) {
+            if (ap <= Math.max(0.18, innerW * 0.36) || along > tipA - 0.85) {
+              col = LIGHTNING_ARROW_PAL.whiteCore;
+            } else if (perp <= 0) {
+              col = LIGHTNING_ARROW_PAL.goldCore;
+            } else {
+              col = LIGHTNING_ARROW_PAL.goldMid;
+            }
+          } else if (ap <= rimW) {
+            col = LIGHTNING_ARROW_PAL.outline;
+          }
+        } else if (along >= headBaseA - 0.45 && along < headBaseA) {
+          // Sharp swept-back arrowhead barbs framing the shaft
+          const barbT = (headBaseA - along) / 0.45;
+          const outerBarb = 0.98 - barbT * 0.15;
+          const innerNotch = 0.46 + barbT * 0.42;
+          if (ap >= innerNotch && ap <= outerBarb) {
+            col = perp <= 0 ? LIGHTNING_ARROW_PAL.goldBright : LIGHTNING_ARROW_PAL.amberMid;
+          } else if (ap > outerBarb && ap <= outerBarb + 0.32) {
+            col = LIGHTNING_ARROW_PAL.outline;
+          }
+        }
+      }
+
+      // 2. Laser-straight metallic golden shaft (nockA .. headBaseA)
+      if (!col && along >= nockA && along <= headBaseA) {
+        if (ap <= 0.36) {
+          if (perp < -0.06) {
+            col = LIGHTNING_ARROW_PAL.goldCore;
+          } else if (perp <= 0.14) {
+            col = LIGHTNING_ARROW_PAL.goldBright;
+          } else {
+            col = LIGHTNING_ARROW_PAL.amberMid;
+          }
+        } else if (ap <= 0.64) {
+          col = LIGHTNING_ARROW_PAL.outline;
+        }
+      }
+
+      // 3. Sleek swept-back golden fletching feathers at the nock
+      if (!col && along >= nockA - 0.55 && along <= fletchStartA) {
+        const fProg = (fletchStartA - along) / (fletchStartA - nockA);
+        const outerFeather = 0.38 + fProg * 0.78;
+        const innerFeather = along < nockA ? 0.34 + (nockA - along) * 0.9 : 0.32;
+        if (ap >= innerFeather && ap <= outerFeather) {
+          col = perp <= 0 ? LIGHTNING_ARROW_PAL.featherHi : LIGHTNING_ARROW_PAL.featherGold;
+        } else if (ap > outerFeather && ap <= outerFeather + 0.28 && along >= nockA - 0.3) {
+          col = LIGHTNING_ARROW_PAL.outline;
+        }
+      }
+
+      if (col) {
+        g.grid.set(px, py, tint(col));
+      }
+    }
   }
-
-  // Sharp golden-white lightning broadhead (slightly larger than normal arrow)
-  for (let w = 0.95; w >= 0.25; w -= 0.35) {
-    const fillCol = w > 0.65 ? LIGHTNING_ARROW_PAL.goldBright : LIGHTNING_ARROW_PAL.whiteCore;
-    g.line(clampBp(headBaseX + px * w), clampBp(headBaseY + py * w), clampBp(tipX), clampBp(tipY), tint(fillCol));
-    g.line(clampBp(headBaseX - px * w), clampBp(headBaseY - py * w), clampBp(tipX), clampBp(tipY), tint(fillCol));
-  }
-  g.line(clampBp(headBaseX), clampBp(headBaseY), clampBp(tipX), clampBp(tipY), tint(LIGHTNING_ARROW_PAL.whiteCore));
-
-  // Sleek luminous golden-cream fletching feathers at the nock
-  const fletchW = 1.2;
-  g.line(
-    clampBp(nockX),
-    clampBp(nockY),
-    clampBp(nockX - ux * 1.1 + px * fletchW),
-    clampBp(nockY - uy * 1.1 + py * fletchW),
-    tint(LIGHTNING_ARROW_PAL.featherHi)
-  );
-  g.line(
-    clampBp(nockX),
-    clampBp(nockY),
-    clampBp(nockX - ux * 1.1 - px * fletchW),
-    clampBp(nockY - uy * 1.1 - py * fletchW),
-    tint(LIGHTNING_ARROW_PAL.featherHi)
-  );
-  g.line(
-    clampBp(nockX + ux * 0.85),
-    clampBp(nockY + uy * 0.85),
-    clampBp(nockX - ux * 0.2 + px * (fletchW * 0.8)),
-    clampBp(nockY - uy * 0.2 + py * (fletchW * 0.8)),
-    tint(LIGHTNING_ARROW_PAL.featherGold)
-  );
-  g.line(
-    clampBp(nockX + ux * 0.85),
-    clampBp(nockY + uy * 0.85),
-    clampBp(nockX - ux * 0.2 - px * (fletchW * 0.8)),
-    clampBp(nockY - uy * 0.2 - py * (fletchW * 0.8)),
-    tint(LIGHTNING_ARROW_PAL.featherGold)
-  );
 }
 
 const lightningArrowCache = new Map<string, HTMLCanvasElement>();
 
 /**
- * Renders 1 frame (0..11) of Archer's Super: Golden Lightning Arrows Board Effect.
- * Canvas center (32, 32) is positioned ~1.6 hexes ahead of the Archer along `dir`,
- * so the bow origin sits cleanly inside the canvas at r = 23.5 behind center while slightly-larger
- * golden lightning arrows & crackling golden lightning trails streak across target hexes.
+ * Renders 1 frame (0..11) of Archer's Super: Golden Lightning Volley Board Effect.
+ * Arrows are laser-straight, razor-sharp, and gleaming gold while their trailing
+ * streaks crackle as crisp angular zigzag lightning behind each arrow.
  */
 export function drawArcherLightningArrowsBoardEffect(
   rawFrame: number,
@@ -1819,7 +2133,7 @@ export function drawArcherLightningArrowsBoardEffect(
   spreadTier: 1 | 3 = 1
 ): HTMLCanvasElement {
   const frame = ((rawFrame % 12) + 12) % 12;
-  const key = `archer_lightning_v2_${spreadTier}_${dir}_${frame}`;
+  const key = `archer_lightning_v3_${spreadTier}_${dir}_${frame}`;
   const cached = lightningArrowCache.get(key);
   if (cached) return cached;
 
@@ -1834,29 +2148,29 @@ export function drawArcherLightningArrowsBoardEffect(
 
   // Bow launch point inside the 64x64 blueprint (23.5 bp units behind canvas center)
   const bowX = cx - ux * 23.5;
-  const bowY = cy - uy * 23.5 - 1.3;
+  const bowY = cy - uy * 23.5 - 1.0;
   const offsets = spreadTier === 3 ? [-0.26, -0.13, 0, 0.13, 0.26] : [-0.16, 0, 0.16];
 
   if (frame <= 2) {
-    // Frames 0..2: Subtle golden static charge sparks gathering at bow
+    // Frames 0..2: Crisp golden electric sparks gathering on the nocked arrows
     if (frame >= 1) {
       for (let k = 0; k < 4; k++) {
-        const a = dirRad + (k - 1.5) * 0.9 + frame * 0.4;
-        const r = 1.8 + (frame % 2) * 1.0;
+        const a = dirRad + (k - 1.5) * 0.85 + frame * 0.35;
+        const r = 1.6 + (frame % 2) * 0.9;
         g.set(clampBp(bowX + Math.cos(a) * r), clampBp(bowY + Math.sin(a) * r), LIGHTNING_ARROW_PAL.goldBright);
       }
     }
   } else if (frame >= 3 && frame <= 5) {
-    // Frames 3..5: Bow crackles with golden lightning charge arcs + faint static aim filaments
-    const chargeIntensity = frame === 3 ? 0.55 : frame === 4 ? 0.78 : 1.0;
-    const arcRadius = frame === 5 ? 3.8 : 3.0;
+    // Frames 3..5: Tight zigzag lightning arcs crackle at the bow + faint straight gold sightlines
+    const chargeIntensity = frame === 3 ? 0.58 : frame === 4 ? 0.82 : 1.0;
+    const arcRadius = frame === 5 ? 3.9 : 3.0;
     for (let s = 0; s < 3; s++) {
-      const a0 = dirRad - 0.8 + s * 0.8 + frame * 0.25;
-      const a1 = a0 + 0.65;
+      const a0 = dirRad - 0.75 + s * 0.75 + frame * 0.25;
+      const a1 = a0 + 0.6;
       drawLightningBoltTrail(
         g,
-        bowX + Math.cos(a0) * 1.4,
-        bowY + Math.sin(a0) * 1.4,
+        bowX + Math.cos(a0) * 1.3,
+        bowY + Math.sin(a0) * 1.3,
         bowX + Math.cos(a1) * arcRadius,
         bowY + Math.sin(a1) * arcRadius,
         frame,
@@ -1866,34 +2180,35 @@ export function drawArcherLightningArrowsBoardEffect(
       );
     }
     if (frame >= 4) {
-      const previewReach = frame === 4 ? 15 : 26;
+      const sightReach = frame === 4 ? 8.5 : 13.5;
       for (let idx = 0; idx < offsets.length; idx++) {
         const a = dirRad + offsets[idx];
-        drawLightningBoltTrail(
-          g,
-          bowX + Math.cos(a) * 2.2,
-          bowY + Math.sin(a) * 2.2,
-          bowX + Math.cos(a) * previewReach,
-          bowY + Math.sin(a) * previewReach,
-          frame,
-          idx + 4,
-          frame === 4 ? 0.25 : 0.4,
-          false
-        );
+        const sx0 = bowX + Math.cos(a) * 2.2;
+        const sy0 = bowY + Math.sin(a) * 2.2;
+        const sx1 = bowX + Math.cos(a) * sightReach;
+        const sy1 = bowY + Math.sin(a) * sightReach;
+        g.line(clampBp(sx0), clampBp(sy0), clampBp(sx1), clampBp(sy1), [253, 224, 71, frame === 4 ? 70 : 105]);
       }
     }
-    g.ellipse(clampBp(bowX), clampBp(bowY), 1.1, 1.1, LIGHTNING_ARROW_PAL.whiteCore, true);
+    g.set(clampBp(bowX), clampBp(bowY), LIGHTNING_ARROW_PAL.whiteCore);
+    g.set(clampBp(bowX + ux * 0.7), clampBp(bowY + uy * 0.7), LIGHTNING_ARROW_PAL.goldCore);
   } else if (frame >= 6 && frame <= 9) {
-    // Frames 6..9: Golden Lightning Arrows streak across the board leaving crackling lightning trails!
-    const travelDist = frame === 6 ? 14.5 : frame === 7 ? 28.0 : frame === 8 ? 41.5 : 49.5;
-    const trailBackStart = frame === 6 ? 1.0 : frame === 7 ? 2.5 : frame === 8 ? 7.5 : 15.0;
-    const trailIntensity = frame === 9 ? 0.82 : 1.0;
-    const arrowAlpha = frame === 9 ? 0.75 : 1.0;
+    // Frames 6..9: Razor-sharp golden arrows fly laser-straight with crackling zigzag lightning streaks!
+    const travelDist = frame === 6 ? 15.0 : frame === 7 ? 27.0 : frame === 8 ? 39.5 : 51.0;
+    const trailBackStart = frame === 6 ? 1.0 : frame === 7 ? 3.0 : frame === 8 ? 8.5 : 16.5;
+    const trailIntensity = frame === 9 ? 0.8 : 1.0;
+    const arrowAlpha = frame === 9 ? 0.85 : 1.0;
 
-    // Electric spark cross at bow launch on frame 6
+    // Sharp electric release flash at bow on frame 6
     if (frame === 6) {
-      g.line(clampBp(bowX - px * 2.5), clampBp(bowY - py * 2.5), clampBp(bowX + px * 2.5), clampBp(bowY + py * 2.5), LIGHTNING_ARROW_PAL.goldBright);
-      g.ellipse(clampBp(bowX), clampBp(bowY), 1.3, 1.3, LIGHTNING_ARROW_PAL.whiteCore, true);
+      g.line(
+        clampBp(bowX - px * 2.4),
+        clampBp(bowY - py * 2.4),
+        clampBp(bowX + px * 2.4),
+        clampBp(bowY + py * 2.4),
+        LIGHTNING_ARROW_PAL.goldBright
+      );
+      g.set(clampBp(bowX), clampBp(bowY), LIGHTNING_ARROW_PAL.whiteCore);
     }
 
     for (let idx = 0; idx < offsets.length; idx++) {
@@ -1902,33 +2217,45 @@ export function drawArcherLightningArrowsBoardEffect(
       const auy = Math.sin(a);
       const arrowX = bowX + aux * travelDist;
       const arrowY = bowY + auy * travelDist;
-      const nockX = arrowX - aux * 3.5;
-      const nockY = arrowY - auy * 3.5;
+      const nockX = arrowX - aux * 4.1;
+      const nockY = arrowY - auy * 4.1;
       const tailX = bowX + aux * trailBackStart;
       const tailY = bowY + auy * trailBackStart;
 
-      // 1. Jagged golden lightning trail snapping behind each arrow
+      // 1. Crisp angular zigzag golden-white lightning streak trailing behind the straight arrow
       drawLightningBoltTrail(g, tailX, tailY, nockX, nockY, frame, idx * 2.7 + 1.3, trailIntensity, true);
 
-      // 2. Slightly bigger than normal golden lightning arrow riding the tip
-      if (arrowX > 1.5 && arrowX < 62.5 && arrowY > 1.5 && arrowY < 62.5) {
-        drawGoldenLightningArrow(g, arrowX, arrowY, a, 6.9, arrowAlpha);
+      // 2. Razor-sharp straight golden arrow flying cleanly along its trajectory
+      if (arrowX > 1.8 && arrowX < 62.2 && arrowY > 1.8 && arrowY < 62.2) {
+        drawGoldenLightningArrow(g, arrowX, arrowY, a, 8.4, arrowAlpha);
       }
 
-      // 3. Sharp diagonal lightning spark ticks along pierced hex zones (frames 7..8)
+      // 3. Crisp diagonal electric impact sparks on pierced target distances (frames 7..8)
       if (frame === 7 || frame === 8) {
-        const hitDist = frame === 7 ? 20.5 : 34.5;
+        const hitDist = frame === 7 ? 20.5 : 34.0;
         const hx = clampBp(bowX + aux * hitDist);
         const hy = clampBp(bowY + auy * hitDist);
-        g.line(clampBp(hx - px * 1.8 - aux * 0.8), clampBp(hy - py * 1.8 - auy * 0.8), clampBp(hx + px * 1.8 + aux * 0.8), clampBp(hy + py * 1.8 + auy * 0.8), LIGHTNING_ARROW_PAL.goldBright);
-        g.line(clampBp(hx + px * 1.6 - aux * 0.8), clampBp(hy + py * 1.6 - auy * 0.8), clampBp(hx - px * 1.6 + aux * 0.8), clampBp(hy - py * 1.6 + auy * 0.8), LIGHTNING_ARROW_PAL.whiteCore);
+        g.line(
+          clampBp(hx - px * 1.8 - aux * 0.7),
+          clampBp(hy - py * 1.8 - auy * 0.7),
+          clampBp(hx + px * 1.8 + aux * 0.7),
+          clampBp(hy + py * 1.8 + auy * 0.7),
+          LIGHTNING_ARROW_PAL.goldBright
+        );
+        g.line(
+          clampBp(hx + px * 1.6 - aux * 0.7),
+          clampBp(hy + py * 1.6 - auy * 0.7),
+          clampBp(hx - px * 1.6 + aux * 0.7),
+          clampBp(hy - py * 1.6 + auy * 0.7),
+          LIGHTNING_ARROW_PAL.whiteCore
+        );
       }
     }
   } else {
-    // Frames 10..11: Residual crackling golden lightning trails & static sparks fading out
+    // Frames 10..11: Residual zigzag lightning streaks crackle and fade into sparks
     const fade = frame === 10 ? 0.58 : 0.28;
     const startD = frame === 10 ? 15 : 24;
-    const endD = frame === 10 ? 47 : 48;
+    const endD = frame === 10 ? 48 : 49;
     for (let idx = 0; idx < offsets.length; idx++) {
       const a = dirRad + offsets[idx];
       const aux = Math.cos(a);
@@ -1947,7 +2274,8 @@ export function drawArcherLightningArrowsBoardEffect(
       if (frame === 10) {
         const sx = clampBp(bowX + aux * (24 + idx * 4));
         const sy = clampBp(bowY + auy * (24 + idx * 4));
-        g.ellipse(sx, sy, 0.8, 0.8, LIGHTNING_ARROW_PAL.goldCore, true);
+        g.set(sx, sy, LIGHTNING_ARROW_PAL.goldCore);
+        g.set(clampBp(sx + 0.5), sy, LIGHTNING_ARROW_PAL.goldBright);
       }
     }
   }
@@ -1988,6 +2316,225 @@ export function getLightningVolleyHexes(
     const ang = Math.atan2(ptH.y - ptCaster.y, ptH.x - ptCaster.x);
     return Math.abs(normalizeAngleDiff(ang, dirRad)) <= coneHalf;
   });
+}
+
+// -------------------------------------------------------------
+// "==>" STRIDER SUPER: TRI-PIERCING PLASMA VOLLEY (200x200)
+// Narrow-fan piercing teal-cyan plasma laser beams from 3 split lenses
+// -------------------------------------------------------------
+const PLASMA_VOLLEY_PAL = {
+  whiteCore: [248, 255, 255, 252] as ColorRGBA,
+  paleIce: [204, 251, 241, 245] as ColorRGBA,
+  cyanBright: [94, 234, 212, 238] as ColorRGBA,
+  tealCore: [45, 212, 191, 224] as ColorRGBA,
+  tealMid: [20, 184, 166, 192] as ColorRGBA,
+  tealDeep: [13, 148, 136, 148] as ColorRGBA,
+  glowHaze: [45, 212, 191, 82] as ColorRGBA,
+  rimDark: [15, 23, 34, 200] as ColorRGBA,
+};
+
+function drawPlasmaRay(
+  g: ScaledPixelGrid,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  halfWidth: number,
+  alphaScale: number
+) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.25) return;
+  const ux = dx / len;
+  const uy = dy / len;
+
+  const s = g.scale;
+  const pad = halfWidth + 1.4;
+  const minX = Math.max(0, Math.floor((Math.min(x0, x1) - pad) * s));
+  const maxX = Math.min(g.grid.w - 1, Math.ceil((Math.max(x0, x1) - pad) * s));
+  const minY = Math.max(0, Math.floor((Math.min(y0, y1) - pad) * s));
+  const maxY = Math.min(g.grid.h - 1, Math.ceil((Math.max(y0, y1) + pad) * s));
+
+  // Correct bounding maxX calculation
+  const bxMax = Math.min(g.grid.w - 1, Math.ceil((Math.max(x0, x1) + pad) * s));
+  void maxX;
+
+  const tint = (c: ColorRGBA, mult = 1): ColorRGBA => [
+    c[0],
+    c[1],
+    c[2],
+    Math.max(8, Math.min(255, Math.round(c[3] * alphaScale * mult))),
+  ];
+
+  for (let py = minY; py <= maxY; py++) {
+    const wy = (py + 0.5) / s;
+    for (let px = minX; px <= bxMax; px++) {
+      const wx = (px + 0.5) / s;
+      const rx = wx - x0;
+      const ry = wy - y0;
+      const proj = rx * ux + ry * uy;
+      if (proj < -0.35 || proj > len + 0.45) continue;
+      const perp = Math.abs(-rx * uy + ry * ux);
+      const endFade = proj < 0 ? 1 + proj / 0.35 : proj > len ? 1 - (proj - len) / 0.45 : 1;
+      const effectiveW = halfWidth * Math.max(0.25, endFade);
+
+      if (perp <= effectiveW * 0.34) {
+        g.grid.blend(px, py, tint(PLASMA_VOLLEY_PAL.whiteCore));
+      } else if (perp <= effectiveW * 0.68) {
+        g.grid.blend(px, py, tint(PLASMA_VOLLEY_PAL.cyanBright));
+      } else if (perp <= effectiveW) {
+        g.grid.blend(px, py, tint(PLASMA_VOLLEY_PAL.tealCore));
+      } else if (perp <= effectiveW + 0.48) {
+        g.grid.blend(px, py, tint(PLASMA_VOLLEY_PAL.glowHaze, 0.85));
+      }
+    }
+  }
+}
+
+const plasmaVolleyCache = new Map<string, HTMLCanvasElement>();
+
+/**
+ * Renders 1 frame (0..11) of ==>'s Super: Tri-Piercing Plasma Volley Board Effect.
+ * Narrow-fan teal-cyan plasma beams shoot cleanly from the 3 split muzzle lenses
+ * across target lanes, pulsing with ion rings and teal piercing impacts.
+ */
+export function drawStriderPlasmaVolleyBoardEffect(
+  rawFrame: number,
+  dir: Direction8 = 'SE',
+  spreadTier: 1 | 3 = 1
+): HTMLCanvasElement {
+  const frame = ((rawFrame % 12) + 12) % 12;
+  const key = `strider_plasma_v1_${spreadTier}_${dir}_${frame}`;
+  const cached = plasmaVolleyCache.get(key);
+  if (cached) return cached;
+
+  const g = new ScaledPixelGrid(BOARD_EFFECT_SIZE, BOARD_EFFECT_SIZE, BOARD_EFFECT_BLUEPRINT);
+  const cx = 32;
+  const cy = 32;
+  const dirRad = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
+  const ux = Math.cos(dirRad);
+  const uy = Math.sin(dirRad);
+  const px = -uy;
+  const py = ux;
+
+  // Elevated muzzle anchor inside 64x64 blueprint (matches ==> raised chevron hull)
+  const muzzleX = cx - ux * 22.8;
+  const muzzleY = cy - uy * 22.8 - 1.6;
+  const offsets = spreadTier === 3 ? [-0.24, -0.12, 0, 0.12, 0.24] : [-0.15, 0, 0.15];
+  const lensOffsets = spreadTier === 3 ? [-1.35, -0.7, 0, 0.7, 1.35] : [-0.95, 0, 0.95];
+
+  if (frame <= 2) {
+    // Frames 0..2: Subtle teal-cyan plasma specks draw toward the splitting barrel lenses
+    if (frame >= 1) {
+      for (let i = 0; i < 4; i++) {
+        const a = dirRad + (i - 1.5) * 0.7 + frame * 0.4;
+        const r = 1.9 - frame * 0.35;
+        g.set(clampBp(muzzleX + Math.cos(a) * r), clampBp(muzzleY + Math.sin(a) * r), PLASMA_VOLLEY_PAL.cyanBright);
+      }
+    }
+  } else if (frame >= 3 && frame <= 5) {
+    // Frames 3..5: Split 3-lens charge blooms & faint targeting laser hairlines
+    const chargeFade = frame === 3 ? 0.45 : frame === 4 ? 0.72 : 0.95;
+    const sightLen = frame === 3 ? 8.5 : frame === 4 ? 17.5 : 32.0;
+
+    for (let idx = 0; idx < offsets.length; idx++) {
+      const a = dirRad + offsets[idx];
+      const aux = Math.cos(a);
+      const auy = Math.sin(a);
+      const ox = muzzleX + px * lensOffsets[idx];
+      const oy = muzzleY + py * lensOffsets[idx];
+
+      // Fine teal sightline previewing the narrow piercing lanes
+      g.line(
+        clampBp(ox + aux * 1.2),
+        clampBp(oy + auy * 1.2),
+        clampBp(ox + aux * sightLen),
+        clampBp(oy + auy * sightLen),
+        [94, 234, 212, Math.round(95 * chargeFade)]
+      );
+
+      // Muzzle charge spark on each split lens
+      g.ellipse(clampBp(ox), clampBp(oy), 0.9 + (frame - 3) * 0.25, 0.9 + (frame - 3) * 0.25, PLASMA_VOLLEY_PAL.tealCore, true);
+      g.set(clampBp(ox), clampBp(oy), PLASMA_VOLLEY_PAL.whiteCore);
+    }
+  } else if (frame >= 6 && frame <= 8) {
+    // Frames 6..8: Full blazing Tri-Piercing Plasma Laser beams erupting from split lenses!
+    const beamReach = frame === 6 ? 42.0 : frame === 7 ? 53.5 : 54.0;
+    const beamWidth = frame === 6 ? 1.15 : frame === 7 ? 1.38 : 1.05;
+    const alphaScale = frame === 8 ? 0.92 : 1.0;
+
+    for (let idx = 0; idx < offsets.length; idx++) {
+      const a = dirRad + offsets[idx];
+      const aux = Math.cos(a);
+      const auy = Math.sin(a);
+      const ox = muzzleX + px * lensOffsets[idx];
+      const oy = muzzleY + py * lensOffsets[idx];
+      const ex = clampBp(ox + aux * beamReach);
+      const ey = clampBp(oy + auy * beamReach);
+
+      // Main straight plasma laser beam
+      drawPlasmaRay(g, ox, oy, ex, ey, beamWidth, alphaScale);
+
+      // Muzzle plasma flare ring at each split barrel exit
+      g.ring(clampBp(ox + aux * 1.2), clampBp(oy + auy * 1.2), 1.6, 1.6, 0.45, PLASMA_VOLLEY_PAL.whiteCore, true);
+
+      // Traveling ion containment rings pulsing along the beam
+      const ringDists = frame === 6 ? [11, 23, 35] : frame === 7 ? [14, 27, 41] : [18, 32, 46];
+      for (const rd of ringDists) {
+        if (rd > beamReach - 2) continue;
+        const rx = clampBp(ox + aux * rd);
+        const ry = clampBp(oy + auy * rd);
+        g.line(
+          clampBp(rx - px * (beamWidth + 0.5)),
+          clampBp(ry - py * (beamWidth + 0.5)),
+          clampBp(rx + px * (beamWidth + 0.5)),
+          clampBp(ry + py * (beamWidth + 0.5)),
+          PLASMA_VOLLEY_PAL.whiteCore
+        );
+      }
+
+      // Crisp teal-white piercing impact flares at Ring-2 & Ring-3 enemy hexes
+      if (frame === 6 || frame === 7) {
+        for (const hitDist of [21.0, 35.5]) {
+          const hx = clampBp(ox + aux * hitDist);
+          const hy = clampBp(oy + auy * hitDist);
+          g.ring(hx, hy, 2.2 + (frame === 7 ? 0.6 : 0), 2.2 + (frame === 7 ? 0.6 : 0), 0.55, PLASMA_VOLLEY_PAL.cyanBright, true);
+          g.line(clampBp(hx - px * 2.2), clampBp(hy - py * 2.2), clampBp(hx + px * 2.2), clampBp(hy + py * 2.2), PLASMA_VOLLEY_PAL.whiteCore);
+          g.set(hx, hy, PLASMA_VOLLEY_PAL.whiteCore);
+        }
+      }
+    }
+  } else {
+    // Frames 9..11: Beams narrow into dissipating cyan afterglow & fading plasma sparks
+    const fade = frame === 9 ? 0.68 : frame === 10 ? 0.4 : 0.18;
+    const beamWidth = frame === 9 ? 0.72 : frame === 10 ? 0.48 : 0.3;
+
+    for (let idx = 0; idx < offsets.length; idx++) {
+      const a = dirRad + offsets[idx];
+      const aux = Math.cos(a);
+      const auy = Math.sin(a);
+      const ox = muzzleX + px * lensOffsets[idx];
+      const oy = muzzleY + py * lensOffsets[idx];
+      const startD = frame === 9 ? 4.0 : frame === 10 ? 11.0 : 18.0;
+      const sx = clampBp(ox + aux * startD);
+      const sy = clampBp(oy + auy * startD);
+      const ex = clampBp(ox + aux * 52.0);
+      const ey = clampBp(oy + auy * 52.0);
+
+      drawPlasmaRay(g, sx, sy, ex, ey, beamWidth, fade);
+
+      // Scattering cyan embers along beam wake
+      const spD = 20 + (frame - 9) * 8 + idx * 3;
+      const spx = clampBp(ox + aux * spD + px * (idx - 1) * 0.9);
+      const spy = clampBp(oy + auy * spD + py * (idx - 1) * 0.9);
+      g.set(spx, spy, [94, 234, 212, Math.round(220 * fade)]);
+    }
+  }
+
+  const canvas = g.toCanvas();
+  plasmaVolleyCache.set(key, canvas);
+  return canvas;
 }
 
 export const BOARD_EFFECTS: BoardEffectDef[] = [
@@ -2278,6 +2825,44 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
     drawFn: (frame, dir = 'SE') => drawAssassinShadowSlashBoardEffect(frame, dir),
   },
   {
+    id: 'exe_cyber_slash',
+    name: 'BSOD Fatal Crash',
+    sourceUnitId: 'exe',
+    sourceUnitName: '.exe',
+    abilityName: 'Portal Ambush',
+    trigger: '50 Mana Super',
+    anchorMode: 'target',
+    effectKind: 'cyber_glitch_slash',
+    hexCount: 1,
+    hexRadiusPattern: '1 Target Hex (BSOD Trap)',
+    damageText: '195 Fatal Crash',
+    framesPerAnim: 10,
+    cellW: BOARD_EFFECT_SIZE,
+    cellH: BOARD_EFFECT_SIZE,
+    summary:
+      'Once .exe surfaces from the exit portal behind its target, a classic Blue Screen of Death showing the iconic :( sideways sad face locks over the enemy, cracks under .exe’s slash, and breaks in half after the super ends to reveal the damaged unit.',
+    designSpecs: [
+      'Blue Screen of Death pops open cleanly over the single target hex the moment .exe appears (frame 5)',
+      'Features the crisp white sideways sad face :( and tiny crash bars inside a classic beveled blue monitor frame',
+      'A glowing cyan slash fractures the screen down its jagged center seam before breaking it cleanly in half (frames 7–9)',
+      'Both broken halves separate wide after .exe’s super ends to reveal the damaged unit (frames 9–10)',
+    ],
+    frameLabels: [
+      'Entry Dive',
+      'Submerge',
+      'Portal Transit',
+      'Exit Boot',
+      '.exe Appears + BSOD!',
+      ':( Fatal Error',
+      'Slash & Crack!',
+      'Break in Half!',
+      'Reveal Unit!',
+      'Shards Dissolve',
+    ],
+    getAffectedHexes: () => [{ q: 0, r: 0 }],
+    drawFn: (frame, dir = 'SE') => drawExeCyberSlashBoardEffect(frame, dir),
+  },
+  {
     id: 'archer_lightning_volley',
     name: 'Lightning Arrow Volley (Super)',
     sourceUnitId: 'archer',
@@ -2391,6 +2976,121 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
       return getLightningVolleyHexes(caster, dir, 3);
     },
     drawFn: (frame, dir = 'SE') => drawArcherLightningArrowsBoardEffect(frame, dir, 3),
+  },
+  {
+    id: 'strider_plasma_volley',
+    name: 'Tri-Piercing Plasma Volley (Super)',
+    sourceUnitId: 'strider',
+    sourceUnitName: '==>',
+    abilityName: 'Tri-Piercing Volley (Super)',
+    trigger: '55 Mana Super Activation',
+    anchorMode: 'target',
+    effectKind: 'plasma_beams',
+    spreadTier: 1,
+    hexCount: 3,
+    hexRadiusPattern: '3-Beam Narrow Forward Fan',
+    damageText: '105×3 Plasma Pierce',
+    framesPerAnim: 12,
+    cellW: BOARD_EFFECT_SIZE,
+    cellH: BOARD_EFFECT_SIZE,
+    summary:
+      '==> locks its long legs in a wide stance, fills its plasma rig to 4/4, splits open into three muzzle lenses, and fires a narrow fan of piercing teal-cyan plasma laser beams across target lanes.',
+    designSpecs: [
+      '200×200 native pixel art board effect originating from ==>\'s 3 split forward lenses',
+      'Laser-straight white-hot core beams wrapped in glowing #2dd4bf teal-cyan plasma sheaths',
+      'Pulsing perpendicular ion containment rings travel down each piercing beam (frames 7–9)',
+      'Teal-white impact rings flash on pierced enemy hexes before beams narrow and vent sparks',
+    ],
+    frameLabels: [
+      'Wide Lock',
+      'Rig Fill 2/4',
+      'Rig Fill 3/4',
+      'Split Barrels!',
+      'Charge 3 Lenses',
+      'Hold & Aim',
+      'Tri-Plasma Fire!',
+      'Beam Surge',
+      'Deep Pierce',
+      'Rig Drain',
+      'Ion Afterglow',
+      'Fade Sparks',
+    ],
+    getAffectedHexes: (dir) => {
+      const dirRad = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
+      let caster = { q: -2, r: 0 };
+      let bestDiff = Infinity;
+      for (let q = -2; q <= 2; q++) {
+        for (let r = -2; r <= 2; r++) {
+          const dist = (Math.abs(q) + Math.abs(q + r) + Math.abs(r)) / 2;
+          if (dist !== 2) continue;
+          const pt = hexToPixel({ q, r }, 1);
+          const diff = Math.abs(normalizeAngleDiff(Math.atan2(-pt.y, -pt.x), dirRad));
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            caster = { q, r };
+          }
+        }
+      }
+      return getLightningVolleyHexes(caster, dir, 1);
+    },
+    drawFn: (frame, dir = 'SE') => drawStriderPlasmaVolleyBoardEffect(frame, dir, 1),
+  },
+  {
+    id: 'strider_plasma_volley_t3',
+    name: 'Plasma Laser Barrage (Tier 3)',
+    sourceUnitId: 'strider',
+    sourceUnitName: '==>',
+    abilityName: 'Tri-Piercing Volley (Tier 3)',
+    trigger: '55 Mana Super (Tier 3)',
+    anchorMode: 'target',
+    effectKind: 'plasma_beams',
+    spreadTier: 3,
+    hexCount: 5,
+    hexRadiusPattern: '5-Beam Wide Plasma Fan',
+    damageText: '145×5 Plasma Overload',
+    framesPerAnim: 12,
+    cellW: BOARD_EFFECT_SIZE,
+    cellH: BOARD_EFFECT_SIZE,
+    summary:
+      'Tier 3 Tri-Piercing Volley overcharges ==>\'s plasma rig to fire five synchronized teal-cyan laser beams across a wide forward fan, piercing every enemy in range.',
+    designSpecs: [
+      'Expands from 3 to 5 parallel narrow-fan plasma laser rays sweeping the forward cone',
+      'Bright white-teal cores with pulsing ion rings and synchronized piercing target bursts',
+      'Originates cleanly from the split chevron hull muzzle without obscuring unit silhouettes',
+    ],
+    frameLabels: [
+      'Wide Lock',
+      'Rig Fill 2/4',
+      'Rig Fill 3/4',
+      'Overload Split!',
+      '5-Lens Charge',
+      'Hold Cone',
+      '5-Beam Barrage!',
+      'Beam Surge',
+      'Max Pierce',
+      'Rig Drain',
+      'Ion Afterglow',
+      'Fade Sparks',
+    ],
+    getAffectedHexes: (dir) => {
+      const dirRad = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
+      let caster = { q: -2, r: 0 };
+      let bestDiff = Infinity;
+      for (let q = -2; q <= 2; q++) {
+        for (let r = -2; r <= 2; r++) {
+          const dist = (Math.abs(q) + Math.abs(q + r) + Math.abs(r)) / 2;
+          if (dist !== 2) continue;
+          const pt = hexToPixel({ q, r }, 1);
+          const diff = Math.abs(normalizeAngleDiff(Math.atan2(-pt.y, -pt.x), dirRad));
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            caster = { q, r };
+          }
+        }
+      }
+      return getLightningVolleyHexes(caster, dir, 3);
+    },
+    drawFn: (frame, dir = 'SE') => drawStriderPlasmaVolleyBoardEffect(frame, dir, 3),
   },
 ];
 

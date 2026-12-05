@@ -11,6 +11,7 @@
 import { Direction8, DIRECTION_MAP } from './directions';
 import { AnimState } from './directionalSprites';
 import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, drawEtchedCodeName, hex } from './pixel';
+import { drawMachineUfoAndBeam } from './machineUfo';
 import { mirrorCanvasX } from './spriteVfx';
 
 const RZR_PAL = {
@@ -152,7 +153,8 @@ function drawTorsoSawDisc(
 export function drawRzrDirectional(
   dir: Direction8,
   state: AnimState,
-  rawFrame: number
+  rawFrame: number,
+  options?: { hideCarryUfo?: boolean }
 ): HTMLCanvasElement {
   const maxF = state === 'super' ? 12 : 8;
   const frame = ((rawFrame % maxF) + maxF) % maxF;
@@ -161,11 +163,13 @@ export function drawRzrDirectional(
   const p = RZR_PAL;
   const W = SPRITE_SIZE;
   const H = SPRITE_SIZE;
+  const hideCarryUfo = Boolean(options?.hideCarryUfo);
 
   const shadowGrid = new ScaledPixelGrid(W, H);
   const bgFx = new ScaledPixelGrid(W, H);
   const fg = new ScaledPixelGrid(W, H);
   const fx = new ScaledPixelGrid(W, H);
+  const ufoLayer = new ScaledPixelGrid(W, H);
 
   const BASE_CY = 17.3; // Floating droid hovers cleanly above ground shadow
   const GROUND_Y = 27.4;
@@ -338,76 +342,80 @@ export function drawRzrDirectional(
   } else if (state === 'lift') {
     if (frame === 0) {
       offY = 0;
+      pose.hoverFlame = 0.72; // Still hovering on its own light before UFO beam engages
     } else if (frame === 1) {
-      offY = -0.7;
+      offY = -0.1;
+      pose.hoverFlame = 0.22; // Flickers down as it looks up (!)
     } else if (frame === 2) {
-      offY = -1.3;
+      offY = -0.2;
       pose.stretch = true;
-      pose.oneHandGrab = true;
+      pose.hoverFlame = 0; // Hovering light turns OFF in UFO tractor beam
       shadowRx = 5.6;
       shadowAlpha = 70;
     } else if (frame === 3) {
-      offY = -1.8;
+      offY = -0.35;
       pose.stretch = true;
-      pose.oneHandGrab = true;
+      pose.hoverFlame = 0;
       shadowRx = 5.2;
       shadowAlpha = 62;
     } else if (frame === 4) {
-      offY = -2.3;
+      offY = -0.5;
       pose.dangling = true;
-      pose.oneHandGrab = true;
-      pose.dangleSway = -0.85;
+      pose.dangleSway = -0.65;
+      pose.hoverFlame = 0;
       shadowRx = 4.6;
       shadowAlpha = 54;
     } else if (frame === 5) {
-      offY = -2.7;
+      offY = -0.65;
       pose.dangling = true;
-      pose.oneHandGrab = true;
-      pose.dangleSway = 0.85;
+      pose.dangleSway = 0.65;
+      pose.hoverFlame = 0;
       shadowRx = 4.3;
       shadowAlpha = 48;
     } else if (frame === 6) {
-      offY = -2.9;
+      offY = -0.7;
       pose.dangling = true;
-      pose.oneHandGrab = true;
-      pose.dangleSway = -0.4;
+      pose.dangleSway = -0.3;
+      pose.hoverFlame = 0;
       shadowRx = 4.0;
       shadowAlpha = 44;
     } else {
-      offY = -2.9;
+      offY = -0.65;
       pose.dangling = true;
-      pose.oneHandGrab = true;
       pose.dangleSway = 0;
+      pose.hoverFlame = 0;
       shadowRx = 4.0;
       shadowAlpha = 42;
     }
-    pose.hoverFlame = 0.45;
   } else if (state === 'float') {
-    const swayMap = [-0.9, -0.8, -0.4, 0, 0.9, 0.8, 0.4, 0];
-    const bobMap = [0, -0.7, -0.9, -0.3, 0.7, 0.9, 0.3, 0];
-    offX = 0;
-    offY = -2.0 + bobMap[frame];
+    // UFO moves first; floating bot keeps its own bottom hovering light OFF while carried!
+    const botXMap = [-0.25, -1.25, -2.0, -1.3, 0.25, 1.25, 2.0, 1.3];
+    const swayMap = [-0.75, -0.65, -0.15, 0.4, 0.75, 0.65, 0.15, -0.4];
+    const bobMap = [0.1, -0.22, -0.32, -0.1, 0.22, 0.32, 0.1, -0.1];
+    offX = botXMap[frame];
+    offY = -0.45 + bobMap[frame];
     pose.dangling = true;
-    pose.oneHandGrab = true;
     pose.dangleSway = swayMap[frame];
-    pose.hoverFlame = 0.4;
+    pose.hoverFlame = 0;
     shadowRx = 4.2;
     shadowAlpha = 44;
   } else if (state === 'drop') {
     if (frame === 0) {
-      offY = -2.9;
+      offY = -1.2;
       pose.dangling = true;
-      pose.oneHandGrab = true;
+      pose.hoverFlame = 0;
       shadowRx = 4.0;
       shadowAlpha = 44;
     } else if (frame === 1) {
-      offY = -2.2;
+      offY = -0.9;
       pose.dangling = true;
+      pose.hoverFlame = 0;
       shadowRx = 4.8;
       shadowAlpha = 56;
     } else if (frame === 2) {
-      offY = -1.2;
+      offY = -0.4;
       pose.dangling = true;
+      pose.hoverFlame = 0.45;
       shadowRx = 5.6;
       shadowAlpha = 70;
     } else if (frame === 3) {
@@ -570,10 +578,45 @@ export function drawRzrDirectional(
 
   // LIFT surprise glint
   if (state === 'lift' && frame === 1) {
-    const gx = 16 + dx;
-    const gy = Math.max(1.2, BASE_CY + dy - 12.6);
+    const gx = 16 + dx + 4.4;
+    const gy = Math.max(1.4, BASE_CY + dy - 9.4);
     fx.line(gx, gy, gx, gy + 2, p.surpriseGold);
     fx.set(gx, gy + 3, p.surpriseGold);
+  }
+
+  // LIFT / FLOAT: Cute propeller UFO-disk droid casts hover light & pulls RZR (UFO moves first in float!)
+  if (!hideCarryUfo && (state === 'lift' || state === 'float')) {
+    if (state === 'lift') {
+      const ufoYMap = [3.4, 3.7, 3.8, 3.7, 3.6, 3.55, 3.55, 3.6];
+      const beamMap = [0, 0.42, 0.96, 1.0, 1.0, 1.0, 1.0, 1.0];
+      drawMachineUfoAndBeam(bgFx, fx, ufoLayer, {
+        ufoX: 16,
+        ufoY: ufoYMap[frame],
+        targetX: cx + (pose.dangleSway ?? 0) * 0.55,
+        targetY: cy + 2.4,
+        targetTopY: cy - 7.8,
+        tilt: 0,
+        beamStrength: beamMap[frame],
+        frame,
+        beamBottomRx: 5.8,
+        ufoScale: frame === 0 ? 0.88 : 1.0,
+      });
+    } else {
+      const ufoXMap = [-2.2, -2.8, -2.0, 0.7, 2.2, 2.8, 2.0, -0.7];
+      const ufoTiltMap = [-0.95, -0.75, 0.15, 0.9, 0.95, 0.75, -0.15, -0.9];
+      const ufoBobMap = [0.05, -0.15, -0.28, -0.08, 0.15, 0.28, 0.08, -0.05];
+      drawMachineUfoAndBeam(bgFx, fx, ufoLayer, {
+        ufoX: 16 + ufoXMap[frame],
+        ufoY: 3.65 + ufoBobMap[frame],
+        targetX: cx + (pose.dangleSway ?? 0) * 0.55,
+        targetY: cy + 2.4,
+        targetTopY: cy - 7.8,
+        tilt: ufoTiltMap[frame],
+        beamStrength: 1.0,
+        frame,
+        beamBottomRx: 5.8,
+      });
+    }
   }
 
   // DROP landing dust puffs (only when dropped onto board — levitating move has no dust thud)
@@ -595,6 +638,7 @@ export function drawRzrDirectional(
     ctx.drawImage(bgFx.toCanvas(), 0, 0);
     ctx.drawImage(fg.toCanvas(), 0, 0);
     ctx.drawImage(fx.toCanvas(), 0, 0);
+    ctx.drawImage(ufoLayer.toCanvas(), 0, 0);
   }
   return out;
 }
@@ -915,12 +959,4 @@ function drawFloatingRzr(
     opts.sirenBright ?? 1.0,
     opts.sirenSweep ?? 0
   );
-
-  // 6. CURSOR GRAB HOOK OVERHEAD (when carried)
-  if (grab) {
-    const beaconTopY = crownY - 4.0;
-    const handY = Math.max(0.9, beaconTopY - 2.6);
-    fg.line(bx, beaconTopY, bx, handY + 1.5, p.shellMid);
-    fg.rect(bx - 1.1, handY, 2.2, 1.5, p.shellHi);
-  }
 }

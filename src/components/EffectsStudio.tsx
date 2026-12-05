@@ -483,10 +483,14 @@ export const EffectsStudio: React.FC = () => {
     const isTargetAnchor = effect.anchorMode === 'target';
     const isGlacier = effect.effectKind === 'glacier';
     const isShadowSlash = effect.effectKind === 'shadow_x_slash';
+    const isExeCyberSlash = effect.effectKind === 'cyber_glitch_slash';
+    const isPortalSlash = isShadowSlash || isExeCyberSlash;
     const isLightningArrows = effect.effectKind === 'lightning_arrows';
-    const mageHex = isTargetAnchor && !isShadowSlash ? getCasterHexForDirection(direction) : null;
+    const isPlasmaBeams = effect.effectKind === 'plasma_beams';
+    const isBeamOrArrowVolley = isLightningArrows || isPlasmaBeams;
+    const mageHex = isTargetAnchor && !isPortalSlash ? getCasterHexForDirection(direction) : null;
     const mageKey = mageHex ? hexKey(mageHex) : '';
-    const shadowPair = isShadowSlash ? getShadowSlashPairForDirection(direction) : null;
+    const shadowPair = isPortalSlash ? getShadowSlashPairForDirection(direction) : null;
     const shadowEntryKey = shadowPair ? hexKey(shadowPair.entryHex) : '';
     const shadowBehindKey = shadowPair ? hexKey(shadowPair.behindHex) : '';
     const leadAngle = !isTargetAnchor ? getSweepLeadAngle(safeFrame, direction) : null;
@@ -496,12 +500,12 @@ export const EffectsStudio: React.FC = () => {
       string,
       { isAffected: boolean; hitFrame: number; isSweptNow: boolean; hitAge: number }
     >();
-    const statusPool = isLightningArrows ? ALL_SHOWCASE_HEXES : RING_1_HEXES;
+    const statusPool = isBeamOrArrowVolley ? ALL_SHOWCASE_HEXES : RING_1_HEXES;
     for (const h of statusPool) {
       const k = hexKey(h);
       const isAffected =
-        !isShadowSlash &&
-        (!isLightningArrows || k !== mageKey) &&
+        !isPortalSlash &&
+        (!isBeamOrArrowVolley || k !== mageKey) &&
         affectedKeySet.has(k);
       if (!isAffected) {
         hexStatuses.set(k, { isAffected: false, hitFrame: 99, isSweptNow: false, hitAge: -1 });
@@ -541,7 +545,7 @@ export const EffectsStudio: React.FC = () => {
           const hitAge = safeFrame >= hitFrame ? safeFrame - hitFrame : -1;
           hexStatuses.set(k, { isAffected: true, hitFrame, isSweptNow, hitAge });
         }
-      } else if (isLightningArrows) {
+      } else if (isBeamOrArrowVolley) {
         const dFromCaster = mageHex ? hexDistance(mageHex, h) : 2;
         const hitFrame = 6 + Math.min(2, Math.max(0, dFromCaster - 2));
         const isSweptNow = safeFrame >= hitFrame && safeFrame <= 9;
@@ -568,9 +572,9 @@ export const EffectsStudio: React.FC = () => {
       const key = hexKey(h);
       const status = hexStatuses.get(key);
       const isAffected = Boolean(status?.isAffected);
-      const isMageOrigin = isTargetAnchor && !isShadowSlash && key === mageKey && showCaster;
-      const isShadowEntry = isShadowSlash && key === shadowEntryKey && showCaster;
-      const isShadowBehind = isShadowSlash && key === shadowBehindKey && showCaster;
+      const isMageOrigin = isTargetAnchor && !isPortalSlash && key === mageKey && showCaster;
+      const isShadowEntry = isPortalSlash && key === shadowEntryKey && showCaster;
+      const isShadowBehind = isPortalSlash && key === shadowBehindKey && showCaster;
 
       ctx.beginPath();
       pts.forEach((pt, idx) =>
@@ -580,11 +584,21 @@ export const EffectsStudio: React.FC = () => {
 
       if (dist === 0) {
         if (isTargetAnchor && showHexOverlay) {
-          if (isShadowSlash) {
+          if (isExeCyberSlash) {
+            ctx.fillStyle =
+              safeFrame >= 5 && safeFrame <= 7
+                ? 'rgba(20, 184, 166, 0.28)'
+                : 'rgba(45, 212, 191, 0.12)';
+          } else if (isShadowSlash) {
             ctx.fillStyle =
               safeFrame >= 6 && safeFrame <= 9
                 ? 'rgba(239, 68, 68, 0.28)'
                 : 'rgba(168, 85, 247, 0.14)';
+          } else if (isPlasmaBeams) {
+            ctx.fillStyle =
+              safeFrame >= 6 && safeFrame <= 9
+                ? 'rgba(20, 184, 166, 0.28)'
+                : 'rgba(45, 212, 191, 0.12)';
           } else if (isLightningArrows) {
             ctx.fillStyle =
               safeFrame >= 6 && safeFrame <= 9
@@ -606,9 +620,17 @@ export const EffectsStudio: React.FC = () => {
       } else if (isMageOrigin || isShadowEntry) {
         ctx.fillStyle = '#1b2936';
       } else if (isShadowBehind) {
-        ctx.fillStyle = showHexOverlay ? 'rgba(168, 85, 247, 0.14)' : '#151b26';
-      } else if ((dist === 1 || isLightningArrows) && showHexOverlay && isAffected) {
-        if (isLightningArrows) {
+        ctx.fillStyle = showHexOverlay
+          ? isExeCyberSlash
+            ? 'rgba(20, 184, 166, 0.16)'
+            : 'rgba(168, 85, 247, 0.14)'
+          : '#151b26';
+      } else if ((dist === 1 || isBeamOrArrowVolley) && showHexOverlay && isAffected) {
+        if (isPlasmaBeams) {
+          ctx.fillStyle = status?.isSweptNow
+            ? 'rgba(20, 184, 166, 0.28)'
+            : 'rgba(45, 212, 191, 0.10)';
+        } else if (isLightningArrows) {
           ctx.fillStyle = status?.isSweptNow
             ? 'rgba(250, 204, 21, 0.25)'
             : 'rgba(253, 224, 71, 0.09)';
@@ -631,11 +653,19 @@ export const EffectsStudio: React.FC = () => {
       ctx.lineWidth =
         dist === 0 || isMageOrigin || isShadowEntry || isShadowBehind
           ? 2
-          : (dist === 1 || isLightningArrows) && showHexOverlay && isAffected
+          : (dist === 1 || isBeamOrArrowVolley) && showHexOverlay && isAffected
           ? 1.8
           : 1.2;
       if (dist === 0) {
-        ctx.strokeStyle = isShadowSlash
+        ctx.strokeStyle = isExeCyberSlash
+          ? safeFrame >= 5 && safeFrame <= 7
+            ? 'rgba(94, 234, 212, 0.94)'
+            : 'rgba(45, 212, 191, 0.72)'
+          : isPlasmaBeams
+          ? safeFrame >= 6 && safeFrame <= 9
+            ? 'rgba(94, 234, 212, 0.96)'
+            : 'rgba(45, 212, 191, 0.48)'
+          : isShadowSlash
           ? safeFrame >= 6 && safeFrame <= 9
             ? 'rgba(248, 113, 113, 0.92)'
             : 'rgba(192, 132, 252, 0.72)'
@@ -657,9 +687,15 @@ export const EffectsStudio: React.FC = () => {
       } else if (isMageOrigin || isShadowEntry) {
         ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
       } else if (isShadowBehind) {
-        ctx.strokeStyle = 'rgba(192, 132, 252, 0.68)';
-      } else if ((dist === 1 || isLightningArrows) && showHexOverlay && isAffected) {
-        ctx.strokeStyle = isLightningArrows
+        ctx.strokeStyle = isExeCyberSlash
+          ? 'rgba(45, 212, 191, 0.76)'
+          : 'rgba(192, 132, 252, 0.68)';
+      } else if ((dist === 1 || isBeamOrArrowVolley) && showHexOverlay && isAffected) {
+        ctx.strokeStyle = isPlasmaBeams
+          ? status?.isSweptNow
+            ? 'rgba(94, 234, 212, 0.94)'
+            : 'rgba(45, 212, 191, 0.45)'
+          : isLightningArrows
           ? status?.isSweptNow
             ? 'rgba(253, 224, 71, 0.92)'
             : 'rgba(250, 204, 21, 0.42)'
@@ -677,12 +713,16 @@ export const EffectsStudio: React.FC = () => {
 
       // Subtle inner tactical AoE label on empty affected hexes
       if (
-        (dist === 1 || isLightningArrows) &&
+        (dist === 1 || isBeamOrArrowVolley) &&
         showHexOverlay &&
         isAffected &&
         (!showTargets || !(activeTargets[key] ?? true))
       ) {
-        ctx.fillStyle = isLightningArrows
+        ctx.fillStyle = isPlasmaBeams
+          ? status?.isSweptNow
+            ? 'rgba(204, 251, 241, 0.94)'
+            : 'rgba(45, 212, 191, 0.58)'
+          : isLightningArrows
           ? status?.isSweptNow
             ? 'rgba(254, 249, 195, 0.92)'
             : 'rgba(250, 204, 21, 0.55)'
@@ -696,7 +736,9 @@ export const EffectsStudio: React.FC = () => {
         ctx.font = '600 10px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.fillText(
-          isLightningArrows
+          isPlasmaBeams
+            ? 'LASER'
+            : isLightningArrows
             ? 'VOLLEY'
             : isGlacier
             ? inFrozenZonePhase
@@ -743,18 +785,20 @@ export const EffectsStudio: React.FC = () => {
           dmgText: '',
           isSweptNow: false,
         });
-      } else if (isShadowSlash && shadowPair) {
-        const activeHex = safeFrame <= 4 ? shadowPair.entryHex : shadowPair.behindHex;
+      } else if (isPortalSlash && shadowPair) {
+        const tpCutoff = isExeCyberSlash ? 2 : 4;
+        const activeHex = safeFrame <= tpCutoff ? shadowPair.entryHex : shadowPair.behindHex;
         const activePt = hexToPixel(activeHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
         const facingTarget = getHexFacingDirection(activeHex, { q: 0, r: 0 }, SHOWCASE_HEX_RADIUS);
+        const finishedSuper = isExeCyberSlash && safeFrame >= 8;
         actors.push({
           key: 'caster',
           x: activePt.x,
           y: activePt.y,
           unit: casterUnit,
           facing: facingTarget,
-          animState: 'super',
-          animFrame: safeFrame,
+          animState: finishedSuper ? 'idle' : 'super',
+          animFrame: finishedSuper ? (safeFrame - 8) % 8 : safeFrame,
           isCaster: true,
           hitAge: -1,
           dmgText: '',
@@ -762,10 +806,10 @@ export const EffectsStudio: React.FC = () => {
         });
       } else if (mageHex) {
         const magePt = hexToPixel(mageHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
-        const mageFacing = isLightningArrows
+        const mageFacing = isBeamOrArrowVolley
           ? direction
           : getHexFacingDirection(mageHex, { q: 0, r: 0 }, SHOWCASE_HEX_RADIUS);
-        const isCasterSuper = isGlacier || isLightningArrows;
+        const isCasterSuper = isGlacier || isBeamOrArrowVolley;
         actors.push({
           key: 'caster',
           x: magePt.x,
@@ -796,19 +840,19 @@ export const EffectsStudio: React.FC = () => {
 
     if (showTargets) {
       // Primary target at (0, 0) for target-anchored skills
-      if (isTargetAnchor && (!isLightningArrows || (activeTargets['0,0'] ?? true))) {
-        const primaryHitStart = isLightningArrows ? 7 : isGlacier || isShadowSlash ? 6 : 0;
+      if (isTargetAnchor && (!isBeamOrArrowVolley || (activeTargets['0,0'] ?? true))) {
+        const primaryHitStart = isBeamOrArrowVolley || isExeCyberSlash ? 7 : isGlacier || isShadowSlash ? 6 : 0;
         const primaryHitAge = safeFrame >= primaryHitStart ? safeFrame - primaryHitStart : -1;
         const primaryHitAnim = primaryHitAge >= 0 && primaryHitAge <= 5 && !inFrozenZonePhase;
         const primaryUnit = unitMap['knight'] ?? BATTLER_UNITS[0];
         const joltX =
-          !isGlacier && !isShadowSlash && !isLightningArrows && safeFrame <= 2
+          !isGlacier && !isPortalSlash && !isBeamOrArrowVolley && safeFrame <= 2
             ? Math.cos((DIRECTION_MAP[direction].degrees * Math.PI) / 180) * (3 - safeFrame) * 1.4
             : 0;
         const joltY =
-          !isGlacier && !isShadowSlash && !isLightningArrows && safeFrame <= 2
+          !isGlacier && !isPortalSlash && !isBeamOrArrowVolley && safeFrame <= 2
             ? Math.sin((DIRECTION_MAP[direction].degrees * Math.PI) / 180) * (3 - safeFrame) * 1.4
-            : (isGlacier || isShadowSlash || isLightningArrows) &&
+            : (isGlacier || isPortalSlash || isBeamOrArrowVolley) &&
               primaryHitAge >= 0 &&
               primaryHitAge <= 2
             ? (3 - primaryHitAge) * 1.1
@@ -820,23 +864,25 @@ export const EffectsStudio: React.FC = () => {
           unit: primaryUnit,
           facing: getHexFacingDirection(
             { q: 0, r: 0 },
-            (isShadowSlash ? shadowPair?.entryHex : mageHex) ?? { q: -1, r: 0 },
+            (isPortalSlash ? shadowPair?.entryHex : mageHex) ?? { q: -1, r: 0 },
             SHOWCASE_HEX_RADIUS
           ),
           animState: primaryHitAnim ? 'hit' : 'idle',
           animFrame: primaryHitAnim ? Math.min(7, primaryHitAge + 1) : safeFrame % 8,
           isCaster: false,
           hitAge: inFrozenZonePhase ? -1 : primaryHitAge,
-          dmgText: isLightningArrows
+          dmgText: isBeamOrArrowVolley
             ? effect.spreadTier === 3
               ? '-145'
               : '-105'
-            : isShadowSlash
+            : isPortalSlash
             ? '-195'
             : isGlacier
             ? '-145'
             : '-58',
-          isSweptNow: isLightningArrows
+          isSweptNow: isBeamOrArrowVolley
+            ? safeFrame >= 7 && safeFrame <= 9
+            : isExeCyberSlash
             ? safeFrame >= 7 && safeFrame <= 9
             : isShadowSlash
             ? safeFrame >= 6 && safeFrame <= 8
@@ -846,7 +892,7 @@ export const EffectsStudio: React.FC = () => {
         });
       }
 
-      const targetPool = isLightningArrows
+      const targetPool = isBeamOrArrowVolley
         ? ALL_SHOWCASE_HEXES.filter(
             (h) => !(h.q === 0 && h.r === 0) && hexKey(h) !== mageKey && affectedKeySet.has(hexKey(h))
           )
@@ -855,14 +901,14 @@ export const EffectsStudio: React.FC = () => {
       targetPool.forEach((h, idx) => {
         const k = hexKey(h);
         if (!(activeTargets[k] ?? true)) return;
-        if (isShadowSlash && (k === shadowEntryKey || k === shadowBehindKey)) return;
+        if (isPortalSlash && (k === shadowEntryKey || k === shadowBehindKey)) return;
         const pt = hexToPixel(h, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
         const status = hexStatuses.get(k);
         const hitAge = inFrozenZonePhase ? -1 : status?.hitAge ?? -1;
         const hitAnim = hitAge >= 0 && hitAge <= 6;
         const targetUnit =
           unitMap[TARGET_UNIT_POOL[idx % TARGET_UNIT_POOL.length]] ?? BATTLER_UNITS[0];
-        const facing = isLightningArrows && mageHex
+        const facing = isBeamOrArrowVolley && mageHex
           ? getHexFacingDirection(h, mageHex, SHOWCASE_HEX_RADIUS)
           : getHexFacingDirection(h, { q: 0, r: 0 }, SHOWCASE_HEX_RADIUS);
 
@@ -871,7 +917,7 @@ export const EffectsStudio: React.FC = () => {
         let joltY = 0;
         if (hitAge >= 0 && hitAge <= 3) {
           const refOrigin =
-            isLightningArrows && mageHex
+            isBeamOrArrowVolley && mageHex
               ? hexToPixel(mageHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN)
               : BOARD_ORIGIN;
           const dx = pt.x - refOrigin.x;
@@ -892,7 +938,7 @@ export const EffectsStudio: React.FC = () => {
           animFrame: hitAnim ? Math.min(7, hitAge + 1) : safeFrame % 8,
           isCaster: false,
           hitAge,
-          dmgText: isLightningArrows
+          dmgText: isBeamOrArrowVolley
             ? effect.spreadTier === 3
               ? '-145'
               : '-105'
@@ -979,12 +1025,12 @@ export const EffectsStudio: React.FC = () => {
           !isGlacierFallingOnBoard
         )
       : effect.drawFn(safeFrame, direction);
-    const effectDrawSize = isLightningArrows
+    const effectDrawSize = isBeamOrArrowVolley
       ? Math.round(SHOWCASE_HEX_RADIUS * 6.4)
       : Math.round(SHOWCASE_HEX_RADIUS * 5.3); // ~233px spanning full Ring-1 AoE
     let effectDrawCx = BOARD_ORIGIN.x;
     let effectDrawCy = BOARD_ORIGIN.y;
-    if (isLightningArrows && mageHex) {
+    if (isBeamOrArrowVolley && mageHex) {
       const casterPt = hexToPixel(mageHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
       const dirRad = (DIRECTION_MAP[direction].degrees * Math.PI) / 180;
       effectDrawCx = casterPt.x + Math.cos(dirRad) * SHOWCASE_HEX_RADIUS * 2.8;
@@ -1043,30 +1089,48 @@ export const EffectsStudio: React.FC = () => {
       ctx.fillStyle = '#c084fc';
       ctx.fillText('SHADOW TELEPORT...', BOARD_ORIGIN.x, BOARD_ORIGIN.y - 44);
       ctx.restore();
-    } else if (isLightningArrows && safeFrame >= 3 && safeFrame <= 5) {
+    } else if (isExeCyberSlash && safeFrame >= 1 && safeFrame <= 3) {
       ctx.save();
       ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(0,0,0,0.75)';
-      ctx.fillText('CHARGING LIGHTNING BOW...', BOARD_ORIGIN.x + 1, BOARD_ORIGIN.y - 43);
-      ctx.fillStyle = '#fde047';
-      ctx.fillText('CHARGING LIGHTNING BOW...', BOARD_ORIGIN.x, BOARD_ORIGIN.y - 44);
+      ctx.fillText('PORTAL DIVE...', BOARD_ORIGIN.x + 1, BOARD_ORIGIN.y - 43);
+      ctx.fillStyle = '#2dd4bf';
+      ctx.fillText('PORTAL DIVE...', BOARD_ORIGIN.x, BOARD_ORIGIN.y - 44);
+      ctx.restore();
+    } else if (isBeamOrArrowVolley && safeFrame >= 3 && safeFrame <= 5) {
+      ctx.save();
+      ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      const chText = isPlasmaBeams ? 'CHARGING 3 LENS BARRELS...' : 'CHARGING LIGHTNING BOW...';
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillText(chText, BOARD_ORIGIN.x + 1, BOARD_ORIGIN.y - 43);
+      ctx.fillStyle = isPlasmaBeams ? '#5eead4' : '#fde047';
+      ctx.fillText(chText, BOARD_ORIGIN.x, BOARD_ORIGIN.y - 44);
       ctx.restore();
     } else if (
-      safeFrame >= (isGlacier ? 4 : isShadowSlash || isLightningArrows ? 6 : 1) &&
+      safeFrame >= (isGlacier || isExeCyberSlash ? 4 : isShadowSlash || isBeamOrArrowVolley ? 6 : 1) &&
       safeFrame <= 10
     ) {
-      const baseFrame = isGlacier ? 4 : isShadowSlash || isLightningArrows ? 6 : 1;
+      const baseFrame = isGlacier || isExeCyberSlash ? 4 : isShadowSlash || isBeamOrArrowVolley ? 6 : 1;
       const lift = (safeFrame - baseFrame) * 1.3;
       const callout =
         effect.effectKind === 'whirlwind'
           ? 'WHIRLWIND CLEAVE!'
           : effect.effectKind === 'sawstorm'
           ? 'CORE SPLIT SAW!'
+          : effect.effectKind === 'plasma_beams'
+          ? effect.spreadTier === 3
+            ? 'PLASMA OVERLOAD III!'
+            : 'TRI-PIERCING VOLLEY!'
           : effect.effectKind === 'lightning_arrows'
           ? effect.spreadTier === 3
             ? 'LIGHTNING STORM!'
             : 'LIGHTNING VOLLEY!'
+          : effect.effectKind === 'cyber_glitch_slash'
+          ? safeFrame <= 6
+            ? 'BSOD :('
+            : 'BSOD BREAK IN HALF!'
           : effect.effectKind === 'shadow_x_slash'
           ? safeFrame === 6
             ? 'SLASH 1!'
@@ -1088,8 +1152,14 @@ export const EffectsStudio: React.FC = () => {
           ? '#fbbf24'
           : effect.effectKind === 'sawstorm'
           ? '#f87171'
+          : effect.effectKind === 'plasma_beams'
+          ? '#5eead4'
           : effect.effectKind === 'lightning_arrows'
           ? '#fde047'
+          : effect.effectKind === 'cyber_glitch_slash'
+          ? safeFrame <= 6
+            ? '#60a5fa'
+            : '#5eead4'
           : effect.effectKind === 'shadow_x_slash'
           ? '#e879f9'
           : effect.effectKind === 'glacier'
@@ -1109,7 +1179,11 @@ export const EffectsStudio: React.FC = () => {
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(0,0,0,0.85)';
       ctx.fillText(actor.dmgText, actor.x + 1, actor.y - 31 - lift);
-      ctx.fillStyle = isLightningArrows
+      ctx.fillStyle = isPlasmaBeams || isExeCyberSlash
+        ? actor.hitAge <= 1
+          ? '#ccfbf1'
+          : '#2dd4bf'
+        : isLightningArrows
         ? actor.hitAge <= 1
           ? '#fef9c3'
           : '#facc15'
@@ -1154,7 +1228,11 @@ export const EffectsStudio: React.FC = () => {
     const clicked = pixelToHex({ x: px, y: py }, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
     const d = hexDistance({ q: 0, r: 0 }, clicked);
     const allowClick =
-      d === 1 || (!isCalloutMode && boardEffect.effectKind === 'lightning_arrows' && d === 2);
+      d === 1 ||
+      (!isCalloutMode &&
+        (boardEffect.effectKind === 'lightning_arrows' ||
+          boardEffect.effectKind === 'plasma_beams') &&
+        d === 2);
     if (allowClick) {
       const k = hexKey(clicked);
       setShowTargets(true);
@@ -1459,6 +1537,8 @@ export const EffectsStudio: React.FC = () => {
                   ? 'Mage Cast Direction'
                   : boardEffect.effectKind === 'shadow_x_slash'
                   ? 'Assassin Approach Direction'
+                  : boardEffect.effectKind === 'cyber_glitch_slash'
+                  ? '.exe Portal Approach Direction'
                   : 'Caster Starting Facing'}
               </span>
               <div className="grid grid-cols-4 gap-1">
@@ -1829,7 +1909,11 @@ const EffectRosterRow: React.FC<{
   onSelect: () => void;
 }> = ({ effect, active, onSelect }) => {
   const thumb = useMemo(
-    () => effect.drawFn(effect.effectKind === 'shadow_x_slash' ? 7 : 5, 'SE'),
+    () =>
+      effect.drawFn(
+        effect.effectKind === 'shadow_x_slash' ? 7 : 5,
+        'SE'
+      ),
     [effect]
   );
 
