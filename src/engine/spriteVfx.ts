@@ -378,51 +378,39 @@ const RAGE_AURA_PAL = {
   wispBright: [248, 113, 113, 215] as ColorRGBA,
 };
 
-function drawRageAuraStreak(
+function drawSmallRedWisp(
   target: DrawTarget,
-  tipAnchorX: number,
-  inwardX: number,
+  baseX: number,
   baseY: number,
+  driftX: number,
   height: number,
-  swayDir: number,
-  phase: number
+  phase: number,
+  maxHalfW = 0.55
 ): void {
   const grid = target instanceof ScaledPixelGrid ? target.grid : target;
   const s = target instanceof ScaledPixelGrid ? target.scale : 1;
-  const hPx = Math.max(8, Math.round(height * s));
+  const hPx = Math.max(5, Math.round(height * s));
 
   for (let i = 0; i < hPx; i++) {
     const t = i / hPx;
-    // Curve inward toward the barbarian's body at the bottom (t: 0..0.42),
-    // then flare around the sides and taper into flickering crimson tongues.
-    const bellyT = Math.min(1, t / 0.42);
-    const bellyBlend = Math.sin(bellyT * (Math.PI / 2));
-    const upperTaper = t > 0.55 ? (t - 0.55) / 0.45 : 0;
-    const baseCurveX =
-      inwardX + (tipAnchorX - inwardX) * bellyBlend - swayDir * upperTaper * 1.1;
-    const wave =
-      t < 0.25
-        ? 0
-        : Math.sin((t - 0.25) * Math.PI * 1.8 + phase) * swayDir * (0.95 * s) * (1 - upperTaper * 0.35);
-
-    const px = Math.round(baseCurveX * s + wave);
+    const curve = Math.sin(t * Math.PI * 1.45 + phase) * 0.45 * s;
+    const px = Math.round((baseX + driftX * t) * s + curve);
     const py = Math.round(baseY * s - i);
 
-    const widthProfile =
-      t < 0.14
-        ? 0.55 + (t / 0.14) * 0.65
-        : t < 0.45
-        ? 1.2
-        : Math.max(0.25, 1.2 * (1 - (t - 0.45) / 0.55));
-    const halfW = Math.max(0, Math.round(widthProfile * s * 0.95));
+    // Slim teardrop profile: thin root -> modest belly -> sharp 1px wisp tip
+    const profile =
+      t < 0.25
+        ? 0.45 + (t / 0.25) * 0.55
+        : Math.max(0.15, 1 - (t - 0.25) / 0.75);
+    const halfW = Math.max(0, Math.round(profile * maxHalfW * s));
 
     for (let dx = -halfW; dx <= halfW; dx++) {
       const isEdge = halfW > 0 && Math.abs(dx) === halfW;
       const col = isEdge
         ? RAGE_AURA_PAL.outer
-        : t < 0.32
+        : t >= 0.15 && t <= 0.42 && Math.abs(dx) === 0
         ? RAGE_AURA_PAL.core
-        : t < 0.68
+        : t < 0.65
         ? RAGE_AURA_PAL.bright
         : RAGE_AURA_PAL.mid;
       grid.blend(px + dx, py, col);
@@ -431,8 +419,8 @@ function drawRageAuraStreak(
 }
 
 /**
- * Flickering crimson/scarlet red rage aura around the Barbarian:
- * curved inward at the bottom toward the character's body/legs, flaring upward into tongues.
+ * Small, discrete curling red rage wisps & tiny floating embers around the Barbarian,
+ * matching the clean non-bulky red wisp aura style from the reference sprite sheet.
  */
 export function drawBarbarianRageFlames(
   bg: DrawTarget,
@@ -442,55 +430,79 @@ export function drawBarbarianRageFlames(
   frame: number
 ): void {
   const f = ((frame % 8) + 8) % 8;
+  const bobL = Math.sin((f / 8) * Math.PI * 2) * 0.6;
+  const bobR = Math.cos((f / 8) * Math.PI * 2) * 0.6;
 
-  // Curved bottom energy cradle hugging the lower body/boots and sweeping upward into the sides
-  const arcSteps = 26;
-  const flickerShift = f % 2 === 0 ? 0 : 0.35;
-  for (let i = 0; i <= arcSteps; i++) {
-    const u = (i / arcSteps) * 2 - 1; // -1 (left hip) -> 0 (lower body center) -> +1 (right hip)
-    const curveY = cy + 8.6 - u * u * 3.8 + Math.sin(u * 3 + f * 0.9) * 0.28;
-    const curveX = cx + u * 8.4;
-    bg.blend(curveX, curveY, RAGE_AURA_PAL.mid);
-    bg.blend(curveX, curveY - 0.7, RAGE_AURA_PAL.bright);
-    bg.blend(curveX, curveY + 0.6, RAGE_AURA_PAL.outer);
-    if (Math.abs(u) > 0.32 && Math.abs(u) < 0.88) {
-      fgOverlay.blend(curveX, curveY - 0.35 + flickerShift * 0.4, RAGE_AURA_PAL.mid);
-    }
-  }
+  // Lower-side slim red wisps hugging the outer legs/hips
+  drawSmallRedWisp(
+    bg,
+    cx - 6.8,
+    cy + 7.4 + bobL * 0.5,
+    -1.0,
+    3.6 + (f % 3) * 0.45,
+    f * 0.85,
+    0.58
+  );
+  drawSmallRedWisp(
+    bg,
+    cx + 6.9,
+    cy + 7.2 - bobR * 0.5,
+    1.1,
+    3.5 + ((f + 1) % 3) * 0.45,
+    f * 0.85 + 2.1,
+    0.58
+  );
 
-  // Streaks curve from inward lower-body anchors out around the silhouette and rise upward
-  const streaks: Array<{
-    tipDx: number;
-    inwardDx: number;
-    dy: number;
-    h: number;
-    sway: number;
-    phase: number;
-  }> = [
-    { tipDx: -9.0, inwardDx: -5.2, dy: 6.2, h: 10.5 + ((f + 0) % 3) * 1.6, sway: -1, phase: f * 0.9 },
-    { tipDx: 9.0, inwardDx: 5.2, dy: 6.2, h: 10.5 + ((f + 2) % 3) * 1.6, sway: 1, phase: f * 1.0 + 1.0 },
-    { tipDx: -7.0, inwardDx: -3.4, dy: 7.6, h: 13.0 + ((f + 1) % 4) * 1.4, sway: -1, phase: f * 0.8 + 2.1 },
-    { tipDx: 7.0, inwardDx: 3.4, dy: 7.6, h: 13.0 + ((f + 3) % 4) * 1.4, sway: 1, phase: f * 0.85 + 0.5 },
-    { tipDx: -4.0, inwardDx: -1.6, dy: 8.3, h: 15.0 + (f % 3) * 1.5, sway: -1, phase: f * 1.1 + 1.6 },
-    { tipDx: 4.0, inwardDx: 1.6, dy: 8.3, h: 15.0 + ((f + 1) % 3) * 1.5, sway: 1, phase: f * 1.1 + 2.7 },
-    { tipDx: 0, inwardDx: 0, dy: 5.5, h: 15.5 + (f % 4) * 1.3, sway: f % 2 === 0 ? 1 : -1, phase: f * 1.2 },
-  ];
+  // Mid/shoulder-height small detached curling wisps on left & right flanks
+  drawSmallRedWisp(
+    bg,
+    cx - 8.1,
+    cy + 1.8 - bobL,
+    -0.9,
+    3.1 + ((f + 2) % 3) * 0.4,
+    f * 0.95 + 1.1,
+    0.48
+  );
+  drawSmallRedWisp(
+    bg,
+    cx + 8.1,
+    cy + 1.4 + bobR,
+    0.9,
+    3.0 + (f % 3) * 0.4,
+    f * 0.95 + 3.4,
+    0.48
+  );
 
-  for (const s of streaks) {
-    drawRageAuraStreak(bg, cx + s.tipDx, cx + s.inwardDx, cy + s.dy, s.h, s.sway, s.phase);
-  }
+  // Upper wolf-hood edge small wisp tongues (alternating sides subtly)
+  drawSmallRedWisp(
+    bg,
+    cx - 6.7,
+    cy - 4.4 - ((f % 4) * 0.35),
+    -0.7,
+    2.4 + (f % 2) * 0.5,
+    f * 0.7 + 0.4,
+    0.4
+  );
+  drawSmallRedWisp(
+    bg,
+    cx + 6.6,
+    cy - 4.2 - (((f + 2) % 4) * 0.35),
+    0.7,
+    2.4 + ((f + 1) % 2) * 0.5,
+    f * 0.7 + 2.8,
+    0.4
+  );
 
-  // Foreground curved lower-body wrap highlights & rising crimson sparks
-  const lFlick = f % 2 === 0 ? 0 : -0.7;
-  const rFlick = f % 2 === 0 ? -0.7 : 0;
-  fgOverlay.blend(cx - 6.8, cy + 6.4 + lFlick, RAGE_AURA_PAL.bright);
-  fgOverlay.blend(cx - 5.0, cy + 7.6 + lFlick, RAGE_AURA_PAL.core);
-  fgOverlay.blend(cx + 6.8, cy + 6.4 + rFlick, RAGE_AURA_PAL.bright);
-  fgOverlay.blend(cx + 5.0, cy + 7.6 + rFlick, RAGE_AURA_PAL.core);
+  // Subtle 1-2 subtle foreground curl accents near the ankles/hips & tiny crisp rising embers
+  fgOverlay.blend(cx - 5.9, cy + 6.2 + bobL * 0.4, RAGE_AURA_PAL.bright);
+  fgOverlay.blend(cx + 5.9, cy + 6.0 - bobR * 0.4, RAGE_AURA_PAL.bright);
 
-  fgOverlay.blend(cx - 7.8, cy - 4 - (f % 4) * 0.8, RAGE_AURA_PAL.core);
-  fgOverlay.blend(cx + 7.8, cy - 3 - ((f + 2) % 4) * 0.8, RAGE_AURA_PAL.core);
-  fgOverlay.blend(cx + (f % 2 === 0 ? -3.5 : 3.5), cy - 10.5 - (f % 3) * 0.7, RAGE_AURA_PAL.bright);
+  const emberRiseL = (f % 4) * 0.85;
+  const emberRiseR = ((f + 2) % 4) * 0.85;
+  fgOverlay.blend(cx - 8.6, cy - 1.5 - emberRiseL, RAGE_AURA_PAL.wispBright);
+  fgOverlay.blend(cx + 8.7, cy - 2.0 - emberRiseR, RAGE_AURA_PAL.core);
+  bg.blend(cx - 7.6, cy - 7.8 - ((f + 1) % 3) * 0.7, RAGE_AURA_PAL.bright);
+  bg.blend(cx + 7.5, cy - 7.4 - ((f + 3) % 3) * 0.7, RAGE_AURA_PAL.wispOuter);
 }
 
 const barbFlameSpriteCache = new Map<number, { bg: HTMLCanvasElement; fg: HTMLCanvasElement }>();
@@ -595,3 +607,264 @@ export function drawAngryRoarCallout(
     grid.set(icx + cxDir * (rIn + 1), icy + cyDir * (rIn + 1), hiRed);
   }
 }
+
+/**
+ * Heavy open crescent slash smear trailing behind the Barbarian's horizontal
+ * spinning axe (strictly an open directional tail arc — never a closed circle).
+ */
+export function drawHeavyAxeSpinSmear(
+  bgAura: DrawTarget,
+  fx: DrawTarget,
+  cx: number,
+  cy: number,
+  axeAngle: number,
+  sweepRad = 2.05,
+  tiltY = 0.36
+): void {
+  const steps = 44;
+  const rMid = 11.4;
+  const pureWhite: ColorRGBA = [255, 255, 255, 242];
+  const iceWhite: ColorRGBA = [241, 245, 249, 210];
+  const steelMid: ColorRGBA = [203, 213, 225, 165];
+  const slateTrail: ColorRGBA = [148, 163, 184, 110];
+
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps; // 0 = trailing tail, 1 = leading axe head
+    // Trail sits behind axeAngle in counter-clockwise spin (+delta)
+    const a = axeAngle + (1 - u) * sweepRad;
+    const isFront = Math.sin(a) >= -0.08;
+    const target = isFront ? fx : bgAura;
+
+    const taper = Math.pow(u, 0.85) * Math.sin(Math.min(1, u * 1.15) * Math.PI * 0.62);
+    const halfSpan = 0.25 + taper * 2.15;
+    const rOuter = rMid + halfSpan;
+    const rInner = rMid - halfSpan * 0.72;
+
+    for (let r = rInner; r <= rOuter; r += 0.32) {
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r * tiltY;
+      const col =
+        u > 0.62 && r >= rOuter - 0.85
+          ? pureWhite
+          : u > 0.4 && r >= rOuter - 1.5
+          ? iceWhite
+          : r >= rInner + 0.75
+          ? steelMid
+          : slateTrail;
+      target.blend(px, py, col);
+    }
+  }
+
+  // Crisp directional speed-line flecks streaming off the leading edge
+  const back1 = axeAngle + sweepRad * 0.36;
+  const back2 = axeAngle + sweepRad * 0.68;
+  const t1 = Math.sin(back1) >= 0 ? fx : bgAura;
+  const t2 = Math.sin(back2) >= 0 ? fx : bgAura;
+  t1.blend(cx + Math.cos(back1) * 14.0, cy + Math.sin(back1) * 14.0 * tiltY, pureWhite);
+  t1.blend(cx + Math.cos(back1 + 0.14) * 13.7, cy + Math.sin(back1 + 0.14) * 13.7 * tiltY, iceWhite);
+  t2.blend(cx + Math.cos(back2) * 12.6, cy + Math.sin(back2) * 12.6 * tiltY, steelMid);
+}
+
+const YELLOW_WISP_PAL = {
+  outer: [202, 138, 4, 185] as ColorRGBA,
+  mid: [234, 179, 8, 220] as ColorRGBA,
+  bright: [250, 204, 21, 235] as ColorRGBA,
+  core: [254, 249, 195, 245] as ColorRGBA,
+  speedWhite: [254, 252, 232, 225] as ColorRGBA,
+  speedGold: [253, 224, 71, 205] as ColorRGBA,
+};
+
+function drawSmallYellowWisp(
+  target: DrawTarget,
+  baseX: number,
+  baseY: number,
+  driftX: number,
+  height: number,
+  phase: number,
+  maxHalfW = 0.48
+): void {
+  const grid = target instanceof ScaledPixelGrid ? target.grid : target;
+  const s = target instanceof ScaledPixelGrid ? target.scale : 1;
+  const hPx = Math.max(4, Math.round(height * s));
+
+  for (let i = 0; i < hPx; i++) {
+    const t = i / hPx;
+    const curve = Math.sin(t * Math.PI * 1.45 + phase) * 0.42 * s;
+    const px = Math.round((baseX + driftX * t) * s + curve);
+    const py = Math.round(baseY * s - i);
+
+    const profile =
+      t < 0.25
+        ? 0.45 + (t / 0.25) * 0.55
+        : Math.max(0.14, 1 - (t - 0.25) / 0.75);
+    const halfW = Math.max(0, Math.round(profile * maxHalfW * s));
+
+    for (let dx = -halfW; dx <= halfW; dx++) {
+      const isEdge = halfW > 0 && Math.abs(dx) === halfW;
+      const col = isEdge
+        ? YELLOW_WISP_PAL.outer
+        : t >= 0.14 && t <= 0.45 && Math.abs(dx) === 0
+        ? YELLOW_WISP_PAL.core
+        : t < 0.65
+        ? YELLOW_WISP_PAL.bright
+        : YELLOW_WISP_PAL.mid;
+      grid.blend(px + dx, py, col);
+    }
+  }
+}
+
+/**
+ * Rapid Rhythm growing yellow wisp aura & small speed lines (stacks 1..4).
+ */
+export function drawArcherRapidWispAura(
+  bg: DrawTarget,
+  fxOverlay: DrawTarget,
+  cx: number,
+  cy: number,
+  stackLevel: number,
+  frame: number
+): void {
+  const stack = Math.max(1, Math.min(4, Math.round(stackLevel)));
+  const f = ((frame % 8) + 8) % 8;
+  const bobL = Math.sin((f / 8) * Math.PI * 2) * 0.55;
+  const bobR = Math.cos((f / 8) * Math.PI * 2) * 0.55;
+  const scaleBoost = (stack - 1) * 0.55;
+
+  // Stack 1+: Lower slim yellow wisps beside ankles/cloak hem
+  drawSmallYellowWisp(
+    bg,
+    cx - 5.9,
+    cy + 7.1 + bobL * 0.4,
+    -0.85,
+    2.1 + scaleBoost + (f % 2) * 0.35,
+    f * 0.9,
+    0.34 + stack * 0.055
+  );
+  drawSmallYellowWisp(
+    bg,
+    cx + 6.0,
+    cy + 7.0 - bobR * 0.4,
+    0.85,
+    2.0 + scaleBoost + ((f + 1) % 2) * 0.35,
+    f * 0.9 + 2.1,
+    0.34 + stack * 0.055
+  );
+
+  // Stack 2+: Mid-flank curling yellow wisps
+  if (stack >= 2) {
+    drawSmallYellowWisp(
+      bg,
+      cx - 7.3,
+      cy + 1.8 - bobL * 0.7,
+      -0.8,
+      2.3 + (stack - 2) * 0.55 + (f % 3) * 0.3,
+      f * 1.05 + 1.1,
+      0.36 + stack * 0.045
+    );
+    drawSmallYellowWisp(
+      bg,
+      cx + 7.4,
+      cy + 1.5 + bobR * 0.7,
+      0.8,
+      2.2 + (stack - 2) * 0.55 + ((f + 1) % 3) * 0.3,
+      f * 1.05 + 3.2,
+      0.36 + stack * 0.045
+    );
+  }
+
+  // Stack 3+: Upper hair/cloak-edge curling wisps + ankle foreground sparks
+  if (stack >= 3) {
+    drawSmallYellowWisp(
+      bg,
+      cx - 6.3,
+      cy - 4.0 - (f % 3) * 0.3,
+      -0.7,
+      2.1 + (stack - 3) * 0.55 + (f % 2) * 0.4,
+      f * 0.8 + 0.5,
+      0.38
+    );
+    drawSmallYellowWisp(
+      bg,
+      cx + 6.4,
+      cy - 3.8 - ((f + 2) % 3) * 0.3,
+      0.7,
+      2.1 + (stack - 3) * 0.55 + ((f + 1) % 2) * 0.4,
+      f * 0.8 + 2.7,
+      0.38
+    );
+    fxOverlay.blend(cx - 5.4, cy + 5.8 + bobL * 0.3, YELLOW_WISP_PAL.bright);
+    fxOverlay.blend(cx + 5.4, cy + 5.6 - bobR * 0.3, YELLOW_WISP_PAL.bright);
+  }
+
+  // Stack 4: Peak luminous outer wisps & glowing golden core embers
+  if (stack >= 4) {
+    drawSmallYellowWisp(
+      fxOverlay,
+      cx - 8.2,
+      cy + 4.4 + bobL * 0.5,
+      -1.0,
+      2.4 + (f % 2) * 0.45,
+      f * 1.2 + 0.3,
+      0.34
+    );
+    drawSmallYellowWisp(
+      fxOverlay,
+      cx + 8.3,
+      cy + 4.1 - bobR * 0.5,
+      1.0,
+      2.4 + ((f + 1) % 2) * 0.45,
+      f * 1.2 + 2.5,
+      0.34
+    );
+    fxOverlay.blend(cx - 7.8, cy - 6.6 - (f % 3) * 0.6, YELLOW_WISP_PAL.core);
+    fxOverlay.blend(cx + 7.8, cy - 6.4 - ((f + 1) % 3) * 0.6, YELLOW_WISP_PAL.core);
+  }
+
+  // Small vertical/crisp speed lines growing in number & length per stack
+  const speedSlots: Array<[number, number, number]> = [
+    [-7.6, -2.5, 1.8],
+    [7.7, -3.2, 1.8],
+    [-8.6, 2.2, 2.1],
+    [8.7, 1.9, 2.1],
+    [-6.6, -7.2, 2.0],
+    [6.7, -7.0, 2.0],
+    [-9.3, -1.0, 2.3],
+  ];
+  const lineCount = Math.min(speedSlots.length, 1 + stack * 1 + (stack >= 3 ? 1 : 0) + (stack >= 4 ? 1 : 0));
+  for (let i = 0; i < lineCount; i++) {
+    const [ox, oy, len] = speedSlots[i];
+    const jitter = ((f + i * 2) % 3) * 0.7;
+    const x0 = cx + ox;
+    const y0 = cy + oy - jitter;
+    const x1 = x0;
+    const y1 = y0 - len - (stack - 1) * 0.25;
+    fxOverlay.line(x0, y0, x1, y1, i % 2 === 0 ? YELLOW_WISP_PAL.speedWhite : YELLOW_WISP_PAL.speedGold);
+  }
+
+  // Rising golden embers
+  fxOverlay.blend(cx - 6.8, cy - 0.8 - (f % 4) * 0.75, YELLOW_WISP_PAL.core);
+  if (stack >= 2) {
+    bg.blend(cx + 7.1, cy - 1.5 - ((f + 2) % 4) * 0.75, YELLOW_WISP_PAL.speedGold);
+  }
+}
+
+const archerWispSpriteCache = new Map<string, { bg: HTMLCanvasElement; fg: HTMLCanvasElement }>();
+export function drawArcherRapidWispSprites(
+  stackLevel: number,
+  frame: number
+): { bg: HTMLCanvasElement; fg: HTMLCanvasElement } {
+  const stack = Math.max(1, Math.min(4, Math.round(stackLevel)));
+  const f = ((frame % 8) + 8) % 8;
+  const key = `${stack}_${f}`;
+  const cached = archerWispSpriteCache.get(key);
+  if (cached) return cached;
+
+  const bg = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
+  const fg = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
+  drawArcherRapidWispAura(bg, fg, 16, 18, stack, f);
+  const out = { bg: bg.toCanvas(), fg: fg.toCanvas() };
+  archerWispSpriteCache.set(key, out);
+  return out;
+}
+
+

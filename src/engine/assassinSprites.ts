@@ -1,0 +1,1966 @@
+/**
+ * Procedural 8-Directional Shadow Assassin Pixel Art Sprite Engine (100x100 Native + 8-Frame System)
+ * Calibrated strictly to the Royal Knight's 100x100 chibi pixel art style, proportions,
+ * #161922 outer outline, value-ramp shading, shared lift/float/drop/move mechanics, and ground shadow.
+ *
+ * Character Spec:
+ * - Overall look: near-black charcoal-navy (#232842, NOT pure black) with crimson red accents
+ * - Hood: compact chibi charcoal-navy (#232842) hood
+ * - Hair: layered pointed silver-white hair locks peeking cleanly under the hood brow
+ * - Lower Mask: crimson red mask with bright red upper edge, clearly separated from the scarf collar
+ * - Scarf: flowy layered red fabric scarf drifting to one side with gentle shading & crisp seams
+ * - Outfit: charcoal-navy tunic with wrap lapel & trousers, red belt with brown buckle, slim cuffed dark navy boots
+ * - Props: two short silver daggers with a red glint on the cutting edge (blue edge glint in Vanish frames 2 & 6)
+ * - 10 Animations (8 frames each) sharing Knight's breathing, hopping leap, head-droop pendulum float, & drop mechanics
+ */
+
+import { Direction8, DIRECTION_MAP } from './directions';
+import type { AnimState } from './directionalSprites';
+import { ColorRGBA, PixelGrid, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
+import { mirrorCanvasX } from './spriteVfx';
+
+const ASSASSIN_PAL = {
+  outline: hex('#161922'),
+  // Near-black charcoal-navy fabric (#232842 base — NOT pure black, calibrated ramp for clear features)
+  navyDark: hex('#1b1f35'),
+  navyBase: hex('#232842'),
+  navyLit: hex('#343d63'),
+  navyHi: hex('#4e5a8c'),
+  // Dark navy boots, forearm cuffs & dagger hilts
+  gearDark: hex('#1a1f36'),
+  gearMid: hex('#262e4f'),
+  gearLit: hex('#434f7d'),
+  // Brown buckle on red belt
+  buckleLit: hex('#b57147'),
+  buckleMid: hex('#8a4e2b'),
+  buckleDark: hex('#4f2914'),
+  // Red hood trim, lower mask, red belt & big flowing scarf
+  redDeep: hex('#541118'),
+  redDark: hex('#7f1d1d'),
+  redMid: hex('#b91c1c'),
+  redLit: hex('#dc2626'),
+  redBright: hex('#ef4444'),
+  redHi: hex('#f87171'),
+  // Skin, keen eyes & silver-white hair locks
+  skinLit: hex('#f0c8a8'),
+  skinMid: hex('#cfa07d'),
+  skinDark: hex('#9c6e50'),
+  eyeWhite: hex('#f8fafc'),
+  eyeDark: hex('#181c2b'),
+  hairHi: hex('#ffffff'),
+  hairLit: hex('#e2e8f0'),
+  hairMid: hex('#cbd5e1'),
+  hairDark: hex('#64748b'),
+  // Two short silver daggers with red edge glint
+  bladeEdge: hex('#f8fafc'),
+  bladeLit: hex('#cbd5e1'),
+  bladeMid: hex('#8896ab'),
+  bladeDark: hex('#525e75'),
+  daggerHilt: hex('#1d2238'),
+  daggerPommel: hex('#cbd5e1'),
+  daggerRedGlint: [239, 68, 68, 245] as ColorRGBA,
+  daggerRedSpark: [254, 202, 202, 250] as ColorRGBA,
+  // Vanish passive & Shadow Slash super VFX (dark blue smoke + dark purple shadow aura)
+  smokeDeep: [15, 23, 58, 220] as ColorRGBA,
+  smokeDark: [23, 37, 84, 210] as ColorRGBA,
+  smokeMid: [30, 58, 138, 185] as ColorRGBA,
+  smokeLit: [37, 99, 235, 145] as ColorRGBA,
+  shimmerRim: [96, 165, 250, 175] as ColorRGBA,
+  shimmerSoft: [59, 130, 246, 95] as ColorRGBA,
+  blueGlintCore: [224, 242, 254, 255] as ColorRGBA,
+  blueGlintEdge: [56, 189, 248, 250] as ColorRGBA,
+  shadowPoolDeep: [12, 8, 24, 235] as ColorRGBA,
+  purpleAuraDeep: [59, 7, 100, 220] as ColorRGBA,
+  purpleAuraDark: [88, 28, 135, 195] as ColorRGBA,
+  purpleAuraMid: [126, 34, 206, 170] as ColorRGBA,
+  purpleAuraLit: [168, 85, 247, 155] as ColorRGBA,
+  purpleSparkCore: [243, 232, 255, 250] as ColorRGBA,
+  // Attack & Super slash swipes
+  slashCrimson: [220, 38, 38, 235] as ColorRGBA,
+  slashRedTrail: [153, 27, 27, 175] as ColorRGBA,
+  slashWhite: [255, 255, 255, 245] as ColorRGBA,
+  slashShadowEdge: [126, 34, 206, 215] as ColorRGBA,
+  surpriseGold: [250, 204, 21, 240] as ColorRGBA,
+  dustLit: [226, 232, 240, 210] as ColorRGBA,
+  dustMid: [148, 163, 184, 170] as ColorRGBA,
+};
+
+interface AssassinPoseOpts {
+  crouch?: number;
+  slouch?: boolean;
+  divePose?: boolean;
+  legL?: number;
+  legR?: number;
+  scarfSway?: number;
+  scarfTrail?: number;
+  attackFrame?: number;
+  superPhase?: 'dissolve' | 'lunge' | 'slash' | 'recover';
+  superFrame?: number;
+  blueDaggerGlint?: boolean;
+  dangling?: boolean;
+  oneHandGrab?: boolean;
+  dangleSway?: number;
+  armsUp?: boolean;
+  squash?: boolean;
+  stretch?: boolean;
+  faceMood?: 'normal' | 'surprised' | 'scared';
+}
+
+function drawAssassinDagger(
+  fg: ScaledPixelGrid,
+  hx: number,
+  hy: number,
+  dirX: number,
+  dirY: number,
+  len = 5.4,
+  blueGlint = false
+) {
+  const a = ASSASSIN_PAL;
+  const mag = Math.hypot(dirX, dirY) || 1;
+  const ux = dirX / mag;
+  const uy = dirY / mag;
+  const px = -uy;
+  const py = ux;
+
+  // Silver pommel & compact wrapped hilt
+  fg.set(hx - ux * 1.3, hy - uy * 1.3, a.daggerPommel);
+  fg.set(hx - ux * 0.65, hy - uy * 0.65, a.daggerHilt);
+  fg.set(hx, hy, a.daggerHilt);
+
+  // Crisp steel crossguard
+  fg.set(hx + ux * 0.8 + px * 0.9, hy + uy * 0.8 + py * 0.9, a.bladeLit);
+  fg.set(hx + ux * 0.8, hy + uy * 0.8, a.bladeEdge);
+  fg.set(hx + ux * 0.8 - px * 0.9, hy + uy * 0.8 - py * 0.9, a.bladeDark);
+
+  const glintEdge = blueGlint ? a.blueGlintEdge : a.daggerRedGlint;
+  const glintCore = blueGlint ? a.blueGlintCore : a.daggerRedSpark;
+
+  const steps = Math.max(10, Math.ceil(len * 4));
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const dist = 1.15 + t * len;
+    const bx = hx + ux * dist;
+    const by = hy + uy * dist;
+
+    if (t < 0.78) {
+      fg.set(bx - px * 0.5, by - py * 0.5, a.bladeDark);
+      fg.set(bx, by, t < 0.35 ? a.bladeMid : a.bladeLit);
+      fg.set(bx + px * 0.5, by + py * 0.5, a.bladeEdge);
+    } else {
+      fg.set(bx, by, a.bladeEdge);
+    }
+
+    // Crisp red (or blue during Vanish) edge glint along the cutting edge
+    if (t >= 0.3 && t <= 0.86) {
+      fg.set(bx + px * 0.64, by + py * 0.64, t >= 0.5 && t <= 0.72 ? glintCore : glintEdge);
+    }
+  }
+  fg.set(hx + ux * (1.35 + len), hy + uy * (1.35 + len), glintCore);
+}
+
+/**
+ * Compact chibi gloved hand matching Knight/Barbarian proportions
+ */
+function drawAssassinHand(
+  fg: ScaledPixelGrid,
+  hx: number,
+  hy: number,
+  shaded = false
+) {
+  const a = ASSASSIN_PAL;
+  const g = fg.grid;
+  const hx0 = fg.sx(hx);
+  const hy0 = fg.sy(hy);
+  const darkCol = shaded ? a.gearDark : a.navyDark;
+  const midCol = shaded ? a.navyDark : a.gearMid;
+  const hiCol = shaded ? a.navyLit : a.gearLit;
+  g.ellipse(hx0 + 0.15, hy0 + 0.15, 1.4, 1.35, darkCol);
+  g.ellipse(hx0, hy0, 1.25, 1.2, midCol);
+  g.set(hx0 - 0.35, hy0 - 0.35, hiCol);
+}
+
+function drawAssassinArm(
+  fg: ScaledPixelGrid,
+  shX: number,
+  shY: number,
+  hx: number,
+  hy: number,
+  elbowOffset: number,
+  shaded = false
+) {
+  const a = ASSASSIN_PAL;
+  const g = fg.grid;
+  const elX = shX + (hx - shX) * 0.48 + elbowOffset * 0.55;
+  const elY = shY + (hy - shY) * 0.48 + 0.45;
+
+  const sx0 = fg.sx(shX);
+  const sy0 = fg.sy(shY);
+  const ex0 = fg.sx(elX);
+  const ey0 = fg.sy(elY);
+  const hx0 = fg.sx(hx);
+  const hy0 = fg.sy(hy);
+
+  // Match Knight & Barbarian arm thickness and shading ramp with crisp wrist cuff highlight
+  const darkCol = shaded ? a.gearDark : a.navyDark;
+  const midCol = shaded ? a.navyDark : a.navyBase;
+  const litCol = shaded ? a.navyBase : a.navyLit;
+  const cuffCol = shaded ? a.navyLit : a.gearLit;
+
+  const drawSeg = (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    r0: number,
+    r1: number,
+    showCuff: boolean
+  ) => {
+    const steps = Math.max(4, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 0.95));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const cx = x0 + (x1 - x0) * t;
+      const cy = y0 + (y1 - y0) * t;
+      const r = r0 + (r1 - r0) * t;
+      g.ellipse(cx + 0.25, cy + 0.25, r + 0.12, r + 0.1, darkCol);
+      g.ellipse(cx, cy, r, r, midCol);
+      if (showCuff && t >= 0.65 && t <= 0.82) {
+        g.ellipse(cx, cy, r * 0.92, r * 0.92, cuffCol);
+      } else if (!shaded) {
+        g.set(cx - 0.35, cy - 0.35, litCol);
+      }
+    }
+  };
+
+  drawSeg(sx0, sy0, ex0, ey0, 1.3, 1.2, false);
+  drawSeg(ex0, ey0, hx0, hy0, 1.2, 1.05, true);
+  drawAssassinHand(fg, hx, hy, shaded);
+}
+
+/**
+ * Draws a clean, stepped-value curved scarf ribbon tail along a quadratic Bezier path
+ * matching the reference sprite's crisp separated two-tail scarf silhouette.
+ */
+function drawScarfRibbonTail(
+  fg: ScaledPixelGrid,
+  p0x: number,
+  p0y: number,
+  p1x: number,
+  p1y: number,
+  p2x: number,
+  p2y: number,
+  wStart: number,
+  wMid: number,
+  wEnd: number,
+  shaded = false
+) {
+  const a = ASSASSIN_PAL;
+  const g = fg.grid;
+  const s = fg.scale;
+
+  const chord = Math.hypot(p2x - p0x, p2y - p0y) + 4;
+  const steps = Math.max(24, Math.ceil(chord * s * 2.0));
+
+  const bodyCol = shaded ? a.redDark : a.redMid;
+  const litCol = a.redLit;
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const mt = 1 - t;
+    const cx = mt * mt * p0x + 2 * mt * t * p1x + t * t * p2x;
+    const cy = mt * mt * p0y + 2 * mt * t * p1y + t * t * p2y;
+
+    const tx = 2 * mt * (p1x - p0x) + 2 * t * (p2x - p1x);
+    const ty = 2 * mt * (p1y - p0y) + 2 * t * (p2y - p1y);
+    const tMag = Math.hypot(tx, ty) || 1;
+    // Outward normal
+    const nx = -ty / tMag;
+    const ny = tx / tMag;
+
+    let halfW =
+      t < 0.55
+        ? wStart + (wMid - wStart) * (t / 0.55)
+        : wMid + (wEnd - wMid) * ((t - 0.55) / 0.45);
+    // Soft rounded cloth tip at very end
+    if (t > 0.88) {
+      halfW *= Math.max(0.35, 1 - (t - 0.88) / 0.14);
+    }
+    halfW *= 0.5;
+
+    const pxCenter = cx * s;
+    const pyCenter = cy * s;
+    const rPx = halfW * s;
+
+    // Clean, gentle cloth shading without harsh bottom-edge speckles
+    g.ellipse(pxCenter, pyCenter, rPx, rPx, bodyCol);
+    if (!shaded && t < 0.72) {
+      const upSign = ny < 0 ? 1 : -1;
+      g.ellipse(
+        pxCenter + nx * upSign * rPx * 0.28,
+        pyCenter + ny * upSign * rPx * 0.28 - 0.35,
+        rPx * 0.5,
+        rPx * 0.5,
+        litCol
+      );
+    }
+  }
+}
+
+/**
+ * Draws the two separated flowing ribbon tails behind the shoulder/body, always drifting to one side.
+ */
+function drawFlowingScarfBack(
+  fg: ScaledPixelGrid,
+  base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W',
+  bx: number,
+  cy: number,
+  sway: number,
+  trail: number,
+  flipLookX: boolean,
+  dangling = false
+) {
+  const fSign = flipLookX ? -1 : 1;
+  const dropSag = dangling ? 1.8 : 0;
+
+  if (base === 'S') {
+    // South view: two clean separated ribbon tails flowing to ONE side only (viewer-left)
+    const reach = 7.6 + trail * 1.1;
+    drawScarfRibbonTail(
+      fg,
+      bx - 2.6,
+      cy + 0.3,
+      bx - 5.2,
+      cy + 1.8 + dropSag * 0.5 + sway * 0.3,
+      bx - reach + 1.1,
+      cy + 3.9 + dropSag + sway * 0.5,
+      1.65,
+      1.85,
+      1.45,
+      true
+    );
+    drawScarfRibbonTail(
+      fg,
+      bx - 2.6,
+      cy - 0.5,
+      bx - 5.8,
+      cy - 1.2 + sway * 0.4,
+      bx - reach - 0.4,
+      cy + 0.5 + dropSag * 0.7 + sway * 0.75,
+      1.75,
+      2.05,
+      1.55,
+      false
+    );
+  } else if (base === 'SE') {
+    const dir = -fSign;
+    const reach = 8.0 + trail * 1.2;
+    drawScarfRibbonTail(
+      fg,
+      bx + dir * 2.1,
+      cy + 0.3,
+      bx + dir * 4.8,
+      cy + 1.8 + dropSag * 0.5 + sway * 0.3,
+      bx + dir * (reach - 1.0),
+      cy + 3.8 + dropSag + sway * 0.5,
+      1.65,
+      1.85,
+      1.45,
+      true
+    );
+    drawScarfRibbonTail(
+      fg,
+      bx + dir * 2.1,
+      cy - 0.6,
+      bx + dir * 5.6,
+      cy - 1.3 + sway * 0.4,
+      bx + dir * (reach + 0.4),
+      cy + 0.3 + dropSag * 0.7 + sway * 0.75,
+      1.75,
+      2.05,
+      1.55,
+      false
+    );
+  } else if (base === 'E' || base === 'W') {
+    const dir = base === 'E' ? -1 : 1;
+    const reach = 8.4 + trail * 1.3;
+    drawScarfRibbonTail(
+      fg,
+      bx + dir * 1.8,
+      cy + 0.3,
+      bx + dir * 4.9,
+      cy + 1.8 + dropSag * 0.5 + sway * 0.3,
+      bx + dir * (reach - 1.1),
+      cy + 3.7 + dropSag + sway * 0.5,
+      1.65,
+      1.85,
+      1.45,
+      true
+    );
+    drawScarfRibbonTail(
+      fg,
+      bx + dir * 1.8,
+      cy - 0.6,
+      bx + dir * 5.8,
+      cy - 1.3 + sway * 0.4,
+      bx + dir * (reach + 0.5),
+      cy + 0.2 + dropSag * 0.7 + sway * 0.75,
+      1.8,
+      2.1,
+      1.6,
+      false
+    );
+  }
+}
+
+/**
+ * Draws a sculpted U-shaped scarf cowl wrap built seamlessly around the neck, chin & upper chest,
+ * matching the reference sprite's body-hugging draped cowl, plus rear-view scarf tails.
+ */
+function drawScarfCowlBand(
+  fg: ScaledPixelGrid,
+  cx: number,
+  neckY: number,
+  halfSpan: number,
+  dipY: number,
+  thickness: number,
+  shiftX = 0
+) {
+  const a = ASSASSIN_PAL;
+  const g = fg.grid;
+  const s = fg.scale;
+
+  const steps = Math.max(24, Math.ceil(halfSpan * 2 * s * 1.6));
+  for (let i = 0; i <= steps; i++) {
+    const u = (i / steps) * 2 - 1; // -1..+1 across chest width
+    const px = cx + shiftX + u * halfSpan;
+    // U-shaped drape: hugs high at shoulder edges (-0.4), dips softly down across chest (+dipY)
+    const archCurve = (1 - u * u) * dipY - 0.35;
+    const py = neckY + archCurve;
+    const localHalfH = (thickness * (0.72 + 0.28 * (1 - u * u))) * 0.5;
+
+    const gx = px * s;
+    const gy = py * s;
+    const rx = 0.65 * s;
+    const ry = localHalfH * s;
+
+    // Gentle 2-tone crimson cowl shading with a clean top seam separating it from the mask
+    g.ellipse(gx, gy + 0.35, rx, ry, a.redDark);
+    g.ellipse(gx, gy - 0.15, rx * 0.95, ry * 0.84, a.redMid);
+    if (u > -0.45 && u < 0.65) {
+      g.ellipse(gx, gy - 0.35, rx * 0.8, ry * 0.35, a.redLit);
+    }
+    // Crisp dark crimson top seam separating cowl cleanly from red lower-face mask
+    if (Math.abs(u) < 0.78) {
+      g.set(Math.round(gx), Math.round(gy - ry * 0.88), a.redDeep);
+    }
+  }
+}
+
+function drawFlowingScarfFrontAndOverBack(
+  fg: ScaledPixelGrid,
+  base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W',
+  bx: number,
+  neckY: number,
+  sway: number,
+  trail: number,
+  flipLookX: boolean,
+  dangling = false
+) {
+  const fSign = flipLookX ? -1 : 1;
+  const dropSag = dangling ? 1.8 : 0;
+
+  if (base === 'S') {
+    drawScarfCowlBand(fg, bx, neckY - 0.1, 4.4, 1.35, 2.5, 0);
+  } else if (base === 'SE') {
+    drawScarfCowlBand(fg, bx, neckY - 0.1, 4.1, 1.3, 2.45, 0.35 * fSign);
+  } else if (base === 'E' || base === 'W') {
+    const pDir = base === 'E' ? 1 : -1;
+    drawScarfCowlBand(fg, bx, neckY - 0.1, 3.65, 1.25, 2.45, 0.4 * pDir);
+  } else if (base === 'NE') {
+    const dir = -fSign;
+    drawScarfCowlBand(fg, bx, neckY - 0.15, 4.2, 0.9, 2.35, 0);
+    const reach = 6.8 + trail * 1.1;
+    drawScarfRibbonTail(
+      fg,
+      bx + dir * 0.7,
+      neckY + 0.9,
+      bx + dir * 3.4,
+      neckY + 2.8 + dropSag * 0.5,
+      bx + dir * (reach - 0.9),
+      neckY + 5.1 + dropSag + sway * 0.4,
+      1.65,
+      1.85,
+      1.45,
+      true
+    );
+    drawScarfRibbonTail(
+      fg,
+      bx + dir * 0.5,
+      neckY + 0.1,
+      bx + dir * 4.2,
+      neckY + 0.5 + sway * 0.35,
+      bx + dir * (reach + 0.5),
+      neckY + 2.4 + dropSag * 0.7 + sway * 0.6,
+      1.75,
+      2.05,
+      1.55,
+      false
+    );
+  } else {
+    drawScarfCowlBand(fg, bx, neckY - 0.15, 4.4, 0.9, 2.4, 0);
+    drawScarfRibbonTail(
+      fg,
+      bx - 1.1,
+      neckY + 0.9,
+      bx - 2.9 + sway * 0.4,
+      neckY + 3.2 + dropSag * 0.5,
+      bx - 4.7 + sway * 0.8 - trail * 0.4,
+      neckY + 5.5 + dropSag,
+      1.65,
+      1.85,
+      1.45,
+      true
+    );
+    drawScarfRibbonTail(
+      fg,
+      bx - 1.3,
+      neckY + 0.1,
+      bx - 4.3 + sway * 0.5,
+      neckY + 0.9,
+      bx - 6.7 + sway * 0.9 - trail * 0.6,
+      neckY + 2.8 + dropSag * 0.7,
+      1.75,
+      2.05,
+      1.55,
+      false
+    );
+  }
+}
+
+/**
+ * Smooth, clean pointed silver-white hair locks (clearly separated above eyes)
+ */
+function drawSilverHairLock(
+  g: PixelGrid,
+  rootX: number,
+  rootY: number,
+  tipX: number,
+  tipY: number,
+  halfWidthPx: number,
+  lit = true
+) {
+  const a = ASSASSIN_PAL;
+  const dx = tipX - rootX;
+  const dy = tipY - rootY;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const steps = Math.max(6, Math.ceil(len * 1.6));
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const hw = halfWidthPx * (1 - t * 0.88);
+    const cx = rootX + dx * t;
+    const cy = rootY + dy * t;
+    const wSteps = Math.max(1, Math.ceil(hw * 2.2));
+    for (let j = -wSteps; j <= wSteps; j++) {
+      const u = j / wSteps;
+      const px = Math.round(cx + nx * u * hw);
+      const py = Math.round(cy + ny * u * hw);
+      const col =
+        t < 0.22
+          ? a.hairDark
+          : Math.abs(u) < 0.42 && lit
+          ? a.hairHi
+          : lit
+          ? a.hairLit
+          : a.hairMid;
+      g.set(px, py, col);
+    }
+  }
+}
+
+function drawAssassinHead(
+  fg: ScaledPixelGrid,
+  base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W',
+  hx: number,
+  hy: number,
+  hTilt: number,
+  opts: AssassinPoseOpts,
+  flipLookX: boolean
+) {
+  const a = ASSASSIN_PAL;
+  const g = fg.grid;
+  const fSign = flipLookX ? -1 : 1;
+  const hpx = fg.sx(hx);
+  const hpy = fg.sy(hy + hTilt);
+  const surprised = opts.faceMood === 'surprised' || opts.faceMood === 'scared';
+
+  if (base === 'S') {
+    // Compact Knight-proportioned charcoal-navy hood with crisp red trim edge
+    fg.ellipse(hx, hy - 0.5 + hTilt, 4.9, 4.5, a.navyDark);
+    fg.ellipse(hx, hy - 0.8 + hTilt, 4.5, 4.1, a.navyBase);
+    fg.ellipse(hx - 0.4, hy - 2.4 + hTilt, 3.3, 2.0, a.navyLit);
+    fg.ellipse(hx - 0.6, hy - 3.6 + hTilt, 1.9, 0.9, a.navyHi);
+    fg.ellipse(hx, hy - 4.6 + hTilt, 1.3, 0.7, a.navyLit);
+
+    // Clean charcoal-navy hood framing the face opening (no red edge tip)
+    g.ellipse(hpx, hpy + 0.5, 10.2, 7.8, a.navyBase);
+    g.ellipse(hpx, hpy + 1.0, 9.2, 6.9, a.navyDark); // inner hood shadow rim
+    g.ellipse(hpx, hpy + 1.2, 8.7, 6.4, a.skinLit);
+    g.ellipse(hpx, hpy - 1.8, 8.2, 2.4, a.skinMid);
+
+    // Sculpted layered silver-white hair locks neatly above the eyes
+    drawSilverHairLock(g, hpx - 6.8, hpy - 6.5, hpx - 8.2, hpy - 1.8, 1.7, false);
+    drawSilverHairLock(g, hpx - 3.4, hpy - 7.1, hpx - 4.4, hpy - 2.4, 2.0, true);
+    drawSilverHairLock(g, hpx + 0.0, hpy - 7.3, hpx - 0.5, hpy - 2.1, 2.1, true);
+    drawSilverHairLock(g, hpx + 3.4, hpy - 7.1, hpx + 4.3, hpy - 2.5, 1.9, true);
+    drawSilverHairLock(g, hpx + 6.8, hpy - 6.5, hpx + 8.2, hpy - 1.8, 1.7, false);
+
+    // Sharp, crisp eyes with brow shadow and bright white catchlights
+    const eyeY = hpy + 0.5;
+    const eyeH = surprised ? 4 : 3;
+    g.line(hpx - 7, eyeY - 2, hpx - 3, eyeY - 2, a.skinDark);
+    g.line(hpx + 3, eyeY - 2, hpx + 7, eyeY - 2, a.skinDark);
+    g.rect(hpx - 6, eyeY - 1, 4, eyeH, a.eyeWhite);
+    g.rect(hpx - 4, eyeY - 1, 2, eyeH, a.eyeDark);
+    g.set(hpx - 4, eyeY - 1, a.eyeWhite);
+    g.rect(hpx + 2, eyeY - 1, 4, eyeH, a.eyeWhite);
+    g.rect(hpx + 2, eyeY - 1, 2, eyeH, a.eyeDark);
+    g.set(hpx + 3, eyeY - 1, a.eyeWhite);
+
+    // Crimson red lower-face mask with bright upper edge & crisp dark crimson chin divider
+    g.ellipse(hpx, hpy + 5.7, 8.4, 3.3, a.redDeep);
+    g.ellipse(hpx, hpy + 5.4, 8.0, 2.9, a.redDark);
+    g.ellipse(hpx, hpy + 4.9, 7.2, 2.1, a.redMid);
+    g.ellipse(hpx, hpy + 4.6, 5.8, 1.4, a.redLit);
+    g.line(hpx - 7, hpy + 2.8, hpx, hpy + 3.4, a.redBright);
+    g.line(hpx, hpy + 3.4, hpx + 7, hpy + 2.8, a.redBright);
+    g.line(hpx - 5, hpy + 2.8, hpx + 5, hpy + 2.8, a.redHi);
+  } else if (base === 'SE') {
+    fg.ellipse(hx - 0.4 * fSign, hy - 0.6 + hTilt, 4.8, 4.4, a.navyDark);
+    fg.ellipse(hx - 0.3 * fSign, hy - 0.8 + hTilt, 4.4, 4.0, a.navyBase);
+    fg.ellipse(hx - 0.7 * fSign, hy - 2.4 + hTilt, 3.2, 2.0, a.navyLit);
+    fg.ellipse(hx - 1.8 * fSign, hy - 3.6 + hTilt, 1.9, 0.9, a.navyHi);
+    fg.ellipse(hx - 3.4 * fSign, hy - 3.4 + hTilt, 1.6, 0.9, a.navyBase);
+    fg.set(hx - 4.5 * fSign, hy - 3.2 + hTilt, a.navyLit);
+
+    const fCx = hpx + 3.0 * fSign;
+    g.ellipse(fCx + 0.3 * fSign, hpy + 0.4, 8.4, 7.2, a.navyBase);
+    g.ellipse(fCx + 0.5 * fSign, hpy + 0.9, 7.6, 6.4, a.navyDark);
+    g.ellipse(fCx + 0.6 * fSign, hpy + 1.1, 7.2, 5.9, a.skinLit);
+    g.ellipse(fCx + 0.6 * fSign, hpy - 1.7, 6.8, 2.2, a.skinMid);
+
+    drawSilverHairLock(g, fCx - 4.4 * fSign, hpy - 6.5, fCx - 5.8 * fSign, hpy - 1.8, 1.6, false);
+    drawSilverHairLock(g, fCx - 0.8 * fSign, hpy - 7.0, fCx - 1.3 * fSign, hpy - 2.2, 1.9, true);
+    drawSilverHairLock(g, fCx + 2.6 * fSign, hpy - 6.8, fCx + 3.6 * fSign, hpy - 2.0, 1.8, true);
+    drawSilverHairLock(g, fCx + 5.4 * fSign, hpy - 5.9, fCx + 6.8 * fSign, hpy - 1.8, 1.5, true);
+
+    const eyeY = hpy + 0.5;
+    const eyeH = surprised ? 4 : 3;
+    const nearEyeX = fCx + 2.6 * fSign;
+    const farEyeX = fCx - 3.4 * fSign;
+    g.line(nearEyeX - 1.5, eyeY - 2, nearEyeX + 1.5, eyeY - 2, a.skinDark);
+    g.line(farEyeX - 1.5, eyeY - 2, farEyeX + 1.5, eyeY - 2, a.skinDark);
+    g.rect(nearEyeX - 1.5, eyeY - 1, 3, eyeH, a.eyeWhite);
+    g.rect(nearEyeX - (flipLookX ? 1.5 : -0.5), eyeY - 1, 2, eyeH, a.eyeDark);
+    g.set(nearEyeX - (flipLookX ? 1.0 : -0.5), eyeY - 1, a.eyeWhite);
+    g.rect(farEyeX - 1.5, eyeY - 1, 3, eyeH, a.eyeWhite);
+    g.rect(farEyeX - (flipLookX ? 1.5 : -0.5), eyeY - 1, 2, eyeH, a.eyeDark);
+    g.set(farEyeX - (flipLookX ? 1.0 : -0.5), eyeY - 1, a.eyeWhite);
+
+    g.ellipse(fCx + 0.7 * fSign, hpy + 5.5, 7.2, 3.1, a.redDeep);
+    g.ellipse(fCx + 0.9 * fSign, hpy + 5.2, 6.8, 2.7, a.redDark);
+    g.ellipse(fCx + 1.1 * fSign, hpy + 4.7, 5.9, 1.9, a.redMid);
+    g.ellipse(fCx + 1.3 * fSign, hpy + 4.4, 4.6, 1.3, a.redLit);
+    g.line(fCx - 4.8 * fSign, hpy + 2.8, fCx + 6.5 * fSign, hpy + 3.3, a.redBright);
+    g.line(fCx - 3.0 * fSign, hpy + 2.6, fCx + 5.5 * fSign, hpy + 3.0, a.redHi);
+  } else if (base === 'E' || base === 'W') {
+    const pDir = base === 'E' ? 1 : -1;
+    fg.ellipse(hx - 0.5 * pDir, hy - 0.6 + hTilt, 4.6, 4.3, a.navyDark);
+    fg.ellipse(hx - 0.3 * pDir, hy - 0.8 + hTilt, 4.2, 3.9, a.navyBase);
+    fg.ellipse(hx - 0.7 * pDir, hy - 2.4 + hTilt, 3.0, 1.9, a.navyLit);
+    fg.ellipse(hx - 1.6 * pDir, hy - 3.5 + hTilt, 1.8, 0.9, a.navyHi);
+    fg.ellipse(hx - 4.0 * pDir, hy - 2.8 + hTilt, 1.6, 1.0, a.navyBase);
+    fg.set(hx - 5.1 * pDir, hy - 2.6 + hTilt, a.navyLit);
+
+    const fCx = hpx + 5.5 * pDir;
+    g.ellipse(fCx - 1.0 * pDir, hpy + 0.4, 6.3, 6.8, a.navyBase);
+    g.ellipse(fCx - 1.1 * pDir, hpy + 0.9, 5.7, 6.1, a.navyDark);
+    g.ellipse(fCx - 1.1 * pDir, hpy + 1.1, 5.4, 5.7, a.skinLit);
+    g.ellipse(fCx - 1.5 * pDir, hpy - 1.5, 4.8, 2.0, a.skinMid);
+
+    drawSilverHairLock(g, fCx - 3.5 * pDir, hpy - 6.4, fCx - 4.0 * pDir, hpy - 1.7, 1.6, false);
+    drawSilverHairLock(g, fCx - 0.4 * pDir, hpy - 6.5, fCx + 1.1 * pDir, hpy - 2.0, 1.8, true);
+    drawSilverHairLock(g, fCx + 2.2 * pDir, hpy - 5.6, fCx + 4.2 * pDir, hpy - 1.8, 1.5, true);
+
+    const eyeY = hpy + 0.5;
+    const eyeX = fCx + 0.4 * pDir;
+    g.line(eyeX - 1.5, eyeY - 2, eyeX + 1.5, eyeY - 2, a.skinDark);
+    g.rect(eyeX - 1.5, eyeY - 1, 3, surprised ? 4 : 3, a.eyeWhite);
+    g.rect(eyeX + (pDir > 0 ? 0 : -1.5), eyeY - 1, 1.5, surprised ? 4 : 3, a.eyeDark);
+    g.set(eyeX + (pDir > 0 ? 0 : -1.0), eyeY - 1, a.eyeWhite);
+
+    g.ellipse(fCx - 0.2 * pDir, hpy + 5.3, 5.6, 2.9, a.redDeep);
+    g.ellipse(fCx + 0.1 * pDir, hpy + 5.0, 5.2, 2.5, a.redDark);
+    g.ellipse(fCx + 0.4 * pDir, hpy + 4.6, 4.4, 1.8, a.redMid);
+    g.ellipse(fCx + 0.7 * pDir, hpy + 4.3, 3.3, 1.2, a.redLit);
+    g.line(fCx - 3.8 * pDir, hpy + 2.8, fCx + 4.5 * pDir, hpy + 3.2, a.redBright);
+    g.line(fCx - 2.0 * pDir, hpy + 2.5, fCx + 3.5 * pDir, hpy + 2.9, a.redHi);
+  } else if (base === 'NE') {
+    // 3/4 rear angle: visible cheek/hair peek + charcoal-navy hood crest (no red hood rim)
+    fg.ellipse(hx + 3.0 * fSign, hy - 0.2 + hTilt, 1.5, 2.0, a.skinMid);
+    fg.set(hx + 3.5 * fSign, hy - 0.9 + hTilt, a.hairLit);
+
+    fg.ellipse(hx - 0.4 * fSign, hy - 0.6 + hTilt, 4.8, 4.5, a.navyDark);
+    fg.ellipse(hx - 0.4 * fSign, hy - 0.9 + hTilt, 4.4, 4.2, a.navyBase);
+    fg.ellipse(hx - 0.8 * fSign, hy - 2.6 + hTilt, 3.2, 2.2, a.navyLit);
+    fg.ellipse(hx - 1.3 * fSign, hy - 3.7 + hTilt, 1.8, 1.0, a.navyHi);
+    fg.ellipse(hx - 2.4 * fSign, hy - 4.0 + hTilt, 1.5, 1.0, a.navyLit);
+    g.line(hpx + 8.5 * fSign, hpy - 5.5, hpx + 9.8 * fSign, hpy + 3.0, a.navyDark);
+    g.line(hpx + 4.5 * fSign, hpy - 9.5, hpx + 8.5 * fSign, hpy - 5.5, a.navyLit);
+  } else {
+    // N: back of charcoal-navy hood with sculpted crown folds (no red hood rim)
+    fg.ellipse(hx, hy - 0.6 + hTilt, 4.9, 4.5, a.navyDark);
+    fg.ellipse(hx, hy - 0.9 + hTilt, 4.5, 4.2, a.navyBase);
+    fg.ellipse(hx, hy - 2.6 + hTilt, 3.3, 2.2, a.navyLit);
+    fg.ellipse(hx, hy - 3.8 + hTilt, 1.9, 1.0, a.navyHi);
+    fg.ellipse(hx, hy - 4.5 + hTilt, 1.3, 0.8, a.navyBase);
+    fg.line(hx - 3.4, hy + 2.2 + hTilt, hx + 3.4, hy + 2.2 + hTilt, a.navyDark);
+    fg.line(hx - 2.4, hy + 1.9 + hTilt, hx + 2.4, hy + 1.9 + hTilt, a.navyLit);
+  }
+}
+
+/**
+ * Explicitly assigns viewer-left and viewer-right arms/daggers so arms NEVER cross into an X.
+ */
+interface DualDaggerPose {
+  vlHx: number;
+  vlHy: number;
+  vlDx: number;
+  vlDy: number;
+  vlBehind: boolean;
+  vrHx: number;
+  vrHy: number;
+  vrDx: number;
+  vrDy: number;
+  vrBehind: boolean;
+}
+
+function getAssassinCrouchedReadyPose(
+  base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W',
+  bx: number,
+  cy: number,
+  flipLookX: boolean
+): DualDaggerPose {
+  const fSign = flipLookX ? -1 : 1;
+  if (base === 'S') {
+    return {
+      vlHx: bx - 4.9,
+      vlHy: cy + 1.5,
+      vlDx: -0.78,
+      vlDy: 0.62,
+      vlBehind: false,
+      vrHx: bx + 4.9,
+      vrHy: cy + 1.5,
+      vrDx: 0.78,
+      vrDy: 0.62,
+      vrBehind: false,
+    };
+  }
+  if (base === 'SE') {
+    if (!flipLookX) {
+      return {
+        vlHx: bx - 4.2,
+        vlHy: cy + 1.6,
+        vlDx: -0.72,
+        vlDy: 0.69,
+        vlBehind: false,
+        vrHx: bx + 4.4,
+        vrHy: cy + 1.2,
+        vrDx: 0.86,
+        vrDy: 0.5,
+        vrBehind: false,
+      };
+    }
+    return {
+      vlHx: bx - 4.4,
+      vlHy: cy + 1.2,
+      vlDx: -0.86,
+      vlDy: 0.5,
+      vlBehind: false,
+      vrHx: bx + 4.2,
+      vrHy: cy + 1.6,
+      vrDx: 0.72,
+      vrDy: 0.69,
+      vrBehind: false,
+    };
+  }
+  if (base === 'E') {
+    return {
+      vlHx: bx - 2.9,
+      vlHy: cy + 1.8,
+      vlDx: -0.78,
+      vlDy: 0.62,
+      vlBehind: true,
+      vrHx: bx + 3.6,
+      vrHy: cy + 1.1,
+      vrDx: 0.94,
+      vrDy: -0.34,
+      vrBehind: false,
+    };
+  }
+  if (base === 'W') {
+    return {
+      vlHx: bx - 3.6,
+      vlHy: cy + 1.1,
+      vlDx: -0.94,
+      vlDy: -0.34,
+      vlBehind: false,
+      vrHx: bx + 2.9,
+      vrHy: cy + 1.8,
+      vrDx: 0.78,
+      vrDy: 0.62,
+      vrBehind: true,
+    };
+  }
+  if (base === 'NE') {
+    return {
+      vlHx: bx - 4.4,
+      vlHy: cy + 1.3,
+      vlDx: -0.82,
+      vlDy: fSign > 0 ? 0.55 : -0.45,
+      vlBehind: fSign < 0,
+      vrHx: bx + 4.4,
+      vrHy: cy + 1.3,
+      vrDx: 0.82,
+      vrDy: fSign > 0 ? -0.45 : 0.55,
+      vrBehind: fSign > 0,
+    };
+  }
+  return {
+    vlHx: bx - 4.9,
+    vlHy: cy + 1.2,
+    vlDx: -0.82,
+    vlDy: -0.57,
+    vlBehind: true,
+    vrHx: bx + 4.9,
+    vrHy: cy + 1.2,
+    vrDx: 0.82,
+    vrDy: -0.57,
+    vrBehind: true,
+  };
+}
+
+function getAssassinAttackPose(
+  base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W',
+  bx: number,
+  cy: number,
+  frame: number,
+  flipLookX: boolean
+): DualDaggerPose {
+  const ready = getAssassinCrouchedReadyPose(base, bx, cy, flipLookX);
+  const fSign = flipLookX ? -1 : 1;
+
+  const fwdX =
+    base === 'S' || base === 'N'
+      ? 0
+      : base === 'W'
+      ? -1
+      : base === 'E'
+      ? 1
+      : fSign;
+  const fwdY = base === 'N' || base === 'NE' ? -0.8 : base === 'E' || base === 'W' ? 0.05 : 0.75;
+
+  switch (frame) {
+    case 0:
+      return {
+        ...ready,
+        vlHx: ready.vlHx - 0.8,
+        vlHy: ready.vlHy - 1.0,
+        vrHx: ready.vrHx + 0.6,
+        vrHy: ready.vrHy - 0.5,
+      };
+    case 1:
+      return {
+        ...ready,
+        vlHx: bx + fwdX * 4.5 + (fwdX === 0 ? -2.8 : -0.5),
+        vlHy: cy + fwdY * 3.0 - 0.8,
+        vlDx: fwdX || 0.7,
+        vlDy: fwdY - 0.35,
+        vlBehind: base === 'N',
+      };
+    case 2:
+      return {
+        ...ready,
+        vlHx: bx + fwdX * 5.1 + (fwdX === 0 ? 1.8 : 0.3),
+        vlHy: cy + fwdY * 3.5 + 1.1,
+        vlDx: fwdX || 0.72,
+        vlDy: fwdY + 0.35,
+        vlBehind: base === 'N',
+      };
+    case 3:
+      return {
+        ...ready,
+        vrHx: ready.vrHx + 0.8,
+        vrHy: ready.vrHy - 1.1,
+      };
+    case 4:
+      return {
+        ...ready,
+        vrHx: bx + fwdX * 4.7 + (fwdX === 0 ? 2.8 : 0.5),
+        vrHy: cy + fwdY * 3.1 - 0.8,
+        vrDx: fwdX || -0.7,
+        vrDy: fwdY - 0.3,
+        vrBehind: base === 'N',
+      };
+    case 5:
+      return {
+        ...ready,
+        vrHx: bx + fwdX * 5.1 + (fwdX === 0 ? -1.8 : -0.3),
+        vrHy: cy + fwdY * 3.6 + 1.1,
+        vrDx: fwdX || -0.72,
+        vrDy: fwdY + 0.35,
+        vrBehind: base === 'N',
+      };
+    case 6:
+      return {
+        ...ready,
+        vlHx: ready.vlHx + fwdX * 0.8,
+        vrHx: ready.vrHx + fwdX * 0.8,
+      };
+    default:
+      return ready;
+  }
+}
+
+function getAssassinSuperLungePose(
+  base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W',
+  bx: number,
+  cy: number,
+  frame: number,
+  flipLookX: boolean
+): DualDaggerPose {
+  const fSign = flipLookX ? -1 : 1;
+  const fwdX =
+    base === 'S' || base === 'N'
+      ? 0
+      : base === 'W'
+      ? -1
+      : base === 'E'
+      ? 1
+      : fSign;
+  const fwdY = base === 'N' || base === 'NE' ? -0.85 : base === 'E' || base === 'W' ? 0 : 0.85;
+
+  if (frame === 1 || frame === 2) {
+    // Diving head-first downward into the ground shadow with daggers swept cleanly along the dive
+    return {
+      vlHx: bx - 3.6 + fwdX * 0.6,
+      vlHy: cy + 0.8,
+      vlDx: -0.45 + fwdX * 0.25,
+      vlDy: 0.88,
+      vlBehind: base === 'N',
+      vrHx: bx + 3.6 + fwdX * 0.6,
+      vrHy: cy + 0.8,
+      vrDx: 0.45 + fwdX * 0.25,
+      vrDy: 0.88,
+      vrBehind: base === 'N',
+    };
+  }
+  if (frame === 4) {
+    // Jumping out of the ground: coiled mid-air with twin daggers flared out to begin spin
+    return {
+      vlHx: bx - 4.9,
+      vlHy: cy - 0.8,
+      vlDx: -0.92,
+      vlDy: -0.38,
+      vlBehind: base === 'N',
+      vrHx: bx + 4.9,
+      vrHy: cy - 0.8,
+      vrDx: 0.92,
+      vrDy: -0.38,
+      vrBehind: base === 'N',
+    };
+  }
+  if (frame === 5) {
+    // Rotating slash phase 1: opposing tangential dagger sweep
+    return {
+      vlHx: bx - 5.2,
+      vlHy: cy + 1.2,
+      vlDx: -0.85,
+      vlDy: 0.52,
+      vlBehind: base === 'N' || base === 'NE',
+      vrHx: bx + 5.2,
+      vrHy: cy - 1.1,
+      vrDx: 0.85,
+      vrDy: -0.52,
+      vrBehind: base === 'N',
+    };
+  }
+  if (frame === 6) {
+    // Rotating slash phase 2: reversed opposite-side spin sweep
+    return {
+      vlHx: bx - 4.9,
+      vlHy: cy - 1.0,
+      vlDx: -0.78,
+      vlDy: -0.62,
+      vlBehind: base === 'N',
+      vrHx: bx + 4.9,
+      vrHy: cy + 1.4,
+      vrDx: 0.78,
+      vrDy: 0.62,
+      vrBehind: base === 'N' || base === 'NE',
+    };
+  }
+  return getAssassinCrouchedReadyPose(base, bx, cy, flipLookX);
+}
+
+function drawStandingAssassin(
+  fg: ScaledPixelGrid,
+  base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W',
+  cx: number,
+  cy: number,
+  opts: AssassinPoseOpts,
+  flipLookX = false
+) {
+  const a = ASSASSIN_PAL;
+  const fSign = flipLookX ? -1 : 1;
+  const crouch = opts.crouch ?? 1.0;
+  const legL = opts.legL ?? 0;
+  const legR = opts.legR ?? 0;
+  const scarfSway = opts.scarfSway ?? 0;
+  const scarfTrail = opts.scarfTrail ?? 0;
+  const stretchOffset = opts.stretch ? -1 : 0;
+  const squashOffset = opts.squash ? 1 : 0;
+  const grab = Boolean(opts.oneHandGrab);
+  const sw = opts.dangleSway ?? 0;
+  const drooping = Boolean(
+    opts.dangling && !opts.armsUp && opts.faceMood !== 'surprised'
+  );
+  const leftOnViewerLeft = base === 'N' || base === 'NE';
+  const hangDx = grab ? (base === 'E' || base === 'W' ? 0 : leftOnViewerLeft ? 1 : -1) : 0;
+  const bodySway = opts.dangling ? sw : 0;
+  const legSwing = opts.dangling ? sw * 2 : 0;
+  const headDrop = drooping ? 2 : grab ? 1 : opts.divePose ? 1.5 : opts.slouch ? 1.05 : 0;
+  const slouchLeanX = opts.slouch || opts.divePose
+    ? base === 'E'
+      ? 0.65
+      : base === 'W'
+      ? -0.65
+      : base === 'SE' || base === 'NE'
+      ? 0.5 * fSign
+      : 0
+    : 0;
+  const bx = cx + hangDx + bodySway;
+
+  const torsoY = cy + crouch * 0.5 + squashOffset;
+  const legTopY = torsoY + (opts.divePose ? 1.6 : 2.3);
+
+  // 1. BILLOWING FLOWY SCARF CLOTH BEHIND
+  drawFlowingScarfBack(
+    fg,
+    base,
+    bx,
+    torsoY - 1.0 + headDrop * 0.65,
+    scarfSway,
+    scarfTrail,
+    flipLookX,
+    Boolean(opts.dangling)
+  );
+
+  // 2. SLIM CHARCOAL-NAVY TROUSERS & CUFFED DARK NAVY BOOTS (Matched strictly to Knight's 2-unit leg width)
+  if (opts.dangling) {
+    const legEnd = grab ? 5 : 6;
+    if (base === 'S' || base === 'N') {
+      fg.rect(bx - 3 + legSwing, cy + 3, 2, legEnd - 2.3, a.navyLit);
+      fg.rect(bx - 3 + legSwing, cy + legEnd - 0.6, 2, 0.7, a.gearLit);
+      fg.rect(bx - 3 + legSwing, cy + legEnd, 2, 1.3, a.gearDark);
+      fg.rect(bx + 2 + legSwing, cy + 3, 2, legEnd - 2.3, a.navyBase);
+      fg.rect(bx + 2 + legSwing, cy + legEnd - 0.6, 2, 0.7, a.gearLit);
+      fg.rect(bx + 2 + legSwing, cy + legEnd, 2, 1.3, a.gearDark);
+    } else if (base === 'W') {
+      fg.rect(bx + legSwing, cy + 3, 2, legEnd - 2.3, a.navyDark);
+      fg.rect(bx + legSwing, cy + legEnd, 2, 1.3, a.gearDark);
+      fg.rect(bx - 3 + legSwing, cy + 3, 2, legEnd - 2.3, a.navyLit);
+      fg.rect(bx - 3 + legSwing, cy + legEnd - 0.6, 2, 0.7, a.gearLit);
+      fg.rect(bx - 3 + legSwing, cy + legEnd, 2, 1.3, a.gearMid);
+    } else {
+      fg.rect(bx - 2 + legSwing, cy + 3, 2, legEnd - 2.3, a.navyDark);
+      fg.rect(bx - 2 + legSwing, cy + legEnd, 2, 1.3, a.gearDark);
+      fg.rect(bx + 1 + legSwing, cy + 3, 2, legEnd - 2.3, a.navyLit);
+      fg.rect(bx + 1 + legSwing, cy + legEnd - 0.6, 2, 0.7, a.gearLit);
+      fg.rect(bx + 1 + legSwing, cy + legEnd, 2, 1.3, a.gearMid);
+    }
+  } else if (opts.squash) {
+    fg.rect(bx - 3.5, legTopY, 2, 1.8, a.navyLit);
+    fg.rect(bx - 3.5, legTopY + 1.3, 2, 0.6, a.gearLit);
+    fg.rect(bx - 3.5, legTopY + 1.8, 2, 1.2, a.gearMid);
+
+    fg.rect(bx + 1.8, legTopY, 2, 1.8, a.navyBase);
+    fg.rect(bx + 1.8, legTopY + 1.3, 2, 0.6, a.gearLit);
+    fg.rect(bx + 1.8, legTopY + 1.8, 2, 1.2, a.gearDark);
+  } else if (base === 'S' || base === 'N') {
+    const lFootY = Math.min(26.4, legTopY + 2.8 + Math.min(0, legL));
+    const rFootY = Math.min(26.4, legTopY + 2.8 + Math.min(0, legR));
+    fg.rect(bx - 3, legTopY, 2, Math.max(1.5, lFootY - legTopY - 0.9), a.navyLit);
+    fg.rect(bx - 3, lFootY - 1.1, 2, 0.7, a.gearLit);
+    fg.rect(bx - 3, lFootY - 0.5, 2, 1.3, a.gearMid);
+
+    fg.rect(bx + 2, legTopY, 2, Math.max(1.5, rFootY - legTopY - 0.9), a.navyBase);
+    fg.rect(bx + 2, rFootY - 1.1, 2, 0.7, a.gearLit);
+    fg.rect(bx + 2, rFootY - 0.5, 2, 1.3, a.gearDark);
+  } else if (base === 'W') {
+    const lx = bx - 3 + legL;
+    const rx = bx + legR;
+    fg.rect(rx, legTopY, 2, 2.0, a.navyDark);
+    fg.rect(rx, legTopY + 1.7, 2, 1.3, a.gearDark);
+    fg.rect(lx, legTopY, 2, 2.0, a.navyLit);
+    fg.rect(lx, legTopY + 1.2, 2, 0.6, a.gearLit);
+    fg.rect(lx, legTopY + 1.7, 2, 1.3, a.gearMid);
+    fg.set(lx - 0.6, legTopY + 2.5, a.gearLit);
+  } else {
+    const lx = bx - 2 + legL;
+    const rx = bx + 1 + legR;
+    fg.rect(lx, legTopY, 2, 2.0, a.navyDark);
+    fg.rect(lx, legTopY + 1.7, 2, 1.3, a.gearDark);
+    fg.rect(rx, legTopY, 2, 2.0, a.navyLit);
+    fg.rect(rx, legTopY + 1.2, 2, 0.6, a.gearLit);
+    fg.rect(rx, legTopY + 1.7, 2, 1.3, a.gearMid);
+    fg.set(rx + 1.6, legTopY + 2.5, a.gearLit);
+  }
+
+  const daggerPose: DualDaggerPose =
+    opts.attackFrame !== undefined
+      ? getAssassinAttackPose(base, bx, torsoY, opts.attackFrame, flipLookX)
+      : opts.superFrame !== undefined
+      ? getAssassinSuperLungePose(base, bx, torsoY, opts.superFrame, flipLookX)
+      : getAssassinCrouchedReadyPose(base, bx, torsoY, flipLookX);
+
+  const shVlX =
+    base === 'S' || base === 'N'
+      ? bx - 3.6
+      : base === 'E'
+      ? bx - 0.5
+      : base === 'W'
+      ? bx - 0.5
+      : bx - 3.2;
+  const shVrX =
+    base === 'S' || base === 'N'
+      ? bx + 3.6
+      : base === 'E'
+      ? bx + 0.5
+      : base === 'W'
+      ? bx + 0.5
+      : bx + 3.2;
+  const shY = torsoY - 1.0;
+
+  // 3. BACK-LAYER DAGGERS & ARMS
+  if (!grab && !opts.armsUp) {
+    if (daggerPose.vlBehind) {
+      drawAssassinArm(fg, shVlX, shY, daggerPose.vlHx, daggerPose.vlHy, -0.5, true);
+      drawAssassinDagger(
+        fg,
+        daggerPose.vlHx,
+        daggerPose.vlHy,
+        daggerPose.vlDx,
+        daggerPose.vlDy,
+        5.3,
+        Boolean(opts.blueDaggerGlint)
+      );
+    }
+    if (daggerPose.vrBehind) {
+      drawAssassinArm(fg, shVrX, shY, daggerPose.vrHx, daggerPose.vrHy, 0.5, true);
+      drawAssassinDagger(
+        fg,
+        daggerPose.vrHx,
+        daggerPose.vrHy,
+        daggerPose.vrDx,
+        daggerPose.vrDy,
+        5.3,
+        Boolean(opts.blueDaggerGlint)
+      );
+    }
+  }
+
+  // 4. CHARCOAL-NAVY TUNIC (#232842) WITH WRAP LAPEL & RED BELT WITH BROWN BUCKLE
+  const torsoH = opts.squash ? 2.6 : opts.stretch ? 3.3 : 3.0;
+  if (base === 'S' || base === 'N') {
+    const torsoW = opts.squash ? 5.1 : 4.5;
+    fg.ellipse(bx, torsoY + 0.5, torsoW, torsoH + 0.2, a.navyDark);
+    fg.ellipse(bx, torsoY + 0.1, torsoW - 0.3, torsoH - 0.1, a.navyBase);
+    fg.ellipse(bx - 0.5, torsoY - 0.6, torsoW - 1.4, torsoH - 1.2, a.navyLit);
+    if (base === 'S') {
+      // Crisp ninja wrap lapel edge for feature clarity
+      fg.line(bx - 1.8, torsoY - 1.6, bx + 1.2, torsoY + 0.9, a.navyDark);
+      fg.line(bx - 1.4, torsoY - 1.8, bx + 1.4, torsoY + 0.7, a.navyHi);
+    }
+    // Slim red belt with crisp brown buckle
+    fg.rect(bx - 4.0, torsoY + 1.4, 8.0, 0.85, a.redMid);
+    fg.line(bx - 3.7, torsoY + 1.4, bx + 3.7, torsoY + 1.4, a.redLit);
+    if (base === 'S') {
+      fg.rect(bx - 0.95, torsoY + 1.3, 1.9, 1.05, a.buckleDark);
+      fg.rect(bx - 0.65, torsoY + 1.45, 1.3, 0.75, a.buckleLit);
+      fg.set(bx, torsoY + 1.8, a.gearDark);
+    }
+  } else if (base === 'SE' || base === 'NE') {
+    const faceSign = fSign;
+    fg.ellipse(bx, torsoY + 0.5, 4.2, torsoH + 0.2, a.navyDark);
+    fg.ellipse(bx + 0.3 * faceSign, torsoY + 0.1, 3.9, torsoH - 0.1, a.navyBase);
+    fg.ellipse(bx - 0.2 * faceSign, torsoY - 0.6, 2.8, 1.7, a.navyLit);
+    if (base === 'SE') {
+      fg.line(bx - 1.2 * faceSign, torsoY - 1.6, bx + 1.6 * faceSign, torsoY + 0.8, a.navyHi);
+    }
+    fg.rect(bx - 3.6, torsoY + 1.4, 7.2, 0.85, a.redMid);
+    fg.line(bx - 3.3, torsoY + 1.4, bx + 3.3, torsoY + 1.4, a.redLit);
+    if (base === 'SE') {
+      const bkX = bx + 1.2 * faceSign;
+      fg.rect(bkX - 0.8, torsoY + 1.3, 1.6, 1.05, a.buckleDark);
+      fg.rect(bkX - 0.55, torsoY + 1.45, 1.1, 0.75, a.buckleLit);
+      fg.set(bkX + 0.05, torsoY + 1.8, a.gearDark);
+    }
+  } else {
+    const pDir = base === 'E' ? 1 : -1;
+    fg.ellipse(bx, torsoY + 0.5, 3.6, torsoH + 0.2, a.navyDark);
+    fg.ellipse(bx + 0.3 * pDir, torsoY + 0.1, 3.3, torsoH - 0.1, a.navyBase);
+    fg.ellipse(bx + 0.2 * pDir, torsoY - 0.6, 2.4, 1.7, a.navyLit);
+    fg.line(bx - 0.5 * pDir, torsoY - 1.5, bx + 1.4 * pDir, torsoY + 0.7, a.navyHi);
+    fg.rect(bx - 3.2, torsoY + 1.4, 6.4, 0.85, a.redMid);
+    fg.line(bx - 2.9, torsoY + 1.4, bx + 2.9, torsoY + 1.4, a.redLit);
+    const bkX = bx + 1.9 * pDir;
+    fg.rect(bkX - 0.5, torsoY + 1.3, 1.2, 1.0, a.buckleDark);
+    fg.rect(bkX - 0.35, torsoY + 1.45, 0.9, 0.7, a.buckleLit);
+  }
+
+  // 5. COMPACT KNIGHT-PROPORTIONED HEAD + SILVER HAIR + RED MASK + CHARCOAL-NAVY HOOD
+  const headY = torsoY - 5.1 + stretchOffset + headDrop;
+  const hTilt = opts.faceMood === 'surprised' || opts.faceMood === 'scared' ? -1 : drooping || opts.divePose ? 1 : 0;
+  drawAssassinHead(fg, base, bx + slouchLeanX, headY, hTilt, opts, flipLookX);
+
+  // 6. BIG FLOWING RED SCARF COLLAR
+  drawFlowingScarfFrontAndOverBack(
+    fg,
+    base,
+    bx + slouchLeanX * 0.75,
+    torsoY - 2.0 + stretchOffset + headDrop * 0.85,
+    scarfSway,
+    scarfTrail,
+    flipLookX,
+    Boolean(opts.dangling)
+  );
+
+  // 7. CURSOR-GRABBED ARM & PENDULUM FREE ARM (Matches Royal Knight's Lift & Float mechanics)
+  if (grab) {
+    const handY = Math.max(1, cy - 15);
+    const handX =
+      base === 'E'
+        ? cx - 1
+        : base === 'W'
+        ? cx + 1
+        : leftOnViewerLeft
+        ? cx + hangDx - 4.5
+        : cx + hangDx + 4.5;
+    const grabShoulderX =
+      base === 'E' ? bx - 0.5 : base === 'W' ? bx + 0.5 : leftOnViewerLeft ? bx - 3.5 : bx + 3.5;
+    drawAssassinArm(fg, grabShoulderX, shY - 0.5, handX, handY, 0, base === 'E');
+
+    const offShX =
+      base === 'E' ? bx + 0.5 : base === 'W' ? bx - 0.5 : leftOnViewerLeft ? bx + 3.5 : bx - 3.5;
+    const offHandX = offShX + legSwing + (base === 'E' ? 1.0 : base === 'W' ? -1.0 : leftOnViewerLeft ? 0.5 : -0.5);
+    const offHandY = cy + 2.5;
+    drawAssassinArm(fg, offShX, shY, offHandX, offHandY, 0.3, false);
+    drawAssassinDagger(fg, offHandX, offHandY, base === 'W' ? -0.25 : 0.25, 1, 5.0, false);
+  } else if (opts.armsUp) {
+    drawAssassinArm(fg, bx - 3.5, shY, bx - 5.1, torsoY - 6.5, -0.5, false);
+    drawAssassinArm(fg, bx + 3.5, shY, bx + 5.1, torsoY - 6.5, 0.5, false);
+    drawAssassinDagger(fg, bx - 5.1, torsoY - 6.5, -0.6, -0.8, 4.8, false);
+    drawAssassinDagger(fg, bx + 5.1, torsoY - 6.5, 0.6, -0.8, 4.8, false);
+  } else {
+    if (!daggerPose.vlBehind) {
+      const vlShaded = base === 'SE' && flipLookX;
+      drawAssassinArm(fg, shVlX, shY, daggerPose.vlHx, daggerPose.vlHy, -0.5, vlShaded);
+      drawAssassinDagger(
+        fg,
+        daggerPose.vlHx,
+        daggerPose.vlHy,
+        daggerPose.vlDx,
+        daggerPose.vlDy,
+        5.4,
+        Boolean(opts.blueDaggerGlint)
+      );
+    }
+    if (!daggerPose.vrBehind) {
+      const vrShaded = base === 'SE' && !flipLookX;
+      drawAssassinArm(fg, shVrX, shY, daggerPose.vrHx, daggerPose.vrHy, 0.5, vrShaded);
+      drawAssassinDagger(
+        fg,
+        daggerPose.vrHx,
+        daggerPose.vrHy,
+        daggerPose.vrDx,
+        daggerPose.vrDy,
+        5.4,
+        Boolean(opts.blueDaggerGlint)
+      );
+    }
+  }
+}
+
+function drawGhostWispTendril(
+  grid: ScaledPixelGrid,
+  startX: number,
+  startY: number,
+  driftX: number,
+  riseH: number,
+  phase: number,
+  colRoot: ColorRGBA,
+  colTip: ColorRGBA
+) {
+  const steps = 16;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const wave = Math.sin(t * Math.PI * 1.9 + phase) * (0.6 + t * 0.8);
+    const px = startX + driftX * t + wave;
+    const py = startY - riseH * t;
+    const w = 0.65 * (1 - t * 0.78);
+    const col = t < 0.55 ? colRoot : colTip;
+    const alphaScale = 1 - t * 0.45;
+    const blended: ColorRGBA = [col[0], col[1], col[2], Math.round(col[3] * alphaScale)];
+    grid.ellipse(px, py, w, w * 0.85, blended, true);
+  }
+}
+
+function drawGhostShadowWisps(
+  bg: ScaledPixelGrid,
+  fx: ScaledPixelGrid,
+  cx: number,
+  groundY: number,
+  intensity: number,
+  frame: number
+) {
+  const a = ASSASSIN_PAL;
+  const f = frame % 8;
+
+  // Sleek shadow fissure pool on the ground (non-bubbly, flat shadow slit)
+  const poolRx = 6.2 + intensity * 4.2;
+  const poolRy = 1.6 + intensity * 0.9;
+  bg.ellipse(cx, groundY, poolRx + 0.8, poolRy + 0.3, a.purpleAuraDeep, true);
+  bg.ellipse(cx, groundY, poolRx, poolRy, a.shadowPoolDeep, true);
+
+  // Tapered, curling ghostly shadowy tendrils rising from the shadow pool
+  const tendrilSpecs = [
+    { ox: -5.4, oy: -0.2, dx: -1.8, h: 6.2, p: 0.4, front: false },
+    { ox: -2.8, oy: -0.5, dx: -0.8, h: 7.8, p: 1.7, front: true },
+    { ox: 0.2, oy: -0.4, dx: 0.5, h: 8.6, p: 2.9, front: false },
+    { ox: 3.1, oy: -0.5, dx: 1.0, h: 7.4, p: 4.1, front: true },
+    { ox: 5.5, oy: -0.1, dx: 1.9, h: 5.8, p: 5.3, front: false },
+  ];
+  for (let i = 0; i < tendrilSpecs.length; i++) {
+    const sp = tendrilSpecs[i];
+    const wobble = Math.sin(f * 0.95 + sp.p) * 0.8;
+    const h = sp.h * (0.45 + intensity * 0.65);
+    const layer = sp.front ? fx : bg;
+    drawGhostWispTendril(
+      layer,
+      cx + sp.ox * (0.7 + intensity * 0.35),
+      groundY + sp.oy,
+      sp.dx + wobble,
+      h,
+      sp.p + f * 0.85,
+      a.purpleAuraDeep,
+      i % 2 === 0 ? a.purpleAuraMid : a.purpleAuraLit
+    );
+  }
+}
+
+function drawDaggerEdgeGlintStar(
+  fx: ScaledPixelGrid,
+  vx: number,
+  vy: number,
+  colCore: ColorRGBA,
+  colEdge: ColorRGBA
+) {
+  fx.line(vx - 1.8, vy, vx + 1.8, vy, colEdge);
+  fx.line(vx, vy - 1.8, vx, vy + 1.8, colEdge);
+  fx.set(vx, vy, colCore);
+  fx.set(vx - 0.7, vy - 0.7, colCore);
+  fx.set(vx + 0.7, vy + 0.7, colCore);
+}
+
+export function drawAssassinDirectional(
+  dir: Direction8,
+  state: AnimState,
+  rawFrame: number
+): HTMLCanvasElement {
+  const frame = ((rawFrame % 8) + 8) % 8;
+  const info = DIRECTION_MAP[dir];
+  const base = info.baseSide;
+  const a = ASSASSIN_PAL;
+  const W = SPRITE_SIZE;
+  const H = SPRITE_SIZE;
+
+  const shadowGrid = new ScaledPixelGrid(W, H);
+  const bgAura = new ScaledPixelGrid(W, H);
+  const fg = new ScaledPixelGrid(W, H);
+  const fx = new ScaledPixelGrid(W, H);
+
+  // Calibrated to exact Knight & Barbarian ground/center baselines
+  const BASE_CY = 20;
+  const GROUND_Y = 27;
+
+  let offX = 0;
+  let offY = 0;
+  let whiteFlash = false;
+  let shadowRx = 6.2;
+  let shadowAlpha = 95;
+  let bodyAlphaScale = 1.0;
+  let clipGroundY: number | null = null;
+  const pose: AssassinPoseOpts = {
+    crouch: 1.05,
+  };
+
+  if (state === 'idle') {
+    // Matches Knight's smooth 8-frame breathing bob with crouched poise + flowing scarf sway
+    const bobMap = [0, 0, -0.5, -1, -1, -0.5, 0, 0];
+    const scarfMap = [-0.9, -0.5, 0.2, 0.8, 1.0, 0.5, -0.2, -0.7];
+    offY = bobMap[frame];
+    pose.crouch = 1.15 + (frame === 3 || frame === 4 ? -0.15 : 0);
+    pose.scarfSway = scarfMap[frame];
+    pose.scarfTrail = 0.35;
+  } else if (state === 'move') {
+    // Matches Knight's 8-frame hopping leap across hexes with billowing red scarf
+    const scarfMap = [-0.6, 0.4, 1.0, 1.2, 0.5, -0.4, -0.8, -0.5];
+    pose.scarfSway = scarfMap[frame];
+    pose.scarfTrail = 1.75;
+    if (frame === 0) {
+      offX = -3;
+      offY = 1;
+      pose.squash = true;
+      shadowRx = 7.2;
+      shadowAlpha = 90;
+    } else if (frame === 1) {
+      offX = -2;
+      offY = -1;
+      pose.stretch = true;
+      shadowRx = 5.4;
+      shadowAlpha = 70;
+    } else if (frame === 2) {
+      offX = -0.5;
+      offY = -3.2;
+      pose.stretch = true;
+      pose.dangling = true;
+      shadowRx = 4.2;
+      shadowAlpha = 50;
+    } else if (frame === 3) {
+      offX = 1.2;
+      offY = -4.2;
+      pose.stretch = true;
+      pose.dangling = true;
+      shadowRx = 3.5;
+      shadowAlpha = 38;
+    } else if (frame === 4) {
+      offX = 2.0;
+      offY = -1.6;
+      pose.dangling = true;
+      shadowRx = 5.2;
+      shadowAlpha = 68;
+    } else if (frame === 5) {
+      offX = 2.4;
+      offY = 2;
+      pose.squash = true;
+      shadowRx = 8.5;
+      shadowAlpha = 110;
+    } else if (frame === 6) {
+      offX = 3;
+      offY = -1;
+      pose.stretch = true;
+      shadowRx = 6.0;
+      shadowAlpha = 80;
+    } else {
+      offX = 3;
+      offY = 0;
+    }
+  } else if (state === 'attack') {
+    pose.attackFrame = frame;
+    pose.scarfTrail = 1.1;
+    pose.scarfSway = frame % 2 === 0 ? 0.6 : -0.6;
+    if (frame === 0) {
+      offX = -1.0;
+      offY = 0.4;
+    } else if (frame === 1 || frame === 2) {
+      offX = 2.2;
+      offY = 0.2;
+    } else if (frame === 3) {
+      offX = 0.8;
+      offY = -0.2;
+    } else if (frame === 4 || frame === 5) {
+      offX = 2.6;
+      offY = 0.2;
+    } else if (frame === 6) {
+      offX = 1.2;
+    }
+  } else if (state === 'hit') {
+    pose.scarfSway = -0.8;
+    if (frame === 0) {
+      offX = -1.0;
+      offY = -0.5;
+    } else if (frame === 1 || frame === 2) {
+      offX = -2.2;
+      offY = -1.0;
+      whiteFlash = true;
+    } else if (frame === 3) {
+      offX = -2.2;
+    } else if (frame === 4) {
+      offX = -1.6;
+      offY = 0.5;
+    } else if (frame === 5) {
+      offX = -1.0;
+    } else if (frame === 6) {
+      offX = -0.4;
+    }
+  } else if (state === 'passive') {
+    // Vanish: slouched crouched stealth stance, enters a steady semi-transparent invisible state (no flicker, no circle),
+    // dark blue smoke wisps at feet, blue glint on dagger edge in frames 2 & 6 (0-idx 1 & 5)
+    const slouchedBreathe = [0, 0, -0.15, -0.25, -0.25, -0.15, 0, 0];
+    const smoothScarf = [-0.45, -0.25, 0.05, 0.3, 0.4, 0.2, -0.1, -0.35];
+    pose.crouch = 1.95;
+    pose.squash = true;
+    pose.slouch = true;
+    pose.scarfSway = smoothScarf[frame];
+    pose.scarfTrail = 0.45;
+    pose.blueDaggerGlint = frame === 1 || frame === 5;
+    const alphaPattern = [0.78, 0.62, 0.50, 0.46, 0.46, 0.46, 0.46, 0.46];
+    bodyAlphaScale = alphaPattern[frame];
+    shadowAlpha = Math.round(88 * (bodyAlphaScale * 0.7 + 0.3));
+    offY = 0.55 + slouchedBreathe[frame];
+  } else if (state === 'super') {
+    // Shadow Slash: dives head-first into the ground shadow amid ghost shadowy wisps (frames 1-4),
+    // jumps high out of the ground (frame 5), and unleashes a 360° rotating twin-dagger slash (frames 6-7), recover (8)
+    pose.superFrame = frame;
+    pose.scarfTrail = 1.9;
+    pose.scarfSway = Math.sin(frame * 1.4);
+    if (frame === 0) {
+      // Dive coil / crouch prep before plunging into the ground
+      pose.superPhase = 'dissolve';
+      pose.crouch = 1.75;
+      pose.squash = true;
+      pose.slouch = true;
+      offY = 0.9;
+      bodyAlphaScale = 1.0;
+      shadowRx = 7.2;
+      shadowAlpha = 135;
+    } else if (frame === 1) {
+      // Head-first dive entry into the ground shadow
+      pose.superPhase = 'dissolve';
+      pose.divePose = true;
+      pose.crouch = 1.85;
+      pose.squash = true;
+      offX = 1.3;
+      offY = 3.4;
+      clipGroundY = GROUND_Y + 0.4;
+      bodyAlphaScale = 0.96;
+      shadowRx = 8.4;
+      shadowAlpha = 175;
+    } else if (frame === 2) {
+      // Submerging deep into the ground shadow (only hood top, shoulders & scarf tail still above ground)
+      pose.superPhase = 'dissolve';
+      pose.divePose = true;
+      pose.crouch = 2.0;
+      pose.squash = true;
+      offX = 1.9;
+      offY = 6.7;
+      clipGroundY = GROUND_Y + 0.35;
+      bodyAlphaScale = 0.85;
+      shadowRx = 9.4;
+      shadowAlpha = 215;
+    } else if (frame === 3) {
+      // Fully inside the ground shadow right before jumping out
+      pose.superPhase = 'dissolve';
+      bodyAlphaScale = 0;
+      shadowRx = 9.8;
+      shadowAlpha = 230;
+    } else if (frame === 4) {
+      // Explosive jump straight out of the ground!
+      pose.superPhase = 'lunge';
+      pose.crouch = 0.25;
+      pose.stretch = true;
+      pose.dangling = true;
+      offX = 2.3;
+      offY = -4.9;
+      bodyAlphaScale = 1.0;
+      shadowRx = 7.8;
+      shadowAlpha = 130;
+    } else if (frame === 5 || frame === 6) {
+      // Mid-air to landing 360-degree rotating twin-dagger slash after jumping out
+      pose.superPhase = 'slash';
+      pose.crouch = frame === 5 ? 0.8 : 1.3;
+      pose.squash = frame === 6;
+      offX = frame === 5 ? 2.8 : 2.4;
+      offY = frame === 5 ? -2.1 : 0.4;
+      bodyAlphaScale = 1.0;
+      shadowRx = frame === 5 ? 6.8 : 7.8;
+      shadowAlpha = frame === 5 ? 95 : 115;
+    } else {
+      pose.superPhase = 'recover';
+      pose.crouch = 1.25;
+      offX = 1.0;
+      bodyAlphaScale = 1.0;
+    }
+  } else if (state === 'lift') {
+    // Identical 8-frame LIFT sequence to Knight
+    pose.crouch = 0.4;
+    pose.scarfSway = frame % 2 === 0 ? -0.5 : 0.5;
+    if (frame === 1) {
+      offY = -0.8;
+      pose.faceMood = 'surprised';
+    } else if (frame === 2) {
+      offY = -1.2;
+      pose.stretch = true;
+      pose.oneHandGrab = true;
+      pose.faceMood = 'surprised';
+      shadowRx = 5.4;
+      shadowAlpha = 80;
+    } else if (frame === 3) {
+      offY = -1.8;
+      pose.stretch = true;
+      pose.oneHandGrab = true;
+      pose.faceMood = 'surprised';
+      shadowRx = 5.0;
+      shadowAlpha = 72;
+    } else if (frame === 4) {
+      offY = -2.2;
+      pose.dangling = true;
+      pose.oneHandGrab = true;
+      pose.dangleSway = -1;
+      pose.faceMood = 'surprised';
+      shadowRx = 4.6;
+      shadowAlpha = 68;
+    } else if (frame === 5) {
+      offY = -2.8;
+      pose.dangling = true;
+      pose.oneHandGrab = true;
+      pose.dangleSway = 1;
+      shadowRx = 4.0;
+      shadowAlpha = 55;
+    } else if (frame === 6) {
+      offY = -3;
+      pose.dangling = true;
+      pose.oneHandGrab = true;
+      pose.dangleSway = -0.5;
+      shadowRx = 3.6;
+      shadowAlpha = 48;
+    } else if (frame === 7) {
+      offY = -3;
+      pose.dangling = true;
+      pose.oneHandGrab = true;
+      pose.dangleSway = 0;
+      shadowRx = 3.5;
+      shadowAlpha = 45;
+    }
+  } else if (state === 'float') {
+    // Identical 8-frame FLOAT pendulum sway, bob & head-droop loop to Knight
+    const swayMap = [-1, -1, -0.5, 0, 1, 1, 0.5, 0];
+    const bobMap = [0, -0.8, -1, -0.4, 0.8, 1, 0.4, 0];
+    offY = -2 + bobMap[frame];
+    pose.crouch = 0.4;
+    pose.dangling = true;
+    pose.oneHandGrab = true;
+    pose.dangleSway = swayMap[frame];
+    pose.scarfSway = swayMap[frame];
+    shadowRx = 3.6;
+    shadowAlpha = 45;
+  } else if (state === 'drop') {
+    // Identical 8-frame DROP sequence to Knight
+    pose.crouch = 0.5;
+    pose.scarfTrail = frame === 1 || frame === 2 ? 1.4 : frame === 3 ? 0.8 : 0.3;
+    pose.scarfSway = frame === 1 ? -0.7 : frame === 2 ? 0.7 : 0;
+    if (frame === 0) {
+      offY = -3;
+      pose.dangling = true;
+      pose.oneHandGrab = true;
+      shadowRx = 3.5;
+      shadowAlpha = 45;
+    } else if (frame === 1) {
+      offY = -2.5;
+      pose.armsUp = true;
+      pose.faceMood = 'surprised';
+      pose.dangling = true;
+      shadowRx = 4.2;
+      shadowAlpha = 58;
+    } else if (frame === 2) {
+      offY = -1.6;
+      pose.armsUp = true;
+      pose.faceMood = 'scared';
+      pose.dangling = true;
+      shadowRx = 5.0;
+      shadowAlpha = 74;
+    } else if (frame === 3) {
+      offY = 2;
+      pose.squash = true;
+      shadowRx = 7.8;
+      shadowAlpha = 105;
+    } else if (frame === 4) {
+      offY = 0.5;
+      shadowRx = 6.8;
+      shadowAlpha = 95;
+    } else if (frame === 5) {
+      offY = -1;
+      pose.stretch = true;
+      shadowRx = 5.8;
+      shadowAlpha = 85;
+    }
+  }
+
+  // DEATH ANIMATION (8 frames)
+  if (state === 'death') {
+    const flipLookX = dir === 'SW' || dir === 'NW';
+    const staggerBack = (delta: number) => (dir === 'W' || flipLookX ? 16 + delta : 16 - delta);
+    shadowGrid.ellipse(16, GROUND_Y, frame >= 3 ? 9 : 6.2, 2.3, [12, 14, 20, 95], true);
+
+    if (frame === 0) {
+      drawStandingAssassin(fg, base, staggerBack(0.5), BASE_CY + 0.4, { legL: -0.5, crouch: 1.0 }, flipLookX);
+    } else if (frame === 1) {
+      drawStandingAssassin(fg, base, staggerBack(1.1), BASE_CY + 2.0, { legL: 0.5, legR: -0.5, crouch: 1.3 }, flipLookX);
+    } else if (frame === 2) {
+      drawStandingAssassin(fg, base, staggerBack(2.0), BASE_CY + 4.0, { legL: 1, legR: -1, squash: true }, flipLookX);
+    } else if (frame === 3) {
+      fg.ellipse(15, 25, 5.4, 2.7, a.navyBase);
+      fg.ellipse(11.4, 24.4, 2.8, 2.2, a.navyLit);
+      fg.line(9.5, 23.2, 13.0, 23.2, a.navyHi);
+      fg.set(12.2, 24.4, a.hairLit);
+      fg.ellipse(15.0, 25.2, 3.8, 1.5, a.redMid);
+      fg.ellipse(14.5, 24.9, 2.8, 1.0, a.redLit);
+      drawAssassinDagger(fg, 20, 26.6, 0.9, 0.25, 4.8, false);
+      drawAssassinDagger(fg, 8.5, 26.8, -0.8, 0.3, 4.4, false);
+    } else if (frame === 4) {
+      fg.ellipse(15.5, 26.1, 6.0, 2.2, a.navyBase);
+      fg.ellipse(12.0, 25.4, 2.7, 1.9, a.navyLit);
+      fg.line(10.5, 24.4, 13.0, 24.4, a.navyHi);
+      fg.ellipse(15.2, 25.8, 3.4, 1.2, a.redMid);
+      drawAssassinDagger(fg, 19.5, 27.0, 1, 0, 4.2, false);
+    } else if (frame === 5) {
+      fg.ellipse(15.5, 26.5, 5.4, 2.0, a.navyDark);
+      fg.ellipse(12.4, 25.9, 2.4, 1.8, a.navyBase);
+      fg.ellipse(15.2, 26.1, 2.8, 1.0, a.redMid);
+    } else if (frame === 6) {
+      fg.ellipse(15.5, 26.8, 4.8, 1.8, a.navyDark);
+      fg.ellipse(13.0, 26.1, 2.2, 1.6, a.navyBase);
+      fg.ellipse(15.2, 26.4, 2.4, 0.9, a.redDark);
+    } else {
+      fg.ellipse(15.5, 27.0, 4.2, 1.6, a.navyDark);
+      fg.ellipse(13.8, 26.3, 1.9, 1.3, a.navyBase);
+      fg.set(17.5, 26.5, a.bladeMid);
+    }
+
+    fg.outline(a.outline);
+    if (frame === 5) fg.scaleAlpha(0.88);
+    else if (frame === 6) fg.scaleAlpha(0.75);
+    else if (frame === 7) fg.scaleAlpha(0.6);
+
+    const out = shadowGrid.toCanvas();
+    out.getContext('2d')?.drawImage(fg.toCanvas(), 0, 0);
+    return (dir === 'W' || info.isFlippedX) && frame >= 3 ? mirrorCanvasX(out) : out;
+  }
+
+  const isLateralMotion = state === 'float';
+  const rad = (info.degrees * Math.PI) / 180;
+  const dirForwardX = isLateralMotion ? 1 : base === 'N' || base === 'S' ? 0 : Math.sign(Math.cos(rad));
+  const dirForwardY = isLateralMotion
+    ? 0
+    : base === 'S'
+    ? 1
+    : base === 'N'
+    ? -1
+    : base === 'E' || base === 'W'
+    ? 0
+    : base === 'SE'
+    ? 0.5
+    : -0.5;
+  const dx = offX * dirForwardX;
+  const dy = offY + (isLateralMotion ? 0 : offX * dirForwardY * 0.45);
+
+  shadowGrid.ellipse(16 + dx, GROUND_Y, shadowRx, 2.1, [12, 14, 20, shadowAlpha], true);
+
+  const flipLookX = dir === 'SW' || dir === 'NW';
+  if (bodyAlphaScale > 0) {
+    drawStandingAssassin(fg, base, 16 + dx, BASE_CY + dy, pose, flipLookX);
+    if (whiteFlash) {
+      fg.applyFlash([255, 255, 255, 255], 0.92);
+    }
+    if (clipGroundY !== null) {
+      const cutY = Math.round(clipGroundY * fg.scale);
+      for (let y = cutY; y < fg.grid.h; y++) {
+        for (let x = 0; x < fg.grid.w; x++) {
+          fg.grid.data[(y * fg.grid.w + x) * 4 + 3] = 0;
+        }
+      }
+    }
+    fg.outline(a.outline);
+    if (clipGroundY !== null) {
+      const cutOutlineY = Math.round((clipGroundY + 0.35) * fg.scale);
+      for (let y = cutOutlineY; y < fg.grid.h; y++) {
+        for (let x = 0; x < fg.grid.w; x++) {
+          fg.grid.data[(y * fg.grid.w + x) * 4 + 3] = 0;
+        }
+      }
+    }
+    if (bodyAlphaScale < 1.0) {
+      fg.scaleAlpha(bodyAlphaScale);
+    }
+  }
+
+  const acx = 16 + dx;
+  const acy = BASE_CY + dy;
+  const fwdAngle = (info.degrees * Math.PI) / 180;
+
+  if (state === 'attack') {
+    if (frame === 1 || frame === 2 || frame === 4 || frame === 5) {
+      const isSecond = frame === 4 || frame === 5;
+      const anchorX = acx + Math.cos(fwdAngle) * 5.0;
+      const anchorY = acy + Math.sin(fwdAngle) * 3.8;
+      const swingDir = isSecond ? -1 : 1;
+      const spread = frame === 1 || frame === 4 ? 0.95 : 1.15;
+      const rArc = 8.4;
+      for (let i = 0; i <= 26; i++) {
+        const u = i / 26;
+        const ang = fwdAngle + swingDir * (-spread + u * spread * 2);
+        const thick = Math.sin(u * Math.PI) * 1.3;
+        for (let rr = rArc - thick; rr <= rArc + thick; rr += 0.35) {
+          const px = anchorX + Math.cos(ang) * rr;
+          const py = anchorY + Math.sin(ang) * rr;
+          const col =
+            rr >= rArc + thick - 0.55
+              ? a.slashWhite
+              : rr >= rArc
+              ? a.slashCrimson
+              : a.slashRedTrail;
+          fx.blend(px, py, col);
+        }
+      }
+      fx.set(anchorX + Math.cos(fwdAngle) * 9.8, anchorY + Math.sin(fwdAngle) * 9.8, a.daggerRedSpark);
+    }
+  }
+
+  if (state === 'passive') {
+    // Dark blue smoke wisps curling softly at his feet (no circle, no flicker)
+    const wispDrift = Math.sin((frame / 8) * Math.PI * 2) * 0.7;
+    bgAura.ellipse(acx - 4.0 + wispDrift, GROUND_Y - 0.9, 2.5, 1.2, a.smokeDeep, true);
+    bgAura.ellipse(acx + 4.0 - wispDrift, GROUND_Y - 0.8, 2.4, 1.1, a.smokeDark, true);
+    fx.ellipse(acx - 3.2 + wispDrift * 0.7, GROUND_Y - 1.3 - (frame % 3) * 0.4, 1.9, 0.9, a.smokeDark, true);
+    fx.ellipse(acx + 3.1 - wispDrift * 0.7, GROUND_Y - 1.1 - ((frame + 1) % 3) * 0.4, 1.8, 0.85, a.smokeMid, true);
+    fx.blend(acx - 4.7 + wispDrift, GROUND_Y - 2.3 - (frame % 3) * 0.6, a.smokeLit);
+    fx.blend(acx + 4.5 - wispDrift, GROUND_Y - 2.0 - ((frame + 2) % 3) * 0.6, a.smokeLit);
+
+    // Blue glint on both dagger cutting edges in frames 2 & 6 (0-indexed 1 & 5)
+    if (frame === 1 || frame === 5) {
+      const rp = getAssassinCrouchedReadyPose(base, acx, acy + (pose.crouch ?? 1.95) * 0.5 + 1, flipLookX);
+      const vlMag = Math.hypot(rp.vlDx, rp.vlDy) || 1;
+      const vlUx = rp.vlDx / vlMag;
+      const vlUy = rp.vlDy / vlMag;
+      const vlTipX = rp.vlHx + vlUx * 4.4 - vlUy * 0.7;
+      const vlTipY = rp.vlHy + vlUy * 4.4 + vlUx * 0.7;
+
+      const vrMag = Math.hypot(rp.vrDx, rp.vrDy) || 1;
+      const vrUx = rp.vrDx / vrMag;
+      const vrUy = rp.vrDy / vrMag;
+      const vrTipX = rp.vrHx + vrUx * 4.4 - vrUy * 0.7;
+      const vrTipY = rp.vrHy + vrUy * 4.4 + vrUx * 0.7;
+
+      drawDaggerEdgeGlintStar(fx, vlTipX, vlTipY, a.blueGlintCore, a.blueGlintEdge);
+      drawDaggerEdgeGlintStar(fx, vrTipX, vrTipY, a.blueGlintCore, a.blueGlintEdge);
+    }
+  }
+
+  if (state === 'super') {
+    if (frame <= 3) {
+      // Ghost shadowy wisps curling from the ground shadow slit as he dives into the earth
+      const intensity = 0.4 + frame * 0.25;
+      drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, intensity, frame);
+      if (frame === 1 || frame === 2) {
+        drawGhostWispTendril(fx, acx - 2.4, GROUND_Y, -1.6, 5.4, frame * 1.4, a.purpleAuraDark, a.purpleAuraLit);
+        drawGhostWispTendril(fx, acx + 2.4, GROUND_Y, 1.6, 5.4, frame * 1.4 + 2.1, a.purpleAuraDark, a.purpleAuraLit);
+      } else if (frame === 3) {
+        drawGhostWispTendril(fx, acx - 1.2, GROUND_Y - 0.5, -0.7, 7.6, 1.2, a.purpleAuraMid, a.purpleAuraLit);
+        drawGhostWispTendril(fx, acx + 1.2, GROUND_Y - 0.5, 0.7, 7.6, 3.8, a.purpleAuraMid, a.purpleAuraLit);
+        fx.blend(acx, GROUND_Y - 1.8, a.purpleSparkCore);
+      }
+    } else if (frame === 4) {
+      // Jumps straight out of the ground with upward ghost shadowy wisp trails
+      drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, 0.85, frame);
+      drawGhostWispTendril(bgAura, acx - 2.6, GROUND_Y - 0.5, -0.8, 10.5, 0.8, a.purpleAuraDark, a.purpleAuraLit);
+      drawGhostWispTendril(bgAura, acx + 2.6, GROUND_Y - 0.5, 0.8, 10.5, 2.7, a.purpleAuraDark, a.purpleAuraLit);
+      drawGhostWispTendril(fx, acx, GROUND_Y - 0.5, 0, 8.2, 4.0, a.purpleAuraMid, a.purpleSparkCore);
+    } else if (frame === 5 || frame === 6) {
+      // Full 360-degree rotating twin-dagger slash after jumping out + ghost shadowy wisps
+      drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, frame === 5 ? 0.55 : 0.42, frame);
+      const rotBase = fwdAngle + (frame === 5 ? 0 : Math.PI * 0.85);
+      const rMain = frame === 5 ? 11.4 : 12.0;
+      const anchorX = acx;
+      const anchorY = acy - 0.5;
+      for (let blade = 0; blade < 2; blade++) {
+        const bAngle = rotBase + blade * Math.PI;
+        const spread = 1.28;
+        const steps = 34;
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const ang = bAngle + (-spread + u * spread * 2);
+          const thick = Math.sin(u * Math.PI) * (frame === 5 ? 2.1 : 1.55);
+          for (let rr = rMain - thick; rr <= rMain + thick; rr += 0.35) {
+            const px = anchorX + Math.cos(ang) * rr;
+            const py = anchorY + Math.sin(ang) * rr * 0.72;
+            const col =
+              rr >= rMain + thick - 0.65
+                ? a.slashWhite
+                : rr >= rMain
+                ? a.slashCrimson
+                : rr >= rMain - thick * 0.45
+                ? a.slashRedTrail
+                : a.slashShadowEdge;
+            if (Math.sin(ang) < 0) {
+              bgAura.blend(px, py, col);
+            } else {
+              fx.blend(px, py, col);
+            }
+          }
+        }
+        const tipAng = bAngle + spread * 0.75;
+        const tipX = anchorX + Math.cos(tipAng) * rMain;
+        const tipY = anchorY + Math.sin(tipAng) * rMain * 0.72;
+        drawDaggerEdgeGlintStar(fx, tipX, tipY, a.purpleSparkCore, a.purpleAuraLit);
+      }
+    } else {
+      // Recover with fading ghost shadowy wisps at his feet
+      drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, 0.28, frame);
+    }
+  }
+
+  // LIFT surprise glint on Frame 2 (0-indexed 1) matching Knight
+  if (state === 'lift' && frame === 1) {
+    const gx = 16 + dx;
+    const gy = Math.max(1, BASE_CY + dy - 14.5);
+    fx.line(gx, gy, gx, gy + 2, a.surpriseGold);
+    fx.set(gx, gy + 3, a.surpriseGold);
+  }
+
+  // DROP (frame 3) & MOVE (frame 5) landing dust puffs matching Knight
+  if ((state === 'drop' && (frame === 3 || frame === 4)) || (state === 'move' && (frame === 5 || frame === 6))) {
+    const primary = (state === 'drop' && frame === 3) || (state === 'move' && frame === 5);
+    if (primary) {
+      fx.ellipse(8, GROUND_Y - 1, 2.5, 1.5, a.dustLit, true);
+      fx.ellipse(24, GROUND_Y - 1, 2.5, 1.5, a.dustLit, true);
+      fx.set(6, GROUND_Y - 3, a.dustMid);
+      fx.set(26, GROUND_Y - 3, a.dustMid);
+      fx.set(10, GROUND_Y + 1, a.dustMid);
+      fx.set(22, GROUND_Y + 1, a.dustMid);
+    } else {
+      fx.set(6, GROUND_Y - 2, a.dustMid);
+      fx.set(26, GROUND_Y - 2, a.dustMid);
+    }
+  }
+
+  const out = shadowGrid.toCanvas();
+  const ctx = out.getContext('2d');
+  if (ctx) {
+    ctx.drawImage(bgAura.toCanvas(), 0, 0);
+    ctx.drawImage(fg.toCanvas(), 0, 0);
+    ctx.drawImage(fx.toCanvas(), 0, 0);
+  }
+  return out;
+}

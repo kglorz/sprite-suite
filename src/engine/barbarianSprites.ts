@@ -10,7 +10,7 @@
  * - Bare muscular chest with sculpted pectorals & stitched brown diagonal leather strap
  * - Scalloped fur-trimmed brown belt with engraved round bronze buckle
  * - Shaggy fur-cuffed brown boots
- * - Prop: Big bevel-edged grey steel greataxe held in the right hand
+ * - Prop: Big bevel-edged grey steel greataxe carried and swung with two hands
  * - All 10 standard 8-frame animations across 8 directions
  */
 
@@ -19,8 +19,8 @@ import type { AnimState } from './directionalSprites';
 import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
 import {
   drawAngryRoarCallout,
-  drawBarbarianMoveFlameWisps,
   drawBarbarianRageFlames,
+  drawHeavyAxeSpinSmear,
   drawMeleeSwipeArc,
   mirrorCanvasX,
 } from './spriteVfx';
@@ -112,11 +112,12 @@ function drawBarbarianAxe(
   const py = ux;
 
   // Iron pommel cap
-  fg.set(hx - ux * 1.5, hy - uy * 1.5, b.axeMid);
+  fg.set(hx - ux * 2.0, hy - uy * 2.0, b.axeMid);
 
-  // Hardwood haft with grip wrap near hand
-  for (let d = -1.0; d <= haftLen; d += 0.25) {
-    const col = d < 1.8 ? b.haftDark : d % 1.4 < 0.7 ? b.haftLit : b.strapDark;
+  // Extended hardwood haft with dual leather grip wraps for two-handed carry
+  for (let d = -1.6; d <= haftLen; d += 0.25) {
+    const isGripBand = (d >= -0.6 && d <= 1.2) || (d >= 3.3 && d <= 5.4);
+    const col = isGripBand ? b.haftDark : d % 1.4 < 0.7 ? b.haftLit : b.strapDark;
     fg.set(hx + ux * d, hy + uy * d, col);
   }
 
@@ -166,6 +167,62 @@ function drawBarbarianAxe(
   fg.set(hx + ux * (haftLen + 0.85), hy + uy * (haftLen + 0.85), b.axeEdge);
 }
 
+function drawBarbarianWhiteAxeSilhouette(
+  fg: ScaledPixelGrid,
+  hx: number,
+  hy: number,
+  dirX: number,
+  dirY: number,
+  haftLen = 13.5,
+  headScale = 1.16
+) {
+  const pureWhite: ColorRGBA = [255, 255, 255, 255];
+  const iceRim: ColorRGBA = [241, 245, 249, 255];
+  const mag = Math.hypot(dirX, dirY) || 1;
+  const ux = dirX / mag;
+  const uy = dirY / mag;
+  const px = -uy;
+  const py = ux;
+
+  // Bold pure-white silhouette of the extended axe rod/haft + pommel
+  for (let d = -3.8; d <= haftLen; d += 0.22) {
+    const cx = hx + ux * d;
+    const cy = hy + uy * d;
+    fg.set(cx, cy, pureWhite);
+    fg.set(cx + px * 0.36, cy + py * 0.36, pureWhite);
+    fg.set(cx - px * 0.36, cy - py * 0.36, iceRim);
+  }
+  fg.ellipse(hx - ux * 4.0, hy - uy * 4.0, 0.75, 0.75, iceRim);
+
+  // Swept double-bit waraxe head silhouette in pure bright white
+  const headCenter = haftLen - 1.6;
+  const hcx = hx + ux * headCenter;
+  const hcy = hy + uy * headCenter;
+  const wMin = -2.45 * headScale;
+  const wMax = 2.7 * headScale;
+  const wMid = 0.12 * headScale;
+  const wSpan = 2.6 * headScale;
+
+  for (const side of [-1, 1]) {
+    for (let w = wMin; w <= wMax; w += 0.22) {
+      const u = (w - wMid) / wSpan;
+      const tMax = (3.02 - 0.92 * u * u) * headScale;
+      const hornFrac = Math.max(0, (Math.abs(w) - 0.82 * headScale) / (1.88 * headScale));
+      const tMin = (0.45 + 1.64 * Math.pow(hornFrac, 1.32)) * headScale;
+      if (tMax < tMin) continue;
+
+      for (let t = tMin; t <= tMax; t += 0.22) {
+        const pxPos = hcx + px * (t * side) + ux * w;
+        const pyPos = hcy + py * (t * side) + uy * w;
+        const isInner = tMax - t > 0.7 * headScale;
+        fg.set(pxPos, pyPos, isInner ? iceRim : pureWhite);
+      }
+    }
+  }
+
+  fg.set(hx + ux * (haftLen + 0.9), hy + uy * (haftLen + 0.9), pureWhite);
+}
+
 interface BarbPoseOpts {
   legL?: number;
   legR?: number;
@@ -181,7 +238,8 @@ interface BarbPoseOpts {
   squash?: boolean;
   stretch?: boolean;
   faceMood?: 'normal' | 'surprised' | 'scared';
-  spinSpinYaw?: number;
+  spinAxeAngle?: number;
+  spinWhiteRod?: boolean;
 }
 
 interface AttackAxePose {
@@ -191,6 +249,32 @@ interface AttackAxePose {
   dy: number;
   len: number;
   behind: boolean;
+}
+
+function getTwoHandGripPoints(
+  hx: number,
+  hy: number,
+  dx: number,
+  dy: number,
+  gripSpan = 2.6
+): { hx1: number; hy1: number; hx2: number; hy2: number; ux: number; uy: number } {
+  const mag = Math.hypot(dx, dy) || 1;
+  const ux = dx / mag;
+  const uy = dy / mag;
+  return {
+    hx1: hx,
+    hy1: hy,
+    hx2: hx + ux * gripSpan,
+    hy2: hy + uy * gripSpan,
+    ux,
+    uy,
+  };
+}
+
+function getAttackGripSpan(dx: number, dy: number, isProfile = false): number {
+  const mag = Math.hypot(dx, dy) || 1;
+  const ax = Math.abs(dx / mag);
+  return isProfile ? 2.6 + 1.1 * ax : 2.7 + 1.8 * ax;
 }
 
 function getBarbarianBaseAttackPose(
@@ -203,128 +287,128 @@ function getBarbarianBaseAttackPose(
   if (base === 'S') {
     switch (kFrame) {
       case 0:
-        return { hx: bx - 5, hy: cy, dx: -0.7, dy: -0.8, len: 10, behind: false };
+        return { hx: bx + 1.2, hy: cy + 1.2, dx: -0.82, dy: -0.57, len: 13.0, behind: false };
       case 1:
-        return { hx: bx - 5, hy: cy - 2, dx: -0.95, dy: -0.35, len: 10, behind: false };
+        return { hx: bx - 0.2, hy: cy - 0.8, dx: -0.94, dy: -0.34, len: 13.0, behind: false };
       case 2:
-        return { hx: bx - 4, hy: cy - 1, dx: -0.75, dy: 0.55, len: 10, behind: false };
+        return { hx: bx - 0.4, hy: cy - 0.2, dx: -0.78, dy: 0.62, len: 13.0, behind: false };
       case 3:
-        return { hx: bx - 1, hy: cy + 2, dx: 0.25, dy: 1.0, len: 9, behind: false };
+        return { hx: bx + 0.8, hy: cy + 0.6, dx: -0.25, dy: 0.97, len: 11.5, behind: false };
       case 4:
-        return { hx: bx + 3, hy: cy + 2, dx: 0.9, dy: 0.45, len: 9, behind: false };
+        return { hx: bx - 1.0, hy: cy + 1.6, dx: 0.85, dy: 0.52, len: 12.0, behind: false };
       default:
-        return { hx: bx - 4, hy: cy + 2, dx: -0.4, dy: -0.9, len: 10, behind: false };
+        return { hx: bx + 2.0, hy: cy + 2.0, dx: -0.85, dy: -0.52, len: 13.0, behind: false };
     }
   }
   if (base === 'SE' && flipLookX) {
     switch (kFrame) {
       case 0:
-        return { hx: bx - 4, hy: cy, dx: -0.15, dy: -1.0, len: 10, behind: false };
+        return { hx: bx + 1.0, hy: cy + 1.0, dx: -0.68, dy: -0.73, len: 13.0, behind: false };
       case 1:
-        return { hx: bx + 1, hy: cy - 4, dx: 0.85, dy: -0.55, len: 10, behind: true };
+        return { hx: bx - 0.6, hy: cy - 2.4, dx: 0.85, dy: -0.53, len: 12.5, behind: true };
       case 2:
-        return { hx: bx - 3, hy: cy - 2, dx: -0.7, dy: -0.7, len: 10, behind: false };
+        return { hx: bx - 0.4, hy: cy - 1.2, dx: -0.76, dy: -0.65, len: 13.0, behind: false };
       case 3:
-        return { hx: bx - 3, hy: cy + 1, dx: -0.85, dy: 0.65, len: 9, behind: false };
+        return { hx: bx + 0.4, hy: cy + 0.8, dx: -0.85, dy: 0.53, len: 12.0, behind: false };
       case 4:
-        return { hx: bx - 2, hy: cy + 2, dx: -0.25, dy: 0.95, len: 8, behind: false };
+        return { hx: bx - 0.4, hy: cy + 1.4, dx: -0.25, dy: 0.97, len: 11.0, behind: false };
       default:
-        return { hx: bx - 4, hy: cy + 2, dx: -0.35, dy: -0.95, len: 10, behind: false };
+        return { hx: bx + 1.8, hy: cy + 2.0, dx: -0.85, dy: -0.53, len: 13.0, behind: false };
     }
   }
   if (base === 'SE') {
     switch (kFrame) {
       case 0:
-        return { hx: bx - 5, hy: cy, dx: -0.65, dy: -0.8, len: 10, behind: false };
+        return { hx: bx + 1.2, hy: cy + 1.0, dx: -0.82, dy: -0.57, len: 13.0, behind: false };
       case 1:
-        return { hx: bx - 5, hy: cy - 2, dx: -0.95, dy: -0.4, len: 10, behind: false };
+        return { hx: bx - 0.4, hy: cy - 0.8, dx: -0.95, dy: -0.31, len: 13.0, behind: false };
       case 2:
-        return { hx: bx - 1, hy: cy - 2, dx: 0.75, dy: -0.65, len: 10, behind: false };
+        return { hx: bx - 1.4, hy: cy - 1.2, dx: 0.78, dy: -0.62, len: 13.0, behind: false };
       case 3:
-        return { hx: bx + 2, hy: cy + 1, dx: 0.85, dy: 0.65, len: 9, behind: false };
+        return { hx: bx - 0.4, hy: cy + 0.8, dx: 0.85, dy: 0.53, len: 12.0, behind: false };
       case 4:
-        return { hx: bx + 1, hy: cy + 2, dx: 0.3, dy: 0.95, len: 8, behind: false };
+        return { hx: bx + 0.2, hy: cy + 1.4, dx: 0.3, dy: 0.95, len: 11.0, behind: false };
       default:
-        return { hx: bx - 3, hy: cy + 2, dx: -0.35, dy: -0.95, len: 10, behind: false };
+        return { hx: bx + 2.2, hy: cy + 2.0, dx: -0.85, dy: -0.53, len: 13.0, behind: false };
     }
   }
   if (base === 'E') {
     switch (kFrame) {
       case 0:
-        return { hx: bx, hy: cy, dx: -0.25, dy: -1.0, len: 10, behind: false };
+        return { hx: bx + 0.2, hy: cy + 0.4, dx: -0.25, dy: -0.97, len: 12.5, behind: false };
       case 1:
-        return { hx: bx - 2, hy: cy - 1, dx: -0.75, dy: -0.7, len: 10, behind: false };
+        return { hx: bx - 1.2, hy: cy - 0.6, dx: -0.75, dy: -0.66, len: 12.5, behind: false };
       case 2:
-        return { hx: bx + 1, hy: cy - 2, dx: 0.75, dy: -0.7, len: 10, behind: false };
+        return { hx: bx + 0.4, hy: cy - 1.2, dx: 0.78, dy: -0.62, len: 12.5, behind: false };
       case 3:
-        return { hx: bx + 2, hy: cy, dx: 1.0, dy: 0.15, len: 9, behind: false };
+        return { hx: bx + 0.8, hy: cy + 0.4, dx: 0.98, dy: 0.18, len: 11.5, behind: false };
       case 4:
-        return { hx: bx + 2, hy: cy + 2, dx: 0.75, dy: 0.7, len: 9, behind: false };
+        return { hx: bx + 0.8, hy: cy + 1.6, dx: 0.78, dy: 0.62, len: 11.5, behind: false };
       default:
-        return { hx: bx + 2, hy: cy + 2, dx: 0.55, dy: -0.85, len: 10, behind: false };
+        return { hx: bx + 0.4, hy: cy + 2.0, dx: 0.81, dy: -0.59, len: 12.5, behind: false };
     }
   }
   if (base === 'W') {
     switch (kFrame) {
       case 0:
-        return { hx: bx, hy: cy, dx: 0.25, dy: -1.0, len: 10, behind: true };
+        return { hx: bx - 0.2, hy: cy + 0.4, dx: 0.25, dy: -0.97, len: 12.5, behind: true };
       case 1:
-        return { hx: bx + 2, hy: cy - 1, dx: 0.75, dy: -0.7, len: 10, behind: true };
+        return { hx: bx + 1.2, hy: cy - 0.6, dx: 0.75, dy: -0.66, len: 12.5, behind: true };
       case 2:
-        return { hx: bx - 1, hy: cy - 2, dx: -0.75, dy: -0.7, len: 10, behind: true };
+        return { hx: bx - 0.4, hy: cy - 1.2, dx: -0.78, dy: -0.62, len: 12.5, behind: false };
       case 3:
-        return { hx: bx - 3, hy: cy, dx: -1.0, dy: 0.15, len: 10, behind: true };
+        return { hx: bx - 0.8, hy: cy + 0.4, dx: -0.98, dy: 0.18, len: 11.5, behind: false };
       case 4:
-        return { hx: bx - 2, hy: cy + 2, dx: -0.75, dy: 0.7, len: 10, behind: true };
+        return { hx: bx - 0.8, hy: cy + 1.6, dx: -0.78, dy: 0.62, len: 11.5, behind: false };
       default:
-        return { hx: bx - 1.5, hy: cy + 2, dx: -0.65, dy: -0.85, len: 10.5, behind: true };
+        return { hx: bx - 0.4, hy: cy + 2.0, dx: -0.81, dy: -0.59, len: 12.5, behind: false };
     }
   }
   if (base === 'NE' && flipLookX) {
     switch (kFrame) {
       case 0:
-        return { hx: bx + 5, hy: cy + 1, dx: 0.65, dy: -0.75, len: 9, behind: true };
+        return { hx: bx - 0.8, hy: cy + 1.4, dx: 0.82, dy: -0.57, len: 12.5, behind: true };
       case 1:
-        return { hx: bx + 5, hy: cy, dx: 0.95, dy: -0.2, len: 9, behind: true };
+        return { hx: bx - 0.2, hy: cy + 0.2, dx: 0.96, dy: -0.28, len: 12.5, behind: true };
       case 2:
-        return { hx: bx + 3, hy: cy - 3, dx: 0.1, dy: -1.0, len: 10, behind: true };
+        return { hx: bx + 0.4, hy: cy - 2.0, dx: 0.2, dy: -0.98, len: 12.5, behind: true };
       case 3:
-        return { hx: bx - 4, hy: cy - 2, dx: -0.85, dy: -0.65, len: 10, behind: true };
+        return { hx: bx + 0.6, hy: cy - 1.4, dx: -0.85, dy: -0.53, len: 12.5, behind: true };
       case 4:
-        return { hx: bx - 5, hy: cy - 1, dx: -0.95, dy: -0.1, len: 9, behind: false };
+        return { hx: bx + 0.2, hy: cy - 0.4, dx: -0.95, dy: -0.15, len: 12.0, behind: false };
       default:
-        return { hx: bx + 4, hy: cy + 1, dx: 0.35, dy: -0.95, len: 10, behind: true };
+        return { hx: bx - 1.2, hy: cy + 2.0, dx: 0.86, dy: -0.51, len: 13.0, behind: true };
     }
   }
   if (base === 'NE') {
     switch (kFrame) {
       case 0:
-        return { hx: bx + 5, hy: cy + 1, dx: 0.65, dy: -0.75, len: 9, behind: true };
+        return { hx: bx - 0.8, hy: cy + 1.4, dx: 0.82, dy: -0.57, len: 12.5, behind: true };
       case 1:
-        return { hx: bx + 5, hy: cy + 2, dx: 0.95, dy: 0.25, len: 9, behind: true };
+        return { hx: bx - 0.2, hy: cy + 1.2, dx: 0.96, dy: 0.25, len: 12.5, behind: true };
       case 2:
-        return { hx: bx + 5, hy: cy - 1, dx: 0.8, dy: -0.6, len: 10, behind: true };
+        return { hx: bx - 0.4, hy: cy - 0.4, dx: 0.82, dy: -0.57, len: 12.5, behind: true };
       case 3:
-        return { hx: bx + 4, hy: cy - 3, dx: 0.6, dy: -0.85, len: 10, behind: true };
+        return { hx: bx - 0.2, hy: cy - 1.8, dx: 0.58, dy: -0.81, len: 12.5, behind: true };
       case 4:
-        return { hx: bx - 3, hy: cy - 4, dx: -0.6, dy: -0.85, len: 9, behind: true };
+        return { hx: bx + 0.6, hy: cy - 1.8, dx: -0.65, dy: -0.76, len: 12.0, behind: true };
       default:
-        return { hx: bx + 4, hy: cy + 1, dx: 0.4, dy: -0.9, len: 10, behind: true };
+        return { hx: bx - 1.2, hy: cy + 2.0, dx: 0.86, dy: -0.51, len: 13.0, behind: true };
     }
   }
   switch (kFrame) {
     case 0:
-      return { hx: bx + 5, hy: cy + 1, dx: 0.65, dy: -0.75, len: 9, behind: true };
+      return { hx: bx - 0.8, hy: cy + 1.4, dx: 0.82, dy: -0.57, len: 12.5, behind: true };
     case 1:
-      return { hx: bx + 5, hy: cy - 1, dx: 0.95, dy: -0.4, len: 9, behind: true };
+      return { hx: bx - 0.2, hy: cy - 0.2, dx: 0.94, dy: -0.34, len: 12.5, behind: true };
     case 2:
-      return { hx: bx + 5, hy: cy - 3, dx: 0.5, dy: -0.9, len: 10, behind: true };
+      return { hx: bx + 0.2, hy: cy - 1.8, dx: 0.52, dy: -0.85, len: 12.5, behind: true };
     case 3:
-      return { hx: bx - 3, hy: cy - 5, dx: -0.45, dy: -0.95, len: 9, behind: true };
+      return { hx: bx + 0.4, hy: cy - 2.2, dx: -0.45, dy: -0.89, len: 12.0, behind: true };
     case 4:
-      return { hx: bx - 5, hy: cy - 2, dx: -0.9, dy: -0.4, len: 9, behind: true };
+      return { hx: bx + 0.2, hy: cy - 0.8, dx: -0.9, dy: -0.44, len: 12.0, behind: true };
     default:
-      return { hx: bx + 4, hy: cy + 1, dx: 0.4, dy: -0.9, len: 10, behind: true };
+      return { hx: bx - 1.4, hy: cy + 2.0, dx: 0.88, dy: -0.48, len: 13.0, behind: true };
   }
 }
 
@@ -810,6 +894,36 @@ function drawBarbArm(
   g.set(hx0 - 0.4, hy0 - 0.4, shaded ? b.skinLit : b.skinHi);
 }
 
+function drawBarbUpperArm(
+  fg: ScaledPixelGrid,
+  shX: number,
+  shY: number,
+  elX: number,
+  elY: number,
+  shaded = false
+) {
+  const b = BARB_PAL;
+  const g = fg.grid;
+  const sx0 = fg.sx(shX);
+  const sy0 = fg.sy(shY);
+  const ex0 = fg.sx(elX);
+  const ey0 = fg.sy(elY);
+
+  const midCol = shaded ? b.skinDark : b.skinMid;
+  const litCol = shaded ? b.skinMid : b.skinLit;
+  const hiCol = shaded ? b.skinLit : b.skinSoft;
+
+  const upperSteps = Math.max(4, Math.ceil(Math.hypot(ex0 - sx0, ey0 - sy0) * 0.9));
+  for (let i = 0; i <= upperSteps; i++) {
+    const t = i / upperSteps;
+    const cx = sx0 + (ex0 - sx0) * t;
+    const cy = sy0 + (ey0 - sy0) * t;
+    g.ellipse(cx + 0.25, cy + 0.3, 1.5, 1.45, midCol);
+    g.ellipse(cx, cy, 1.35, 1.3, litCol);
+    if (!shaded) g.set(cx - 0.4, cy - 0.4, hiCol);
+  }
+}
+
 function drawArmToHand(
   fg: ScaledPixelGrid,
   shX: number,
@@ -863,11 +977,14 @@ function drawStandingBarbarian(
   const sw = opts.dangleSway ?? 0;
   const kickPhase = opts.dangling && !opts.armsUp ? sw : 0;
 
+  const drooping = Boolean(
+    opts.dangling && !opts.armsUp && opts.faceMood !== 'surprised'
+  );
   const leftOnViewerLeft = base === 'N' || base === 'NE';
   const hangDx = grab ? (base === 'E' || base === 'W' ? 0 : leftOnViewerLeft ? 1 : -1) : 0;
   const bodySway = opts.dangling ? sw : 0;
   const legSwing = opts.dangling ? sw * 2 : 0;
-  const headDrop = grab ? 1 : 0;
+  const headDrop = drooping ? 2 : grab ? 1 : 0;
   const bx = cx + hangDx + bodySway;
 
   // 1. FUR-CUFFED BOOTS & LEGS (visible pants aligned cleanly above centered fur cuffs)
@@ -962,117 +1079,219 @@ function drawStandingBarbarian(
     fg.rect(rx, cy + 6, 2, 1, b.bootLit);
   }
 
-  // 2. ARMS & AXE BEHIND TORSO (far-side left arm in E / SE / NW, and right arm+axe in N / NE / W)
+  // 2. ARMS & AXE BEHIND TORSO (two-handed grip across N / NE / NW / E / W / SW)
   const attackPose =
     opts.attackFrame !== undefined
       ? getBarbarianAttackAxePose(base, flipLookX, bx, cy, opts.attackFrame)
       : null;
 
-  // Far-side unarmed left arm rendered behind torso so it naturally peeks out in 3/4 & profile views
-  if (!grab && !opts.chestPound && opts.spinSpinYaw === undefined) {
+  const drawSpinArmsAndAxe = (layer: 'behind' | 'front') => {
+    if (opts.spinAxeAngle === undefined) return;
+    const theta = opts.spinAxeAngle;
+    const uxRaw = Math.cos(theta);
+    const uyRaw = Math.sin(theta) * 0.36;
+    const apparentMag = Math.hypot(uxRaw, uyRaw) || 1;
+    const lenScale = Math.max(0.84, Math.min(1.08, apparentMag * 1.12));
+    const ux = uxRaw / apparentMag;
+    const uy = uyRaw / apparentMag;
+
+    const anchorX = bx + ux * 0.5;
+    const anchorY = cy + 0.7 + squashOffset + uy * 0.5;
+    const gripSpan = 4.2 * lenScale;
+    const hx1 = anchorX - ux * (gripSpan * 0.48);
+    const hy1 = anchorY - uy * (gripSpan * 0.48);
+    const hx2 = anchorX + ux * (gripSpan * 0.52);
+    const hy2 = anchorY + uy * (gripSpan * 0.52);
+
+    const leftOnFirst = hx1 <= hx2;
+    const leftGripX = leftOnFirst ? hx1 : hx2;
+    const leftGripY = leftOnFirst ? hy1 : hy2;
+    const rightGripX = leftOnFirst ? hx2 : hx1;
+    const rightGripY = leftOnFirst ? hy2 : hy1;
+
+    const isProfile = base === 'E' || base === 'W';
+    const leftShoulderX = isProfile ? bx - 0.8 : bx - 3.5;
+    const rightShoulderX = isProfile ? bx + 0.8 : bx + 3.5;
+    const shY = cy - 1 + squashOffset;
+    const axeBehind = base === 'N' || base === 'NE';
+
+    const drawAxeItem = () => {
+      if (opts.spinWhiteRod) {
+        drawBarbarianWhiteAxeSilhouette(fg, hx1, hy1, ux, uy, 13.6 * lenScale, 1.16);
+      } else {
+        drawBarbarianAxe(fg, hx1, hy1, ux, uy, 13.0 * lenScale, 1.05);
+      }
+    };
+
+    if (axeBehind) {
+      if (layer !== 'behind') return;
+      drawArmToHand(fg, leftShoulderX, shY, leftGripX, leftGripY, -0.75, base === 'NE' && flipLookX);
+      drawArmToHand(fg, rightShoulderX, shY, rightGripX, rightGripY, 0.75, base === 'NE' && !flipLookX);
+      drawAxeItem();
+      drawBarbAxeGripHand(fg, leftGripX, leftGripY, base === 'NE' && flipLookX);
+      drawBarbAxeGripHand(fg, rightGripX, rightGripY, base === 'NE' && !flipLookX);
+      return;
+    }
+
+    if (isProfile) {
+      if (layer === 'behind') {
+        if (base === 'E') {
+          drawArmToHand(fg, leftShoulderX, shY, leftGripX, leftGripY, -0.55, true);
+        } else {
+          drawArmToHand(fg, rightShoulderX, shY, rightGripX, rightGripY, 0.55, true);
+        }
+      } else {
+        drawAxeItem();
+        if (base === 'E') {
+          drawArmToHand(fg, rightShoulderX, shY, rightGripX, rightGripY, 0.55, false);
+          drawBarbAxeGripHand(fg, leftGripX, leftGripY, true);
+          drawBarbAxeGripHand(fg, rightGripX, rightGripY, false);
+        } else {
+          drawArmToHand(fg, leftShoulderX, shY, leftGripX, leftGripY, -0.55, false);
+          drawBarbAxeGripHand(fg, rightGripX, rightGripY, true);
+          drawBarbAxeGripHand(fg, leftGripX, leftGripY, false);
+        }
+      }
+      return;
+    }
+
+    if (layer !== 'front') return;
+    const rightShaded = base === 'SE' && !flipLookX;
+    const leftShaded = base === 'SE' && flipLookX;
+    drawArmToHand(fg, leftShoulderX, shY, leftGripX, leftGripY, -0.75, leftShaded);
+    drawArmToHand(fg, rightShoulderX, shY, rightGripX, rightGripY, 0.75, rightShaded);
+    drawAxeItem();
+    drawBarbAxeGripHand(fg, leftGripX, leftGripY, leftShaded);
+    drawBarbAxeGripHand(fg, rightGripX, rightGripY, rightShaded);
+  };
+
+  if (opts.spinAxeAngle !== undefined) {
+    drawSpinArmsAndAxe('behind');
+  }
+
+  // Far-side arm & back-view forearms rendered behind torso
+  if (!grab && !opts.chestPound && opts.spinAxeAngle === undefined) {
     if (base === 'E') {
-      if (opts.armsUp) {
-        drawBarbArm(fg, bx + 1.0, cy - 1, bx + 2.6, cy - 2.6, bx + 3.2, cy - 4.6, true);
-      } else if (opts.dangling) {
-        drawBarbArm(fg, bx + 1.0, cy - 1, bx + 2.6, cy + 0.5, bx + 3.6 + sw * 0.5, cy + 2.0, true);
-      } else {
-        drawBarbArm(
-          fg,
-          bx + 1.0,
-          cy - 1 + squashOffset,
-          bx + 2.8,
-          cy + 0.6 + squashOffset,
-          bx + 4.0 + legL * 0.5,
-          cy + 1.9 + squashOffset,
-          true
-        );
-      }
-    } else if (base === 'SE' && !flipLookX) {
-      if (opts.armsUp) {
-        drawBarbArm(fg, bx + 3.4, cy - 1, bx + 4.4, cy - 2.6, bx + 4.0, cy - 4.4, true);
-      } else if (opts.dangling) {
-        drawBarbArm(fg, bx + 3.4, cy - 1, bx + 4.3, cy + 0.5, bx + 4.3 + sw * 0.4, cy + 2.2, true);
-      } else {
-        drawBarbArm(
-          fg,
-          bx + 3.4,
-          cy - 1 + squashOffset,
-          bx + 4.4,
-          cy + 0.6 + squashOffset,
-          bx + 4.2 + legL * 0.4,
-          cy + 2.3 + squashOffset,
-          true
-        );
-      }
-    } else if (base === 'NE' && flipLookX) {
-      if (opts.armsUp) {
-        drawBarbArm(fg, bx - 3.3, cy - 1, bx - 4.4, cy - 2.6, bx - 4.0, cy - 4.4, true);
-      } else if (opts.dangling) {
-        drawBarbArm(fg, bx - 3.3, cy - 1, bx - 4.2, cy + 0.5, bx - 4.1 + sw * 0.4, cy + 2.2, true);
-      } else {
-        drawBarbArm(
-          fg,
-          bx - 3.3,
-          cy - 1 + squashOffset,
-          bx - 4.3,
-          cy + 0.6 + squashOffset,
-          bx - 4.0 + legL * 0.4,
-          cy + 2.3 + squashOffset,
-          true
-        );
-      }
+      const eTarget = attackPose
+        ? getTwoHandGripPoints(
+            attackPose.hx,
+            attackPose.hy,
+            attackPose.dx,
+            attackPose.dy,
+            getAttackGripSpan(attackPose.dx, attackPose.dy, true)
+          )
+        : opts.armsUp
+        ? getTwoHandGripPoints(bx + 0.4, cy - 1.4, 0.72, -0.69, 3.2)
+        : getTwoHandGripPoints(
+            bx + 0.4,
+            cy + 2.0 - axeWindup + squashOffset - (opts.dangling ? 0.3 : 0),
+            0.81,
+            -0.59,
+            3.7
+          );
+      drawArmToHand(fg, bx + 1.0, cy - 1 + squashOffset, eTarget.hx2, eTarget.hy2, 0.7, true);
+    } else if (base === 'W' && !(attackPose && attackPose.behind)) {
+      const wTarget = attackPose
+        ? getTwoHandGripPoints(
+            attackPose.hx,
+            attackPose.hy,
+            attackPose.dx,
+            attackPose.dy,
+            getAttackGripSpan(attackPose.dx, attackPose.dy, true)
+          )
+        : opts.armsUp
+        ? getTwoHandGripPoints(bx - 0.4, cy - 1.4, -0.72, -0.69, 3.2)
+        : getTwoHandGripPoints(
+            bx - 0.4,
+            cy + 2.0 - axeWindup + squashOffset - (opts.dangling ? 0.3 : 0),
+            -0.81,
+            -0.59,
+            3.7
+          );
+      drawArmToHand(fg, bx - 0.6, cy - 1 + squashOffset, wTarget.hx2, wTarget.hy2, -0.7, true);
     }
   }
 
   if (attackPose && attackPose.behind) {
-    const shX =
-      base === 'W' ? bx - 0.6 : base === 'N' || base === 'NE' ? bx + 3.4 : bx - 3.6;
-    const outSign = base === 'W' ? -1 : base === 'N' || base === 'NE' ? 1 : -1;
-    const isShadedAxe = base === 'W' || (base === 'SE' && flipLookX) || (base === 'NE' && !flipLookX);
-    drawArmToHand(fg, shX, cy - 1 + squashOffset, attackPose.hx, attackPose.hy, outSign, isShadedAxe);
-    drawBarbarianAxe(fg, attackPose.hx, attackPose.hy, attackPose.dx, attackPose.dy, attackPose.len);
-    drawBarbAxeGripHand(fg, attackPose.hx, attackPose.hy, isShadedAxe);
-  } else if (!attackPose && opts.spinSpinYaw === undefined && (base === 'N' || base === 'NE' || base === 'W')) {
+    const isProfile = base === 'W';
+    const gripSpan = getAttackGripSpan(attackPose.dx, attackPose.dy, isProfile);
+    const { hx1, hy1, hx2, hy2, ux } = getTwoHandGripPoints(
+      attackPose.hx,
+      attackPose.hy,
+      attackPose.dx,
+      attackPose.dy,
+      gripSpan
+    );
     if (base === 'W') {
-      if (opts.armsUp) {
-        drawBarbArm(fg, bx - 0.8, cy - 1, bx - 1.6, cy - 2.2, bx - 2.6, cy - 3.2, true);
-        drawBarbarianAxe(fg, bx - 2.6, cy - 3.2, -0.45, -1, 8);
-        drawBarbAxeGripHand(fg, bx - 2.6, cy - 3.2, true);
-      } else if (opts.dangling && opts.oneHandGrab) {
-        drawBarbArm(fg, bx - 0.8, cy - 1, bx - 1.4 + sw * 0.4, cy + 0.6, bx - 2.2 + legSwing, cy + 1.8, true);
-        drawBarbarianAxe(fg, bx - 2.2 + legSwing, cy + 1.8, -0.25, 1, 7);
-        drawBarbAxeGripHand(fg, bx - 2.2 + legSwing, cy + 1.8, true);
-      } else if (opts.dangling) {
-        drawBarbArm(fg, bx - 0.8, cy - 1, bx - 1.4, cy + 0.8, bx - 2.8, cy + 0.7, true);
-        drawBarbarianAxe(fg, bx - 2.8, cy + 0.7, -0.62, -1, 10.5);
-        drawBarbAxeGripHand(fg, bx - 2.8, cy + 0.7, true);
-      } else {
-        const swX = cx - 3.0;
-        const swY = cy + 0.6 - axeWindup + squashOffset;
-        drawBarbArm(fg, bx - 0.6, cy - 1 + squashOffset, bx - 1.4, cy + 0.8 + squashOffset, swX, swY, true);
-        drawBarbarianAxe(fg, swX, swY, -0.62, -1, 10.5);
-        drawBarbAxeGripHand(fg, swX, swY, true);
-      }
+      drawArmToHand(fg, bx - 0.6, cy - 1 + squashOffset, hx2, hy2, -0.7, true);
+      drawArmToHand(fg, bx + 0.4, cy - 1 + squashOffset, hx1, hy1, 0.7, false);
+      drawBarbarianAxe(fg, hx1, hy1, attackPose.dx, attackPose.dy, attackPose.len);
+      drawBarbAxeGripHand(fg, hx2, hy2, true);
+      drawBarbAxeGripHand(fg, hx1, hy1, false);
+    } else if (base === 'SE' && flipLookX) {
+      const leftGripX = ux <= 0 ? hx2 : hx1;
+      const leftGripY = ux <= 0 ? hy2 : hy1;
+      const rightGripX = ux <= 0 ? hx1 : hx2;
+      const rightGripY = ux <= 0 ? hy1 : hy2;
+      drawArmToHand(fg, bx - 3.5, cy - 1 + squashOffset, leftGripX, leftGripY, -0.8, true);
+      drawArmToHand(fg, bx + 3.5, cy - 1 + squashOffset, rightGripX, rightGripY, 0.7, false);
+      drawBarbarianAxe(fg, hx1, hy1, attackPose.dx, attackPose.dy, attackPose.len);
+      drawBarbAxeGripHand(fg, leftGripX, leftGripY, true);
+      drawBarbAxeGripHand(fg, rightGripX, rightGripY, false);
     } else {
+      // N, NE, NW behind-torso two-handed swing
+      const rightGripX = ux < 0 ? hx1 : hx2;
+      const rightGripY = ux < 0 ? hy1 : hy2;
+      const leftGripX = ux < 0 ? hx2 : hx1;
+      const leftGripY = ux < 0 ? hy2 : hy1;
+      const rightShaded = base === 'NE' && !flipLookX;
+      const leftShaded = base === 'NE' && flipLookX;
+      drawArmToHand(fg, bx - 3.4, cy - 1 + squashOffset, leftGripX, leftGripY, -0.9, leftShaded);
+      drawArmToHand(fg, bx + 3.4, cy - 1 + squashOffset, rightGripX, rightGripY, 0.9, rightShaded);
+      drawBarbarianAxe(
+        fg,
+        hx1,
+        hy1,
+        attackPose.dx,
+        attackPose.dy,
+        attackPose.len,
+        opts.attackFrame === 3 || opts.attackFrame === 4 ? 1.15 : 1.0
+      );
+      drawBarbAxeGripHand(fg, leftGripX, leftGripY, leftShaded);
+      drawBarbAxeGripHand(fg, rightGripX, rightGripY, rightShaded);
+    }
+  } else if (!attackPose && opts.spinAxeAngle === undefined && (base === 'N' || base === 'NE')) {
+    const shadedRight = base === 'NE' && !flipLookX;
+    const shadedLeft = base === 'NE' && flipLookX;
+    if (opts.armsUp) {
+      const { hx1, hy1, hx2, hy2 } = getTwoHandGripPoints(bx - 1.8, cy - 1.6, 0.8, -0.6, 4.2);
+      drawArmToHand(fg, bx - 3.4, cy - 1, hx1, hy1, -0.9, shadedLeft);
+      drawArmToHand(fg, bx + 3.4, cy - 1, hx2, hy2, 0.9, shadedRight);
+      drawBarbarianAxe(fg, hx1, hy1, 0.8, -0.6, 11.5);
+      drawBarbAxeGripHand(fg, hx1, hy1, shadedLeft);
+      drawBarbAxeGripHand(fg, hx2, hy2, shadedRight);
+    } else if (opts.dangling && opts.oneHandGrab) {
       const shX = bx + 3.4;
       const swX = base === 'NE' && !flipLookX ? bx + 5.0 : bx + 5.4;
-      const axeDx = base === 'NE' ? (flipLookX ? 0.2 : 0.55) : 0.3;
-      const shadedAxe = base === 'NE' && !flipLookX;
-      if (opts.armsUp) {
-        drawBarbArm(fg, shX, cy - 1, shX + 1.0, cy - 2.2, swX, cy - 3.2, shadedAxe);
-        drawBarbarianAxe(fg, swX, cy - 3.2, axeDx, -1, 8);
-        drawBarbAxeGripHand(fg, swX, cy - 3.2, shadedAxe);
-      } else if (opts.dangling && opts.oneHandGrab) {
-        drawBarbArm(fg, shX, cy - 1, shX + 0.9, cy + 0.6, swX + sw, cy + 1.5, shadedAxe);
-        drawBarbarianAxe(fg, swX + sw, cy + 1.5, 0.25, 1, 7);
-        drawBarbAxeGripHand(fg, swX + sw, cy + 1.5, shadedAxe);
-      } else {
-        const swY = cy + 0.5 - axeWindup + squashOffset;
-        drawBarbArm(fg, shX, cy - 1 + squashOffset, shX + 1.1, cy + 0.8 + squashOffset, swX, swY, shadedAxe);
-        drawBarbarianAxe(fg, swX, swY, axeDx, -1, 10);
-        drawBarbAxeGripHand(fg, swX, swY, shadedAxe);
-      }
+      drawBarbArm(fg, shX, cy - 1, shX + 0.9, cy + 0.6, swX + sw, cy + 1.5, shadedRight);
+      drawBarbarianAxe(fg, swX + sw, cy + 1.5, 0.25, 1, 7);
+      drawBarbAxeGripHand(fg, swX + sw, cy + 1.5, shadedRight);
+    } else {
+      const baseHy = cy + 2.0 - axeWindup + squashOffset - (opts.dangling ? 0.3 : 0);
+      const axDx = base === 'NE' ? (flipLookX ? 0.86 : 0.86) : 0.88;
+      const axDy = base === 'NE' ? -0.51 : -0.48;
+      const { hx1, hy1, hx2, hy2 } = getTwoHandGripPoints(bx - 1.4, baseHy, axDx, axDy, 5.4);
+      // Both arms stay near their natural shoulders holding the long angled haft across his front
+      drawBarbArm(fg, bx - 3.4, cy - 1 + squashOffset, bx - 4.3, cy + 0.6 + squashOffset, hx1, hy1, shadedLeft);
+      drawArmToHand(fg, bx + 3.4, cy - 1 + squashOffset, hx2, hy2, 1.0, shadedRight);
+      drawBarbarianAxe(fg, hx1, hy1, axDx, axDy, 13.0);
+      drawBarbAxeGripHand(fg, hx1, hy1, shadedLeft);
+      drawBarbAxeGripHand(fg, hx2, hy2, shadedRight);
     }
+  } else if (!attackPose && opts.spinAxeAngle === undefined && base === 'W' && grab) {
+    drawBarbArm(fg, bx - 0.8, cy - 1, bx - 1.4 + sw * 0.4, cy + 0.6, bx - 2.2 + legSwing, cy + 1.8, true);
+    drawBarbarianAxe(fg, bx - 2.2 + legSwing, cy + 1.8, -0.25, 1, 7);
+    drawBarbAxeGripHand(fg, bx - 2.2 + legSwing, cy + 1.8, true);
   }
 
   // 3. BARE MUSCULAR CHEST & SHOULDERS
@@ -1175,7 +1394,7 @@ function drawStandingBarbarian(
 
   // 7. REFINED 100x100 HEAD: WOLF-HEAD HELMET & SMOOTH FACE + GREY BEARD
   const hy = cy - 6 + stretchOffset + squashOffset + headDrop;
-  const hTilt = opts.faceMood === 'surprised' || opts.roarPose ? -1 : 0;
+  const hTilt = opts.faceMood === 'surprised' || opts.roarPose ? -1 : drooping ? 1 : 0;
   const hpx = fg.sx(bx);
   const hpy = fg.sy(hy + hTilt);
 
@@ -1233,97 +1452,35 @@ function drawStandingBarbarian(
     );
   }
 
-  // 9. FOREGROUND ARMS & AXE (smooth Knight-sized arms)
-  if (!grab && !opts.chestPound && opts.spinSpinYaw === undefined) {
-    if (base === 'S') {
-      if (opts.armsUp) {
-        drawBarbArm(fg, bx + 3.5, cy - 1, bx + 4.6, cy - 2.6, bx + 4.4, cy - 4.4, false);
-      } else if (opts.dangling) {
-        drawBarbArm(fg, bx + 3.5, cy - 1, bx + 4.6, cy + 0.4, bx + 4.7 + sw * 0.5, cy + 2.0, false);
-      } else {
-        drawBarbArm(
-          fg,
-          bx + 3.5,
-          cy - 1 + squashOffset,
-          bx + 4.7,
-          cy + 0.7 + squashOffset,
-          bx + 4.4 + legL * 0.4,
-          cy + 2.3 + squashOffset,
-          false
-        );
-      }
-    } else if (base === 'SE' && flipLookX) {
-      if (opts.armsUp) {
-        drawBarbArm(fg, bx + 3.5, cy - 1, bx + 4.5, cy - 2.6, bx + 4.2, cy - 4.4, false);
-      } else if (opts.dangling) {
-        drawBarbArm(fg, bx + 3.5, cy - 1, bx + 4.5, cy + 0.4, bx + 4.5 + sw * 0.5, cy + 2.0, false);
-      } else {
-        drawBarbArm(
-          fg,
-          bx + 3.5,
-          cy - 1 + squashOffset,
-          bx + 4.6,
-          cy + 0.7 + squashOffset,
-          bx + 4.3 + legL * 0.4,
-          cy + 2.3 + squashOffset,
-          false
-        );
-      }
-    } else if (base === 'W') {
-      if (opts.armsUp) {
-        drawBarbArm(fg, bx + 0.4, cy - 1, bx + 1.4, cy - 2.6, bx + 0.6, cy - 4.4, false);
-      } else if (opts.dangling) {
-        drawBarbArm(fg, bx + 0.4, cy - 1, bx + 1.3, cy + 0.5, bx + 0.7 + sw * 0.5, cy + 2.2, false);
-      } else {
-        drawBarbArm(
-          fg,
-          bx + 0.4,
-          cy - 1 + squashOffset,
-          bx + 1.5,
-          cy + 0.7 + squashOffset,
-          bx + 0.2 - legL * 0.4,
-          cy + 2.3 + squashOffset,
-          false
-        );
-      }
-    } else if (base === 'N' || (base === 'NE' && !flipLookX)) {
-      if (opts.armsUp) {
-        drawBarbArm(fg, bx - 3.4, cy - 1, bx - 4.5, cy - 2.6, bx - 4.2, cy - 4.4, false);
-      } else if (opts.dangling) {
-        drawBarbArm(fg, bx - 3.4, cy - 1, bx - 4.4, cy + 0.5, bx - 4.5 + sw * 0.5, cy + 2.0, false);
-      } else {
-        drawBarbArm(
-          fg,
-          bx - 3.4,
-          cy - 1 + squashOffset,
-          bx - 4.5,
-          cy + 0.7 + squashOffset,
-          bx - 4.2 + legL * 0.4,
-          cy + 2.3 + squashOffset,
-          false
-        );
-      }
-    }
+  // 9. FOREGROUND ARMS & TWO-HANDED GREATAXE
+  if (!grab && !opts.chestPound && opts.spinAxeAngle === undefined && base === 'NE' && !flipLookX && !(attackPose && attackPose.behind)) {
+    // Near-side left shoulder cap & elbow on NE so the arm wraps forward around the torso
+    drawBarbUpperArm(fg, bx - 3.4, cy - 1 + squashOffset, bx - 4.3, cy + 0.6 + squashOffset, false);
   }
 
-  if (opts.spinSpinYaw !== undefined) {
-    const angle = (opts.spinSpinYaw * Math.PI) / 2.2;
-    const ax = Math.cos(angle);
-    const ay = Math.sin(angle);
-    drawBarbArm(fg, bx - ax * 1.1, cy - 1, bx - ax * 2.3, cy - ay * 1.4, bx - ax * 3.4, cy - ay * 2.2, true);
-    drawBarbArm(fg, bx + ax * 1.0, cy - 1, bx + ax * 2.3, cy + ay * 1.4, bx + ax * 3.4, cy + ay * 2.6, false);
-    drawBarbarianAxe(fg, bx + ax * 3.3, cy + ay * 2.6, ax, ay, 9, 1.15);
-    drawBarbAxeGripHand(fg, bx + ax * 3.3, cy + ay * 2.6, false);
+  if (opts.spinAxeAngle !== undefined) {
+    drawSpinArmsAndAxe('front');
   } else if (opts.armsUp) {
     if (base === 'E') {
-      drawBarbArm(fg, bx + 0.4, cy - 1, bx + 1.4, cy - 2.0, bx + 2.4, cy - 3.0, false);
-      drawBarbarianAxe(fg, bx + 2.4, cy - 3.0, 0.45, -1, 8);
-      drawBarbAxeGripHand(fg, bx + 2.4, cy - 3.0, false);
-    } else if (base !== 'N' && base !== 'NE' && base !== 'W') {
+      const { hx1, hy1, hx2, hy2 } = getTwoHandGripPoints(bx + 0.4, cy - 1.4, 0.72, -0.69, 3.2);
+      drawBarbarianAxe(fg, hx1, hy1, 0.72, -0.69, 11.0);
+      drawBarbAxeGripHand(fg, hx2, hy2, true);
+      drawArmToHand(fg, bx + 0.4, cy - 1, hx1, hy1, -0.6, false);
+      drawBarbAxeGripHand(fg, hx1, hy1, false);
+    } else if (base === 'W') {
+      const { hx1, hy1, hx2, hy2 } = getTwoHandGripPoints(bx - 0.4, cy - 1.4, -0.72, -0.69, 3.2);
+      drawBarbarianAxe(fg, hx1, hy1, -0.72, -0.69, 11.0);
+      drawBarbAxeGripHand(fg, hx2, hy2, true);
+      drawArmToHand(fg, bx + 0.4, cy - 1, hx1, hy1, 0.6, false);
+      drawBarbAxeGripHand(fg, hx1, hy1, false);
+    } else if (base !== 'N' && base !== 'NE') {
       const isSw = base === 'SE' && flipLookX;
-      drawBarbArm(fg, bx - 3.5, cy - 1, bx - 4.5, cy - 2.2, bx - 5.2, cy - 3.2, isSw);
-      drawBarbarianAxe(fg, bx - 5.2, cy - 3.2, -0.3, -1, 8);
-      drawBarbAxeGripHand(fg, bx - 5.2, cy - 3.2, isSw);
+      const { hx1, hy1, hx2, hy2 } = getTwoHandGripPoints(bx + 1.8, cy - 1.6, -0.8, -0.6, 4.2);
+      drawArmToHand(fg, bx + 3.5, cy - 1, hx1, hy1, 0.7, false);
+      drawArmToHand(fg, bx - 3.5, cy - 1, hx2, hy2, -0.8, isSw);
+      drawBarbarianAxe(fg, hx1, hy1, -0.8, -0.6, 11.5);
+      drawBarbAxeGripHand(fg, hx1, hy1, false);
+      drawBarbAxeGripHand(fg, hx2, hy2, isSw);
     }
   } else if (grab) {
     if (base === 'S') {
@@ -1339,54 +1496,124 @@ function drawStandingBarbarian(
       drawBarbarianAxe(fg, bx + 2.0 + legSwing, cy + 1.7, 0.25, 1, 7);
       drawBarbAxeGripHand(fg, bx + 2.0 + legSwing, cy + 1.7, false);
     }
-  } else if (opts.dangling) {
-    if (base === 'S') {
-      drawBarbArm(fg, bx - 3.5, cy - 1, bx - 4.6, cy + 0.7, bx - 5.6, cy + 0.6, false);
-      drawBarbarianAxe(fg, bx - 5.6, cy + 0.6, -0.32, -1, 10);
-      drawBarbAxeGripHand(fg, bx - 5.6, cy + 0.6, false);
-    } else if (base === 'SE') {
-      drawBarbArm(fg, bx - 3.5, cy - 1, bx - 4.4, cy + 0.7, bx - 5.2, cy + 0.6, flipLookX);
-      drawBarbarianAxe(fg, bx - 5.2, cy + 0.6, -0.32, -1, 10);
-      drawBarbAxeGripHand(fg, bx - 5.2, cy + 0.6, flipLookX);
-    } else if (base === 'E') {
-      drawBarbArm(fg, bx + 0.4, cy - 1, bx - 0.3, cy + 0.7, bx + 2.3, cy + 0.6, false);
-      drawBarbarianAxe(fg, bx + 2.3, cy + 0.6, 0.5, -1, 10);
-      drawBarbAxeGripHand(fg, bx + 2.3, cy + 0.6, false);
-    }
-  } else if (attackPose && !attackPose.behind) {
-    const shX = base === 'E' ? bx + 0.4 : base === 'N' || base === 'NE' ? bx + 3.4 : bx - 3.5;
-    const outSign = base === 'E' ? 0.4 : base === 'N' || base === 'NE' ? 0.8 : -0.8;
-    const isShadedAxe = base === 'SE' && flipLookX;
-    drawArmToHand(fg, shX, cy - 1, attackPose.hx, attackPose.hy, outSign, isShadedAxe);
-    drawBarbarianAxe(
-      fg,
-      attackPose.hx,
-      attackPose.hy,
-      attackPose.dx,
-      attackPose.dy,
-      attackPose.len,
-      opts.attackFrame === 3 || opts.attackFrame === 4 ? 1.15 : 1.0
-    );
-    drawBarbAxeGripHand(fg, attackPose.hx, attackPose.hy, isShadedAxe);
-  } else if (!attackPose) {
+  } else if (opts.chestPound) {
     if (base === 'S') {
       const sx = cx - 5.8;
       const sy = cy + 0.4 - axeWindup + squashOffset;
       drawBarbArm(fg, bx - 3.5, cy - 1 + squashOffset, bx - 4.7, cy + 0.8 + squashOffset, sx, sy, false);
-      drawBarbarianAxe(fg, sx, sy, -0.3, -1, 10);
+      drawBarbarianAxe(fg, sx, sy, -0.3, -1, 11);
       drawBarbAxeGripHand(fg, sx, sy, false);
     } else if (base === 'SE') {
       const sx = cx - 5.3;
       const sy = cy + 0.5 - axeWindup + squashOffset;
       drawBarbArm(fg, bx - 3.5, cy - 1 + squashOffset, bx - 4.5, cy + 0.8 + squashOffset, sx, sy, flipLookX);
-      drawBarbarianAxe(fg, sx, sy, -0.34, -1, 10);
+      drawBarbarianAxe(fg, sx, sy, -0.34, -1, 11);
       drawBarbAxeGripHand(fg, sx, sy, flipLookX);
     } else if (base === 'E') {
       const sx = cx + 2.3;
       const sy = cy + 0.6 - axeWindup + squashOffset;
       drawBarbArm(fg, bx + 0.4, cy - 1 + squashOffset, bx - 0.3, cy + 0.8 + squashOffset, sx, sy, false);
-      drawBarbarianAxe(fg, sx, sy, 0.5, -1, 10);
+      drawBarbarianAxe(fg, sx, sy, 0.5, -1, 11);
       drawBarbAxeGripHand(fg, sx, sy, false);
+    } else if (base === 'W') {
+      const sx = cx - 2.8;
+      const sy = cy + 0.6 - axeWindup + squashOffset;
+      drawBarbArm(fg, bx - 0.6, cy - 1 + squashOffset, bx - 1.4, cy + 0.8 + squashOffset, sx, sy, true);
+      drawBarbarianAxe(fg, sx, sy, -0.62, -1, 11);
+      drawBarbAxeGripHand(fg, sx, sy, true);
+    }
+  } else if (attackPose && !attackPose.behind) {
+    const isProfile = base === 'E' || base === 'W';
+    const gripSpan = getAttackGripSpan(attackPose.dx, attackPose.dy, isProfile);
+    const { hx1, hy1, hx2, hy2, ux } = getTwoHandGripPoints(
+      attackPose.hx,
+      attackPose.hy,
+      attackPose.dx,
+      attackPose.dy,
+      gripSpan
+    );
+    const scaleHead = opts.attackFrame === 3 || opts.attackFrame === 4 ? 1.15 : 1.0;
+    if (base === 'E') {
+      drawBarbarianAxe(fg, hx1, hy1, attackPose.dx, attackPose.dy, attackPose.len, scaleHead);
+      drawBarbAxeGripHand(fg, hx2, hy2, true);
+      drawArmToHand(fg, bx + 0.4, cy - 1 + squashOffset, hx1, hy1, -0.5, false);
+      drawBarbAxeGripHand(fg, hx1, hy1, false);
+    } else if (base === 'W') {
+      drawBarbarianAxe(fg, hx1, hy1, attackPose.dx, attackPose.dy, attackPose.len, scaleHead);
+      drawBarbAxeGripHand(fg, hx2, hy2, true);
+      drawArmToHand(fg, bx + 0.4, cy - 1 + squashOffset, hx1, hy1, 0.5, false);
+      drawBarbAxeGripHand(fg, hx1, hy1, false);
+    } else if (base === 'NE' && flipLookX) {
+      const leftGripX = ux <= 0 ? hx2 : hx1;
+      const leftGripY = ux <= 0 ? hy2 : hy1;
+      const rightGripX = ux <= 0 ? hx1 : hx2;
+      const rightGripY = ux <= 0 ? hy1 : hy2;
+      drawArmToHand(fg, bx - 3.5, cy - 1 + squashOffset, leftGripX, leftGripY, -0.8, true);
+      drawArmToHand(fg, bx + 3.4, cy - 1 + squashOffset, rightGripX, rightGripY, 0.8, false);
+      drawBarbarianAxe(fg, hx1, hy1, attackPose.dx, attackPose.dy, attackPose.len, scaleHead);
+      drawBarbAxeGripHand(fg, leftGripX, leftGripY, true);
+      drawBarbAxeGripHand(fg, rightGripX, rightGripY, false);
+    } else if (base === 'SE' && flipLookX) {
+      const leftGripX = ux <= 0 ? hx2 : hx1;
+      const leftGripY = ux <= 0 ? hy2 : hy1;
+      const rightGripX = ux <= 0 ? hx1 : hx2;
+      const rightGripY = ux <= 0 ? hy1 : hy2;
+      drawArmToHand(fg, bx - 3.5, cy - 1 + squashOffset, leftGripX, leftGripY, -0.8, true);
+      drawArmToHand(fg, bx + 3.5, cy - 1 + squashOffset, rightGripX, rightGripY, 0.7, false);
+      drawBarbarianAxe(fg, hx1, hy1, attackPose.dx, attackPose.dy, attackPose.len, scaleHead);
+      drawBarbAxeGripHand(fg, leftGripX, leftGripY, true);
+      drawBarbAxeGripHand(fg, rightGripX, rightGripY, false);
+    } else {
+      // S and SE (!flipLookX) — keep viewer-left arm on viewer-left grip & viewer-right arm on viewer-right grip
+      const leftGripX = ux <= 0 ? hx2 : hx1;
+      const leftGripY = ux <= 0 ? hy2 : hy1;
+      const rightGripX = ux <= 0 ? hx1 : hx2;
+      const rightGripY = ux <= 0 ? hy1 : hy2;
+      const rightShaded = base === 'SE';
+      drawArmToHand(fg, bx + 3.5, cy - 1 + squashOffset, rightGripX, rightGripY, 0.7, rightShaded);
+      drawArmToHand(fg, bx - 3.5, cy - 1 + squashOffset, leftGripX, leftGripY, -0.8, false);
+      drawBarbarianAxe(fg, hx1, hy1, attackPose.dx, attackPose.dy, attackPose.len, scaleHead);
+      drawBarbAxeGripHand(fg, rightGripX, rightGripY, rightShaded);
+      drawBarbAxeGripHand(fg, leftGripX, leftGripY, false);
+    }
+  } else if (!attackPose) {
+    const dangleLift = opts.dangling ? 0.3 : 0;
+    const baseHy = cy + 2.1 - axeWindup + squashOffset - dangleLift;
+    if (base === 'S') {
+      const { hx1, hy1, hx2, hy2 } = getTwoHandGripPoints(bx + 2.0, baseHy, -0.82, -0.57, 5.1);
+      drawArmToHand(fg, bx + 3.5, cy - 1 + squashOffset, hx1, hy1, 0.7, false);
+      drawArmToHand(fg, bx - 3.5, cy - 1 + squashOffset, hx2, hy2, -0.8, false);
+      drawBarbarianAxe(fg, hx1, hy1, -0.82, -0.57, 13.0);
+      drawBarbAxeGripHand(fg, hx1, hy1, false);
+      drawBarbAxeGripHand(fg, hx2, hy2, false);
+    } else if (base === 'SE' && !flipLookX) {
+      const { hx1, hy1, hx2, hy2 } = getTwoHandGripPoints(bx + 2.4, baseHy, -0.85, -0.53, 4.9);
+      drawArmToHand(fg, bx + 3.4, cy - 1 + squashOffset, hx1, hy1, 0.7, false);
+      drawArmToHand(fg, bx - 3.5, cy - 1 + squashOffset, hx2, hy2, -0.8, false);
+      drawBarbarianAxe(fg, hx1, hy1, -0.85, -0.53, 13.0);
+      drawBarbAxeGripHand(fg, hx1, hy1, false);
+      drawBarbAxeGripHand(fg, hx2, hy2, false);
+    } else if (base === 'SE' && flipLookX) {
+      const { hx1, hy1, hx2, hy2 } = getTwoHandGripPoints(bx + 1.8, baseHy, -0.85, -0.53, 4.9);
+      drawArmToHand(fg, bx - 3.5, cy - 1 + squashOffset, hx2, hy2, -0.8, true);
+      drawArmToHand(fg, bx + 3.5, cy - 1 + squashOffset, hx1, hy1, 0.7, false);
+      drawBarbarianAxe(fg, hx1, hy1, -0.85, -0.53, 13.0);
+      drawBarbAxeGripHand(fg, hx2, hy2, true);
+      drawBarbAxeGripHand(fg, hx1, hy1, false);
+    } else if (base === 'E') {
+      const eHy = cy + 2.0 - axeWindup + squashOffset - dangleLift;
+      const { hx1, hy1, hx2, hy2 } = getTwoHandGripPoints(bx + 0.4, eHy, 0.81, -0.59, 3.7);
+      drawBarbarianAxe(fg, hx1, hy1, 0.81, -0.59, 12.5);
+      drawBarbAxeGripHand(fg, hx2, hy2, true);
+      drawArmToHand(fg, bx + 0.4, cy - 1 + squashOffset, hx1, hy1, -0.6, false);
+      drawBarbAxeGripHand(fg, hx1, hy1, false);
+    } else if (base === 'W') {
+      const wHy = cy + 2.0 - axeWindup + squashOffset - dangleLift;
+      const { hx1, hy1, hx2, hy2 } = getTwoHandGripPoints(bx - 0.4, wHy, -0.81, -0.59, 3.7);
+      drawBarbarianAxe(fg, hx1, hy1, -0.81, -0.59, 12.5);
+      drawBarbAxeGripHand(fg, hx2, hy2, true);
+      drawArmToHand(fg, bx + 0.4, cy - 1 + squashOffset, hx1, hy1, 0.6, false);
+      drawBarbAxeGripHand(fg, hx1, hy1, false);
     }
   }
 }
@@ -1526,31 +1753,57 @@ export function drawBarbarianDirectional(
       pose.axeWindup = frame >= 2 && frame <= 4 ? 1 : 0;
     }
   } else if (state === 'super') {
-    // 8-frame 360 rotation whirlwind spin
+    // Heavy grounded 360° whirlwind spin: deep braced coil -> horizontal white axe-rod silhouette spin -> heavy slam recovery
     if (frame === 0) {
       offY = 1;
       pose.squash = true;
+      shadowRx = 7.4;
+      shadowAlpha = 105;
     } else if (frame === 1) {
-      offY = 0;
-      pose.axeWindup = 1;
+      offX = -0.8;
+      offY = 1;
+      pose.squash = true;
+      shadowRx = 7.6;
+      shadowAlpha = 110;
     } else if (frame === 2) {
-      offY = -0.5;
-      pose.axeWindup = 1.6;
+      offX = 0.6;
+      offY = 0.6;
+      pose.squash = true;
+      pose.spinWhiteRod = true;
+      shadowRx = 7.8;
+      shadowAlpha = 110;
     } else if (frame === 3) {
-      offY = -2;
-      pose.stretch = true;
-      pose.spinSpinYaw = 0;
+      offX = 0.4;
+      offY = 0.8;
+      pose.squash = true;
+      pose.spinWhiteRod = true;
+      shadowRx = 8.0;
+      shadowAlpha = 112;
     } else if (frame === 4) {
-      offY = 0;
-      pose.spinSpinYaw = 1.25;
+      offY = 0.6;
+      pose.squash = true;
+      pose.spinWhiteRod = true;
+      shadowRx = 7.8;
+      shadowAlpha = 108;
     } else if (frame === 5) {
-      offY = 0;
-      pose.spinSpinYaw = 2.45;
+      offX = -0.4;
+      offY = 0.8;
+      pose.squash = true;
+      pose.spinWhiteRod = true;
+      shadowRx = 8.0;
+      shadowAlpha = 112;
     } else if (frame === 6) {
-      offY = 0;
-      pose.spinSpinYaw = 3.55;
+      offX = 0.5;
+      offY = 0.9;
+      pose.squash = true;
+      pose.spinWhiteRod = true;
+      shadowRx = 8.0;
+      shadowAlpha = 112;
     } else {
-      offY = 0;
+      offY = 1.1;
+      pose.squash = true;
+      shadowRx = 8.2;
+      shadowAlpha = 115;
     }
   } else if (state === 'lift') {
     if (frame === 0) {
@@ -1609,7 +1862,6 @@ export function drawBarbarianDirectional(
     pose.dangling = true;
     pose.oneHandGrab = true;
     pose.dangleSway = swayMap[frame];
-    pose.rageFace = true;
     shadowRx = 3.6;
     shadowAlpha = 45;
   } else if (state === 'drop') {
@@ -1720,10 +1972,22 @@ export function drawBarbarianDirectional(
 
   const flipLookX = dir === 'SW' || dir === 'NW';
   const spinDirOrder: Direction8[] = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
-  const effectiveDir =
-    state === 'super' && frame >= 3 && frame <= 6
-      ? spinDirOrder[(spinDirOrder.indexOf(dir) + (frame - 2) * 2) % spinDirOrder.length]
-      : dir;
+  const spinIdx0 = spinDirOrder.indexOf(dir);
+  let effectiveDir = dir;
+  if (state === 'super') {
+    const stepMap = [0, -1, 1, 2, 4, 6, 7, 0];
+    effectiveDir = spinDirOrder[(spinIdx0 + stepMap[frame] + 8) % 8];
+    const effRad = (DIRECTION_MAP[effectiveDir].degrees * Math.PI) / 180;
+    if (frame === 0) {
+      pose.spinAxeAngle = effRad + 1.42;
+    } else if (frame === 1) {
+      pose.spinAxeAngle = effRad + 1.75;
+    } else if (frame >= 2 && frame <= 6) {
+      pose.spinAxeAngle = effRad - 0.72;
+    } else {
+      pose.spinAxeAngle = effRad - 0.95;
+    }
+  }
   const effectiveBase = DIRECTION_MAP[effectiveDir].baseSide;
   const effectiveFlip = effectiveDir === 'SW' || effectiveDir === 'NW';
 
@@ -1744,18 +2008,6 @@ export function drawBarbarianDirectional(
     } else if (frame === 4 || frame === 5) {
       drawMeleeSwipeArc(fx, dir, 16 + dx, BASE_CY + dy, frame);
     }
-  }
-
-  // MOVE VFX: trailing red rage aura wisps
-  if (state === 'move') {
-    drawBarbarianMoveFlameWisps(
-      fx,
-      16 + dx,
-      BASE_CY + dy,
-      -dirForwardX,
-      -dirForwardY,
-      frame
-    );
   }
 
   // PASSIVE VFX: Frame 0 roar + angry callout; Frames 1-7 flickering red rage aura + steam puffs
@@ -1789,28 +2041,29 @@ export function drawBarbarianDirectional(
     }
   }
 
-  // SUPER VFX: glow & 360 swipe tightly around character
-  if (state === 'super') {
+  // SUPER VFX: Heavy directional slash smear & grounded dust kickup (no circular rings)
+  if (state === 'super' && pose.spinAxeAngle !== undefined) {
     const cx = 16 + dx;
-    const cy = BASE_CY - 2 + dy;
-    if (frame === 0) {
-      bgAura.ring(cx, cy, 5.5, 4.5, 1.0, b.superGlowOuter, true);
-    } else if (frame === 1) {
-      bgAura.ring(cx, cy, 7.0, 6.0, 1.2, b.superGlowOuter, true);
-    } else if (frame === 2) {
-      bgAura.ring(cx, cy, 9.2, 8.2, 1.4, b.superGlowOuter, true);
-      fx.set(cx - 6, cy - 5, b.superGlowCore);
-      fx.set(cx + 6, cy - 5, b.superGlowCore);
-    } else if (frame === 3) {
-      bgAura.ring(cx, cy, 10.5, 9.5, 1.5, b.superGlowCore, true);
-      fx.ellipse(cx, cy, 5, 4, [251, 146, 60, 70], true);
-    } else if (frame >= 4 && frame <= 6) {
-      bgAura.ring(cx, cy + 1, 11.5, 9.5, 1.7, b.superSwipeTrail, true);
-      fx.ring(cx, cy + 1, 10.5, 8.5, 1.4, b.superSwipeCore, true);
-      fx.set(cx + (frame % 2 === 0 ? 9 : -9), cy - 4, b.superGlowCore);
-      fx.set(cx + (frame % 2 === 0 ? -9 : 9), cy + 5, b.superGlowCore);
-    } else {
-      bgAura.ring(cx, cy + 1, 8.5, 7.0, 1.0, b.superGlowOuter, true);
+    const cy = BASE_CY + 0.5 + dy;
+    if (frame === 1) {
+      const a0 = pose.spinAxeAngle;
+      fx.set(cx + Math.cos(a0) * 11, cy + Math.sin(a0) * 4.2, [226, 232, 240, 175] as ColorRGBA);
+      fx.set(cx + Math.cos(a0 - 0.28) * 10, cy + Math.sin(a0 - 0.28) * 3.8, [148, 163, 184, 140] as ColorRGBA);
+      fx.set(8, GROUND_Y, b.dustMid);
+      fx.set(24, GROUND_Y, b.dustMid);
+    } else if (frame >= 2 && frame <= 6) {
+      const sweepRad = frame === 2 ? 1.45 : frame === 6 ? 1.75 : 2.15;
+      drawHeavyAxeSpinSmear(bgAura, fx, cx, cy, pose.spinAxeAngle, sweepRad, 0.36);
+      if (frame === 2 || frame === 4 || frame === 6) {
+        fx.ellipse(8.5, GROUND_Y - 0.5, 2.0, 1.1, b.dustLit, true);
+        fx.ellipse(23.5, GROUND_Y - 0.5, 2.0, 1.1, b.dustLit, true);
+      }
+    } else if (frame === 7) {
+      drawHeavyAxeSpinSmear(bgAura, fx, cx, cy, pose.spinAxeAngle, 1.05, 0.34);
+      fx.ellipse(7.5, GROUND_Y - 0.8, 2.4, 1.4, b.dustLit, true);
+      fx.ellipse(24.5, GROUND_Y - 0.8, 2.4, 1.4, b.dustLit, true);
+      fx.set(6, GROUND_Y - 2.5, b.dustMid);
+      fx.set(26, GROUND_Y - 2.5, b.dustMid);
     }
   }
 

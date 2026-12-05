@@ -49,6 +49,15 @@ export const DirectionalInspector: React.FC = () => {
     [animState]
   );
 
+  const frameLabels =
+    animState === 'passive' && unit.passiveFrameLabels
+      ? unit.passiveFrameLabels
+      : animState === 'attack' && unit.attackFrameLabels
+      ? unit.attackFrameLabels
+      : animState === 'super' && unit.superFrameLabels
+      ? unit.superFrameLabels
+      : animMeta.frameLabels;
+
   useEffect(() => {
     if (!playing) return;
     const ms = Math.max(55, Math.round(1000 / fps));
@@ -400,7 +409,7 @@ export const DirectionalInspector: React.FC = () => {
                   </span>
                 </div>
                 <span className="font-mono tabular-nums text-emerald-400">
-                  Frame {frame + 1}/{unit.framesPerAnim} · {animMeta.frameLabels[frame]}
+                  Frame {frame + 1}/{unit.framesPerAnim} · {frameLabels[frame]}
                 </span>
               </div>
             </div>
@@ -429,7 +438,7 @@ export const DirectionalInspector: React.FC = () => {
                   >
                     <DirectCanvas source={fc} scale={0.62} />
                     <span className="text-[10px] font-mono tabular-nums text-[#cbd5e1] truncate max-w-full">
-                      {idx + 1}. {animMeta.frameLabels[idx]}
+                      {idx + 1}. {frameLabels[idx]}
                     </span>
                   </button>
                 ))}

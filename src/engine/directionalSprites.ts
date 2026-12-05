@@ -25,8 +25,12 @@ import {
   mirrorCanvasX,
 } from './spriteVfx';
 import { drawBarbarianDirectional } from './barbarianSprites';
+import { drawAssassinDirectional } from './assassinSprites';
+import { drawArcherDirectional } from './archerSprites';
 
 export {
+  drawArcherDirectional,
+  drawAssassinDirectional,
   drawBarbarianDirectional,
   drawBarrierBreakCanvas,
   drawBlueBarrierBubble,
@@ -211,7 +215,7 @@ export interface UnitDef {
   id: string;
   name: string;
   title: string;
-  role: 'Vanguard' | 'Tank' | 'Bruiser' | 'Ranger' | 'Mage';
+  role: 'Vanguard' | 'Tank' | 'Bruiser' | 'Assassin' | 'Ranger' | 'Mage';
   traits: string[];
   cost: number;
   cellW: number;
@@ -225,17 +229,20 @@ export interface UnitDef {
   armor: number;
   attackName: string;
   attackDesc: string;
+  attackFrameLabels?: string[];
   passiveName: string;
   passiveDesc: string;
+  passiveFrameLabels?: string[];
   frontalReductionPct: number;
   superName: string;
   superDesc: string;
+  superFrameLabels?: string[];
   designSpecs: string[];
   drawFn: (dir: Direction8, state: AnimState, frame: number) => HTMLCanvasElement;
 }
 
 // -------------------------------------------------------------
-// KNIGHT PALETTE (Refined 100x100 steel & crimson tones)
+// KNIGHT PALETTE (Refined 100x100 steel & royal blue tones)
 // -------------------------------------------------------------
 const KNIGHT_PAL = {
   outline: hex('#161922'),
@@ -248,19 +255,19 @@ const KNIGHT_PAL = {
   visorSeam: hex('#2a3345'),
   visorEye: hex('#93c5fd'),
   visorEyeHi: hex('#f8fafc'),
-  plumeHi: hex('#f26b6b'),
-  plumeLit: hex('#de2c3b'),
-  plumeMid: hex('#ad1c2a'),
-  plumeDark: hex('#6e0f18'),
+  plumeHi: hex('#60a5fa'),
+  plumeLit: hex('#2563eb'),
+  plumeMid: hex('#1d4ed8'),
+  plumeDark: hex('#172c6b'),
   armorHi: hex('#b5bfd1'),
   armorMid: hex('#768096'),
   armorDark: hex('#4b5366'),
-  flowerRed: hex('#e63946'),
-  flowerHi: hex('#ff7582'),
+  flowerBlue: hex('#2563eb'),
+  flowerHi: hex('#60a5fa'),
   flowerCore: hex('#ffd166'),
-  capeLit: hex('#de2c3b'),
-  capeMid: hex('#ad1c2a'),
-  capeDark: hex('#6e0f18'),
+  capeLit: hex('#2563eb'),
+  capeMid: hex('#1d4ed8'),
+  capeDark: hex('#172c6b'),
   beltLit: hex('#995c37'),
   beltDark: hex('#693b20'),
   buckle: hex('#e4ebf5'),
@@ -290,7 +297,7 @@ function drawKnightShield(
   fg: ScaledPixelGrid,
   cx: number,
   cy: number,
-  facing: 'front' | 'side' | 'back'
+  facing: 'front' | 'side' | 'sideRight' | 'back'
 ) {
   const k = KNIGHT_PAL;
   if (facing === 'side') {
@@ -304,6 +311,19 @@ function drawKnightShield(
     fg.set(cx - 1, cy - 1, k.shieldRim);
     fg.set(cx - 1, cy, k.shieldWhite);
     fg.set(cx - 1, cy + 1, k.shieldRimDark);
+    return;
+  }
+  if (facing === 'sideRight') {
+    fg.set(cx - 1, cy - 2, k.grip);
+    fg.set(cx - 1, cy + 2, k.grip);
+    fg.set(cx, cy - 2, k.shieldRim);
+    fg.set(cx, cy - 1, k.bucklerTanLit);
+    fg.set(cx, cy, k.bucklerTanLit);
+    fg.set(cx, cy + 1, k.bucklerTan);
+    fg.set(cx, cy + 2, k.shieldRimDark);
+    fg.set(cx + 1, cy - 1, k.shieldRim);
+    fg.set(cx + 1, cy, k.shieldWhite);
+    fg.set(cx + 1, cy + 1, k.shieldRimDark);
     return;
   }
 
@@ -389,7 +409,46 @@ interface PoseOpts {
   armsUp?: boolean;
   squash?: boolean;
   stretch?: boolean;
+  deepBreath?: boolean;
+  bellow?: boolean;
   faceMood?: 'normal' | 'surprised' | 'scared';
+}
+
+function drawGroundShockwaveRing(
+  bg: ScaledPixelGrid,
+  fgFx: ScaledPixelGrid,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  thickness: number,
+  col: ColorRGBA
+) {
+  const sc = bg.scale;
+  const gx = cx * sc;
+  const gy = cy * sc;
+  const grx = rx * sc;
+  const gry = ry * sc;
+  const gt = thickness * sc;
+  const x0 = Math.floor(gx - grx - 2);
+  const x1 = Math.ceil(gx + grx + 2);
+  const y0 = Math.floor(gy - gry - 2);
+  const y1 = Math.ceil(gy + gry + 2);
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const outer = ((x - gx) / grx) ** 2 + ((y - gy) / gry) ** 2;
+      const inner =
+        ((x - gx) / Math.max(0.5, grx - gt)) ** 2 +
+        ((y - gy) / Math.max(0.5, gry - gt)) ** 2;
+      if (outer <= 1.0 && inner >= 1.0) {
+        if (y <= gy) {
+          bg.grid.blend(x, y, col);
+        } else {
+          fgFx.grid.blend(x, y, col);
+        }
+      }
+    }
+  }
 }
 
 export function drawKnightDirectional(
@@ -537,12 +596,48 @@ export function drawKnightDirectional(
       pose.capeShift = 1;
     }
   } else if (state === 'passive') {
-    const dxMap = [0.6, 1.3, 2, 2.2, 2, 1.5, 1, 0.5];
-    const dyMap = [0, -0.5, -1, -1, -1, -0.5, 0, 0];
-    pose.shieldDx = dxMap[frame];
-    pose.shieldDy = dyMap[frame];
-    offY = frame >= 2 && frame <= 4 ? -0.8 : 0;
-    pose.capeShift = frame >= 2 && frame <= 5 ? 1 : 0;
+    // Provocation:
+    // Frames 1-4 (0..3): braced guard + small sparks bouncing off shield
+    // Frame 5 (4): deep breath
+    // Frames 6-7 (5..6): bellow + shockwave ring on the ground around feet
+    // Frame 8 (7): back to guard
+    if (frame <= 3) {
+      pose.squash = true;
+      offY = frame === 1 || frame === 2 ? 0.6 : 0.4;
+      pose.shieldDx = frame === 0 ? 1.8 : frame === 1 ? 1.5 : frame === 2 ? 2.0 : 1.7;
+      pose.shieldDy = frame === 0 ? -0.5 : frame === 1 ? -0.3 : frame === 2 ? -0.7 : -0.5;
+      pose.swordWindup = 0.2;
+      pose.capeShift = frame >= 2 ? 1 : 0;
+    } else if (frame === 4) {
+      offY = -1.2;
+      pose.stretch = true;
+      pose.deepBreath = true;
+      pose.shieldDx = 0.4;
+      pose.shieldDy = 0.4;
+      pose.swordWindup = 0.6;
+    } else if (frame === 5) {
+      offY = 0.4;
+      pose.bellow = true;
+      pose.shieldDx = 1.1;
+      pose.shieldDy = -1.2;
+      pose.swordWindup = 1.6;
+      pose.capeShift = 2;
+    } else if (frame === 6) {
+      offY = 0.8;
+      pose.squash = true;
+      pose.bellow = true;
+      pose.shieldDx = 1.4;
+      pose.shieldDy = -1.4;
+      pose.swordWindup = 2.0;
+      pose.capeShift = 2;
+      shadowRx = 6.8;
+    } else {
+      offY = 0.2;
+      pose.shieldDx = 1.0;
+      pose.shieldDy = -0.2;
+      pose.swordWindup = 0.2;
+      pose.capeShift = 0;
+    }
   } else if (state === 'super') {
     if (frame === 0) {
       offY = 0.5;
@@ -780,26 +875,132 @@ export function drawKnightDirectional(
     }
   }
 
-  // PASSIVE VFX (heater shield aura; sparks only on frames 4-5)
+  // PASSIVE VFX (Provocation: sparks off shield in frames 1-4, deep breath in 5, bellow & ground shockwave ring in 6-7)
   const bgAura = new ScaledPixelGrid(W, H);
-  const passiveAuraActive = state === 'passive' && frame >= 1;
-  const passiveSparkPhase: 0 | 1 | 2 = frame === 4 ? 1 : frame === 5 ? 2 : 0;
-  const passiveHitFlash = frame === 4;
-  const auraBehind = isShieldAuraBehind(dir);
-  const preMirroredAura =
-    passiveAuraActive && flipLookX
-      ? drawShieldAuraSprite(dir, frame, passiveHitFlash, passiveSparkPhase)
-      : null;
-  if (passiveAuraActive && !flipLookX) {
-    drawHeaterShieldAuraShape(
-      auraBehind ? bgAura : fx,
-      base,
-      16 + dx,
-      BASE_CY - 2 + dy,
-      frame,
-      passiveHitFlash,
-      passiveSparkPhase
-    );
+  if (state === 'passive') {
+    const kcx = 16 + dx;
+    const kcy = BASE_CY + dy;
+    const fSign = flipLookX ? -1 : 1;
+    const sDx = pose.shieldDx ?? 0;
+    const sDy = pose.shieldDy ?? 0;
+    const sqOff = pose.squash ? 1 : 0;
+
+    if (frame <= 3) {
+      let shX = kcx + 5 + sDx * 0.4;
+      let shY = kcy + sDy + sqOff;
+      let impX = shX + 1.2;
+      let ox = 1;
+      if (base === 'SE') {
+        shX = kcx + 4 + sDx * fSign;
+        impX = shX + 1.1;
+      } else if (base === 'E') {
+        shX = kcx + 4 + sDx;
+        impX = shX + 1.1;
+      } else if (base === 'W') {
+        shX = kcx - 3 - sDx;
+        impX = shX - 1.1;
+        ox = -1;
+      } else if (base === 'NE') {
+        shX = kcx - 5 + sDx * 0.4 * fSign;
+        shY = kcy + sDy;
+        impX = shX - 1.1;
+        ox = -1;
+      } else if (base === 'N') {
+        shX = kcx - 5;
+        shY = kcy + sDy;
+        impX = shX - 1.1;
+        ox = -1;
+      }
+
+      const putSpark = (vx: number, vy: number, size: 1 | 2, col: ColorRGBA) => {
+        fx.grid.rect(Math.round(vx * fx.scale), Math.round(vy * fx.scale), size, size, col);
+      };
+      const sparkWhite: ColorRGBA = [255, 255, 255, 245];
+      const sparkPale: ColorRGBA = [255, 248, 190, 230];
+
+      if (frame === 0) {
+        putSpark(impX, shY - 1.2, 2, sparkWhite);
+        putSpark(impX + ox * 1.1, shY - 2.0, 2, k.surpriseGold);
+        putSpark(impX + ox * 2.0, shY - 2.6, 1, k.glowCore);
+        putSpark(impX + ox * 1.4, shY - 0.3, 2, k.surpriseGold);
+      } else if (frame === 1) {
+        putSpark(impX + ox * 0.2, shY + 0.1, 2, sparkWhite);
+        putSpark(impX + ox * 1.4, shY - 1.2, 2, k.surpriseGold);
+        putSpark(impX + ox * 2.4, shY - 1.8, 1, sparkPale);
+        putSpark(impX + ox * 1.6, shY + 1.3, 2, k.surpriseGold);
+        putSpark(impX + ox * 2.6, shY + 2.0, 1, k.glowCore);
+      } else if (frame === 2) {
+        putSpark(impX, shY + 1.1, 2, sparkWhite);
+        putSpark(impX + ox * 1.3, shY + 2.0, 2, k.surpriseGold);
+        putSpark(impX + ox * 2.3, shY + 2.5, 1, k.glowCore);
+        putSpark(impX + ox * 1.8, shY - 1.6, 2, k.surpriseGold);
+        putSpark(impX + ox * 2.8, shY - 2.3, 1, sparkPale);
+      } else {
+        putSpark(impX + ox * 0.1, shY - 0.7, 2, sparkWhite);
+        putSpark(impX + ox * 1.6, shY - 1.9, 2, k.surpriseGold);
+        putSpark(impX + ox * 2.7, shY - 1.1, 1, k.glowCore);
+        putSpark(impX + ox * 1.5, shY + 1.0, 2, k.surpriseGold);
+        putSpark(impX + ox * 2.5, shY + 1.8, 1, sparkPale);
+      }
+    } else if (frame === 4) {
+      const hy = kcy - 7;
+      const breathMist: ColorRGBA = [214, 244, 255, 175];
+      const breathCore: ColorRGBA = [255, 255, 255, 140];
+      if (base === 'S') {
+        fx.grid.rect(Math.round((kcx - 4.4) * fx.scale), Math.round(hy * fx.scale), 2, 2, breathMist);
+        fx.grid.rect(Math.round((kcx - 3.2) * fx.scale), Math.round((hy + 0.4) * fx.scale), 2, 1, breathCore);
+        fx.grid.rect(Math.round((kcx + 4.0) * fx.scale), Math.round(hy * fx.scale), 2, 2, breathMist);
+        fx.grid.rect(Math.round((kcx + 2.8) * fx.scale), Math.round((hy + 0.4) * fx.scale), 2, 1, breathCore);
+      } else if (base === 'E' || (base === 'SE' && !flipLookX)) {
+        fx.grid.rect(Math.round((kcx + 4.8) * fx.scale), Math.round((hy - 0.8) * fx.scale), 2, 2, breathMist);
+        fx.grid.rect(Math.round((kcx + 5.6) * fx.scale), Math.round(hy * fx.scale), 2, 1, breathCore);
+        fx.grid.rect(Math.round((kcx + 4.4) * fx.scale), Math.round((hy + 1.0) * fx.scale), 2, 2, breathMist);
+      } else if (base === 'W' || flipLookX) {
+        fx.grid.rect(Math.round((kcx - 5.2) * fx.scale), Math.round((hy - 0.8) * fx.scale), 2, 2, breathMist);
+        fx.grid.rect(Math.round((kcx - 6.0) * fx.scale), Math.round(hy * fx.scale), 2, 1, breathCore);
+        fx.grid.rect(Math.round((kcx - 4.8) * fx.scale), Math.round((hy + 1.0) * fx.scale), 2, 2, breathMist);
+      } else {
+        fx.grid.rect(Math.round((kcx - 4.2) * fx.scale), Math.round((hy - 0.6) * fx.scale), 2, 2, breathMist);
+        fx.grid.rect(Math.round((kcx + 3.8) * fx.scale), Math.round((hy - 0.6) * fx.scale), 2, 2, breathMist);
+      }
+    } else if (frame === 5 || frame === 6) {
+      const ringCy = GROUND_Y - 0.5;
+      if (frame === 5) {
+        drawGroundShockwaveRing(bgAura, fx, kcx, ringCy, 9.6, 3.4, 1.5, k.glowOuter);
+        drawGroundShockwaveRing(bgAura, fx, kcx, ringCy, 8.6, 3.0, 1.0, k.glowCore);
+        fx.set(kcx - 7.8, ringCy - 0.3, k.glowCore);
+        fx.set(kcx + 7.8, ringCy - 0.3, k.glowCore);
+      } else {
+        drawGroundShockwaveRing(bgAura, fx, kcx, ringCy, 13.8, 4.9, 1.4, k.glowOuter);
+        drawGroundShockwaveRing(bgAura, fx, kcx, ringCy, 13.0, 4.6, 1.1, k.glowCore);
+        drawGroundShockwaveRing(bgAura, fx, kcx, ringCy, 9.6, 3.3, 0.7, [56, 189, 248, 95]);
+        fx.set(kcx - 12.2, ringCy - 0.5, k.glowCore);
+        fx.set(kcx + 12.2, ringCy - 0.5, k.glowCore);
+      }
+
+      // Bellow cry shout waves radiating from helmet
+      const hy = kcy - 7 + (frame === 6 ? 1 : 0);
+      const spread = frame === 5 ? 0 : 1.6;
+      const cryCol = frame === 5 ? k.surpriseGold : k.glowCore;
+      const cryEdge = frame === 5 ? k.glowCore : k.glowOuter;
+      if (base === 'S') {
+        fx.line(kcx - 5 - spread, hy - 1, kcx - 6.5 - spread, hy - 2, cryCol);
+        fx.line(kcx - 5 - spread, hy + 1, kcx - 6.5 - spread, hy + 2, cryEdge);
+        fx.line(kcx + 5 + spread, hy - 1, kcx + 6.5 + spread, hy - 2, cryCol);
+        fx.line(kcx + 5 + spread, hy + 1, kcx + 6.5 + spread, hy + 2, cryEdge);
+      } else if (base === 'E' || (base === 'SE' && !flipLookX)) {
+        fx.line(kcx + 5 + spread, hy - 1, kcx + 7 + spread, hy - 2.5, cryCol);
+        fx.line(kcx + 5.5 + spread, hy + 0.5, kcx + 7.5 + spread, hy + 0.5, cryCol);
+        fx.line(kcx + 5 + spread, hy + 1.5, kcx + 7 + spread, hy + 3, cryEdge);
+      } else if (base === 'W' || flipLookX) {
+        fx.line(kcx - 5 - spread, hy - 1, kcx - 7 - spread, hy - 2.5, cryCol);
+        fx.line(kcx - 5.5 - spread, hy + 0.5, kcx - 7.5 - spread, hy + 0.5, cryCol);
+        fx.line(kcx - 5 - spread, hy + 1.5, kcx - 7 - spread, hy + 3, cryEdge);
+      } else {
+        fx.line(kcx - 4.5 - spread, hy - 2, kcx - 6 - spread, hy - 3.5, cryCol);
+        fx.line(kcx + 4.5 + spread, hy - 2, kcx + 6 + spread, hy - 3.5, cryCol);
+      }
+    }
   }
 
   // SUPER VFX (8-frame barrier slam)
@@ -852,13 +1053,8 @@ export function drawKnightDirectional(
   const out = shadowGrid.toCanvas();
   const ctx = out.getContext('2d');
   if (ctx) {
-    if (passiveAuraActive && auraBehind) {
-      ctx.drawImage(preMirroredAura ?? bgAura.toCanvas(), 0, 0);
-    }
+    ctx.drawImage(bgAura.toCanvas(), 0, 0);
     ctx.drawImage(fg.toCanvas(), 0, 0);
-    if (preMirroredAura && !auraBehind) {
-      ctx.drawImage(preMirroredAura, 0, 0);
-    }
     ctx.drawImage(fx.toCanvas(), 0, 0);
   }
   return out;
@@ -902,17 +1098,22 @@ function drawStandingKnight(
     fg.rect(bx + 4, cy - 1, 2, capeLen, k.capeDark);
     fg.set(bx - 5 + sw, cy + capeLen - 1, k.capeDark);
   } else if (base === 'SE') {
-    const cX = flipLookX ? bx + 3 + capeShift : bx - 5 - capeShift;
-    fg.rect(cX, cy - 1, 3, capeLen + 1, k.capeMid);
-    fg.rect(cX + (flipLookX ? 0 : 1), cy, 2, capeLen - 1, k.capeLit);
+    const w = 3 + capeShift;
+    const cX = flipLookX ? bx + 2 : bx - 5 - capeShift;
+    fg.rect(cX, cy - 1, w, capeLen + 1, k.capeMid);
+    fg.rect(cX + (flipLookX ? 0 : 1), cy, Math.max(2, w - 1), capeLen - 1, k.capeLit);
   } else if (base === 'E') {
-    fg.rect(bx - 6 - capeShift, cy - 1, 3, capeLen, k.capeMid);
-    fg.rect(bx - 5 - capeShift, cy, 2, capeLen - 2, k.capeLit);
-    fg.set(bx - 6 - capeShift, cy + capeLen - 1, k.capeDark);
+    const outerX = bx - 5 - capeShift;
+    const w = 4 + capeShift;
+    fg.rect(outerX, cy - 1.5, w, capeLen + 0.5, k.capeMid);
+    fg.rect(outerX + 1, cy - 0.5, Math.max(2, w - 1), capeLen - 1.5, k.capeLit);
+    fg.set(outerX, cy + capeLen - 1, k.capeDark);
   } else if (base === 'W') {
-    fg.rect(bx + 3 + capeShift, cy - 1, 3, capeLen, k.capeMid);
-    fg.rect(bx + 3 + capeShift, cy, 2, capeLen - 2, k.capeLit);
-    fg.set(bx + 5 + capeShift, cy + capeLen - 1, k.capeDark);
+    const innerX = bx + 1;
+    const w = 4 + capeShift;
+    fg.rect(innerX, cy - 1.5, w, capeLen + 0.5, k.capeMid);
+    fg.rect(innerX, cy - 0.5, Math.max(2, w - 1), capeLen - 1.5, k.capeLit);
+    fg.set(innerX + w - 1, cy + capeLen - 1, k.capeDark);
   }
 
   // 2. GREAVES & BOOTS
@@ -961,7 +1162,16 @@ function drawStandingKnight(
       ? getKnightAttackSwordPose(base, flipLookX, bx, cy, opts.attackFrame)
       : null;
 
-  // 3. SWORD BEHIND (always behind in N/NE/NW and in W because weapon is in the right hand)
+  // 3. FAR-SIDE PROPS (SWORD BEHIND in N/NE/NW/W; BUCKLER SHIELD BEHIND TORSO & SWORD in E)
+  if (base === 'E') {
+    if (opts.armsUp) {
+      drawKnightShield(fg, bx + 4, cy - 3, 'sideRight');
+    } else if (!grab && opts.dangling) {
+      drawKnightShield(fg, bx + 4 + sw, cy + 1, 'sideRight');
+    } else if (!grab) {
+      drawKnightShield(fg, cx + 4 + shieldDx, cy + shieldDy + squashOffset, 'sideRight');
+    }
+  }
   if (attackPose && attackPose.behind) {
     const shX =
       base === 'W' ? bx - 1 : base === 'N' || base === 'NE' ? bx + 4 : bx - 4;
@@ -998,22 +1208,24 @@ function drawStandingKnight(
 
   // 4. ARMOR TORSO & PAULDRONS
   const isSideProfile = base === 'E' || base === 'W';
-  const torsoW = (isSideProfile ? 3.2 : 4.2) + (opts.squash ? 1.0 : 0);
+  const torsoW =
+    (isSideProfile ? 3.2 : 4.2) + (opts.squash ? 1.0 : 0) + (opts.deepBreath ? 0.5 : 0);
   const torsoH = opts.squash ? 2.4 : opts.stretch ? 3.6 : 3.0;
   fg.ellipse(bx, cy + squashOffset * 0.5, torsoW, torsoH, k.armorMid);
   fg.ellipse(bx, cy - 0.5 + squashOffset * 0.5, torsoW - 1.1, torsoH - 0.9, k.armorHi);
+  const breathPauldronLift = opts.deepBreath ? -0.5 : 0;
   if (!isSideProfile) {
     const pSpread = opts.squash ? 5 : 4;
-    const leftY = grab ? -2 : -1;
-    const rightY = grab ? 0 : -1;
+    const leftY = (grab ? -2 : -1) + breathPauldronLift;
+    const rightY = (grab ? 0 : -1) + breathPauldronLift;
     fg.ellipse(bx - pSpread, cy + (leftOnViewerLeft ? leftY : rightY) + squashOffset, 1.7, 1.4, k.armorHi);
     fg.ellipse(bx + pSpread, cy + (leftOnViewerLeft ? rightY : leftY) + squashOffset, 1.7, 1.4, k.armorMid);
     // Native 100x100 pauldron trim rivets
     g.set(fg.sx(bx - pSpread), fg.sy(cy + (leftOnViewerLeft ? leftY : rightY) + squashOffset) - 1, k.hiltGold);
     g.set(fg.sx(bx + pSpread), fg.sy(cy + (leftOnViewerLeft ? rightY : leftY) + squashOffset) - 1, k.hiltGold);
   } else {
-    fg.ellipse(bx, cy + (grab ? -2 : -1) + squashOffset, 2.0, 1.5, k.armorHi);
-    g.set(fg.sx(bx), fg.sy(cy + (grab ? -2 : -1) + squashOffset) - 1, k.hiltGold);
+    fg.ellipse(bx, cy + (grab ? -2 : -1) + breathPauldronLift + squashOffset, 2.0, 1.5, k.armorHi);
+    g.set(fg.sx(bx), fg.sy(cy + (grab ? -2 : -1) + breathPauldronLift + squashOffset) - 1, k.hiltGold);
   }
 
   // 5. BROWN BELT WITH SILVER BUCKLE
@@ -1029,17 +1241,17 @@ function drawStandingKnight(
     g.rect(fg.sx(buckleX) + 1, fg.sy(beltY) + 1, 2, 2, k.armorDark);
   }
 
-  // 6. RED FLOWER BADGE ON CHEST (Refined 5-petal crest in 100x100)
+  // 6. BLUE FLOWER BADGE ON CHEST (Refined 5-petal crest in 100x100)
   if (base === 'S' || base === 'SE' || base === 'E' || base === 'W') {
     const fx = base === 'S' ? bx : base === 'SE' ? bx + fSign : base === 'W' ? bx - 1 : bx + 1;
     const fy = cy - 1 + squashOffset;
     const px = fg.sx(fx);
     const py = fg.sy(fy);
     g.ellipse(px, py - 2, 1.4, 1.4, k.flowerHi);
-    g.ellipse(px - 2, py, 1.4, 1.4, k.flowerRed);
-    g.ellipse(px + 2, py, 1.4, 1.4, k.flowerRed);
-    g.ellipse(px - 1, py + 2, 1.3, 1.3, k.flowerRed);
-    g.ellipse(px + 1, py + 2, 1.3, 1.3, k.flowerRed);
+    g.ellipse(px - 2, py, 1.4, 1.4, k.flowerBlue);
+    g.ellipse(px + 2, py, 1.4, 1.4, k.flowerBlue);
+    g.ellipse(px - 1, py + 2, 1.3, 1.3, k.flowerBlue);
+    g.ellipse(px + 1, py + 2, 1.3, 1.3, k.flowerBlue);
     g.ellipse(px, py, 1.3, 1.3, k.flowerCore);
   }
 
@@ -1051,7 +1263,9 @@ function drawStandingKnight(
 
   // 8. REFINED 100x100 ARMET HELMET + VISOR SLIT & EYES + PLUME
   const hy = cy - 6 + stretchOffset + squashOffset + headDrop;
-  const hTilt = opts.faceMood === 'surprised' ? -1 : drooping ? 1 : 0;
+  const hTilt = opts.faceMood === 'surprised' || opts.bellow ? -1 : drooping ? 1 : 0;
+  const showEyes = opts.bellow || opts.faceMood === 'surprised' || opts.faceMood === 'scared';
+  const eyeCol = opts.bellow ? k.surpriseGold : k.visorEyeHi;
 
   fg.ellipse(bx, hy - 3 + hTilt, 4.6, 2.8, k.helmetMid);
   fg.ellipse(bx, hy - 3.5 + hTilt, 3.6, 2.0, k.helmetLit);
@@ -1083,9 +1297,9 @@ function drawStandingKnight(
     g.line(hpx - 10, hpy - 1, hpx + 10, hpy - 1, k.visorSeam);
     g.rect(hpx - 2, hpy + 2, 5, 7, k.visorSlit);
     g.line(hpx - 2, hpy + 2, hpx - 2, hpy + 8, k.visorSeam);
-    if (opts.faceMood === 'surprised' || opts.faceMood === 'scared') {
-      g.rect(hpx - 7, hpy, 2, 2, k.visorEyeHi);
-      g.rect(hpx + 6, hpy, 2, 2, k.visorEyeHi);
+    if (showEyes) {
+      g.rect(hpx - 7, hpy, 2, 2, eyeCol);
+      g.rect(hpx + 6, hpy, 2, 2, eyeCol);
     }
   } else if (base === 'SE') {
     fg.rect(bx - 4, hy - 1 + hTilt, 9, 2, k.helmetMid);
@@ -1115,9 +1329,9 @@ function drawStandingKnight(
     fxLine(-5, -1, 11, -1, k.visorSeam);
     fxRect(3, 2, 5, 7, k.visorSlit);
     fxLine(3, 2, 3, 8, k.visorSeam);
-    if (opts.faceMood === 'surprised' || opts.faceMood === 'scared') {
-      fxRect(-2, 0, 2, 2, k.visorEyeHi);
-      fxRect(8, 0, 2, 2, k.visorEyeHi);
+    if (showEyes) {
+      fxRect(-2, 0, 2, 2, eyeCol);
+      fxRect(8, 0, 2, 2, eyeCol);
     }
   } else if (base === 'E') {
     fg.rect(bx - 4, hy - 1 + hTilt, 8, 2, k.helmetMid);
@@ -1132,8 +1346,8 @@ function drawStandingKnight(
     g.rect(hpx + 2, hpy - 1, 11, 3, k.visorSlit); // horizontal eye slit
     g.line(hpx + 2, hpy - 1, hpx + 12, hpy - 1, k.visorSeam);
     g.rect(hpx + 10, hpy + 2, 3, 7, k.visorSlit); // vertical front slit
-    if (opts.faceMood === 'surprised' || opts.faceMood === 'scared') {
-      g.rect(hpx + 8, hpy, 2, 2, k.visorEyeHi);
+    if (showEyes) {
+      g.rect(hpx + 8, hpy, 2, 2, eyeCol);
     }
   } else if (base === 'W') {
     fg.rect(bx - 4, hy - 1 + hTilt, 8, 2, k.helmetMid);
@@ -1148,8 +1362,8 @@ function drawStandingKnight(
     g.rect(hpx - 13, hpy - 1, 11, 3, k.visorSlit); // horizontal eye slit
     g.line(hpx - 12, hpy - 1, hpx - 2, hpy - 1, k.visorSeam);
     g.rect(hpx - 13, hpy + 2, 3, 7, k.visorSlit); // vertical front slit
-    if (opts.faceMood === 'surprised' || opts.faceMood === 'scared') {
-      g.rect(hpx - 10, hpy, 2, 2, k.visorEyeHi);
+    if (showEyes) {
+      g.rect(hpx - 10, hpy, 2, 2, eyeCol);
     }
   } else {
     fg.rect(bx - 4, hy - 1 + hTilt, 9, 2, k.helmetDark);
@@ -1157,7 +1371,7 @@ function drawStandingKnight(
     fg.line(bx - 4, hy + hTilt, bx + 4, hy + hTilt, k.visorSeam);
   }
 
-  // Red feathered plume crest
+  // Blue feathered plume crest
   if (base === 'S') {
     fg.rect(bx - 1, hy - 6 + hTilt, 3, 2, k.plumeLit);
     fg.line(bx - 1, hy - 7 + hTilt, bx + 1, hy - 7 + hTilt, k.plumeHi);
@@ -1224,7 +1438,6 @@ function drawStandingKnight(
     if (base === 'N' || base === 'NE') {
       drawKnightShield(fg, bx - 5, cy - 3, 'side');
     } else if (base === 'E') {
-      drawKnightShield(fg, bx - 4, cy - 3, 'side');
       drawKnightSword(fg, bx + 2, cy - 2, 0.45, -1, 7);
     } else if (base === 'W') {
       drawKnightShield(fg, bx - 3, cy - 3, 'side');
@@ -1242,7 +1455,7 @@ function drawStandingKnight(
       drawKnightSword(fg, bx - 4 + legSwing, cy + 2, -0.25, 1, 6);
       drawKnightShield(fg, bx - 2 + legSwing, cy + 3, 'front');
     } else if (base === 'E') {
-      drawKnightShield(fg, bx + 4 + legSwing, cy + 3, 'side');
+      drawKnightShield(fg, bx + 4 + legSwing, cy + 3, 'sideRight');
       fg.line(bx + 1, cy, bx + 1 + legSwing, cy + 2, k.armorHi);
       drawKnightSword(fg, bx + 1 + legSwing, cy + 2, 0.25, 1, 6);
     } else if (base === 'W') {
@@ -1262,7 +1475,6 @@ function drawStandingKnight(
       drawKnightSword(fg, bx - 4, cy + 1, -0.32, -1, 10);
       drawKnightShield(fg, bx + 4 + sw, cy + 1, 'front');
     } else if (base === 'E') {
-      drawKnightShield(fg, bx - 4 + sw, cy + 1, 'side');
       fg.line(bx + 1, cy, bx + 2, cy + 1, k.armorMid);
       drawKnightSword(fg, bx + 2, cy + 1, 0.52, -1, 10);
     } else if (base === 'W') {
@@ -1275,8 +1487,6 @@ function drawStandingKnight(
       drawKnightShield(fg, cx + 5 + shieldDx * 0.4, cy + shieldDy + squashOffset, 'front');
     } else if (base === 'SE') {
       drawKnightShield(fg, cx + 4 + shieldDx * fSign, cy + shieldDy + squashOffset, 'front');
-    } else if (base === 'E') {
-      drawKnightShield(fg, cx - 4 + shieldDx, cy + shieldDy + squashOffset, 'side');
     } else if (base === 'W') {
       // Left-hand buckler shield sits on the near side facing West (-X)
       drawKnightShield(fg, cx - 3 - shieldDx, cy + shieldDy + squashOffset, 'side');
@@ -1533,18 +1743,28 @@ export const BATTLER_UNITS: UnitDef[] = [
     attackName: 'Shield Bash & Slash',
     attackDesc:
       'Buckler bash with his steel-rimmed round buckler followed by a crescent-arc sword slash.',
-    passiveName: 'Aegis Ward',
+    passiveName: 'Provocation',
     passiveDesc:
-      'Projects a permanent frontal shield aura from his buckler that reduces incoming frontal damage by 35% and bounces sparks off when struck by ranged attacks.',
-    frontalReductionPct: 35,
+      'Braces into guard as small sparks bounce off his buckler (frames 1–4), draws a deep breath (frame 5), and lets out a bellow with a ground shockwave ring (frames 6–7) before snapping back to guard (frame 8). Taunts nearby foes in the arena.',
+    passiveFrameLabels: [
+      'Braced Guard',
+      'Shield Sparks',
+      'Shield Sparks',
+      'Shield Sparks',
+      'Deep Breath',
+      'Bellow Surge',
+      'Shockwave Ring',
+      'Back to Guard',
+    ],
+    frontalReductionPct: 0,
     superName: 'Aegis Slam',
     superDesc:
       'Slams his buckler into the ground, forming a blue barrier bubble around him that absorbs 260 damage and shatters when destroyed.',
     designSpecs: [
       '100×100 rounded steel helmet with T-shaped visor slit & cheek plates',
-      'Feathered red plume crest & brass pauldron rivets',
-      'Grey plate armor with 5-petal crimson chest rose badge',
-      'Red cape & beveled brown belt with silver frame buckle',
+      'Feathered royal blue plume crest & brass pauldron rivets',
+      'Grey plate armor with 5-petal royal blue chest flower badge',
+      'Royal blue cape & beveled brown belt with silver frame buckle',
       'Fuller-grooved steel sword & riveted round buckler',
     ],
     drawFn: drawKnightDirectional,
@@ -1570,11 +1790,11 @@ export const BATTLER_UNITS: UnitDef[] = [
       'Crushing two-handed greataxe cleave with smooth anticipation wind-up, impact, and follow-through.',
     passiveName: 'Wolfblood Rage',
     passiveDesc:
-      'Roars first on activation with an angry callout, then erupts into flickering red rage flames that leave fiery wisps behind as he moves.',
+      'Roars first on activation with an angry callout, then surrounds himself with small curling red rage wisps and rising embers that trail behind as he moves.',
     frontalReductionPct: 0,
     superName: 'Whirlwind Spin',
     superDesc:
-      'Rotates 360° with a glowing charge-up and sweeps his big grey axe in a circular melee arc around him.',
+      'Coils low and whips through a heavy 360° spin while gripping a blazing white silhouette of his axe rod, leaving heavy crescent slash trails and dust puffs behind.',
     designSpecs: [
       '100×100 pointed wolf-head helmet with lupine snout, ears & sculpted ivory fangs',
       'Smoothed facial features with clean eyes, diagonal red scar & snarling/roaring mouth',
@@ -1583,6 +1803,136 @@ export const BATTLER_UNITS: UnitDef[] = [
       'Fur-cuffed brown boots & bevel-edged big grey greataxe',
     ],
     drawFn: drawBarbarianDirectional,
+  },
+  {
+    id: 'assassin',
+    name: 'Shadow Assassin',
+    title: 'Crimson-Masked Hood · Dual Dagger Rogue',
+    role: 'Assassin',
+    traits: ['Shadow', 'Rogue'],
+    cost: 3,
+    cellW: SPRITE_SIZE,
+    cellH: SPRITE_SIZE,
+    framesPerAnim: 8,
+    maxHp: 640,
+    maxMana: 45,
+    attackDmg: 74,
+    attackSpeed: 1.25,
+    attackRange: 1,
+    armor: 22,
+    attackName: 'Double Dagger Slash',
+    attackDesc:
+      'Quick twin-blade cross slash from a low crouched stance using two short red-glinting silver daggers.',
+    attackFrameLabels: [
+      'Coil Daggers',
+      'Right Slash',
+      'Slash Follow',
+      'Cross Swap',
+      'Left Slash',
+      'Cross Follow',
+      'Snap Return',
+      'Crouch Ready',
+    ],
+    passiveName: 'Vanish',
+    passiveDesc:
+      'Assumes a low slouched stealth stance while turning semi-transparent invisible with dark blue smoke wisps at the feet and a blue glint on both dagger edges in frames 2 & 6.',
+    passiveFrameLabels: [
+      'Slouch Fade',
+      'Blue Edge Glint',
+      'Invisible',
+      'Slouched Stealth',
+      'Slouched Stealth',
+      'Blue Edge Glint',
+      'Invisible',
+      'Hold Stealth',
+    ],
+    frontalReductionPct: 0,
+    superName: 'Shadow Slash',
+    superDesc:
+      'Dives head-first into the ground shadow amid curling ghost shadowy wisps over frames 1–4, jumps out of the ground in frame 5, and unleashes a rotating twin-dagger slash in frames 6–7.',
+    superFrameLabels: [
+      'Dive Coil',
+      'Ground Dive',
+      'Submerge',
+      'Ghost Wisps',
+      'Shadow Leap Out',
+      'Rotating Slash',
+      'Spin Follow',
+      'Crouch Settle',
+    ],
+    designSpecs: [
+      'Near-black charcoal-navy (#232842) compact hood',
+      'Layered spiky silver-white hair locks & keen eyes above an outlined red mask',
+      'Flowy red fabric scarf wrapped into the cowl and drifting to one side',
+      'Charcoal-navy tunic & slim trousers, thin red belt with brown buckle, and slim dark navy boots',
+      'Two short silver daggers with a red edge glint (blue glint in Vanish frames 2 & 6)',
+    ],
+    drawFn: drawAssassinDirectional,
+  },
+  {
+    id: 'archer',
+    name: 'Elven Archer',
+    title: 'Leaf-Crowned Elf · Sustained Line DPS',
+    role: 'Ranger',
+    traits: ['Sylvan', 'Marksman'],
+    cost: 3,
+    cellW: SPRITE_SIZE,
+    cellH: SPRITE_SIZE,
+    framesPerAnim: 8,
+    maxHp: 580,
+    maxMana: 55,
+    attackDmg: 64,
+    attackSpeed: 1.05,
+    attackRange: 4,
+    armor: 16,
+    attackName: 'Longbow Shot',
+    attackDesc:
+      'Draws her orange-brown wooden longbow, takes steady aim, and releases a crisp arrow shot.',
+    attackFrameLabels: [
+      'Nock Arrow',
+      'Draw String',
+      'Pull Aim',
+      'Full Draw',
+      'Release!',
+      'Follow-Through',
+      'Lower Bow',
+      'Ready Stance',
+    ],
+    passiveName: 'Rapid Rhythm',
+    passiveDesc:
+      'Draws and re-nocks faster each step (slow on frame 1 to a speed blur by frame 8), building up to 4 stacks of small speed lines and a growing yellow wisp aura that resets on the loop.',
+    passiveFrameLabels: [
+      'Slow Draw (1x)',
+      'Loose (Stack 1)',
+      'Quick Nock (2x)',
+      'Snap (Stack 2)',
+      'Rapid Draw (3x)',
+      'Burst (Stack 3)',
+      'Blur Volley (4x)',
+      'Blur Reset',
+    ],
+    frontalReductionPct: 0,
+    superName: 'Tri-Piercing Volley',
+    superDesc:
+      'Draws three cream-feathered arrows at once, holds briefly at full bend, and fires them in a narrow piercing fan across enemy lines.',
+    superFrameLabels: [
+      'Nock Three',
+      'Draw Fan',
+      'Hold Full Draw',
+      'Lock Aim',
+      'Tri-Fan Fire!',
+      'Piercing Streaks',
+      'Lower Bow',
+      'Ready Stance',
+    ],
+    designSpecs: [
+      '100×100 blonde elf with long bobbing hair, pointed ears & green leaf hair accessory',
+      'Forest-green cloak & tunic with cream trim, brown belt with round gold buckle, and brown boots',
+      'Back-strapped leather quiver carrying three cream-feathered arrows',
+      'Curved wooden longbow in warm orange-brown with flexed cream bowstring',
+      'Stacks Rapid Rhythm (1–4) with small speed lines & a growing yellow wisp aura',
+    ],
+    drawFn: drawArcherDirectional,
   },
 ];
 
