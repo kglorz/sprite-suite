@@ -19,6 +19,7 @@ import {
   UnitDef,
   drawBarrierBreakCanvas,
   drawBlueBarrierBubble,
+  getUnitAnimFrameCount,
   make8DirectionSheet,
 } from '../engine/directionalSprites';
 import { SPRITE_SIZE, ScaledPixelGrid, extractPaletteColors } from '../engine/pixel';
@@ -49,6 +50,9 @@ export const DirectionalInspector: React.FC = () => {
     [animState]
   );
 
+  const animFrameCount = getUnitAnimFrameCount(unit, animState);
+  const safeFrame = frame % animFrameCount;
+
   const frameLabels =
     animState === 'passive' && unit.passiveFrameLabels
       ? unit.passiveFrameLabels
@@ -62,10 +66,10 @@ export const DirectionalInspector: React.FC = () => {
     if (!playing) return;
     const ms = Math.max(55, Math.round(1000 / fps));
     const timer = window.setInterval(() => {
-      setFrame((f) => (f + 1) % unit.framesPerAnim);
+      setFrame((f) => (f + 1) % animFrameCount);
     }, ms);
     return () => window.clearInterval(timer);
-  }, [playing, fps, unit.framesPerAnim]);
+  }, [playing, fps, animFrameCount]);
 
   useEffect(() => {
     if (!autoRotate) return;
@@ -99,7 +103,7 @@ export const DirectionalInspector: React.FC = () => {
   }, []);
 
   const currentCanvas = useMemo(() => {
-    const base = unit.drawFn(direction, animState, frame);
+    const base = unit.drawFn(direction, animState, safeFrame);
     if (barrierOverlay === 'none') return base;
 
     const composite = document.createElement('canvas');
@@ -111,21 +115,21 @@ export const DirectionalInspector: React.FC = () => {
       ctx.drawImage(base, 0, 0);
       if (barrierOverlay === 'active') {
         const bGrid = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
-        drawBlueBarrierBubble(bGrid, 16, 16, 12, 13, frame);
+        drawBlueBarrierBubble(bGrid, 16, 16, 12, 13, safeFrame);
         ctx.drawImage(bGrid.toCanvas(), 0, 0);
       } else if (barrierOverlay === 'break') {
         ctx.drawImage(drawBarrierBreakCanvas(base.width, base.height), 0, 0);
       }
     }
     return composite;
-  }, [unit, direction, animState, frame, barrierOverlay]);
+  }, [unit, direction, animState, safeFrame, barrierOverlay]);
 
   const animFrames = useMemo(
     () =>
-      Array.from({ length: unit.framesPerAnim }, (_, f) =>
+      Array.from({ length: animFrameCount }, (_, f) =>
         unit.drawFn(direction, animState, f)
       ),
-    [unit, direction, animState]
+    [unit, direction, animState, animFrameCount]
   );
 
   const fullSheet = useMemo(
@@ -154,7 +158,7 @@ export const DirectionalInspector: React.FC = () => {
             8-Directional Unit Sprite Studio
           </h1>
           <p className="text-sm text-[#94a3b8]">
-            Inspect all {ANIM_STATE_META.length} standard combat, passive &amp; cursor animations ({unit.framesPerAnim} frames each) across 8 directions with barrier bubble testing and PNG export.
+            Inspect all {ANIM_STATE_META.length} standard combat, passive &amp; cursor animations (8f standard, 12f super) across 8 directions with barrier bubble testing and PNG export.
           </p>
         </div>
 
@@ -163,7 +167,7 @@ export const DirectionalInspector: React.FC = () => {
           <span aria-hidden="true">·</span>
           <span>8 Directions</span>
           <span aria-hidden="true">·</span>
-          <span>{ANIM_STATE_META.length} Animations × {unit.framesPerAnim} Frames</span>
+          <span>{ANIM_STATE_META.length} Animations ({animFrameCount}f active)</span>
         </div>
       </div>
 
@@ -184,7 +188,10 @@ export const DirectionalInspector: React.FC = () => {
                   key={u.id}
                   unit={u}
                   active={u.id === unit.id}
-                  onSelect={() => setSelectedUnitId(u.id)}
+                  onSelect={() => {
+                    setSelectedUnitId(u.id);
+                    setFrame(0);
+                  }}
                 />
               ))}
             </div>
@@ -409,20 +416,24 @@ export const DirectionalInspector: React.FC = () => {
                   </span>
                 </div>
                 <span className="font-mono tabular-nums text-emerald-400">
-                  Frame {frame + 1}/{unit.framesPerAnim} · {frameLabels[frame]}
+                  Frame {safeFrame + 1}/{animFrameCount} · {frameLabels[safeFrame] ?? ''}
                 </span>
               </div>
             </div>
 
-            {/* 8-Frame Strip with Step Names */}
+            {/* Frame Strip with Step Names */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs text-[#94a3b8]">
-                <span>{unit.framesPerAnim}-Frame Sequence ({animMeta.label})</span>
+                <span>{animFrameCount}-Frame Sequence ({animMeta.label})</span>
                 <span className="font-mono tabular-nums">
                   Click any frame to pause &amp; inspect
                 </span>
               </div>
-              <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+              <div
+                className={`grid grid-cols-4 ${
+                  animFrameCount > 8 ? 'sm:grid-cols-6' : 'sm:grid-cols-8'
+                } gap-1.5`}
+              >
                 {animFrames.map((fc, idx) => (
                   <button
                     key={idx}
@@ -431,14 +442,14 @@ export const DirectionalInspector: React.FC = () => {
                       setFrame(idx);
                     }}
                     className={`checker-bg rounded-lg border p-1.5 flex flex-col items-center gap-1 transition-colors cursor-pointer ${
-                      frame === idx
+                      safeFrame === idx
                         ? 'border-emerald-500'
                         : 'border-[#252d3f] hover:border-[#3b4761]'
                     }`}
                   >
                     <DirectCanvas source={fc} scale={0.62} />
                     <span className="text-[10px] font-mono tabular-nums text-[#cbd5e1] truncate max-w-full">
-                      {idx + 1}. {frameLabels[idx]}
+                      {idx + 1}. {frameLabels[idx] ?? ''}
                     </span>
                   </button>
                 ))}
@@ -446,15 +457,15 @@ export const DirectionalInspector: React.FC = () => {
             </div>
           </div>
 
-          {/* Full 8x8 Directional Sheet Card */}
+          {/* Full 8xN Directional Sheet Card */}
           <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-[#f1f5f9]">
-                  8×{unit.framesPerAnim} Directional Sheet — {animMeta.label}
+                  8×{animFrameCount} Directional Sheet — {animMeta.label}
                 </h2>
                 <p className="text-xs text-[#94a3b8]">
-                  8 rows (N → NW) × {unit.framesPerAnim} frames · {fullSheet.width}×{fullSheet.height}px native
+                  8 rows (N → NW) × {animFrameCount} frames · {fullSheet.width}×{fullSheet.height}px native
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -473,7 +484,7 @@ export const DirectionalInspector: React.FC = () => {
                   onClick={() =>
                     downloadCanvasPng(
                       fullSheet,
-                      `${unit.id}_${animState}_8dir_${unit.framesPerAnim}f_1x.png`,
+                      `${unit.id}_${animState}_8dir_${animFrameCount}f_1x.png`,
                       1
                     )
                   }
@@ -486,7 +497,7 @@ export const DirectionalInspector: React.FC = () => {
                   onClick={() =>
                     downloadCanvasPng(
                       fullSheet,
-                      `${unit.id}_${animState}_8dir_${unit.framesPerAnim}f_4x.png`,
+                      `${unit.id}_${animState}_8dir_${animFrameCount}f_4x.png`,
                       4
                     )
                   }
@@ -522,7 +533,7 @@ export const DirectionalInspector: React.FC = () => {
                   scale={0.56}
                   showGrid={showGrid}
                   activeRow={activeRowIdx}
-                  activeCol={frame}
+                  activeCol={safeFrame}
                   onSelectCell={(r, c) => {
                     setAutoRotate(false);
                     setPlaying(false);

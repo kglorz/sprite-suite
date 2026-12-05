@@ -306,65 +306,184 @@ export function drawShieldAuraSprite(
   return out;
 }
 
+export interface MeleeSwipeArcOpts {
+  phase?: 'impact' | 'follow';
+  swingSign?: -1 | 1;
+  radius?: number;
+  maxHalfThick?: number;
+  spread?: number;
+  forwardShift?: number;
+  sharpness?: number;
+  palette?: {
+    core: ColorRGBA;
+    mid: ColorRGBA;
+    edge: ColorRGBA;
+  };
+}
+
 /**
- * Crescent melee slash swipe animation for 8-frame ATTACK (frame 4 impact & frame 5 follow-through)
+ * Prominent crisp-white crescent melee slash swipe animation with minimal shading
+ * (impact & follow-through phases) shared across all melee attackers.
  */
 export function drawMeleeSwipeArc(
   fx: DrawTarget,
   dir: Direction8,
   cx: number,
   cy: number,
-  frame: number
+  frame: number,
+  opts?: MeleeSwipeArcOpts
 ): void {
   const centerAngle = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
-  const anchorX = cx + Math.cos(centerAngle) * 2;
-  const anchorY = cy + Math.sin(centerAngle) * 2;
-  const swingSign = dir === 'E' || dir === 'SE' ? 1 : -1;
+  const forwardShift = opts?.forwardShift ?? 1.4;
+  let anchorX = cx + Math.cos(centerAngle) * forwardShift;
+  let anchorY = cy - 0.6 + Math.sin(centerAngle) * forwardShift;
+  const swingSign = opts?.swingSign ?? (dir === 'E' || dir === 'SE' ? 1 : -1);
+  const spread = opts?.spread ?? 1.28;
+  let radius = Math.min(opts?.radius ?? 11.2, 11.4);
+  let maxHalfThick = Math.min(opts?.maxHalfThick ?? 2.2, 2.3);
+  const phase = opts?.phase ?? (frame === 5 ? 'follow' : 'impact');
 
-  if (frame === 4) {
-    const spread = 1.25;
-    const steps = 42;
-    const radius = 12.0;
+  // Compute exact outer bounding box of the full arc + spark tips and fit inside [0.7, 31.3]
+  // so melee swipe effects are always drawn in full and never cut off on any direction edge.
+  const MARGIN = 0.7;
+  const MAX_COORD = 32 - MARGIN;
+  const checkR = phase === 'impact' ? radius + Math.max(maxHalfThick, 1.5) : radius + 0.45 + maxHalfThick * 0.58;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const startAngle = phase === 'impact' ? centerAngle - swingSign * spread : centerAngle - swingSign * (spread * 0.16);
+  const endAngle = phase === 'impact' ? centerAngle + swingSign * spread : centerAngle + swingSign * (spread * 1.12);
+  for (let i = 0; i <= 24; i++) {
+    const u = i / 24;
+    const a = startAngle + u * (endAngle - startAngle);
+    const th = Math.sin(u * Math.PI) * (phase === 'impact' ? maxHalfThick : maxHalfThick * 0.58);
+    const r = (phase === 'impact' ? radius : radius + 0.45) + th;
+    const px = anchorX + Math.cos(a) * r;
+    const py = anchorY + Math.sin(a) * r;
+    if (px < minX) minX = px;
+    if (px > maxX) maxX = px;
+    if (py < minY) minY = py;
+    if (py > maxY) maxY = py;
+  }
+  if (phase === 'impact') {
+    const tipA1 = centerAngle + swingSign * spread * 1.02;
+    const tipR = radius + 1.5;
+    const tx = anchorX + Math.cos(tipA1) * tipR;
+    const ty = anchorY + Math.sin(tipA1) * tipR;
+    minX = Math.min(minX, tx);
+    maxX = Math.max(maxX, tx);
+    minY = Math.min(minY, ty);
+    maxY = Math.max(maxY, ty);
+  }
+
+  const availSpan = MAX_COORD - MARGIN;
+  const spanW = maxX - minX;
+  const spanH = maxY - minY;
+  if (spanW > availSpan || spanH > availSpan) {
+    const fitScale = Math.min(availSpan / Math.max(1, spanW), availSpan / Math.max(1, spanH));
+    radius *= fitScale;
+    maxHalfThick *= fitScale;
+    const centerShiftX = ((minX + maxX) * 0.5 - anchorX) * (1 - fitScale);
+    const centerShiftY = ((minY + maxY) * 0.5 - anchorY) * (1 - fitScale);
+    anchorX += centerShiftX;
+    anchorY += centerShiftY;
+    minX = anchorX + (minX - anchorX) * fitScale;
+    maxX = anchorX + (maxX - anchorX) * fitScale;
+    minY = anchorY + (minY - anchorY) * fitScale;
+    maxY = anchorY + (maxY - anchorY) * fitScale;
+  }
+  if (minX < MARGIN) anchorX += MARGIN - minX;
+  else if (maxX > MAX_COORD) anchorX -= maxX - MAX_COORD;
+  if (minY < MARGIN) anchorY += MARGIN - minY;
+  else if (maxY > MAX_COORD) anchorY -= maxY - MAX_COORD;
+
+  // Final safety clamp if checkR exceeds edge on center axis
+  if (anchorX + Math.cos(centerAngle) * checkR > MAX_COORD && Math.cos(centerAngle) > 0.2) {
+    anchorX = Math.min(anchorX, MAX_COORD - Math.cos(centerAngle) * checkR);
+  }
+  if (anchorY + Math.sin(centerAngle) * checkR > MAX_COORD && Math.sin(centerAngle) > 0.2) {
+    anchorY = Math.min(anchorY, MAX_COORD - Math.sin(centerAngle) * checkR);
+  }
+
+  const sharpness = opts?.sharpness ?? 1.0;
+  const pureWhite: ColorRGBA = opts?.palette?.core ?? [255, 255, 255, 255];
+  const softWhite: ColorRGBA = opts?.palette?.mid ?? [241, 245, 249, 232];
+  const edgeShade: ColorRGBA = opts?.palette?.edge ?? [226, 232, 240, 165];
+  const isCustomPalette = Boolean(opts?.palette);
+
+  if (phase === 'impact') {
+    const steps = 46;
     for (let i = 0; i <= steps; i++) {
       const u = i / steps;
       const a = centerAngle + swingSign * (-spread + u * spread * 2);
-      const thickness = Math.sin(u * Math.PI);
-      const rOuter = radius + thickness * 2.2;
-      const rInner = radius - thickness * 2.2;
-      for (let r = rInner; r <= rOuter; r += 0.35) {
+      const thickness = Math.pow(Math.max(0, Math.sin(u * Math.PI)), sharpness) * maxHalfThick;
+      if (thickness < 0.12) continue;
+      const rOuter = radius + thickness;
+      const rInner = radius - thickness;
+      const span = rOuter - rInner;
+
+      for (let r = rInner; r <= rOuter; r += 0.28) {
         const px = anchorX + Math.cos(a) * r;
         const py = anchorY + Math.sin(a) * r;
-        const col =
-          r >= rOuter - 0.8
-            ? ([255, 255, 255, 255] as ColorRGBA)
-            : r >= rOuter - 1.7
-            ? VFX_PAL.swipeCore
-            : r >= rInner + 1.0
-            ? VFX_PAL.swipeMid
-            : VFX_PAL.swipeTrail;
-        fx.blend(px, py, col);
+        const frac = span > 0 ? (r - rInner) / span : 1;
+        if (isCustomPalette) {
+          // Razor-sharp leading outer edge glint + vivid mid + deep crimson trail
+          if (frac >= 0.74) {
+            fx.set(px, py, pureWhite);
+          } else if (frac >= 0.26) {
+            fx.blend(px, py, softWhite);
+          } else {
+            fx.blend(px, py, edgeShade);
+          }
+        } else {
+          if (frac >= 0.24) {
+            fx.set(px, py, pureWhite);
+          } else if (frac >= 0.1) {
+            fx.blend(px, py, softWhite);
+          } else {
+            fx.blend(px, py, edgeShade);
+          }
+        }
       }
     }
     const tipA1 = centerAngle + swingSign * spread * 1.02;
-    const tipA2 = centerAngle + swingSign * spread * 0.88;
-    fx.set(anchorX + Math.cos(tipA1) * 15, anchorY + Math.sin(tipA1) * 15, [255, 255, 255, 255] as ColorRGBA);
-    fx.set(anchorX + Math.cos(tipA2) * 14, anchorY + Math.sin(tipA2) * 14, [250, 204, 21, 240] as ColorRGBA);
-  } else if (frame === 5) {
-    const startA = centerAngle - swingSign * 0.15;
-    const endA = centerAngle + swingSign * 1.3;
-    const steps = 28;
-    const radius = 12.5;
+    const tipA2 = centerAngle + swingSign * spread * 0.9;
+    fx.set(anchorX + Math.cos(tipA1) * (radius + 1.5), anchorY + Math.sin(tipA1) * (radius + 1.5), pureWhite);
+    fx.set(anchorX + Math.cos(tipA2) * (radius + 1.0), anchorY + Math.sin(tipA2) * (radius + 1.0), softWhite);
+  } else {
+    const startA = centerAngle - swingSign * (spread * 0.16);
+    const endA = centerAngle + swingSign * (spread * 1.12);
+    const steps = 34;
+    const followR = radius + 0.45;
+    const followHalfThick = maxHalfThick * 0.58;
     for (let i = 0; i <= steps; i++) {
       const u = i / steps;
       const a = startA + u * (endA - startA);
-      const px = anchorX + Math.cos(a) * radius;
-      const py = anchorY + Math.sin(a) * radius;
-      fx.blend(px, py, u > 0.5 ? VFX_PAL.swipeCore : VFX_PAL.swipeMid);
-      fx.blend(
-        anchorX + Math.cos(a) * (radius - 1.5),
-        anchorY + Math.sin(a) * (radius - 1.5),
-        VFX_PAL.swipeTrail
-      );
+      const thickness = Math.pow(Math.max(0, Math.sin(u * Math.PI)), sharpness) * followHalfThick;
+      if (thickness < 0.1) continue;
+      const rOuter = followR + thickness;
+      const rInner = followR - thickness;
+      const span = rOuter - rInner;
+
+      for (let r = rInner; r <= rOuter; r += 0.28) {
+        const px = anchorX + Math.cos(a) * r;
+        const py = anchorY + Math.sin(a) * r;
+        const frac = span > 0 ? (r - rInner) / span : 1;
+        if (isCustomPalette) {
+          if (frac >= 0.72) {
+            fx.set(px, py, pureWhite);
+          } else {
+            fx.blend(px, py, frac >= 0.24 ? softWhite : edgeShade);
+          }
+        } else {
+          if (frac >= 0.28) {
+            fx.set(px, py, pureWhite);
+          } else {
+            fx.blend(px, py, frac >= 0.12 ? softWhite : edgeShade);
+          }
+        }
+      }
     }
   }
 }
@@ -665,6 +784,73 @@ export function drawHeavyAxeSpinSmear(
   t2.blend(cx + Math.cos(back2) * 12.6, cy + Math.sin(back2) * 12.6 * tiltY, steelMid);
 }
 
+/**
+ * Sharper crimson-red version of the Barbarian's heavy spin smear for the Assassin's
+ * twin-dagger Shadow Slash super, tightly bounded so zero pixels clip at canvas edges.
+ */
+export function drawSharpRedSpinSmear(
+  bgAura: DrawTarget,
+  fx: DrawTarget,
+  cx: number,
+  cy: number,
+  bladeAngle: number,
+  sweepRad = 2.0,
+  tiltY = 0.4,
+  scale = 1.0
+): void {
+  const steps = 44;
+  const rMid = 10.6 * (0.9 + 0.1 * scale);
+  const maxOuter = rMid + 1.65 * scale;
+  const ax = Math.max(0.8 + maxOuter, Math.min(31.2 - maxOuter, cx));
+  const ay = Math.max(0.8 + maxOuter * tiltY, Math.min(31.2 - maxOuter * tiltY, cy));
+
+  const razorGlint: ColorRGBA = [254, 226, 226, 248];
+  const crimsonBright: ColorRGBA = [239, 68, 68, 240];
+  const crimsonMid: ColorRGBA = [220, 38, 38, 205];
+  const crimsonTrail: ColorRGBA = [153, 27, 27, 138];
+
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps; // 0 = needle-sharp trailing tail, 1 = leading dagger edge
+    const a = bladeAngle + (1 - u) * sweepRad;
+    const isFront = Math.sin(a) >= -0.08;
+    const target = isFront ? fx : bgAura;
+
+    const taper = Math.pow(u, 1.15) * Math.sin(Math.min(1, u * 1.18) * Math.PI * 0.56);
+    const halfSpan = (0.12 + taper * 1.42) * scale;
+    const rOuter = rMid + halfSpan;
+    const rInner = rMid - halfSpan * 0.62;
+
+    for (let r = rInner; r <= rOuter; r += 0.28) {
+      const px = ax + Math.cos(a) * r;
+      const py = ay + Math.sin(a) * r * tiltY;
+      const col =
+        u > 0.68 && r >= rOuter - 0.5
+          ? razorGlint
+          : u > 0.36 && r >= rOuter - 1.1
+          ? crimsonBright
+          : r >= rInner + 0.45
+          ? crimsonMid
+          : crimsonTrail;
+      target.blend(px, py, col);
+    }
+  }
+
+  // Razor-sharp crimson speed-line flecks streaming off the leading spin arc
+  const back1 = bladeAngle + sweepRad * 0.32;
+  const back2 = bladeAngle + sweepRad * 0.66;
+  const t1 = Math.sin(back1) >= 0 ? fx : bgAura;
+  const t2 = Math.sin(back2) >= 0 ? fx : bgAura;
+  const f1x = Math.max(0.8, Math.min(31.2, ax + Math.cos(back1) * (rMid + 2.2 * scale)));
+  const f1y = Math.max(0.8, Math.min(31.2, ay + Math.sin(back1) * (rMid + 2.2 * scale) * tiltY));
+  const f1bx = Math.max(0.8, Math.min(31.2, ax + Math.cos(back1 + 0.13) * (rMid + 1.8 * scale)));
+  const f1by = Math.max(0.8, Math.min(31.2, ay + Math.sin(back1 + 0.13) * (rMid + 1.8 * scale) * tiltY));
+  const f2x = Math.max(0.8, Math.min(31.2, ax + Math.cos(back2) * (rMid + 1.1 * scale)));
+  const f2y = Math.max(0.8, Math.min(31.2, ay + Math.sin(back2) * (rMid + 1.1 * scale) * tiltY));
+  t1.blend(f1x, f1y, razorGlint);
+  t1.blend(f1bx, f1by, crimsonBright);
+  t2.blend(f2x, f2y, crimsonMid);
+}
+
 const YELLOW_WISP_PAL = {
   outer: [202, 138, 4, 185] as ColorRGBA,
   mid: [234, 179, 8, 220] as ColorRGBA,
@@ -866,5 +1052,183 @@ export function drawArcherRapidWispSprites(
   archerWispSpriteCache.set(key, out);
   return out;
 }
+
+const MAGE_FIRE_PAL = {
+  core: [255, 255, 224, 248] as ColorRGBA,
+  yellow: [253, 224, 71, 240] as ColorRGBA,
+  amber: [251, 146, 60, 232] as ColorRGBA,
+  orange: [249, 115, 22, 220] as ColorRGBA,
+  red: [234, 88, 12, 185] as ColorRGBA,
+  emberGlow: [254, 215, 170, 215] as ColorRGBA,
+};
+
+const MAGE_FROST_PAL = {
+  core: [255, 255, 255, 248] as ColorRGBA,
+  iceHi: [224, 242, 254, 230] as ColorRGBA,
+  iceLit: [186, 230, 253, 210] as ColorRGBA,
+  iceMid: [125, 211, 252, 185] as ColorRGBA,
+  iceDeep: [56, 189, 248, 150] as ColorRGBA,
+  mistSoft: [186, 230, 253, 115] as ColorRGBA,
+};
+
+/**
+ * Fiery Cascade passive VFX: wraps the Mage's staff orb in dynamic orange flames
+ * that flicker differently every frame (0..7) and cascades fiery embers backward
+ * like a glowing trail.
+ */
+export function drawMageOrbFlameCascade(
+  bg: DrawTarget,
+  fx: DrawTarget,
+  orbX: number,
+  orbY: number,
+  backDirX: number,
+  backDirY: number,
+  frame: number
+): void {
+  const f = ((frame % 8) + 8) % 8;
+  const mag = Math.hypot(backDirX, backDirY) || 1;
+  const bx = backDirX / mag;
+  const by = backDirY / mag;
+  const px = -by;
+  const py = bx;
+
+  // Deterministic per-frame tongue heights & offsets so every frame flickers differently
+  const tongueAngles = [
+    -Math.PI * 0.5 + ((f * 13) % 5 - 2) * 0.16,
+    -Math.PI * 0.5 - 0.65 + (((f + 3) * 7) % 5 - 2) * 0.15,
+    -Math.PI * 0.5 + 0.65 + (((f + 5) * 11) % 5 - 2) * 0.15,
+    Math.atan2(by, bx) + (((f + 2) * 5) % 3 - 1) * 0.25,
+    Math.atan2(by, bx) + 0.55 - ((f % 3) * 0.18),
+  ];
+  const tongueReach = [
+    2.4 + ((f * 3) % 3) * 0.55,
+    2.0 + (((f + 1) * 5) % 3) * 0.5,
+    2.1 + (((f + 2) * 7) % 3) * 0.48,
+    2.5 + ((f % 4) * 0.42),
+    1.85 + (((f + 3) % 3) * 0.45),
+  ];
+
+  // Warm orange halo wrapping the orb
+  bg.ellipse(orbX, orbY, 2.5 + (f % 2) * 0.25, 2.5 + ((f + 1) % 2) * 0.25, MAGE_FIRE_PAL.red, true);
+  fx.ring(orbX, orbY, 2.05 + (f % 2) * 0.18, 2.05 + ((f + 1) % 2) * 0.18, 0.85, MAGE_FIRE_PAL.orange, true);
+
+  // Flickering flame tongues licking around the orb
+  for (let i = 0; i < tongueAngles.length; i++) {
+    const a = tongueAngles[i];
+    const len = tongueReach[i];
+    const steps = 6;
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      const sway = Math.sin(t * Math.PI * 1.4 + f * 1.35 + i) * 0.45;
+      const fxPos = orbX + Math.cos(a) * (0.95 + len * t) + Math.sin(a) * sway;
+      const fyPos = orbY + Math.sin(a) * (0.95 + len * t) - Math.cos(a) * sway - t * 0.55;
+      const col =
+        t < 0.32
+          ? MAGE_FIRE_PAL.yellow
+          : t < 0.68
+          ? MAGE_FIRE_PAL.amber
+          : MAGE_FIRE_PAL.orange;
+      fx.blend(fxPos, fyPos, col);
+      if (t < 0.45) {
+        fx.blend(fxPos + 0.3, fyPos, MAGE_FIRE_PAL.core);
+      }
+    }
+  }
+
+  // Fiery embers cascading backward off the orb like a curved trail
+  for (let e = 0; e < 9; e++) {
+    const phase = ((e / 9) + f * 0.125) % 1;
+    const dist = 1.8 + phase * 8.4;
+    const wave = Math.sin(phase * 7.0 + f * 1.1 + e * 1.7) * (0.65 + phase * 1.35);
+    const arcUp = phase * phase * 2.2;
+    const ex = orbX + bx * dist + px * wave;
+    const ey = orbY + by * dist + py * wave - arcUp;
+    const col =
+      phase < 0.26
+        ? MAGE_FIRE_PAL.core
+        : phase < 0.5
+        ? MAGE_FIRE_PAL.yellow
+        : phase < 0.78
+        ? MAGE_FIRE_PAL.amber
+        : MAGE_FIRE_PAL.red;
+    const target = phase < 0.45 ? fx : bg;
+    target.blend(ex, ey, col);
+    if (e % 3 === 0 && phase < 0.72) {
+      target.blend(ex + bx * 0.45, ey + by * 0.35, MAGE_FIRE_PAL.emberGlow);
+    }
+  }
+}
+
+/**
+ * Glacial Nova super VFX: frost-blue charge glints around the raised orb,
+ * slam impact shockwave, and swirling cold mist clouds around the Mage.
+ */
+export function drawMageGlacialMist(
+  bg: DrawTarget,
+  fx: DrawTarget,
+  cx: number,
+  cy: number,
+  groundY: number,
+  orbX: number,
+  orbY: number,
+  frame: number
+): void {
+  const f = ((frame % 12) + 12) % 12;
+
+  // Frost-blue orb glow while levitating & channeling Glacial Nova (frames 0..10)
+  if (f <= 10) {
+    const isHoverPeak = f >= 3 && f <= 8;
+    const r = isHoverPeak ? 2.85 : 2.1;
+    fx.ellipse(orbX, orbY, r, r, MAGE_FROST_PAL.iceDeep, true);
+    fx.ring(orbX, orbY, r + 0.7, r + 0.7, 0.7, MAGE_FROST_PAL.iceHi, true);
+    if (isHoverPeak) {
+      // Twinkling frost star spikes around raised orb while awaiting Glacial Nova
+      const spin = f * 0.45;
+      for (let k = 0; k < 4; k++) {
+        const a = spin + (k * Math.PI) / 2;
+        fx.line(
+          orbX + Math.cos(a) * 1.4,
+          orbY + Math.sin(a) * 1.4,
+          orbX + Math.cos(a) * 3.3,
+          orbY + Math.sin(a) * 3.3,
+          MAGE_FROST_PAL.core
+        );
+      }
+    }
+  }
+
+  // Swirling cold mist puffs around the floating Mage (builds 1..2, swirls 3..9; no ground circle on landing 10..11)
+  if (f >= 1 && f <= 9) {
+    const isPeak = f >= 4 && f <= 8;
+    const intensity = isPeak ? 1.0 : f === 3 || f === 9 ? 0.74 : f === 2 ? 0.56 : 0.4;
+
+    const puffCount = isPeak ? 8 : 5;
+    for (let i = 0; i < puffCount; i++) {
+      const a = (i / puffCount) * Math.PI * 2 + f * 0.48;
+      const distX = (isPeak ? 6.3 + ((i + f) % 3) * 1.15 : 5.0) * Math.cos(a);
+      const liftY = (i % 3) * 2.1 + (isPeak ? 1.8 : 0.7);
+      const px = cx + distX;
+      const py = groundY - 1.2 - liftY;
+      const target = Math.sin(a) > 0 ? fx : bg;
+      target.ellipse(
+        px,
+        py,
+        1.45 * intensity + 0.35,
+        0.85 * intensity + 0.25,
+        i % 2 === 0 ? MAGE_FROST_PAL.iceLit : MAGE_FROST_PAL.mistSoft,
+        true
+      );
+      if (isPeak && i % 2 === 0) {
+        fx.blend(px + Math.cos(a) * 1.0, py - 1.8 - (f % 2) * 0.7, MAGE_FROST_PAL.core);
+      }
+    }
+  } else if (f === 10) {
+    // Subtle dissipating frost flecks on landing without any ground circle
+    fx.blend(cx - 4.2, groundY - 1.4, MAGE_FROST_PAL.iceLit);
+    fx.blend(cx + 4.4, groundY - 1.1, MAGE_FROST_PAL.mistSoft);
+    fx.blend(cx - 1.8, cy + 2.2, MAGE_FROST_PAL.core);
+  }
+}
+
 
 

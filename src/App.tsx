@@ -8,13 +8,20 @@ import { Download } from 'lucide-react';
 import {
   ANIM_STATE_META,
   BATTLER_UNITS,
+  getUnitAnimFrameCount,
   make8DirectionSheet,
 } from './engine/directionalSprites';
 import { DirectionalInspector } from './components/DirectionalInspector';
 import { AnimationMatrixView } from './components/AnimationMatrixView';
+import { ProjectileStudio } from './components/ProjectileStudio';
 import { HexAutobattler } from './components/HexAutobattler';
+import {
+  PROJECTILES,
+  PROJECTILE_ANIM_META,
+  makeProjectile8DirectionSheet,
+} from './engine/projectileSprites';
 
-type ActiveTab = 'studio' | 'matrix' | 'arena';
+type ActiveTab = 'studio' | 'matrix' | 'projectiles' | 'arena';
 
 function canvasToPngBlob(source: HTMLCanvasElement, scale = 1): Promise<Blob | null> {
   return new Promise((resolve) => {
@@ -43,10 +50,13 @@ export default function App() {
       const zip = new JSZip();
       const folder1x = zip.folder('sheets_1x');
       const folder4x = zip.folder('sheets_4x');
+      const proj1x = zip.folder('projectiles_1x');
+      const proj4x = zip.folder('projectiles_4x');
 
       const manifest: Array<{
-        unitId: string;
-        unitName: string;
+        category: 'unit' | 'projectile';
+        id: string;
+        name: string;
         animation: string;
         directions: string[];
         framesPerAnim: number;
@@ -56,25 +66,53 @@ export default function App() {
 
       for (const unit of BATTLER_UNITS) {
         for (const anim of ANIM_STATE_META) {
+          const frameCount = getUnitAnimFrameCount(unit, anim.id);
           const sheet = make8DirectionSheet(unit, anim.id);
           const blob1x = await canvasToPngBlob(sheet, 1);
           const blob4x = await canvasToPngBlob(sheet, 4);
 
           if (blob1x && folder1x) {
-            folder1x.file(`${unit.id}_${anim.id}_8dir_${unit.framesPerAnim}f_1x.png`, blob1x);
+            folder1x.file(`${unit.id}_${anim.id}_8dir_${frameCount}f_1x.png`, blob1x);
           }
           if (blob4x && folder4x) {
-            folder4x.file(`${unit.id}_${anim.id}_8dir_${unit.framesPerAnim}f_4x.png`, blob4x);
+            folder4x.file(`${unit.id}_${anim.id}_8dir_${frameCount}f_4x.png`, blob4x);
           }
 
           manifest.push({
-            unitId: unit.id,
-            unitName: unit.name,
+            category: 'unit',
+            id: unit.id,
+            name: unit.name,
             animation: anim.id,
             directions: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
-            framesPerAnim: unit.framesPerAnim,
+            framesPerAnim: frameCount,
             cellW: unit.cellW,
             cellH: unit.cellH,
+          });
+        }
+      }
+
+      for (const proj of PROJECTILES) {
+        for (const phase of PROJECTILE_ANIM_META) {
+          const sheet = makeProjectile8DirectionSheet(proj, phase.id);
+          const blob1x = await canvasToPngBlob(sheet, 1);
+          const blob4x = await canvasToPngBlob(sheet, 4);
+
+          if (blob1x && proj1x) {
+            proj1x.file(`${proj.id}_${phase.id}_8dir_${proj.framesPerAnim}f_1x.png`, blob1x);
+          }
+          if (blob4x && proj4x) {
+            proj4x.file(`${proj.id}_${phase.id}_8dir_${proj.framesPerAnim}f_4x.png`, blob4x);
+          }
+
+          manifest.push({
+            category: 'projectile',
+            id: proj.id,
+            name: proj.name,
+            animation: phase.id,
+            directions: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
+            framesPerAnim: proj.framesPerAnim,
+            cellW: proj.cellW,
+            cellH: proj.cellH,
           });
         }
       }
@@ -121,6 +159,7 @@ export default function App() {
               [
                 { id: 'studio', label: '8-Dir Studio' },
                 { id: 'matrix', label: 'Animation Matrix' },
+                { id: 'projectiles', label: 'Projectiles' },
                 { id: 'arena', label: 'Hex Arena' },
               ] as const
             ).map((tab) => {
@@ -159,6 +198,7 @@ export default function App() {
       <main className="flex-1">
         {activeTab === 'studio' && <DirectionalInspector />}
         {activeTab === 'matrix' && <AnimationMatrixView />}
+        {activeTab === 'projectiles' && <ProjectileStudio />}
         {activeTab === 'arena' && <HexAutobattler />}
       </main>
 

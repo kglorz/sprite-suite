@@ -587,27 +587,27 @@ function drawRefinedBarbarianFace(
     drawWolfFurSpike(g, hpx - 8.5, hpy + 3, hpx - 10, hpy + 7.5, 2.3, b.wolfDark, b.wolfMid, 1.0);
     drawWolfFurSpike(g, hpx + 8.5, hpy + 3, hpx + 10, hpy + 7.5, 2.3, b.wolfDark, b.wolfMid, 1.0);
 
-    // Smooth rounded face with deep wolf-visor shadow cast across where the eyes would be
-    g.ellipse(hpx, hpy + 0.6, 7.2, 4.8, b.skinLit);
-    g.ellipse(hpx, hpy + 1.8, 5.2, 2.8, b.skinSoft);
-    g.ellipse(hpx, hpy - 2.0, 7.4, 3.0, b.skinShadow);
-    g.ellipse(hpx - 3.4, hpy - 1.0, 2.5, 1.7, b.skinShadow);
-    g.ellipse(hpx + 3.4, hpy - 1.0, 2.5, 1.7, b.skinShadow);
-    g.ellipse(hpx, hpy - 3.1, 7.3, 2.4, b.skinMid);
-    g.ellipse(hpx, hpy - 3.8, 7.2, 2.1, b.skinDark);
-    g.ellipse(hpx - 3.5, hpy - 2.1, 2.4, 1.5, b.skinDark);
-    g.ellipse(hpx + 3.5, hpy - 2.1, 2.4, 1.5, b.skinDark);
-    g.ellipse(hpx, hpy - 2.6, 2.3, 1.8, b.skinDark);
+    // Sculpted face with deep wolf-visor shadow cast across where the eyes would be
+    g.taperedJaw(hpx, hpy - 3.8, 6.8, 5.2, 6.2, b.skinLit);
+    g.taperedJaw(hpx, hpy + 0.4, 4.8, 3.2, 2.8, b.skinSoft);
+    g.ellipse(hpx, hpy - 2.0, 6.8, 2.8, b.skinShadow);
+    g.ellipse(hpx - 3.2, hpy - 1.0, 2.4, 1.6, b.skinShadow);
+    g.ellipse(hpx + 3.2, hpy - 1.0, 2.4, 1.6, b.skinShadow);
+    g.ellipse(hpx, hpy - 3.1, 6.7, 2.3, b.skinMid);
+    g.ellipse(hpx, hpy - 3.8, 6.6, 2.0, b.skinDark);
+    g.ellipse(hpx - 3.4, hpy - 2.1, 2.3, 1.5, b.skinDark);
+    g.ellipse(hpx + 3.4, hpy - 2.1, 2.3, 1.5, b.skinDark);
+    g.ellipse(hpx, hpy - 2.6, 2.2, 1.7, b.skinDark);
     g.ellipse(hpx, hpy + 1.1, 1.4, 1.1, b.skinHi);
     g.set(hpx, hpy + 2.1, b.skinShadow);
 
     // Cheek scar beneath fangs
-    g.line(hpx - 6, hpy + 1, hpx - 3, hpy + 3, b.scarRed);
-    g.set(hpx - 5, hpy + 2, angry ? b.scarHi : b.scarRed);
+    g.line(hpx - 5, hpy + 1, hpx - 3, hpy + 3, b.scarRed);
+    g.set(hpx - 4, hpy + 2, angry ? b.scarHi : b.scarRed);
 
     // Reference-style wolf muzzle: wide upper snout bridge at brow level + curved jaw arch + black nose
-    g.ellipse(hpx, hpy - 8.4, 5.4, 3.6, b.wolfLit);
-    g.ellipse(hpx, hpy - 9.4, 4.2, 2.4, b.wolfHi);
+    g.squircle(hpx, hpy - 8.4, 5.2, 3.4, b.wolfLit, 2.7);
+    g.squircle(hpx, hpy - 9.4, 4.0, 2.2, b.wolfHi, 2.7);
     g.ellipse(hpx, hpy - 6.0, 4.2, 2.0, b.wolfMid);
     g.line(hpx - 9, hpy - 5.2, hpx - 3, hpy - 4.6, b.wolfDark);
     g.line(hpx + 3, hpy - 4.6, hpx + 9, hpy - 5.2, b.wolfDark);
@@ -619,13 +619,13 @@ function drawRefinedBarbarianFace(
     drawWolfFang(g, hpx - 6.4, hpy - 5.2, 7.6, 1.65, -1, 0.7);
     drawWolfFang(g, hpx + 6.4, hpy - 5.2, 7.6, 1.65, 1, -0.7);
 
-    // Smoothened layered grey beard
-    g.ellipse(hpx, hpy + 7.2, 8.2, 4.8, b.beardDark);
-    g.ellipse(hpx, hpy + 6.4, 7.6, 4.2, b.beardMid);
-    g.ellipse(hpx, hpy + 5.6, 6.4, 3.3, b.beardLit);
-    g.ellipse(hpx - 2.6, hpy + 3.6, 2.6, 1.4, b.beardHi);
-    g.ellipse(hpx + 2.6, hpy + 3.6, 2.6, 1.4, b.beardHi);
-    g.ellipse(hpx, hpy + 7.6, 2.4, 2.4, b.beardHi);
+    // Chiseled tapered warrior grey beard
+    g.taperedJaw(hpx, hpy + 2.6, 7.4, 3.2, 8.8, b.beardDark);
+    g.taperedJaw(hpx, hpy + 2.6, 6.8, 2.7, 7.8, b.beardMid);
+    g.taperedJaw(hpx, hpy + 2.8, 5.6, 2.1, 6.4, b.beardLit);
+    g.ellipse(hpx - 2.6, hpy + 3.6, 2.4, 1.3, b.beardHi);
+    g.ellipse(hpx + 2.6, hpy + 3.6, 2.4, 1.3, b.beardHi);
+    g.taperedJaw(hpx, hpy + 5.2, 2.2, 1.0, 4.2, b.beardHi);
 
     if (opts.roarPose) {
       g.ellipse(hpx, hpy + 4.4, 3.6, 2.6, b.mouthDark);
@@ -689,13 +689,13 @@ function drawRefinedBarbarianFace(
     drawWolfFang(g, hpx + 10.6 * fSign, hpy - 5.2, 7.6, 1.65, fSign, -0.55 * fSign);
     drawWolfFang(g, hpx - 3.8 * fSign, hpy - 5.4, 7.6, 1.65, -fSign, 0.55 * fSign);
 
-    // Smoothened layered grey beard
-    g.ellipse(fCenter, hpy + 7.0, 7.2, 4.5, b.beardDark);
-    g.ellipse(fCenter + 0.5 * fSign, hpy + 6.2, 6.6, 3.9, b.beardMid);
-    g.ellipse(fCenter + 1.0 * fSign, hpy + 5.4, 5.4, 3.1, b.beardLit);
-    g.ellipse(fCenter + 2.0 * fSign, hpy + 3.6, 2.4, 1.3, b.beardHi);
-    g.ellipse(fCenter - 1.5 * fSign, hpy + 4.0, 2.0, 1.2, b.beardHi);
-    g.ellipse(fCenter + 0.5 * fSign, hpy + 7.4, 2.2, 2.2, b.beardHi);
+    // Chiseled 3/4 grey beard
+    g.taperedJaw(fCenter, hpy + 2.6, 6.6, 2.9, 8.4, b.beardDark);
+    g.taperedJaw(fCenter + 0.5 * fSign, hpy + 2.6, 6.0, 2.5, 7.5, b.beardMid);
+    g.taperedJaw(fCenter + 1.0 * fSign, hpy + 2.8, 5.0, 1.9, 6.1, b.beardLit);
+    g.ellipse(fCenter + 2.0 * fSign, hpy + 3.6, 2.2, 1.2, b.beardHi);
+    g.ellipse(fCenter - 1.5 * fSign, hpy + 4.0, 1.9, 1.1, b.beardHi);
+    g.taperedJaw(fCenter + 0.5 * fSign, hpy + 5.2, 2.0, 0.9, 3.9, b.beardHi);
 
     if (opts.roarPose) {
       g.ellipse(fCenter + fSign, hpy + 4.2, 3.0, 2.4, b.mouthDark);
@@ -756,12 +756,12 @@ function drawRefinedBarbarianFace(
     drawWolfFang(g, hpx + 10.6 * pDir, hpy - 5.2, 7.6, 1.65, pDir, -0.55 * pDir);
     drawWolfFang(g, hpx + 3.0 * pDir, hpy - 5.2, 7.2, 1.55, -pDir, 0.25 * pDir);
 
-    // Smoothened profile grey beard
-    g.ellipse(hpx + 4.5 * pDir, hpy + 6.8, 5.2, 4.3, b.beardDark);
-    g.ellipse(hpx + 5.2 * pDir, hpy + 5.9, 4.6, 3.6, b.beardMid);
-    g.ellipse(hpx + 5.8 * pDir, hpy + 5.2, 3.6, 2.8, b.beardLit);
-    g.ellipse(hpx + 6.5 * pDir, hpy + 3.6, 2.0, 1.2, b.beardHi);
-    g.ellipse(hpx + 5.5 * pDir, hpy + 7.2, 1.8, 2.0, b.beardHi);
+    // Chiseled profile grey beard
+    g.taperedJaw(hpx + 4.5 * pDir, hpy + 2.6, 4.8, 2.2, 8.0, b.beardDark);
+    g.taperedJaw(hpx + 5.2 * pDir, hpy + 2.6, 4.2, 1.9, 7.1, b.beardMid);
+    g.taperedJaw(hpx + 5.8 * pDir, hpy + 2.8, 3.3, 1.5, 5.7, b.beardLit);
+    g.ellipse(hpx + 6.5 * pDir, hpy + 3.6, 1.9, 1.1, b.beardHi);
+    g.taperedJaw(hpx + 5.5 * pDir, hpy + 5.2, 1.6, 0.8, 3.6, b.beardHi);
 
     if (opts.roarPose) {
       g.ellipse(hpx + 6.5 * pDir, hpy + 4.0, 2.4, 2.1, b.mouthDark);
@@ -850,7 +850,8 @@ function drawBarbArm(
   elY: number,
   hx: number,
   hy: number,
-  shaded = false
+  shaded = false,
+  thickMode: 'normal' | 'dangle' | 'grab' = 'normal'
 ) {
   const b = BARB_PAL;
   const g = fg.grid;
@@ -864,34 +865,35 @@ function drawBarbArm(
   const midCol = shaded ? b.skinDark : b.skinMid;
   const litCol = shaded ? b.skinMid : b.skinLit;
   const hiCol = shaded ? b.skinLit : b.skinSoft;
+  const scaleR = thickMode === 'grab' ? 1.72 : thickMode === 'dangle' ? 1.25 : 1.0;
 
-  // Slim smooth upper arm (matching Knight's ~1 virtual px arm thickness)
+  // Slim smooth upper arm (thickened during cursor grab to match Knight's hanging arm)
   const upperSteps = Math.max(4, Math.ceil(Math.hypot(ex0 - sx0, ey0 - sy0) * 0.9));
   for (let i = 0; i <= upperSteps; i++) {
     const t = i / upperSteps;
     const cx = sx0 + (ex0 - sx0) * t;
     const cy = sy0 + (ey0 - sy0) * t;
-    g.ellipse(cx + 0.25, cy + 0.3, 1.5, 1.45, midCol);
-    g.ellipse(cx, cy, 1.35, 1.3, litCol);
-    if (!shaded) g.set(cx - 0.4, cy - 0.4, hiCol);
+    g.ellipse(cx + 0.25 * scaleR, cy + 0.3 * scaleR, 1.5 * scaleR, 1.45 * scaleR, midCol);
+    g.ellipse(cx, cy, 1.35 * scaleR, 1.3 * scaleR, litCol);
+    if (!shaded) g.set(cx - 0.4 * scaleR, cy - 0.4 * scaleR, hiCol);
   }
 
-  // Smooth forearm tapering to wrist (no bulky bracer lumps)
+  // Smooth forearm tapering to wrist
   const foreSteps = Math.max(4, Math.ceil(Math.hypot(hx0 - ex0, hy0 - ey0) * 0.9));
   for (let i = 0; i <= foreSteps; i++) {
     const t = i / foreSteps;
     const cx = ex0 + (hx0 - ex0) * t;
     const cy = ey0 + (hy0 - ey0) * t;
-    const r = 1.4 - t * 0.18;
-    g.ellipse(cx + 0.25, cy + 0.25, r + 0.1, r + 0.05, midCol);
+    const r = (1.4 - t * 0.18) * scaleR;
+    g.ellipse(cx + 0.25 * scaleR, cy + 0.25 * scaleR, r + 0.1, r + 0.05, midCol);
     g.ellipse(cx, cy, r, r - 0.05, litCol);
-    if (!shaded && t < 0.7) g.set(cx - 0.35, cy - 0.35, hiCol);
+    if (!shaded && t < 0.7) g.set(cx - 0.35 * scaleR, cy - 0.35 * scaleR, hiCol);
   }
 
   // Compact rounded chibi hand/fist (matching Knight's hand scale)
-  g.ellipse(hx0 + 0.2, hy0 + 0.2, 1.5, 1.45, midCol);
-  g.ellipse(hx0, hy0, 1.45, 1.4, litCol);
-  g.set(hx0 - 0.4, hy0 - 0.4, shaded ? b.skinLit : b.skinHi);
+  g.ellipse(hx0 + 0.2 * scaleR, hy0 + 0.2 * scaleR, 1.5 * scaleR, 1.45 * scaleR, midCol);
+  g.ellipse(hx0, hy0, 1.45 * scaleR, 1.4 * scaleR, litCol);
+  g.set(hx0 - 0.4 * scaleR, hy0 - 0.4 * scaleR, shaded ? b.skinLit : b.skinHi);
 }
 
 function drawBarbUpperArm(
@@ -942,7 +944,8 @@ function drawBarbAxeGripHand(
   fg: ScaledPixelGrid,
   hx: number,
   hy: number,
-  shaded = false
+  shaded = false,
+  scale = 1
 ) {
   const b = BARB_PAL;
   const g = fg.grid;
@@ -951,10 +954,10 @@ function drawBarbAxeGripHand(
   const midCol = shaded ? b.skinDark : b.skinMid;
   const litCol = shaded ? b.skinMid : b.skinLit;
   const hiCol = shaded ? b.skinLit : b.skinHi;
-  g.ellipse(hx0 + 0.2, hy0 + 0.2, 1.55, 1.5, midCol);
-  g.ellipse(hx0, hy0, 1.45, 1.4, litCol);
-  g.set(hx0 - 0.4, hy0 - 0.4, hiCol);
-  g.set(hx0 + 0.4, hy0 - 0.2, hiCol);
+  g.ellipse(hx0 + 0.2 * scale, hy0 + 0.2 * scale, 1.55 * scale, 1.5 * scale, midCol);
+  g.ellipse(hx0, hy0, 1.45 * scale, 1.4 * scale, litCol);
+  g.set(hx0 - 0.4 * scale, hy0 - 0.4 * scale, hiCol);
+  g.set(hx0 + 0.4 * scale, hy0 - 0.2 * scale, hiCol);
 }
 
 function drawStandingBarbarian(
@@ -1273,9 +1276,9 @@ function drawStandingBarbarian(
     } else if (opts.dangling && opts.oneHandGrab) {
       const shX = bx + 3.4;
       const swX = base === 'NE' && !flipLookX ? bx + 5.0 : bx + 5.4;
-      drawBarbArm(fg, shX, cy - 1, shX + 0.9, cy + 0.6, swX + sw, cy + 1.5, shadedRight);
+      drawBarbArm(fg, shX, cy - 1, shX + 0.9, cy + 0.6, swX + sw, cy + 1.5, shadedRight, 'dangle');
       drawBarbarianAxe(fg, swX + sw, cy + 1.5, 0.25, 1, 7);
-      drawBarbAxeGripHand(fg, swX + sw, cy + 1.5, shadedRight);
+      drawBarbAxeGripHand(fg, swX + sw, cy + 1.5, shadedRight, 1.2);
     } else {
       const baseHy = cy + 2.0 - axeWindup + squashOffset - (opts.dangling ? 0.3 : 0);
       const axDx = base === 'NE' ? (flipLookX ? 0.86 : 0.86) : 0.88;
@@ -1289,9 +1292,9 @@ function drawStandingBarbarian(
       drawBarbAxeGripHand(fg, hx2, hy2, shadedRight);
     }
   } else if (!attackPose && opts.spinAxeAngle === undefined && base === 'W' && grab) {
-    drawBarbArm(fg, bx - 0.8, cy - 1, bx - 1.4 + sw * 0.4, cy + 0.6, bx - 2.2 + legSwing, cy + 1.8, true);
+    drawBarbArm(fg, bx - 0.8, cy - 1, bx - 1.4 + sw * 0.4, cy + 0.6, bx - 2.2 + legSwing, cy + 1.8, true, 'dangle');
     drawBarbarianAxe(fg, bx - 2.2 + legSwing, cy + 1.8, -0.25, 1, 7);
-    drawBarbAxeGripHand(fg, bx - 2.2 + legSwing, cy + 1.8, true);
+    drawBarbAxeGripHand(fg, bx - 2.2 + legSwing, cy + 1.8, true, 1.2);
   }
 
   // 3. BARE MUSCULAR CHEST & SHOULDERS
@@ -1399,10 +1402,10 @@ function drawStandingBarbarian(
   const hpy = fg.sy(hy + hTilt);
 
   const headShiftX = isDiagBack ? 1.5 * fSign : base === 'SE' ? -1.0 * fSign : 0;
-  const crownRx = isDiagBack ? 11.4 : base === 'SE' ? 11.4 : 12.6;
-  g.ellipse(hpx + headShiftX, hpy - 10.2, crownRx, 6.4, b.wolfMid);
-  g.ellipse(hpx + headShiftX * 0.8, hpy - 11.4, crownRx - 2.2, 4.8, b.wolfLit);
-  g.ellipse(hpx + headShiftX * 0.6, hpy - 13.4, 6.6, 2.6, b.wolfHi);
+  const crownRx = isDiagBack ? 10.6 : base === 'SE' ? 10.6 : 11.4;
+  g.squircle(hpx + headShiftX, hpy - 10.2, crownRx, 6.0, b.wolfMid, 2.8);
+  g.squircle(hpx + headShiftX * 0.8, hpy - 11.4, crownRx - 2.0, 4.4, b.wolfLit, 2.8);
+  g.squircle(hpx + headShiftX * 0.6, hpy - 13.4, 6.2, 2.4, b.wolfHi, 2.7);
 
   // Pointed triangular lupine wolf ears
   if (base === 'E') {
@@ -1448,7 +1451,8 @@ function drawStandingBarbarian(
       (cy - 1.5 + handY) * 0.5,
       handX,
       handY,
-      base === 'E'
+      base === 'E',
+      'grab'
     );
   }
 
@@ -1484,17 +1488,17 @@ function drawStandingBarbarian(
     }
   } else if (grab) {
     if (base === 'S') {
-      drawBarbArm(fg, bx - 3.5, cy - 1, bx - 4.5, cy + 0.5, bx - 5.4 + legSwing, cy + 1.7, false);
+      drawBarbArm(fg, bx - 3.5, cy - 1, bx - 4.5, cy + 0.5, bx - 5.4 + legSwing, cy + 1.7, false, 'dangle');
       drawBarbarianAxe(fg, bx - 5.4 + legSwing, cy + 1.7, -0.25, 1, 7);
-      drawBarbAxeGripHand(fg, bx - 5.4 + legSwing, cy + 1.7, false);
+      drawBarbAxeGripHand(fg, bx - 5.4 + legSwing, cy + 1.7, false, 1.2);
     } else if (base === 'SE') {
-      drawBarbArm(fg, bx - 3.5, cy - 1, bx - 4.3, cy + 0.5, bx - 4.8 + legSwing, cy + 1.7, flipLookX);
+      drawBarbArm(fg, bx - 3.5, cy - 1, bx - 4.3, cy + 0.5, bx - 4.8 + legSwing, cy + 1.7, flipLookX, 'dangle');
       drawBarbarianAxe(fg, bx - 4.8 + legSwing, cy + 1.7, -0.25, 1, 7);
-      drawBarbAxeGripHand(fg, bx - 4.8 + legSwing, cy + 1.7, flipLookX);
+      drawBarbAxeGripHand(fg, bx - 4.8 + legSwing, cy + 1.7, flipLookX, 1.2);
     } else if (base === 'E') {
-      drawBarbArm(fg, bx + 0.4, cy - 1, bx + 0.2, cy + 0.6, bx + 2.0 + legSwing, cy + 1.7, false);
+      drawBarbArm(fg, bx + 0.4, cy - 1, bx + 0.2, cy + 0.6, bx + 2.0 + legSwing, cy + 1.7, false, 'dangle');
       drawBarbarianAxe(fg, bx + 2.0 + legSwing, cy + 1.7, 0.25, 1, 7);
-      drawBarbAxeGripHand(fg, bx + 2.0 + legSwing, cy + 1.7, false);
+      drawBarbAxeGripHand(fg, bx + 2.0 + legSwing, cy + 1.7, false, 1.2);
     }
   } else if (opts.chestPound) {
     if (base === 'S') {
@@ -1623,7 +1627,8 @@ export function drawBarbarianDirectional(
   state: AnimState,
   rawFrame: number
 ): HTMLCanvasElement {
-  const frame = ((rawFrame % 8) + 8) % 8;
+  const maxF = state === 'super' ? 12 : 8;
+  const frame = ((rawFrame % maxF) + maxF) % maxF;
   const info = DIRECTION_MAP[dir];
   const base = info.baseSide;
   const b = BARB_PAL;
@@ -1753,7 +1758,7 @@ export function drawBarbarianDirectional(
       pose.axeWindup = frame >= 2 && frame <= 4 ? 1 : 0;
     }
   } else if (state === 'super') {
-    // Heavy grounded 360° whirlwind spin: deep braced coil -> horizontal white axe-rod silhouette spin -> heavy slam recovery
+    // 12-frame grounded 360° whirlwind spin hitting all 45° compass steps cleanly
     if (frame === 0) {
       offY = 1;
       pose.squash = true;
@@ -1765,45 +1770,30 @@ export function drawBarbarianDirectional(
       pose.squash = true;
       shadowRx = 7.6;
       shadowAlpha = 110;
-    } else if (frame === 2) {
-      offX = 0.6;
-      offY = 0.6;
+    } else if (frame >= 2 && frame <= 8) {
+      const spinOffX = [0, 0, 0.5, 0.6, 0.2, -0.3, -0.5, 0.2, 0.6][frame];
+      const spinOffY = [0, 0, 0.6, 0.7, 0.8, 0.6, 0.8, 0.85, 0.9][frame];
+      offX = spinOffX;
+      offY = spinOffY;
       pose.squash = true;
       pose.spinWhiteRod = true;
-      shadowRx = 7.8;
-      shadowAlpha = 110;
-    } else if (frame === 3) {
-      offX = 0.4;
-      offY = 0.8;
-      pose.squash = true;
-      pose.spinWhiteRod = true;
-      shadowRx = 8.0;
+      shadowRx = 7.9;
       shadowAlpha = 112;
-    } else if (frame === 4) {
-      offY = 0.6;
+    } else if (frame === 9) {
+      offX = 0.7;
+      offY = 1.0;
       pose.squash = true;
-      pose.spinWhiteRod = true;
-      shadowRx = 7.8;
-      shadowAlpha = 108;
-    } else if (frame === 5) {
-      offX = -0.4;
-      offY = 0.8;
-      pose.squash = true;
-      pose.spinWhiteRod = true;
-      shadowRx = 8.0;
-      shadowAlpha = 112;
-    } else if (frame === 6) {
-      offX = 0.5;
-      offY = 0.9;
-      pose.squash = true;
-      pose.spinWhiteRod = true;
-      shadowRx = 8.0;
-      shadowAlpha = 112;
-    } else {
+      shadowRx = 8.2;
+      shadowAlpha = 116;
+    } else if (frame === 10) {
       offY = 1.1;
       pose.squash = true;
       shadowRx = 8.2;
       shadowAlpha = 115;
+    } else {
+      offY = 0.35;
+      shadowRx = 7.0;
+      shadowAlpha = 100;
     }
   } else if (state === 'lift') {
     if (frame === 0) {
@@ -1975,14 +1965,14 @@ export function drawBarbarianDirectional(
   const spinIdx0 = spinDirOrder.indexOf(dir);
   let effectiveDir = dir;
   if (state === 'super') {
-    const stepMap = [0, -1, 1, 2, 4, 6, 7, 0];
+    const stepMap = [0, -1, 1, 2, 3, 4, 5, 6, 7, 0, 0, 0];
     effectiveDir = spinDirOrder[(spinIdx0 + stepMap[frame] + 8) % 8];
     const effRad = (DIRECTION_MAP[effectiveDir].degrees * Math.PI) / 180;
     if (frame === 0) {
       pose.spinAxeAngle = effRad + 1.42;
     } else if (frame === 1) {
       pose.spinAxeAngle = effRad + 1.75;
-    } else if (frame >= 2 && frame <= 6) {
+    } else if (frame >= 2 && frame <= 9) {
       pose.spinAxeAngle = effRad - 0.72;
     } else {
       pose.spinAxeAngle = effRad - 0.95;
@@ -1999,14 +1989,15 @@ export function drawBarbarianDirectional(
 
   fg.outline(b.outline);
 
-  // ATTACK VFX (frame 3 burst, frames 4-5 melee swipe arc)
+  // ATTACK VFX (frames 4-5 prominent white greataxe swipe arc)
   if (state === 'attack') {
-    if (frame === 3) {
-      const bashX = base === 'N' || base === 'S' ? 16 : flipLookX || base === 'W' ? 9 : 23;
-      const bashY = base === 'N' ? 11 : base === 'S' ? 23 : 18;
-      fx.ring(bashX, bashY, 4.0, 4.0, 1.1, b.slashFlash, true);
-    } else if (frame === 4 || frame === 5) {
-      drawMeleeSwipeArc(fx, dir, 16 + dx, BASE_CY + dy, frame);
+    if (frame === 4 || frame === 5) {
+      drawMeleeSwipeArc(fx, dir, 16 + dx, BASE_CY + dy, frame, {
+        radius: 12.8,
+        maxHalfThick: 2.65,
+        spread: 1.34,
+        forwardShift: 2.3,
+      });
     }
   }
 
@@ -2041,7 +2032,7 @@ export function drawBarbarianDirectional(
     }
   }
 
-  // SUPER VFX: Heavy directional slash smear & grounded dust kickup (no circular rings)
+  // SUPER VFX: 12-frame heavy directional slash smear & grounded dust kickup
   if (state === 'super' && pose.spinAxeAngle !== undefined) {
     const cx = 16 + dx;
     const cy = BASE_CY + 0.5 + dy;
@@ -2051,15 +2042,15 @@ export function drawBarbarianDirectional(
       fx.set(cx + Math.cos(a0 - 0.28) * 10, cy + Math.sin(a0 - 0.28) * 3.8, [148, 163, 184, 140] as ColorRGBA);
       fx.set(8, GROUND_Y, b.dustMid);
       fx.set(24, GROUND_Y, b.dustMid);
-    } else if (frame >= 2 && frame <= 6) {
-      const sweepRad = frame === 2 ? 1.45 : frame === 6 ? 1.75 : 2.15;
-      drawHeavyAxeSpinSmear(bgAura, fx, cx, cy, pose.spinAxeAngle, sweepRad, 0.36);
-      if (frame === 2 || frame === 4 || frame === 6) {
+    } else if (frame >= 2 && frame <= 9) {
+      const sweepMap = [0, 0, 1.35, 1.95, 2.15, 2.25, 2.25, 2.15, 1.85, 1.35];
+      drawHeavyAxeSpinSmear(bgAura, fx, cx, cy, pose.spinAxeAngle, sweepMap[frame], 0.36);
+      if (frame === 2 || frame === 4 || frame === 6 || frame === 8) {
         fx.ellipse(8.5, GROUND_Y - 0.5, 2.0, 1.1, b.dustLit, true);
         fx.ellipse(23.5, GROUND_Y - 0.5, 2.0, 1.1, b.dustLit, true);
       }
-    } else if (frame === 7) {
-      drawHeavyAxeSpinSmear(bgAura, fx, cx, cy, pose.spinAxeAngle, 1.05, 0.34);
+    } else if (frame === 10) {
+      drawHeavyAxeSpinSmear(bgAura, fx, cx, cy, pose.spinAxeAngle, 0.85, 0.34);
       fx.ellipse(7.5, GROUND_Y - 0.8, 2.4, 1.4, b.dustLit, true);
       fx.ellipse(24.5, GROUND_Y - 0.8, 2.4, 1.4, b.dustLit, true);
       fx.set(6, GROUND_Y - 2.5, b.dustMid);

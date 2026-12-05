@@ -4,6 +4,7 @@ import { DIRECTIONS_8, Direction8 } from '../engine/directions';
 import {
   ANIM_STATE_META,
   BATTLER_UNITS,
+  getUnitAnimFrameCount,
   make8DirectionSheet,
 } from '../engine/directionalSprites';
 import { DirectCanvas, SheetCanvas, downloadCanvasPng } from './SpriteCanvas';
@@ -24,10 +25,10 @@ export const AnimationMatrixView: React.FC = () => {
     if (!playing) return;
     const ms = Math.max(55, Math.round(1000 / fps));
     const timer = window.setInterval(() => {
-      setFrame((f) => (f + 1) % unit.framesPerAnim);
+      setFrame((f) => (f + 1) % 24);
     }, ms);
     return () => window.clearInterval(timer);
-  }, [playing, fps, unit.framesPerAnim]);
+  }, [playing, fps]);
 
   const unitThumbs = useMemo(
     () =>
@@ -58,16 +59,16 @@ export const AnimationMatrixView: React.FC = () => {
             {unit.name} — 10-Animation Sheet Matrix
           </h1>
           <p className="text-sm text-[#94a3b8]">
-            Side-by-side comparison of all {ANIM_STATE_META.length} combat, passive, and cursor-carry animation sheets (8 directions × {unit.framesPerAnim} frames each) with synchronized playback.
+            Side-by-side comparison of all {ANIM_STATE_META.length} combat, passive, and cursor-carry animation sheets (8 directions × 8f standard, 12f super) with synchronized playback.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums text-[#94a3b8]">
           <span>{ANIM_STATE_META.length} Sheets</span>
           <span aria-hidden="true">·</span>
-          <span>{unit.cellW * unit.framesPerAnim}×{unit.cellH * 8} px native</span>
+          <span>8f Standard / 12f Super</span>
           <span aria-hidden="true">·</span>
-          <span>Frame {frame + 1}/{unit.framesPerAnim}</span>
+          <span>Step {frame + 1}/24</span>
         </div>
       </div>
 
@@ -82,7 +83,10 @@ export const AnimationMatrixView: React.FC = () => {
                 return (
                   <button
                     key={u.id}
-                    onClick={() => setSelectedUnitId(u.id)}
+                    onClick={() => {
+                      setSelectedUnitId(u.id);
+                      setFrame(0);
+                    }}
                     className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#21293b] text-white border border-emerald-500/60'
@@ -165,7 +169,17 @@ export const AnimationMatrixView: React.FC = () => {
       {/* 6 Animation Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
         {sheets.map(({ meta, sheet }) => {
-          const liveFrameCanvas = unit.drawFn(direction, meta.id, frame);
+          const cardFrames = getUnitAnimFrameCount(unit, meta.id);
+          const cardFrame = frame % cardFrames;
+          const cardLabels =
+            meta.id === 'passive' && unit.passiveFrameLabels
+              ? unit.passiveFrameLabels
+              : meta.id === 'attack' && unit.attackFrameLabels
+              ? unit.attackFrameLabels
+              : meta.id === 'super' && unit.superFrameLabels
+              ? unit.superFrameLabels
+              : meta.frameLabels;
+          const liveFrameCanvas = unit.drawFn(direction, meta.id, cardFrame);
           return (
             <article
               key={meta.id}
@@ -179,7 +193,7 @@ export const AnimationMatrixView: React.FC = () => {
                   <p className="text-xs text-[#94a3b8] mt-0.5">{meta.summary}</p>
                 </div>
                 <span className="text-[11px] font-mono tabular-nums text-emerald-400 whitespace-nowrap">
-                  {meta.frameLabels[frame]}
+                  {cardLabels[cardFrame] ?? ''}
                 </span>
               </div>
 
@@ -192,7 +206,7 @@ export const AnimationMatrixView: React.FC = () => {
                     cellH={unit.cellH}
                     scale={0.32}
                     showGrid={showGrid}
-                    activeCol={frame}
+                    activeCol={cardFrame}
                     activeRow={[
                       'N',
                       'NE',
@@ -209,7 +223,7 @@ export const AnimationMatrixView: React.FC = () => {
                 <div className="flex flex-col items-center gap-1.5 shrink-0 min-w-[104px]">
                   <DirectCanvas source={liveFrameCanvas} scale={0.96} />
                   <span className="text-[11px] font-mono tabular-nums text-[#94a3b8]">
-                    {direction} · F{frame + 1}/{unit.framesPerAnim}
+                    {direction} · F{cardFrame + 1}/{cardFrames}
                   </span>
                 </div>
               </div>
@@ -220,7 +234,7 @@ export const AnimationMatrixView: React.FC = () => {
                   onClick={() =>
                     downloadCanvasPng(
                       sheet,
-                      `${unit.id}_${meta.id}_8dir_${unit.framesPerAnim}f_1x.png`,
+                      `${unit.id}_${meta.id}_8dir_${cardFrames}f_1x.png`,
                       1
                     )
                   }
@@ -233,7 +247,7 @@ export const AnimationMatrixView: React.FC = () => {
                   onClick={() =>
                     downloadCanvasPng(
                       sheet,
-                      `${unit.id}_${meta.id}_8dir_${unit.framesPerAnim}f_4x.png`,
+                      `${unit.id}_${meta.id}_8dir_${cardFrames}f_4x.png`,
                       4
                     )
                   }

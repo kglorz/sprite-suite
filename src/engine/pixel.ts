@@ -141,6 +141,55 @@ export class PixelGrid {
     }
   }
 
+  /** Superellipse (power > 2) for structured crowns/helmets without overly round balloon silhouettes. */
+  squircle(
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    col: ColorRGBA,
+    power = 2.8
+  ): void {
+    const x0 = Math.floor(cx - rx - 1);
+    const x1 = Math.ceil(cx + rx + 1);
+    const y0 = Math.floor(cy - ry - 1);
+    const y1 = Math.ceil(cy + ry + 1);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const dx = Math.abs(x - cx) / rx;
+        const dy = Math.abs(y - cy) / ry;
+        if (Math.pow(dx, power) + Math.pow(dy, power) <= 1.0) {
+          this.set(x, y, col);
+        }
+      }
+    }
+  }
+
+  /** Tapered cheek-to-chin / jawline fill from cy (topW) down to cy + h (botW). */
+  taperedJaw(
+    cx: number,
+    cy: number,
+    topW: number,
+    botW: number,
+    h: number,
+    col: ColorRGBA
+  ): void {
+    const y0 = Math.round(cy);
+    const y1 = Math.round(cy + h);
+    const span = Math.max(1, y1 - y0);
+    for (let y = y0; y <= y1; y++) {
+      const t = (y - y0) / span;
+      // Straight cheek wall for upper 45%, then crisp tapered jawline down to chin
+      const taper = t < 0.4 ? t * 0.25 : 0.1 + Math.pow((t - 0.4) / 0.6, 1.15) * 0.9;
+      const hw = topW + (botW - topW) * taper;
+      const x0 = Math.round(cx - hw);
+      const x1 = Math.round(cx + hw);
+      for (let x = x0; x <= x1; x++) {
+        this.set(x, y, col);
+      }
+    }
+  }
+
   line(x0: number, y0: number, x1: number, y1: number, col: ColorRGBA): void {
     x0 = Math.round(x0);
     y0 = Math.round(y0);

@@ -1,0 +1,744 @@
+/**
+ * Procedural 8-Directional Projectile Sprite Engine (64x64 Native + 8-Frame System)
+ * Phases:
+ * 1. LAUNCH  - muzzle/bowstring release flare & rapid acceleration
+ * 2. FLIGHT  - aerodynamic cruise loop with fletching flutter / aura trail
+ * 3. IMPACT  - target contact flash, splinter/spark burst & shockwave
+ * 4. DEFLECT - shield ricochet spark spray & tumbling rebound
+ */
+
+import { Direction8, DIRECTION_MAP } from './directions';
+import { ColorRGBA, ScaledPixelGrid, hex } from './pixel';
+
+export const PROJECTILE_SIZE = 64;
+
+export type ProjectileAnimState = 'launch' | 'flight' | 'impact' | 'deflect';
+
+export const PROJECTILE_ANIM_META: {
+  id: ProjectileAnimState;
+  label: string;
+  summary: string;
+  frameLabels: string[];
+}[] = [
+  {
+    id: 'launch',
+    label: '1. LAUNCH',
+    summary: 'Initial release burst, muzzle/bowstring flash, and rapid acceleration out of origin.',
+    frameLabels: [
+      'Origin Spark',
+      'String Snap',
+      'Surge Thrust',
+      'Wake Form',
+      'Clearance',
+      'Streak Lock',
+      'Full Velocity',
+      'Cruise Entry',
+    ],
+  },
+  {
+    id: 'flight',
+    label: '2. FLIGHT',
+    summary: 'Seamless 8-frame airborne cruise loop with wind-slip trails, shimmer, and spin/flutter.',
+    frameLabels: [
+      'Cruise 1',
+      'Slipstream',
+      'Glint Rise',
+      'Mid Glide',
+      'Cruise 2',
+      'Wake Pulse',
+      'Glint Fade',
+      'Loop Ready',
+    ],
+  },
+  {
+    id: 'impact',
+    label: '3. IMPACT',
+    summary: 'Target strike flash, directional shockwave ring, and scattering spark/splinter debris.',
+    frameLabels: [
+      'Strike Touch',
+      'White Flash',
+      'Shock Peak',
+      'Shard Burst',
+      'Scatter Out',
+      'Ember Drift',
+      'Smoke Fade',
+      'Dissipate',
+    ],
+  },
+  {
+    id: 'deflect',
+    label: '4. DEFLECT',
+    summary: 'Barrier/shield ricochet with cyan-gold deflection sparks and tumbling spin rebound.',
+    frameLabels: [
+      'Barrier Touch',
+      'Deflect Flash',
+      'Ricochet Kick',
+      'Spin Back 1',
+      'Spin Back 2',
+      'Tumble Away',
+      'Spark Trail',
+      'Fade Out',
+    ],
+  },
+];
+
+export interface ProjectileDef {
+  id: string;
+  name: string;
+  sourceUnit: string;
+  abilityName: string;
+  behavior: 'Single Target' | 'Piercing Line' | 'Deflectable Bolt' | 'Spinning Kunai' | 'AoE Ember Bolt';
+  speedPxPerSec: number;
+  rangeHexes: number;
+  damage: number;
+  cellW: number;
+  cellH: number;
+  framesPerAnim: number;
+  primaryColor: string;
+  accentColor: string;
+  description: string;
+  designSpecs: string[];
+  drawFn: (dir: Direction8, state: ProjectileAnimState, frame: number) => HTMLCanvasElement;
+}
+
+const PROJ_PAL = {
+  outline: hex('#161922'),
+  woodDark: hex('#7c2d12'),
+  woodMid: hex('#b45309'),
+  woodLit: hex('#d97706'),
+  woodHi: hex('#f59e0b'),
+  creamHi: hex('#fffbeb'),
+  creamLit: hex('#fef3c7'),
+  creamMid: hex('#fde68a'),
+  steelHi: hex('#f8fafc'),
+  steelMid: hex('#cbd5e1'),
+  steelDark: hex('#64748b'),
+  goldHi: hex('#fef9c3'),
+  goldLit: hex('#fde047'),
+  goldMid: hex('#facc15'),
+  goldDark: hex('#ca8a04'),
+  amberLit: hex('#fbbf24'),
+  emeraldGlow: [74, 222, 128, 225] as ColorRGBA,
+  goldTrail: [253, 224, 71, 180] as ColorRGBA,
+  goldCore: [254, 249, 195, 245] as ColorRGBA,
+  windWhite: [248, 250, 252, 200] as ColorRGBA,
+  windSoft: [203, 213, 225, 130] as ColorRGBA,
+  cyanHi: [214, 244, 255, 240] as ColorRGBA,
+  cyanRim: [56, 189, 248, 215] as ColorRGBA,
+  navyDark: hex('#1e2238'),
+  navyMid: hex('#334155'),
+  crimsonHi: hex('#fca5a5'),
+  crimsonLit: hex('#ef4444'),
+  crimsonDark: hex('#991b1b'),
+  shadowSmoke: [79, 70, 229, 175] as ColorRGBA,
+  shadowDeep: [49, 46, 129, 145] as ColorRGBA,
+  shadowBright: [165, 180, 252, 215] as ColorRGBA,
+  fireCore: hex('#fef9c3'),
+  fireLit: hex('#fde047'),
+  fireMid: hex('#f97316'),
+  fireDark: hex('#c2410c'),
+  fireGlow: [251, 146, 60, 220] as ColorRGBA,
+  fireTrail: [234, 88, 12, 175] as ColorRGBA,
+};
+
+function renderArrowBody(
+  fg: ScaledPixelGrid,
+  cx: number,
+  cy: number,
+  ux: number,
+  uy: number,
+  len: number,
+  isPiercing: boolean,
+  flutterOffset = 0
+): void {
+  const px = -uy;
+  const py = ux;
+  const nockX = cx - ux * (len * 0.5);
+  const nockY = cy - uy * (len * 0.5);
+  const tipX = cx + ux * (len * 0.5);
+  const tipY = cy + uy * (len * 0.5);
+
+  // Cream fletching feathers at tail
+  const fletchSpread = 1.45 + flutterOffset * 0.25;
+  fg.line(
+    nockX,
+    nockY,
+    nockX - ux * 1.4 + px * fletchSpread,
+    nockY - uy * 1.4 + py * fletchSpread,
+    PROJ_PAL.creamHi
+  );
+  fg.line(
+    nockX,
+    nockY,
+    nockX - ux * 1.4 - px * fletchSpread,
+    nockY - uy * 1.4 - py * fletchSpread,
+    PROJ_PAL.creamLit
+  );
+  fg.line(
+    nockX + ux * 1.2,
+    nockY + uy * 1.2,
+    nockX - ux * 0.2 + px * (fletchSpread * 0.85),
+    nockY - uy * 0.2 + py * (fletchSpread * 0.85),
+    PROJ_PAL.creamMid
+  );
+  fg.line(
+    nockX + ux * 1.2,
+    nockY + uy * 1.2,
+    nockX - ux * 0.2 - px * (fletchSpread * 0.85),
+    nockY - uy * 0.2 - py * (fletchSpread * 0.85),
+    PROJ_PAL.creamMid
+  );
+
+  // Wooden shaft with top highlight & dark underside
+  const shaftSteps = 22;
+  for (let i = 0; i <= shaftSteps; i++) {
+    const t = i / shaftSteps;
+    const sx = nockX + (tipX - nockX) * t * 0.84;
+    const sy = nockY + (tipY - nockY) * t * 0.84;
+    fg.set(sx + px * 0.25, sy + py * 0.25, isPiercing ? PROJ_PAL.goldMid : PROJ_PAL.woodLit);
+    fg.set(sx - px * 0.25, sy - py * 0.25, isPiercing ? PROJ_PAL.woodDark : PROJ_PAL.woodDark);
+    fg.set(sx, sy, isPiercing ? PROJ_PAL.woodHi : PROJ_PAL.woodMid);
+  }
+
+  // Broadhead steel or blazing gold arrowhead
+  const headBaseX = tipX - ux * 2.4;
+  const headBaseY = tipY - uy * 2.4;
+  fg.line(
+    headBaseX + px * 1.5,
+    headBaseY + py * 1.5,
+    tipX,
+    tipY,
+    isPiercing ? PROJ_PAL.goldHi : PROJ_PAL.steelHi
+  );
+  fg.line(
+    headBaseX - px * 1.5,
+    headBaseY - py * 1.5,
+    tipX,
+    tipY,
+    isPiercing ? PROJ_PAL.goldMid : PROJ_PAL.steelMid
+  );
+  fg.line(
+    headBaseX + px * 0.7,
+    headBaseY + py * 0.7,
+    tipX - ux * 0.8,
+    tipY - uy * 0.8,
+    isPiercing ? PROJ_PAL.goldLit : PROJ_PAL.steelHi
+  );
+  fg.line(
+    headBaseX - px * 0.7,
+    headBaseY - py * 0.7,
+    tipX - ux * 0.8,
+    tipY - uy * 0.8,
+    isPiercing ? PROJ_PAL.goldDark : PROJ_PAL.steelDark
+  );
+  fg.set(tipX, tipY, isPiercing ? PROJ_PAL.goldHi : PROJ_PAL.steelHi);
+}
+
+function renderBoltBody(
+  fg: ScaledPixelGrid,
+  cx: number,
+  cy: number,
+  ux: number,
+  uy: number,
+  len: number
+): void {
+  const px = -uy;
+  const py = ux;
+  const tailX = cx - ux * (len * 0.5);
+  const tailY = cy - uy * (len * 0.5);
+  const tipX = cx + ux * (len * 0.5);
+  const tipY = cy + uy * (len * 0.5);
+
+  // Brass rear fins
+  fg.line(tailX, tailY, tailX - ux * 1.2 + px * 1.5, tailY - uy * 1.2 + py * 1.5, PROJ_PAL.goldDark);
+  fg.line(tailX, tailY, tailX - ux * 1.2 - px * 1.5, tailY - uy * 1.2 - py * 1.5, PROJ_PAL.goldDark);
+
+  // Heavy amber-gold core shaft
+  for (let i = 0; i <= 18; i++) {
+    const t = i / 18;
+    const sx = tailX + (tipX - tailX) * t * 0.78;
+    const sy = tailY + (tipY - tailY) * t * 0.78;
+    fg.set(sx + px * 0.45, sy + py * 0.45, PROJ_PAL.amberLit);
+    fg.set(sx - px * 0.45, sy - py * 0.45, PROJ_PAL.woodDark);
+    fg.set(sx, sy, PROJ_PAL.goldHi);
+  }
+
+  // Broad crystal-amber bolt head
+  const collarX = tipX - ux * 2.8;
+  const collarY = tipY - uy * 2.8;
+  fg.line(collarX + px * 1.6, collarY + py * 1.6, collarX - px * 1.6, collarY - py * 1.6, PROJ_PAL.woodLit);
+  fg.line(collarX + px * 1.4, collarY + py * 1.4, tipX, tipY, PROJ_PAL.goldHi);
+  fg.line(collarX - px * 1.4, collarY - py * 1.4, tipX, tipY, PROJ_PAL.amberLit);
+  fg.line(collarX, collarY, tipX - ux * 0.4, tipY - uy * 0.4, PROJ_PAL.goldHi);
+}
+
+function renderDaggerBody(
+  fg: ScaledPixelGrid,
+  cx: number,
+  cy: number,
+  ux: number,
+  uy: number,
+  len: number
+): void {
+  const px = -uy;
+  const py = ux;
+  const hiltX = cx - ux * (len * 0.45);
+  const hiltY = cy - uy * (len * 0.45);
+  const tipX = cx + ux * (len * 0.52);
+  const tipY = cy + uy * (len * 0.52);
+  const guardX = hiltX + ux * 2.6;
+  const guardY = hiltY + uy * 2.6;
+
+  // Pommel & dark leather grip
+  fg.ellipse(hiltX, hiltY, 0.85, 0.85, PROJ_PAL.crimsonLit);
+  fg.line(hiltX, hiltY, guardX, guardY, PROJ_PAL.navyDark);
+
+  // Crimson silk tassel trailing behind hilt
+  fg.line(
+    hiltX,
+    hiltY,
+    hiltX - ux * 2.1 + px * 0.9,
+    hiltY - uy * 2.1 + py * 0.9,
+    PROJ_PAL.crimsonLit
+  );
+  fg.set(hiltX - ux * 2.5 + px * 1.2, hiltY - uy * 2.5 + py * 1.2, PROJ_PAL.crimsonHi);
+
+  // Crossguard
+  fg.line(guardX + px * 1.7, guardY + py * 1.7, guardX - px * 1.7, guardY - py * 1.7, PROJ_PAL.navyMid);
+
+  // Silver dagger blade with crimson edge glint
+  fg.line(guardX + px * 0.95, guardY + py * 0.95, tipX, tipY, PROJ_PAL.steelHi);
+  fg.line(guardX - px * 0.95, guardY - py * 0.95, tipX, tipY, PROJ_PAL.steelDark);
+  fg.line(guardX, guardY, tipX - ux * 0.3, tipY - uy * 0.3, PROJ_PAL.steelMid);
+  fg.set(guardX + ux * 2.5 + px * 0.7, guardY + uy * 2.5 + py * 0.7, PROJ_PAL.crimsonLit);
+  fg.set(tipX - ux * 1.1 + px * 0.4, tipY - uy * 1.1 + py * 0.4, PROJ_PAL.crimsonHi);
+}
+
+function renderFireBoltBody(
+  fg: ScaledPixelGrid,
+  cx: number,
+  cy: number,
+  ux: number,
+  uy: number,
+  frame = 0
+): void {
+  const px = -uy;
+  const py = ux;
+  const flick = Math.sin(frame * 1.55) * 0.65;
+  const flickB = Math.cos(frame * 1.9) * 0.55;
+  // Larger blazing fireball head + multi-tongue flickering orange flame tail
+  fg.ellipse(cx + ux * 1.4, cy + uy * 1.4, 3.1, 2.9, PROJ_PAL.fireDark);
+  fg.ellipse(cx + ux * 1.8, cy + uy * 1.8, 2.35, 2.2, PROJ_PAL.fireMid);
+  fg.ellipse(cx + ux * 2.1, cy + uy * 2.1, 1.55, 1.5, PROJ_PAL.fireLit);
+  fg.ellipse(cx + ux * 2.3, cy + uy * 2.3, 0.85, 0.85, PROJ_PAL.fireCore);
+
+  fg.line(cx + ux * 0.4 + px * 0.85, cy + uy * 0.4 + py * 0.85, cx - ux * 5.2 + px * (0.9 + flick), cy - uy * 5.2 + py * (0.9 + flick), PROJ_PAL.fireDark);
+  fg.line(cx + ux * 0.4 - px * 0.85, cy + uy * 0.4 - py * 0.85, cx - ux * 5.0 - px * (0.9 - flickB), cy - uy * 5.0 - py * (0.9 - flickB), PROJ_PAL.fireDark);
+  fg.line(cx + ux * 0.9, cy + uy * 0.9, cx - ux * 5.6 + px * flick, cy - uy * 5.6 + py * flick, PROJ_PAL.fireMid);
+  fg.line(cx + ux * 0.8, cy + uy * 0.8, cx - ux * 3.8 - px * flick * 0.6, cy - uy * 3.8 - py * flick * 0.6, PROJ_PAL.fireLit);
+}
+
+function drawProjectileSprite(
+  kind: 'archer_arrow' | 'piercing_arrow' | 'tower_bolt' | 'shadow_dagger' | 'fire_bolt',
+  dir: Direction8,
+  state: ProjectileAnimState,
+  rawFrame: number
+): HTMLCanvasElement {
+  const frame = ((rawFrame % 8) + 8) % 8;
+  const info = DIRECTION_MAP[dir];
+  const rad = (info.degrees * Math.PI) / 180;
+  const dirUx = Math.cos(rad);
+  const dirUy = Math.sin(rad);
+  const px = -dirUy;
+  const py = dirUx;
+
+  const bg = new ScaledPixelGrid(PROJECTILE_SIZE, PROJECTILE_SIZE, 32);
+  const fg = new ScaledPixelGrid(PROJECTILE_SIZE, PROJECTILE_SIZE, 32);
+  const fx = new ScaledPixelGrid(PROJECTILE_SIZE, PROJECTILE_SIZE, 32);
+
+  const isPiercing = kind === 'piercing_arrow';
+  const isBolt = kind === 'tower_bolt';
+  const isDagger = kind === 'shadow_dagger';
+  const isFireBolt = kind === 'fire_bolt';
+  const baseLen = isPiercing ? 13.5 : isBolt ? 12.2 : isDagger ? 11.4 : isFireBolt ? 11.4 : 12.6;
+
+  const drawBody = (cx: number, cy: number, ux: number, uy: number, flutter = 0) => {
+    if (isFireBolt) {
+      renderFireBoltBody(fg, cx, cy, ux, uy, frame);
+    } else if (isBolt) {
+      renderBoltBody(fg, cx, cy, ux, uy, baseLen);
+    } else if (isDagger) {
+      renderDaggerBody(fg, cx, cy, ux, uy, baseLen);
+    } else {
+      renderArrowBody(fg, cx, cy, ux, uy, baseLen, isPiercing, flutter);
+    }
+  };
+
+  if (state === 'launch') {
+    // Frame 0-1: origin flash/twang, Frame 2-7: accelerates cleanly across cell
+    const travel = [-3.5, -2.5, -1.2, 0.2, 1.4, 2.2, 1.5, 0.6][frame];
+    const cx = 16 + dirUx * travel;
+    const cy = 16 + dirUy * travel;
+
+    if (frame <= 3) {
+      const originX = 16 - dirUx * 4.5;
+      const originY = 16 - dirUy * 4.5;
+      const span = 2.6 - frame * 0.45;
+      const col = isDagger
+        ? PROJ_PAL.shadowBright
+        : isFireBolt
+        ? PROJ_PAL.fireGlow
+        : isPiercing || isBolt
+        ? PROJ_PAL.goldCore
+        : PROJ_PAL.windWhite;
+      fx.line(originX - px * span, originY - py * span, originX + px * span, originY + py * span, col);
+      fx.blend(originX + dirUx * (1.2 + frame * 0.9), originY + dirUy * (1.2 + frame * 0.9), col);
+      if (isPiercing) {
+        fx.blend(originX + dirUx * 2.5, originY + dirUy * 2.5, PROJ_PAL.emeraldGlow);
+      }
+    }
+
+    drawBody(cx, cy, dirUx, dirUy, frame % 2 === 0 ? 0.5 : -0.3);
+
+    // Slipstream wake on frames 3-7
+    if (frame >= 2) {
+      const wakeCol = isDagger
+        ? PROJ_PAL.shadowSmoke
+        : isFireBolt
+        ? PROJ_PAL.fireTrail
+        : isPiercing || isBolt
+        ? PROJ_PAL.goldTrail
+        : PROJ_PAL.windSoft;
+      const tailX = cx - dirUx * (baseLen * 0.55);
+      const tailY = cy - dirUy * (baseLen * 0.55);
+      fx.line(tailX, tailY, tailX - dirUx * (2.5 + frame * 0.6), tailY - dirUy * (2.5 + frame * 0.6), wakeCol);
+    }
+  } else if (state === 'flight') {
+    const glideOsc = Math.sin((frame / 8) * Math.PI * 2) * 0.7;
+    const cx = 16 + dirUx * glideOsc;
+    const cy = 16 + dirUy * glideOsc;
+
+    if (isDagger) {
+      // Spinning kunai/dagger along its flight direction
+      const spinAngle = rad + (frame / 8) * Math.PI * 2;
+      drawBody(cx, cy, Math.cos(spinAngle), Math.sin(spinAngle));
+      // Trailing indigo shadow wisps
+      for (let i = 0; i < 3; i++) {
+        const dist = 5.5 + i * 2.3 + ((frame + i) % 2) * 0.8;
+        const wx = cx - dirUx * dist + px * Math.sin(frame + i * 2.1) * 1.2;
+        const wy = cy - dirUy * dist + py * Math.sin(frame + i * 2.1) * 1.2;
+        bg.blend(wx, wy, i === 0 ? PROJ_PAL.shadowBright : PROJ_PAL.shadowSmoke);
+      }
+    } else {
+      const flutter = Math.sin((frame / 8) * Math.PI * 4) * 0.8;
+      drawBody(cx, cy, dirUx, dirUy, flutter);
+
+      // Speed slipstream lines & glowing trail
+      const tailX = cx - dirUx * (baseLen * 0.52);
+      const tailY = cy - dirUy * (baseLen * 0.52);
+      const trailLen = isPiercing ? 7.5 : isBolt ? 6.2 : isFireBolt ? 5.8 : 5.0;
+      const trailCol = isPiercing || isBolt
+        ? PROJ_PAL.goldTrail
+        : isFireBolt
+        ? PROJ_PAL.fireTrail
+        : PROJ_PAL.windSoft;
+
+      bg.line(
+        tailX,
+        tailY,
+        tailX - dirUx * (trailLen + (frame % 2) * 1.2),
+        tailY - dirUy * (trailLen + (frame % 2) * 1.2),
+        trailCol
+      );
+
+      const slipOff = 1.6 + (frame % 3) * 0.35;
+      const slipShift = (frame % 4) * 0.9;
+      fx.blend(
+        cx - dirUx * (1.5 + slipShift) + px * slipOff,
+        cy - dirUy * (1.5 + slipShift) + py * slipOff,
+        isPiercing ? PROJ_PAL.emeraldGlow : isFireBolt ? PROJ_PAL.fireGlow : PROJ_PAL.windWhite
+      );
+      fx.blend(
+        cx - dirUx * (3.2 + slipShift) - px * slipOff,
+        cy - dirUy * (3.2 + slipShift) - py * slipOff,
+        isFireBolt ? PROJ_PAL.goldCore : isBolt ? PROJ_PAL.goldCore : PROJ_PAL.windSoft
+      );
+    }
+  } else if (state === 'impact') {
+    const hitX = 16 + dirUx * 2.2;
+    const hitY = 16 + dirUy * 2.2;
+
+    if (frame <= 2) {
+      // Initial strike & white flash
+      const shift = -2.2 + frame * 1.4;
+      drawBody(16 + dirUx * shift, 16 + dirUy * shift, dirUx, dirUy, 0);
+      if (frame === 1) {
+        fg.applyFlash([255, 255, 255, 255], 0.88);
+      }
+    } else if (frame <= 4 && !isFireBolt) {
+      // Broken shaft stub recoil
+      const stubX = hitX - dirUx * (frame === 3 ? 2.5 : 4.0);
+      const stubY = hitY - dirUy * (frame === 3 ? 2.5 : 4.0);
+      fg.line(
+        stubX - dirUx * 2.6,
+        stubY - dirUy * 2.6,
+        stubX + dirUx * 1.4,
+        stubY + dirUy * 1.4,
+        isDagger ? PROJ_PAL.steelMid : PROJ_PAL.woodMid
+      );
+    }
+
+    // Expanding radial impact burst + directional sparks
+    const burstR = 1.8 + frame * 1.35;
+    const coreCol: ColorRGBA =
+      frame <= 2
+        ? [255, 255, 255, 245]
+        : isDagger
+        ? PROJ_PAL.shadowBright
+        : isFireBolt
+        ? PROJ_PAL.fireGlow
+        : isPiercing || isBolt
+        ? PROJ_PAL.goldCore
+        : [253, 224, 71, Math.max(40, 235 - frame * 26)];
+
+    if (frame >= 1 && frame <= 5) {
+      fx.ring(hitX, hitY, burstR, burstR, 1.1, coreCol, true);
+    }
+
+    const sparkCol: ColorRGBA = isDagger
+      ? [239, 68, 68, Math.max(30, 240 - frame * 28)]
+      : isFireBolt
+      ? [249, 115, 22, Math.max(35, 245 - frame * 26)]
+      : isPiercing
+      ? [74, 222, 128, Math.max(30, 240 - frame * 28)]
+      : [251, 191, 36, Math.max(30, 240 - frame * 28)];
+
+    const rayAngles = [-0.9, -0.35, 0.35, 0.9, Math.PI - 0.5, Math.PI + 0.5];
+    const spread = 2.0 + frame * 1.45;
+    for (const da of rayAngles) {
+      const a = rad + da;
+      const rx = hitX + Math.cos(a) * spread;
+      const ry = hitY + Math.sin(a) * spread;
+      fx.blend(rx, ry, sparkCol);
+      if (frame >= 1 && frame <= 4) {
+        fx.blend(hitX + Math.cos(a) * (spread - 1.2), hitY + Math.sin(a) * (spread - 1.2), coreCol);
+      }
+    }
+  } else {
+    // DEFLECT: bounces backward off barrier with cyan & gold shield sparks
+    const hitX = 16 + dirUx * 2.5;
+    const hitY = 16 + dirUy * 2.5;
+
+    if (frame === 0) {
+      drawBody(16, 16, dirUx, dirUy);
+    } else {
+      const backDist = frame * 1.35;
+      const bounceAngle = rad + Math.PI + (frame - 1) * 0.65;
+      const bx = 16 - dirUx * backDist + px * Math.sin(frame * 0.7) * 2.2;
+      const by = 16 - dirUy * backDist + py * Math.sin(frame * 0.7) * 2.2;
+      drawBody(bx, by, Math.cos(bounceAngle), Math.sin(bounceAngle));
+      if (frame === 1) {
+        fg.applyFlash([214, 244, 255, 255], 0.85);
+      }
+      if (frame >= 5) {
+        fg.scaleAlpha(Math.max(0.25, 1 - (frame - 4) * 0.2));
+      }
+    }
+
+    // Cyan barrier crescent & gold deflection sparks at point of impact
+    if (frame <= 4) {
+      const arcR = 4.5 + frame * 0.6;
+      for (let i = -4; i <= 4; i++) {
+        const a = rad + i * 0.22;
+        fx.blend(
+          hitX + Math.cos(a) * arcR * 0.4,
+          hitY + Math.sin(a) * arcR * 0.4,
+          frame <= 1 ? PROJ_PAL.cyanHi : PROJ_PAL.cyanRim
+        );
+      }
+    }
+    const deflectSpread = 1.6 + frame * 1.35;
+    for (const da of [-1.25, -0.75, 0.75, 1.25]) {
+      const a = rad + Math.PI + da;
+      fx.blend(
+        hitX + Math.cos(a) * deflectSpread,
+        hitY + Math.sin(a) * deflectSpread,
+        frame % 2 === 0 ? PROJ_PAL.goldCore : PROJ_PAL.cyanHi
+      );
+    }
+  }
+
+  fg.outline(PROJ_PAL.outline);
+
+  const out = bg.toCanvas();
+  const ctx = out.getContext('2d');
+  if (ctx) {
+    ctx.drawImage(fg.toCanvas(), 0, 0);
+    ctx.drawImage(fx.toCanvas(), 0, 0);
+  }
+  return out;
+}
+
+const spriteCache = new Map<string, HTMLCanvasElement>();
+
+function drawCachedProjectile(
+  kind: 'archer_arrow' | 'piercing_arrow' | 'tower_bolt' | 'shadow_dagger' | 'fire_bolt',
+  dir: Direction8,
+  state: ProjectileAnimState,
+  frame: number
+): HTMLCanvasElement {
+  const f = ((frame % 8) + 8) % 8;
+  const key = `${kind}_${dir}_${state}_${f}`;
+  const cached = spriteCache.get(key);
+  if (cached) return cached;
+  const out = drawProjectileSprite(kind, dir, state, f);
+  spriteCache.set(key, out);
+  return out;
+}
+
+export const PROJECTILES: ProjectileDef[] = [
+  {
+    id: 'archer_arrow',
+    name: 'Cream-Feathered Arrow',
+    sourceUnit: 'Elven Archer',
+    abilityName: 'Longbow Shot',
+    behavior: 'Single Target',
+    speedPxPerSec: 380,
+    rangeHexes: 4,
+    damage: 64,
+    cellW: PROJECTILE_SIZE,
+    cellH: PROJECTILE_SIZE,
+    framesPerAnim: 8,
+    primaryColor: '#d97706',
+    accentColor: '#fef3c7',
+    description:
+      'Standard wooden longbow arrow with cream-feathered fletching and a forged steel broadhead tip.',
+    designSpecs: [
+      '64×64 native cell with crisp 2px #161922 dark outline',
+      'Warm orange-brown wooden shaft with top bevel highlight',
+      'Double-vane cream fletching feathers that flutter in flight',
+      'Forged steel broadhead with bright edge highlight & shield-deflect ricochet',
+    ],
+    drawFn: (dir, state, frame) => drawCachedProjectile('archer_arrow', dir, state, frame),
+  },
+  {
+    id: 'piercing_arrow',
+    name: 'Tri-Piercing Gold Arrow',
+    sourceUnit: 'Elven Archer',
+    abilityName: 'Tri-Piercing Volley',
+    behavior: 'Piercing Line',
+    speedPxPerSec: 410,
+    rangeHexes: 5,
+    damage: 105,
+    cellW: PROJECTILE_SIZE,
+    cellH: PROJECTILE_SIZE,
+    framesPerAnim: 8,
+    primaryColor: '#fde047',
+    accentColor: '#4ade80',
+    description:
+      'Enchanted piercing arrow fired in a narrow 3-arrow fan during Tri-Piercing Volley, leaving golden-emerald streaks.',
+    designSpecs: [
+      'Elongated golden-tipped broadhead with luminous yellow core',
+      'Golden slipstream wake and emerald-tinted aerodynamic sparks',
+      'Pierces through multiple frontline enemies along its trajectory',
+      'High-contrast launch glint and radial golden shockwave on impact',
+    ],
+    drawFn: (dir, state, frame) => drawCachedProjectile('piercing_arrow', dir, state, frame),
+  },
+  {
+    id: 'tower_bolt',
+    name: 'Aegis Test Bolt',
+    sourceUnit: 'Arena Deflection',
+    abilityName: 'Shield Test Volley',
+    behavior: 'Deflectable Bolt',
+    speedPxPerSec: 380,
+    rangeHexes: 6,
+    damage: 70,
+    cellW: PROJECTILE_SIZE,
+    cellH: PROJECTILE_SIZE,
+    framesPerAnim: 8,
+    primaryColor: '#fbbf24',
+    accentColor: '#38bdf8',
+    description:
+      'Heavy amber-gold energy bolt used to test Knight barrier absorption and frontal projectile deflection.',
+    designSpecs: [
+      'Thick brass-collared shaft with bright amber-gold crystal core',
+      'Glowing golden-white tip for instant readability across hex tiles',
+      'Triggers cyan-gold shield spark spray when deflected by Royal Knight',
+      'Balanced 64×64 silhouette matching arena combat scale',
+    ],
+    drawFn: (dir, state, frame) => drawCachedProjectile('tower_bolt', dir, state, frame),
+  },
+  {
+    id: 'shadow_dagger',
+    name: 'Shadow Throwing Dagger',
+    sourceUnit: 'Shadow Assassin',
+    abilityName: 'Phantom Kunai',
+    behavior: 'Spinning Kunai',
+    speedPxPerSec: 430,
+    rangeHexes: 3,
+    damage: 74,
+    cellW: PROJECTILE_SIZE,
+    cellH: PROJECTILE_SIZE,
+    framesPerAnim: 8,
+    primaryColor: '#e2e8f0',
+    accentColor: '#ef4444',
+    description:
+      'Spinning silver rogue dagger trailing a crimson silk ribbon and dark-indigo Vanish smoke wisps.',
+    designSpecs: [
+      'Charcoal-navy wrapped hilt with trailing crimson silk tassel',
+      'Double-edged silver blade with signature crimson edge glint',
+      '360° aerodynamic spin across all 8 flight frames',
+      'Indigo shadow-smoke wake and crimson-violet strike burst on impact',
+    ],
+    drawFn: (dir, state, frame) => drawCachedProjectile('shadow_dagger', dir, state, frame),
+  },
+  {
+    id: 'fire_bolt',
+    name: 'Fire Bolt',
+    sourceUnit: 'Arcane Mage',
+    abilityName: 'Fire Bolt',
+    behavior: 'AoE Ember Bolt',
+    speedPxPerSec: 360,
+    rangeHexes: 3,
+    damage: 58,
+    cellW: PROJECTILE_SIZE,
+    cellH: PROJECTILE_SIZE,
+    framesPerAnim: 8,
+    primaryColor: '#f97316',
+    accentColor: '#fde047',
+    description:
+      'Blazing fireball bolt launched with a crisp staff flick from the Mage orb, splashing Fiery Cascade flames to nearby hexes.',
+    designSpecs: [
+      'Blazing amber-orange fireball head with radiant white-hot core',
+      'Multi-tongue flickering flame tail dancing across 8 flight frames',
+      'Ignites a fiery impact burst and spreads Fiery Cascade embers to adjacent hexes',
+      'Balanced 64×64 silhouette calibrated to Arcane Mage range 3 combat',
+    ],
+    drawFn: (dir, state, frame) => drawCachedProjectile('fire_bolt', dir, state, frame),
+  },
+];
+
+export function makeProjectile8DirectionSheet(
+  proj: ProjectileDef,
+  state: ProjectileAnimState = 'flight'
+): HTMLCanvasElement {
+  const directions: Direction8[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const cellW = proj.cellW;
+  const cellH = proj.cellH;
+  const cols = proj.framesPerAnim;
+  const sheet = document.createElement('canvas');
+  sheet.width = cellW * cols;
+  sheet.height = cellH * directions.length;
+  const ctx = sheet.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false;
+    directions.forEach((dir, row) => {
+      for (let frame = 0; frame < cols; frame++) {
+        const frameCanvas = proj.drawFn(dir, state, frame);
+        ctx.drawImage(frameCanvas, frame * cellW, row * cellH);
+      }
+    });
+  }
+  return sheet;
+}

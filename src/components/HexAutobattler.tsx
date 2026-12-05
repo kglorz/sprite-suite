@@ -17,6 +17,7 @@ import {
   UnitDef,
   drawBarrierBreakCanvas,
   drawBlueBarrierBubble,
+  getUnitAnimFrameCount,
 } from '../engine/directionalSprites';
 import {
   drawArcherRapidWispSprites,
@@ -120,6 +121,9 @@ interface CombatUnit extends PlacedUnit {
   arrowTargetUid: string | null;
   triVolleyPending: boolean;
   triVolleyTargetUid: string | null;
+  fireBoltPending: boolean;
+  fireBoltTargetUid: string | null;
+  glacialNovaPending: boolean;
   tauntedByUid: string | null;
   tauntTimer: number;
   alive: boolean;
@@ -145,6 +149,7 @@ interface RangedProjectile {
   life: number;
   color: string;
   isArrow?: boolean;
+  isFireBolt?: boolean;
   piercing?: boolean;
   team?: 'player' | 'enemy';
   hitUids?: string[];
@@ -215,7 +220,7 @@ function getCombatSprite(
   state: AnimState,
   frame: number
 ): HTMLCanvasElement {
-  const f = frame % def.framesPerAnim;
+  const f = frame % getUnitAnimFrameCount(def, state);
   const key = `${def.id}_${dir}_${state}_${f}`;
   const cached = combatSpriteCache.get(key);
   if (cached) return cached;
@@ -389,6 +394,9 @@ export const HexAutobattler: React.FC = () => {
         arrowTargetUid: null,
         triVolleyPending: false,
         triVolleyTargetUid: null,
+        fireBoltPending: false,
+        fireBoltTargetUid: null,
+        glacialNovaPending: false,
         tauntedByUid: null,
         tauntTimer: 0,
         alive: true,
@@ -810,8 +818,8 @@ export const HexAutobattler: React.FC = () => {
             }
           }
 
-          // Shadow Slash Super timing: dark purple shadow aura on dissolve/pop-out, rotating twin-dagger slash on frame 6 (0-idx 5)
-          if (u.animState === 'super' && u.animFrame <= 4) {
+          // Shadow Slash Super timing: dark purple shadow aura on dissolve/leap (frames 0..5), rotating twin-dagger slash on frame 6
+          if (u.animState === 'super' && u.animFrame <= 5) {
             u.wispTimer -= dt;
             if (u.wispTimer <= 0) {
               u.wispTimer = 0.05;
@@ -828,7 +836,7 @@ export const HexAutobattler: React.FC = () => {
               });
             }
           }
-          if (u.animState === 'super' && u.animFrame >= 5 && u.shadowSlashPending) {
+          if (u.animState === 'super' && u.animFrame >= 6 && u.shadowSlashPending) {
             u.shadowSlashPending = false;
             const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
             const tgt =
@@ -851,7 +859,7 @@ export const HexAutobattler: React.FC = () => {
                   angle: slashAngle + Math.PI,
                   life: 0.3,
                   maxLife: 0.3,
-                  color: '#a855f7',
+                  color: '#dc2626',
                 }
               );
               floatersRef.current.push({
@@ -910,7 +918,7 @@ export const HexAutobattler: React.FC = () => {
               });
             }
           }
-          if (u.animState === 'super' && u.animFrame >= 4 && u.triVolleyPending) {
+          if (u.animState === 'super' && u.animFrame >= 6 && u.triVolleyPending) {
             u.triVolleyPending = false;
             const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
             const tgt =
@@ -951,6 +959,100 @@ export const HexAutobattler: React.FC = () => {
           }
         }
 
+        // Arcane Mage Fire Bolt launch (frame 2-3 staff flick) + Glacial Nova slam (frame 4) + Fiery Cascade trailing embers
+        if (u.def.id === 'mage') {
+          if (u.animState === 'attack' && u.animFrame >= 2 && u.fireBoltPending) {
+            u.fireBoltPending = false;
+            const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
+            const tgt =
+              foes.find((f) => f.uid === u.fireBoltTargetUid) ??
+              (foes.length > 0 ? foes[0] : undefined);
+            if (tgt && tgt.alive) {
+              const ox = u.visualX;
+              const oy = u.visualY - 12;
+              const dxF = tgt.visualX - ox;
+              const dyF = tgt.visualY - 4 - oy;
+              const distF = Math.hypot(dxF, dyF) || 1;
+              const spd = 360;
+              projectilesRef.current.push({
+                x: ox + (dxF / distF) * 10,
+                y: oy + (dyF / distF) * 10,
+                startX: ox,
+                startY: oy,
+                vx: (dxF / distF) * spd,
+                vy: (dyF / distF) * spd,
+                targetUid: tgt.uid,
+                dmg: u.def.attackDmg,
+                life: 1.5,
+                color: '#f97316',
+                isFireBolt: true,
+                team: u.team,
+              });
+              // Fiery Cascade: cascading embers burst backward off orb on cast
+              const fireCols = ['#f97316', '#fb923c', '#fde047', '#ea580c'];
+              for (let k = 0; k < 5; k++) {
+                wispsRef.current.push({
+                  x: ox - (dxF / distF) * (4 + k * 2),
+                  y: oy - (dyF / distF) * (3 + k * 2) + (Math.random() - 0.5) * 6,
+                  vx: -(dxF / distF) * (20 + Math.random() * 14),
+                  vy: -14 - Math.random() * 14,
+                  size: 2.2 + Math.random() * 1.6,
+                  life: 0.38,
+                  maxLife: 0.38,
+                  color: fireCols[k % fireCols.length],
+                });
+              }
+            }
+          }
+          if (u.animState === 'super' && u.animFrame >= 8 && u.glacialNovaPending) {
+            u.glacialNovaPending = false;
+            floatersRef.current.push({
+              x: u.visualX,
+              y: u.visualY - 36,
+              text: 'GLACIAL NOVA!',
+              color: '#bae6fd',
+              life: 1.0,
+            });
+            const frostCols = ['#bae6fd', '#7dd3fc', '#38bdf8', '#e0f2fe'];
+            for (let k = 0; k < 10; k++) {
+              const a = (k / 10) * Math.PI * 2;
+              wispsRef.current.push({
+                x: u.visualX + Math.cos(a) * 14,
+                y: u.visualY + 6 + Math.sin(a) * 6,
+                vx: Math.cos(a) * 28,
+                vy: Math.sin(a) * 12 - 10,
+                size: 3.0 + Math.random() * 1.5,
+                life: 0.55,
+                maxLife: 0.55,
+                color: frostCols[k % frostCols.length],
+              });
+            }
+            const foes = u.team === 'player' ? aliveEnemies : alivePlayers;
+            const novaTargets = foes.filter((opp) => hexDistance(u.hex, opp.hex) <= 2);
+            const hitTargets =
+              novaTargets.length > 0
+                ? novaTargets
+                : foes.length > 0
+                ? [
+                    foes.reduce((best, opp) =>
+                      hexDistance(u.hex, opp.hex) < hexDistance(u.hex, best.hex) ? opp : best
+                    ),
+                  ]
+                : [];
+            for (const opp of hitTargets) {
+              applyDamage(opp, 145, u, { isRanged: true });
+              opp.atkCooldown += 0.85;
+              floatersRef.current.push({
+                x: opp.visualX,
+                y: opp.visualY - 28,
+                text: 'CHILLED',
+                color: '#7dd3fc',
+                life: 0.8,
+              });
+            }
+          }
+        }
+
         // Smooth visual movement between hexes + trailing red rage aura wisps
         const prevX = u.visualX;
         const prevY = u.visualY;
@@ -982,7 +1084,7 @@ export const HexAutobattler: React.FC = () => {
           }
         }
 
-        // Step 8-frame animation
+        // Step animation (8f standard, 12f super)
         u.animTimer += dt;
         const frameDuration =
           u.animState === 'attack' || u.animState === 'super'
@@ -995,7 +1097,8 @@ export const HexAutobattler: React.FC = () => {
         if (u.animTimer >= frameDuration) {
           u.animTimer = 0;
           const nextF = u.animFrame + 1;
-          if (nextF >= 8) {
+          const maxAnimFrames = getUnitAnimFrameCount(u.def, u.animState);
+          if (nextF >= maxAnimFrames) {
             u.animFrame = 0;
             if (
               u.animState === 'attack' ||
@@ -1108,13 +1211,15 @@ export const HexAutobattler: React.FC = () => {
                   }
                 }
               } else if (u.def.id === 'assassin') {
-                // Shadow Slash: dissolves into dark blue smoke frames 1-4, lunges frame 5 & slashes 6-8
+                // Shadow Slash: dissolves into dark purple shadow frames 1-5, leaps frame 6 & slashes 7-9
                 u.shadowSlashPending = true;
                 u.shadowSlashTargetUid = nearest.uid;
                 u.vanishActiveTimer = 0.7;
               } else if (u.def.id === 'archer') {
                 u.triVolleyPending = true;
                 u.triVolleyTargetUid = nearest.uid;
+              } else if (u.def.id === 'mage') {
+                u.glacialNovaPending = true;
               } else {
                 // SUPER: Slam shield into ground -> Blue Barrier Bubble!
                 u.shield = u.maxShield;
@@ -1135,6 +1240,9 @@ export const HexAutobattler: React.FC = () => {
               if (u.def.id === 'archer') {
                 u.arrowShotPending = true;
                 u.arrowTargetUid = nearest.uid;
+              } else if (u.def.id === 'mage') {
+                u.fireBoltPending = true;
+                u.fireBoltTargetUid = nearest.uid;
               } else {
                 const atkAngle = Math.atan2(
                   nearest.visualY - u.visualY,
@@ -1151,12 +1259,7 @@ export const HexAutobattler: React.FC = () => {
                   angle: atkAngle,
                   life: 0.2,
                   maxLife: 0.2,
-                  color:
-                    u.def.id === 'assassin'
-                      ? '#dc2626'
-                      : u.team === 'player'
-                      ? '#e0f2fe'
-                      : '#fecdd3',
+                  color: u.def.id === 'assassin' ? '#ef4444' : '#f1f5f9',
                 });
                 applyDamage(nearest, Math.round(u.def.attackDmg * critMult), u, {
                   isRanged: u.def.attackRange > 1,
@@ -1219,6 +1322,38 @@ export const HexAutobattler: React.FC = () => {
               originX: pr.startX,
               originY: pr.startY,
             });
+            // Mage passive (Fiery Cascade): flames spread to enemies on nearby hexes
+            if (pr.isFireBolt && pr.team) {
+              shockwavesRef.current.push({
+                x: tgt.visualX,
+                y: tgt.visualY + 6,
+                rx: 10,
+                ry: 5,
+                maxRx: 52,
+                maxRy: 24,
+                life: 0.34,
+                maxLife: 0.34,
+                color: '#f97316',
+              });
+              const spreadDmg = Math.round(pr.dmg * 0.45);
+              for (const opp of units) {
+                if (!opp.alive || opp.team === pr.team || opp.uid === tgt.uid) continue;
+                if (hexDistance(tgt.hex, opp.hex) <= 1) {
+                  applyDamage(opp, spreadDmg, undefined, {
+                    isRanged: true,
+                    originX: tgt.visualX,
+                    originY: tgt.visualY,
+                  });
+                  floatersRef.current.push({
+                    x: opp.visualX,
+                    y: opp.visualY - 24,
+                    text: 'CASCADE!',
+                    color: '#fb923c',
+                    life: 0.65,
+                  });
+                }
+              }
+            }
           } else {
             remainingProj.push(pr);
           }
@@ -1417,6 +1552,9 @@ export const HexAutobattler: React.FC = () => {
                     arrowTargetUid: null,
                     triVolleyPending: false,
                     triVolleyTargetUid: null,
+                    fireBoltPending: false,
+                    fireBoltTargetUid: null,
+                    glacialNovaPending: false,
                     tauntedByUid: null,
                     tauntTimer: 0,
                     alive: true,
@@ -1546,11 +1684,11 @@ export const HexAutobattler: React.FC = () => {
               ctx.drawImage(archerWispSprites.fg, drawX, drawY, dw, dh);
             }
 
-            // Active Blue Barrier Bubble around Knight while shield > 0 (and not already drawn in super frames 5-7)
+            // Active Blue Barrier Bubble around Knight while shield > 0 (and not already drawn in super frames 7-11)
             if (
               u.alive &&
               u.shield > 0 &&
-              !(u.animState === 'super' && u.animFrame >= 5)
+              !(u.animState === 'super' && u.animFrame >= 7)
             ) {
               const bubble =
                 barrierBubbleFrames[Math.floor(now / 200) % barrierBubbleFrames.length];
@@ -1594,20 +1732,22 @@ export const HexAutobattler: React.FC = () => {
             const sweepEnd = sw.angle - 1.05 + Math.min(1, progress * 1.45) * 2.1;
             const sweepStart = sw.angle - 1.05 + Math.max(0, progress - 0.3) * 2.1;
             if (sweepEnd > sweepStart) {
+              const isRedSlash = sw.color === '#ef4444' || sw.color === '#dc2626';
               ctx.save();
-              ctx.globalAlpha = alpha * 0.7;
+              ctx.globalAlpha = alpha * (isRedSlash ? 0.8 : 0.65);
               ctx.strokeStyle = sw.color;
-              ctx.lineWidth = 4;
+              ctx.lineWidth = isRedSlash ? 4.2 : 5;
               ctx.lineCap = 'round';
               ctx.beginPath();
               ctx.arc(sw.x, sw.y, 17, sweepStart, sweepEnd);
               ctx.stroke();
 
               ctx.globalAlpha = alpha;
-              ctx.strokeStyle = '#ffffff';
-              ctx.lineWidth = 2;
+              ctx.strokeStyle = isRedSlash ? '#fecaca' : '#ffffff';
+              ctx.lineWidth = isRedSlash ? 2.0 : 3.5;
+              ctx.lineCap = 'round';
               ctx.beginPath();
-              ctx.arc(sw.x, sw.y, 18.5, sweepStart + 0.15, sweepEnd);
+              ctx.arc(sw.x, sw.y, 18.2, sweepStart + 0.08, sweepEnd);
               ctx.stroke();
               ctx.restore();
             }
@@ -1656,6 +1796,30 @@ export const HexAutobattler: React.FC = () => {
               ctx.lineTo(pr.x - ux * 2 + px * 2.4, pr.y - uy * 2 + py * 2.4);
               ctx.lineTo(pr.x - ux * 2 - px * 2.4, pr.y - uy * 2 - py * 2.4);
               ctx.closePath();
+              ctx.fill();
+            } else if (pr.isFireBolt) {
+              const fireTx = pr.x - ux * 16;
+              const fireTy = pr.y - uy * 16;
+              ctx.strokeStyle = 'rgba(249, 115, 22, 0.58)';
+              ctx.lineWidth = 6.8;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(fireTx, fireTy);
+              ctx.lineTo(pr.x, pr.y);
+              ctx.stroke();
+
+              ctx.fillStyle = 'rgba(234, 88, 12, 0.38)';
+              ctx.beginPath();
+              ctx.arc(pr.x, pr.y, 7.2, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.fillStyle = '#f97316';
+              ctx.beginPath();
+              ctx.arc(pr.x, pr.y, 5.6, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = '#fef08a';
+              ctx.beginPath();
+              ctx.arc(pr.x, pr.y, 2.9, 0, Math.PI * 2);
               ctx.fill();
             } else {
               ctx.strokeStyle = pr.color;

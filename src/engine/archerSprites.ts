@@ -4,12 +4,12 @@
  * #161922 outer outline, value-ramp shading, shared lift/float/drop/move mechanics, and ground shadow.
  *
  * Character Spec (Sustained Line DPS):
- * - Blonde elf with long flowing golden-blonde hair, pointed elf ears & a green leaf accessory in her hair
+ * - Blonde elf with high fluffy swept-back ponytail, double green leaf tie & pointed elf ears
  * - Forest-green cloak & tunic with soft cream trim
  * - Brown leather belt with a crisp round gold buckle & slim cuffed brown boots
- * - Leather quiver with 3 cream-feathered arrows strapped on her back
+ * - Prominent angled leather quiver with tan cuff & 3 cream-feathered arrows on her back
  * - Prop: curved wooden longbow in warm orange-brown with cream bowstring
- * - Idle: bow lowered, one arrow held in hand, long hair bobbing
+ * - Idle: bow lowered, free draw hand (no arrow visible when not attacking)
  * - Attack: draws bow, aims, releases cleanly (no arrow in the air)
  * - Super (Tri-Piercing Volley): draws 3 arrows at once, holds, fires them in a narrow fan
  * - Passive (Rapid Rhythm): draws & re-nocks faster each frame (frame 1 slow -> frame 8 blur),
@@ -33,6 +33,7 @@ const ARCHER_PAL = {
   skinLit: hex('#f5cfb6'),
   skinMid: hex('#d9a786'),
   skinDark: hex('#a87455'),
+  earOutline: hex('#75452e'),
   eyeWhite: hex('#f8fafc'),
   eyeIris: hex('#16a34a'),
   eyeDark: hex('#14241c'),
@@ -64,8 +65,10 @@ const ARCHER_PAL = {
   bootDark: hex('#422211'),
   bootCuff: hex('#b57147'),
   // Back quiver & wooden longbow in orange-brown
+  quiverBand: hex('#b57147'),
   quiverLit: hex('#9a5d38'),
-  quiverDark: hex('#573119'),
+  quiverMid: hex('#734224'),
+  quiverDark: hex('#4f2b16'),
   bowHi: hex('#fdba74'),
   bowLit: hex('#ea7828'),
   bowMid: hex('#c25114'),
@@ -157,42 +160,153 @@ function drawPointedElfEar(
   const inner = shaded ? p.skinMid : p.skinLit;
   const tip = shaded ? p.skinLit : p.skinHi;
 
+  // Dark skin-tone outline so pointed elf ears stay crisp over hair and face without harsh black lines
   for (let i = 0; i <= 7; i++) {
     const t = i / 7;
     const ex = rx + dirSign * i * 1.05;
     const ey = ry - t * 2.8;
-    const halfH = Math.max(0.45, 2.3 * (1 - t * 0.85));
-    g.ellipse(ex, ey, 0.9, halfH, outer);
+    const halfH = Math.max(0.55, 1.85 * (1 - t * 0.78));
+    g.ellipse(ex, ey, 1.75, halfH + 0.85, p.earOutline);
+  }
+  g.ellipse(rx + dirSign * 7.8, ry - 2.9, 1.25, 1.1, p.earOutline);
+
+  for (let i = 0; i <= 7; i++) {
+    const t = i / 7;
+    const ex = rx + dirSign * i * 1.05;
+    const ey = ry - t * 2.8;
+    const halfH = Math.max(0.5, 1.8 * (1 - t * 0.8));
+    g.ellipse(ex, ey, 0.95, halfH, outer);
     if (halfH > 1.0) {
-      g.ellipse(ex, ey - 0.25, 0.7, halfH * 0.55, inner);
+      g.ellipse(ex, ey - 0.2, 0.72, halfH * 0.56, inner);
     }
   }
   g.set(Math.round(rx + dirSign * 7.5), Math.round(ry - 2.8), tip);
 }
 
-function drawGreenLeafAccessory(fg: ScaledPixelGrid, lx: number, ly: number, dirSign: -1 | 1) {
+function drawGreenLeafAccessory(
+  fg: ScaledPixelGrid,
+  lx: number,
+  ly: number,
+  dirSign: -1 | 1,
+  scale = 1
+) {
   const p = ARCHER_PAL;
   const g = fg.grid;
   const x0 = fg.sx(lx);
   const y0 = fg.sy(ly);
-  // Two small overlapping stylized elf leaves + tiny gold clasp pin
-  for (let i = 0; i <= 6; i++) {
-    const t = i / 6;
-    const px = x0 + dirSign * (t * 4.5);
-    const py = y0 - t * 2.2;
-    const r = Math.max(0.55, Math.sin(t * Math.PI) * 1.9);
-    g.ellipse(px, py + 0.3, r, r * 0.8, p.leafDark);
-    g.ellipse(px, py, r * 0.85, r * 0.65, t < 0.55 ? p.leafLit : p.leafHi);
+
+  // Two pointed olive/forest-green leaves fanning up-and-back at the ponytail tie
+  for (let i = 0; i <= 7; i++) {
+    const t = i / 7;
+    const px = x0 + dirSign * (t * 6.2 * scale);
+    const py = y0 - t * 6.0 * scale;
+    const r = Math.max(0.55, Math.sin(t * Math.PI) * 2.15 * scale);
+    g.ellipse(px, py + 0.35, r, r * 0.82, p.leafDark);
+    g.ellipse(px, py, r * 0.85, r * 0.68, t < 0.6 ? p.leafMid : p.leafLit);
   }
-  // Tiny companion sprout leaf angled slightly downward
-  for (let i = 0; i <= 4; i++) {
-    const t = i / 4;
-    const px = x0 + dirSign * (t * 3.1);
-    const py = y0 + t * 1.6;
-    const r = Math.max(0.45, Math.sin(t * Math.PI) * 1.35);
-    g.ellipse(px, py, r, r * 0.75, p.leafMid);
+  for (let i = 0; i <= 7; i++) {
+    const t = i / 7;
+    const px = x0 + dirSign * (t * 6.8 * scale);
+    const py = y0 + 0.8 * scale - t * 2.4 * scale;
+    const r = Math.max(0.5, Math.sin(t * Math.PI) * 1.9 * scale);
+    g.ellipse(px, py + 0.3, r, r * 0.78, p.leafDark);
+    g.ellipse(px, py, r * 0.82, r * 0.64, t < 0.55 ? p.leafLit : p.leafHi);
   }
-  g.ellipse(x0, y0, 1.0, 1.0, p.goldLit);
+  g.ellipse(x0, y0 + 0.3, 1.05 * scale, 1.05 * scale, p.leafDark);
+}
+
+function drawHighPonytail(
+  g: PixelGrid,
+  base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W',
+  hpx: number,
+  hpy: number,
+  hairBob: number,
+  flipLookX: boolean
+) {
+  const p = ARCHER_PAL;
+  const fSign = flipLookX ? -1 : 1;
+  const bob = hairBob * 1.7;
+
+  if (base === 'S') {
+    // High ponytail crown puff peeking cleanly behind top-left of crown + tucked tail peek
+    const puffX = hpx - 3.5;
+    const puffY = hpy - 10.6;
+    g.ellipse(puffX, puffY, 6.2, 4.4, p.hairMid);
+    g.ellipse(puffX + 0.3, puffY - 0.8, 5.1, 3.2, p.hairLit);
+    g.ellipse(puffX + 0.5, puffY - 1.7, 3.3, 1.8, p.hairHi);
+    drawBlondeHairLock(g, hpx - 7.8, hpy - 9.0, hpx - 11.4, hpy + 3.2 + bob, 2.5, false);
+    drawBlondeHairLock(g, hpx - 8.2, hpy - 6.0, hpx - 10.8, hpy + 7.4 + bob, 2.2, true);
+    return;
+  }
+
+  if (base === 'N') {
+    // Full back view: gathered high ponytail swept slightly left so diagonal back quiver stays prominent
+    const tieX = hpx - 0.8;
+    const tieY = hpy - 6.8;
+    g.ellipse(tieX, tieY - 3.4, 6.4, 4.3, p.hairMid);
+    g.ellipse(tieX, tieY - 4.1, 5.2, 3.1, p.hairLit);
+    g.ellipse(tieX, tieY - 5.1, 3.4, 1.8, p.hairHi);
+    drawBlondeHairLock(g, tieX - 1.5, tieY - 2.0, tieX - 5.2, hpy + 10.2 + bob, 3.4, false);
+    drawBlondeHairLock(g, tieX, tieY - 1.5, tieX - 1.6, hpy + 11.5 + bob, 3.8, true);
+    drawBlondeHairLock(g, tieX + 2.0, tieY - 2.2, tieX + 2.2, hpy + 9.4 + bob, 2.9, false);
+    return;
+  }
+
+  if (base === 'NE') {
+    const backDir = -fSign;
+    const tieX = hpx + backDir * (flipLookX ? 1.5 : 2.2);
+    const tieY = hpy - 6.8;
+    g.ellipse(tieX + backDir * 1.4, tieY - 3.2, 6.0, 4.2, p.hairMid);
+    g.ellipse(tieX + backDir * 1.2, tieY - 4.0, 4.8, 3.0, p.hairLit);
+    g.ellipse(tieX + backDir * 1.0, tieY - 5.0, 3.1, 1.6, p.hairHi);
+    drawBlondeHairLock(
+      g,
+      tieX + backDir * 1.5,
+      tieY - 2.0,
+      tieX + backDir * (flipLookX ? 4.2 : 5.8),
+      hpy + 9.8 + bob,
+      3.4,
+      false
+    );
+    drawBlondeHairLock(
+      g,
+      tieX + backDir * 0.4,
+      tieY - 1.5,
+      tieX + backDir * (flipLookX ? 1.8 : 2.6),
+      hpy + 11.2 + bob,
+      3.5,
+      true
+    );
+    drawBlondeHairLock(
+      g,
+      tieX + backDir * 2.6,
+      tieY - 1.2,
+      tieX + backDir * (flipLookX ? 5.6 : 8.6),
+      hpy + 6.8 + bob,
+      2.7,
+      true
+    );
+    return;
+  }
+
+  // SE, SW, E, W: Iconic high swept-back fluffy ponytail cascading with tousled lock tips
+  const backDir = base === 'E' ? -1 : base === 'W' ? 1 : -fSign;
+  const tieX = hpx + backDir * 3.8;
+  const tieY = hpy - 6.6;
+
+  // High voluminous crown puff rising above the tie
+  g.ellipse(tieX + backDir * 4.2, tieY - 3.0, 6.8, 4.8, p.hairMid);
+  g.ellipse(tieX + backDir * 4.0, tieY - 3.9, 5.6, 3.6, p.hairLit);
+  g.ellipse(tieX + backDir * 3.6, tieY - 5.0, 3.6, 2.1, p.hairHi);
+
+  // Mid fluffy body sweep
+  g.ellipse(tieX + backDir * 7.6, tieY + 0.6, 5.2, 4.8, p.hairMid);
+  g.ellipse(tieX + backDir * 7.2, tieY - 0.1, 4.0, 3.8, p.hairLit);
+
+  // 3 tapered tousled cascade spikes sitting cleanly above the quiver arrows
+  drawBlondeHairLock(g, tieX + backDir * 6.2, tieY - 1.8, tieX + backDir * 13.6, tieY + 3.6 + bob * 0.8, 3.0, true);
+  drawBlondeHairLock(g, tieX + backDir * 7.6, tieY + 0.6, tieX + backDir * 14.2, tieY + 7.8 + bob, 2.9, true);
+  drawBlondeHairLock(g, tieX + backDir * 6.4, tieY + 2.8, tieX + backDir * 10.6, tieY + 11.4 + bob, 2.6, false);
 }
 
 function drawArcherArm(
@@ -202,7 +316,8 @@ function drawArcherArm(
   hx: number,
   hy: number,
   elbowOffset: number,
-  shaded = false
+  shaded = false,
+  thickMode: 'normal' | 'dangle' | 'grab' = 'normal'
 ) {
   const p = ARCHER_PAL;
   const g = fg.grid;
@@ -220,19 +335,22 @@ function drawArcherArm(
   const sleeveMid = shaded ? p.greenDark : p.greenMid;
   const sleeveLit = shaded ? p.greenMid : p.greenLit;
 
+  const scaleR = thickMode === 'grab' ? 1.85 : thickMode === 'dangle' ? 1.32 : 1.0;
+
   const drawSeg = (x0: number, y0: number, x1: number, y1: number, r0: number, r1: number, hasCuff: boolean) => {
     const steps = Math.max(4, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 0.95));
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const cx = x0 + (x1 - x0) * t;
       const cy = y0 + (y1 - y0) * t;
-      const r = r0 + (r1 - r0) * t;
-      g.ellipse(cx + 0.25, cy + 0.25, r + 0.1, r + 0.1, sleeveDark);
+      const r = (r0 + (r1 - r0) * t) * scaleR;
+      const shOff = thickMode === 'grab' ? 0.4 : 0.25;
+      g.ellipse(cx + shOff, cy + shOff, r + 0.12, r + 0.12, sleeveDark);
       g.ellipse(cx, cy, r, r, sleeveMid);
       if (hasCuff && t >= 0.68 && t <= 0.85) {
         g.ellipse(cx, cy, r * 0.95, r * 0.95, shaded ? p.creamMid : p.creamLit);
       } else if (!shaded) {
-        g.set(cx - 0.3, cy - 0.3, sleeveLit);
+        g.set(cx - 0.3 * scaleR, cy - 0.3 * scaleR, sleeveLit);
       }
     }
   };
@@ -243,9 +361,10 @@ function drawArcherArm(
   // Hand
   const hDark = shaded ? p.skinDark : p.skinMid;
   const hLit = shaded ? p.skinMid : p.skinLit;
-  g.ellipse(hx0 + 0.15, hy0 + 0.15, 1.35, 1.3, hDark);
-  g.ellipse(hx0, hy0, 1.2, 1.15, hLit);
-  if (!shaded) g.set(hx0 - 0.3, hy0 - 0.3, p.skinHi);
+  const handScale = thickMode === 'grab' ? 1.75 : thickMode === 'dangle' ? 1.28 : 1.0;
+  g.ellipse(hx0 + 0.15 * handScale, hy0 + 0.15 * handScale, 1.35 * handScale, 1.3 * handScale, hDark);
+  g.ellipse(hx0, hy0, 1.2 * handScale, 1.15 * handScale, hLit);
+  if (!shaded) g.set(hx0 - 0.3 * handScale, hy0 - 0.3 * handScale, p.skinHi);
 }
 
 function drawCreamFeatheredArrow(
@@ -395,64 +514,107 @@ function drawBackQuiver(
   const fSign = flipLookX ? -1 : 1;
 
   if (fullView) {
-    // N / NE / NW back view: diagonal quiver strapped prominently across cloak with 3 cream-feathered arrows
-    const qDir = base === 'N' ? 1 : fSign;
-    const botX = bx - 2.2 * qDir;
-    const botY = torsoY + 1.8;
-    const topX = bx + 2.6 * qDir;
-    const topY = torsoY - 3.2;
+    // N / NE / NW back view: bold diagonal leather quiver strapped across cloak pointing towards NE with tan cuff & 3 cream-feathered arrows
+    const isNW = base === 'NE' && flipLookX;
+    const botX = bx - (isNW ? 2.1 : 2.3);
+    const botY = torsoY + 1.9;
+    const topX = bx + (isNW ? 3.6 : 3.1);
+    const topY = torsoY - (isNW ? 2.7 : 2.9);
+    const dx = topX - botX;
+    const dy = topY - botY;
+    const mag = Math.hypot(dx, dy) || 1;
+    const ux = dx / mag;
+    const uy = dy / mag;
+    const px = -uy;
+    const py = ux;
 
-    // 3 cream-feathered arrow tails poking cleanly out top of quiver
-    for (const offset of [-0.95, 0, 0.95]) {
-      const fx = topX + qDir * 1.1 + offset * 0.7;
-      const fy = topY - 1.5 + Math.abs(offset) * 0.35;
-      fg.line(topX, topY, fx, fy, p.arrowShaft);
-      fg.ellipse(fx, fy - 0.35, 0.85, 0.65, p.creamHi);
-      fg.set(fx + 0.2, fy, p.creamMid);
+    // 3 prominent cream-feathered arrows sticking out diagonally
+    for (const spread of [-1.05, 0, 1.05]) {
+      const baseX = topX + px * spread * 0.65;
+      const baseY = topY + py * spread * 0.65;
+      const tipX = baseX + ux * 2.8 + px * spread * 0.75;
+      const tipY = baseY + uy * 2.8 + py * spread * 0.75;
+      fg.line(baseX, baseY, tipX, tipY, p.bowDark);
+      fg.line(baseX + ux * 0.8, baseY + uy * 0.8, tipX, tipY, p.arrowShaft);
+      fg.ellipse(tipX, tipY, 0.95, 0.78, p.creamMid);
+      fg.ellipse(tipX - ux * 0.25, tipY - uy * 0.25, 0.8, 0.62, p.creamHi);
     }
 
-    // Leather quiver body & rim
-    for (let i = 0; i <= 12; i++) {
-      const t = i / 12;
-      const qx = botX + (topX - botX) * t;
-      const qy = botY + (topY - botY) * t;
-      const r = 0.75 + t * 0.35;
+    // Thick brown leather cylinder + tan cuff band near top opening
+    for (let i = 0; i <= 14; i++) {
+      const t = i / 14;
+      const qx = botX + dx * t;
+      const qy = botY + dy * t;
+      const r = 0.85 + t * 0.45;
+      const isBand = t >= 0.66 && t <= 0.88;
       fg.ellipse(qx + 0.2, qy + 0.2, r, r, p.quiverDark);
-      fg.ellipse(qx, qy, r * 0.82, r * 0.82, p.quiverLit);
+      fg.ellipse(qx, qy, r * 0.86, r * 0.86, isBand ? p.quiverBand : p.quiverMid);
+      if (!isBand) {
+        fg.set(qx - px * 0.35, qy - py * 0.35, p.quiverLit);
+      }
     }
-    fg.ellipse(topX, topY, 1.25, 0.85, p.creamLit);
+    fg.ellipse(topX, topY, 1.4, 0.95, p.quiverDark);
+    fg.ellipse(topX, topY, 1.15, 0.72, p.quiverBand);
     return;
   }
 
-  // Front/side views (S, SE, SW, E, W): angled quiver top + 3 cream-feathered fletchings peeking over shoulder
-  const qx =
-    base === 'S'
-      ? bx + 3.4
-      : base === 'SE'
-      ? bx - 3.1 * fSign
-      : base === 'E'
-      ? bx - 2.7
-      : bx + 2.7;
-  const qy = torsoY - 2.3;
-  const leanX =
-    base === 'S'
-      ? 1.1
-      : base === 'SE'
-      ? -1.2 * fSign
-      : base === 'E'
-      ? -1.2
-      : 1.2;
-
-  for (const spread of [-0.9, 0, 0.9]) {
-    const fx = qx + leanX * 1.2 + spread * 0.8;
-    const fy = qy - 1.9 + Math.abs(spread) * 0.3;
-    fg.line(qx, qy, fx, fy, p.arrowShaft);
-    fg.ellipse(fx, fy - 0.3, 0.8, 0.6, p.creamHi);
-    fg.set(fx + 0.2, fy, p.creamMid);
+  // Front view (S): quiver rim & 3 cream-feathered arrows peeking cleanly over shoulder
+  if (base === 'S') {
+    const qx = bx + 3.6;
+    const qy = torsoY - 2.3;
+    for (const spread of [-0.95, 0, 0.95]) {
+      const fx = qx + 1.5 + spread * 0.85;
+      const fy = qy - 2.3 + Math.abs(spread) * 0.25;
+      fg.line(qx, qy, fx, fy, p.bowDark);
+      fg.ellipse(fx, fy - 0.2, 0.85, 0.68, p.creamHi);
+      fg.set(fx + 0.2, fy, p.creamMid);
+    }
+    fg.ellipse(qx, qy, 1.35, 1.15, p.quiverDark);
+    fg.ellipse(qx - 0.1, qy - 0.1, 1.05, 0.88, p.quiverBand);
+    return;
   }
-  fg.ellipse(qx, qy, 1.25, 1.15, p.quiverDark);
-  fg.ellipse(qx - 0.15, qy - 0.15, 0.95, 0.85, p.quiverLit);
-  fg.line(qx - 0.8, qy - 0.7, qx + 0.8, qy - 0.7, p.creamLit);
+
+  // Side & 3/4 views (SE, SW, E, W): prominent angled leather quiver jutting out behind shoulder/cloak
+  const backDir = base === 'E' ? -1 : base === 'W' ? 1 : -fSign;
+  const botX = bx + backDir * 2.2;
+  const botY = torsoY + 1.9;
+  const topX = bx + backDir * 5.2;
+  const topY = torsoY - 1.1;
+  const dx = topX - botX;
+  const dy = topY - botY;
+  const mag = Math.hypot(dx, dy) || 1;
+  const ux = dx / mag;
+  const uy = dy / mag;
+  const px = -uy;
+  const py = ux;
+
+  // 3 distinct cream-feathered arrows fanned cleanly out the quiver mouth
+  for (const spread of [-1.05, 0, 1.05]) {
+    const aBaseX = topX + px * spread * 0.65;
+    const aBaseY = topY + py * spread * 0.65;
+    const aTipX = aBaseX + ux * 2.8 + px * spread * 0.7;
+    const aTipY = aBaseY + uy * 2.8 + py * spread * 0.7;
+    fg.line(aBaseX, aBaseY, aTipX, aTipY, p.bowDark);
+    fg.line(aBaseX + ux * 0.8, aBaseY + uy * 0.8, aTipX, aTipY, p.arrowShaft);
+    fg.ellipse(aTipX, aTipY, 0.95, 0.78, p.creamMid);
+    fg.ellipse(aTipX - ux * 0.2, aTipY - uy * 0.2, 0.8, 0.62, p.creamHi);
+  }
+
+  // Angled leather quiver barrel + tan leather collar band
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    const qx = botX + dx * t;
+    const qy = botY + dy * t;
+    const r = 0.85 + t * 0.48;
+    const isBand = t >= 0.64 && t <= 0.88;
+    fg.ellipse(qx + 0.15, qy + 0.2, r, r, p.quiverDark);
+    fg.ellipse(qx, qy, r * 0.86, r * 0.86, isBand ? p.quiverBand : p.quiverMid);
+    if (!isBand) {
+      fg.set(qx, qy - 0.3, p.quiverLit);
+    }
+  }
+  fg.ellipse(topX, topY, 1.38, 1.05, p.quiverDark);
+  fg.ellipse(topX, topY, 1.05, 0.75, p.quiverBand);
 }
 
 function drawBackHairAndCloak(
@@ -461,47 +623,31 @@ function drawBackHairAndCloak(
   bx: number,
   cy: number,
   cloakShift: number,
-  hairBob: number,
+  _hairBob: number,
   flipLookX: boolean
 ) {
   const p = ARCHER_PAL;
-  const fSign = flipLookX ? -1 : 1;
 
-  // Cloak cape behind torso (strictly anchored to shoulders on every angle, matching fixed Knight cape)
+  // Cloak cape behind torso (strictly anchored to shoulders on every angle, leaving upper back quiver & arrows crisp)
   if (base === 'E') {
-    fg.rect(bx - 5 - cloakShift, cy - 2, 4 + cloakShift, 5.2, p.cloakDeep);
-    fg.rect(bx - 4 - cloakShift, cy - 2, 3 + cloakShift, 4.4, p.greenDark);
-    fg.line(bx - 4.5 - cloakShift, cy + 2.7, bx - 1.5, cy + 2.7, p.creamMid);
+    fg.rect(bx - 4.4 - cloakShift, cy - 1.2, 3.6 + cloakShift, 4.5, p.cloakDeep);
+    fg.rect(bx - 3.8 - cloakShift, cy - 1.2, 2.8 + cloakShift, 3.8, p.greenDark);
+    fg.line(bx - 4.2 - cloakShift, cy + 2.8, bx - 1.4, cy + 2.8, p.creamMid);
   } else if (base === 'W') {
-    fg.rect(bx + 1, cy - 2, 4 + cloakShift, 5.2, p.cloakDeep);
-    fg.rect(bx + 1, cy - 2, 3 + cloakShift, 4.4, p.greenDark);
-    fg.line(bx + 1.5, cy + 2.7, bx + 4.5 + cloakShift, cy + 2.7, p.creamMid);
+    fg.rect(bx + 0.8, cy - 1.2, 3.6 + cloakShift, 4.5, p.cloakDeep);
+    fg.rect(bx + 1.0, cy - 1.2, 2.8 + cloakShift, 3.8, p.greenDark);
+    fg.line(bx + 1.4, cy + 2.8, bx + 4.2 + cloakShift, cy + 2.8, p.creamMid);
   } else if (base === 'SE') {
-    const xPos = flipLookX ? bx + 2 : bx - 5 - cloakShift;
-    fg.rect(xPos, cy - 2, 3.2 + cloakShift, 5.2, p.cloakDeep);
-    fg.rect(xPos + (flipLookX ? 0 : 0.4), cy - 2, 2.5 + cloakShift, 4.4, p.greenDark);
-    fg.line(xPos, cy + 2.7, xPos + 2.8 + cloakShift, cy + 2.7, p.creamMid);
+    const xPos = flipLookX ? bx + 1.8 : bx - 4.4 - cloakShift;
+    fg.rect(xPos, cy - 1.2, 2.8 + cloakShift, 4.5, p.cloakDeep);
+    fg.rect(xPos + (flipLookX ? 0 : 0.4), cy - 1.2, 2.2 + cloakShift, 3.8, p.greenDark);
+    fg.line(xPos, cy + 2.8, xPos + 2.5 + cloakShift, cy + 2.8, p.creamMid);
   } else if (base === 'S') {
     // Subtle shoulder cloak peeking cleanly behind left & right hips with cream edge
     fg.rect(bx - 5.1, cy - 1.5, 2.2, 4.4, p.cloakDeep);
     fg.rect(bx + 2.9, cy - 1.5, 2.2, 4.4, p.cloakDeep);
     fg.set(bx - 4.6, cy + 2.5, p.creamMid);
     fg.set(bx + 4.5, cy + 2.5, p.creamMid);
-  }
-
-  // Long flowing golden-blonde back hair locks falling behind shoulders on front/side views
-  if (base === 'S') {
-    fg.ellipse(bx - 3.6, cy - 1.5 + hairBob * 0.5, 1.7, 2.6, p.hairMid);
-    fg.ellipse(bx + 3.6, cy - 1.5 + hairBob * 0.5, 1.7, 2.6, p.hairMid);
-    fg.set(bx - 4.3, cy + 0.8 + hairBob, p.hairLit);
-    fg.set(bx + 4.3, cy + 0.8 + hairBob, p.hairLit);
-  } else if (base === 'SE') {
-    fg.ellipse(bx - 2.9 * fSign, cy - 1.4 + hairBob * 0.5, 1.8, 2.7, p.hairMid);
-    fg.set(bx - 3.6 * fSign, cy + 0.9 + hairBob, p.hairLit);
-  } else if (base === 'E' || base === 'W') {
-    const pDir = base === 'E' ? 1 : -1;
-    fg.ellipse(bx - 2.3 * pDir, cy - 1.4 + hairBob * 0.5, 1.9, 2.7, p.hairMid);
-    fg.set(bx - 3.0 * pDir, cy + 1.0 + hairBob, p.hairLit);
   }
 }
 
@@ -523,137 +669,137 @@ function drawArcherHead(
   const surprised = opts.faceMood === 'surprised' || opts.faceMood === 'scared';
 
   if (base === 'S') {
+    // High swept ponytail peeking above crown
+    drawHighPonytail(g, base, hpx, hpy, hairBob, flipLookX);
+
     // Pointed elf ears peeking cleanly left & right
-    drawPointedElfEar(fg, hx - 4.2, hy + 0.3 + hTilt, -1, false);
-    drawPointedElfEar(fg, hx + 4.2, hy + 0.3 + hTilt, 1, false);
+    drawPointedElfEar(fg, hx - 4.0, hy + 0.3 + hTilt, -1, false);
+    drawPointedElfEar(fg, hx + 4.0, hy + 0.3 + hTilt, 1, false);
 
-    // Compact Knight-proportioned head & blonde crown
-    g.ellipse(hpx, hpy - 1.8, 12.2, 10.0, p.hairMid);
-    g.ellipse(hpx, hpy - 3.5, 10.8, 7.6, p.hairLit);
-    g.ellipse(hpx, hpy - 6.0, 7.2, 3.6, p.hairHi);
+    // Sculpted hair crown (less rounded, slightly structured temples)
+    g.squircle(hpx, hpy - 2.0, 10.6, 8.2, p.hairMid, 2.9);
+    g.squircle(hpx, hpy - 3.6, 9.4, 6.2, p.hairLit, 2.8);
+    g.squircle(hpx, hpy - 5.9, 6.6, 3.0, p.hairHi, 2.7);
 
-    // Smooth fair elf face
-    g.ellipse(hpx, hpy + 1.8, 8.6, 6.4, p.skinMid);
-    g.ellipse(hpx, hpy + 1.4, 8.1, 5.9, p.skinLit);
-    g.ellipse(hpx, hpy + 2.4, 6.4, 3.8, p.skinHi);
+    // Sculpted elf face with defined cheekbones and tapered chin
+    g.taperedJaw(hpx, hpy - 2.4, 7.5, 3.6, 8.8, p.skinMid);
+    g.taperedJaw(hpx, hpy - 2.2, 7.0, 3.2, 8.2, p.skinLit);
+    g.taperedJaw(hpx, hpy + 0.2, 5.4, 2.6, 5.1, p.skinHi);
 
     // Expressive emerald elf eyes + clean brows
-    const eyeY = hpy + 1.6;
+    const eyeY = hpy + 1.5;
     const eyeH = surprised ? 4 : 3;
-    g.line(hpx - 6, eyeY - 2, hpx - 3, eyeY - 2, p.hairDark);
-    g.line(hpx + 3, eyeY - 2, hpx + 6, eyeY - 2, p.hairDark);
-    g.rect(hpx - 6, eyeY - 1, 4, eyeH, p.eyeWhite);
-    g.rect(hpx - 5, eyeY - 1, 2, eyeH, p.eyeIris);
-    g.set(hpx - 4, eyeY, p.eyeDark);
-    g.set(hpx - 5, eyeY - 1, p.eyeWhite);
+    g.line(hpx - 5, eyeY - 2, hpx - 2, eyeY - 2, p.hairDark);
+    g.line(hpx + 2, eyeY - 2, hpx + 5, eyeY - 2, p.hairDark);
+    g.rect(hpx - 5, eyeY - 1, 3, eyeH, p.eyeWhite);
+    g.rect(hpx - 4, eyeY - 1, 2, eyeH, p.eyeIris);
+    g.set(hpx - 3, eyeY, p.eyeDark);
+    g.set(hpx - 4, eyeY - 1, p.eyeWhite);
 
-    g.rect(hpx + 2, eyeY - 1, 4, eyeH, p.eyeWhite);
-    g.rect(hpx + 3, eyeY - 1, 2, eyeH, p.eyeIris);
-    g.set(hpx + 4, eyeY, p.eyeDark);
-    g.set(hpx + 3, eyeY - 1, p.eyeWhite);
+    g.rect(hpx + 2, eyeY - 1, 3, eyeH, p.eyeWhite);
+    g.rect(hpx + 2, eyeY - 1, 2, eyeH, p.eyeIris);
+    g.set(hpx + 3, eyeY, p.eyeDark);
+    g.set(hpx + 2, eyeY - 1, p.eyeWhite);
 
     // Subtle rosy cheeks & smile/surprise mouth
-    g.set(hpx - 6, eyeY + 3, p.skinMid);
-    g.set(hpx + 6, eyeY + 3, p.skinMid);
+    g.set(hpx - 5, eyeY + 3, p.skinMid);
+    g.set(hpx + 5, eyeY + 3, p.skinMid);
     if (surprised) {
-      g.ellipse(hpx, hpy + 5.3, 1.4, 1.5, p.skinDark);
+      g.ellipse(hpx, hpy + 5.1, 1.3, 1.4, p.skinDark);
     } else {
-      g.line(hpx - 1, hpy + 5.2, hpx + 1, hpy + 5.2, p.skinDark);
+      g.line(hpx - 1, hpy + 5.0, hpx + 1, hpy + 5.0, p.skinDark);
     }
 
-    // Layered golden-blonde bangs & long cheek-framing hair locks (bobbing softly)
-    drawBlondeHairLock(g, hpx - 7.4, hpy - 4.0, hpx - 10.6, hpy + 5.2 + hairBob * 1.5, 2.2, false);
-    drawBlondeHairLock(g, hpx + 7.4, hpy - 4.0, hpx + 10.6, hpy + 5.2 + hairBob * 1.5, 2.2, false);
-    drawBlondeHairLock(g, hpx - 4.6, hpy - 6.8, hpx - 6.8, hpy - 0.5, 2.1, true);
-    drawBlondeHairLock(g, hpx - 0.8, hpy - 7.3, hpx - 2.6, hpy - 1.2, 2.1, true);
-    drawBlondeHairLock(g, hpx + 2.8, hpy - 7.1, hpx + 5.2, hpy - 0.8, 2.0, true);
+    // Swept bangs framing face & short side locks tucked cleanly above shoulders
+    drawBlondeHairLock(g, hpx - 6.6, hpy - 4.0, hpx - 8.4, hpy + 3.2, 1.9, false);
+    drawBlondeHairLock(g, hpx + 6.6, hpy - 4.0, hpx + 8.4, hpy + 3.2, 1.9, false);
+    drawBlondeHairLock(g, hpx - 4.4, hpy - 6.8, hpx - 6.4, hpy - 0.5, 2.0, true);
+    drawBlondeHairLock(g, hpx - 0.8, hpy - 7.3, hpx - 2.4, hpy - 1.2, 2.0, true);
+    drawBlondeHairLock(g, hpx + 2.6, hpy - 7.1, hpx + 4.8, hpy - 0.8, 1.9, true);
 
-    // Crisp green leaf accessory tucked on left temple of hair
-    drawGreenLeafAccessory(fg, hx - 3.3, hy - 2.4 + hTilt, -1);
+    // Double green leaf tie perched at ponytail base on upper-left crown
+    drawGreenLeafAccessory(fg, hx - 2.2, hy - 2.6 + hTilt, -1, 0.9);
   } else if (base === 'SE') {
-    // Far ear slightly tucked, near pointed elf ear crisp on cheek side
-    drawPointedElfEar(fg, hx - 3.8 * fSign, hy + 0.3 + hTilt, (-fSign) as -1 | 1, false);
+    // Draw voluminous swept-back ponytail behind head crown first
+    drawHighPonytail(g, base, hpx, hpy, hairBob, flipLookX);
 
-    g.ellipse(hpx - 0.5 * fSign, hpy - 1.8, 11.4, 9.8, p.hairMid);
-    g.ellipse(hpx - 0.3 * fSign, hpy - 3.4, 10.0, 7.4, p.hairLit);
-    g.ellipse(hpx - 0.5 * fSign, hpy - 5.9, 6.6, 3.4, p.hairHi);
+    g.squircle(hpx - 0.5 * fSign, hpy - 2.0, 9.8, 8.0, p.hairMid, 2.9);
+    g.squircle(hpx - 0.3 * fSign, hpy - 3.6, 8.6, 6.0, p.hairLit, 2.8);
+    g.squircle(hpx - 0.5 * fSign, hpy - 5.8, 5.8, 2.8, p.hairHi, 2.7);
 
-    const fCx = hpx + 3.0 * fSign;
-    g.ellipse(fCx + 0.4 * fSign, hpy + 1.6, 7.5, 6.1, p.skinMid);
-    g.ellipse(fCx + 0.5 * fSign, hpy + 1.3, 7.0, 5.6, p.skinLit);
-    g.ellipse(fCx + 0.8 * fSign, hpy + 2.3, 5.2, 3.5, p.skinHi);
+    const fCx = hpx + 2.8 * fSign;
+    g.taperedJaw(fCx + 0.4 * fSign, hpy - 2.2, 6.4, 3.0, 8.6, p.skinMid);
+    g.taperedJaw(fCx + 0.5 * fSign, hpy - 2.0, 5.9, 2.6, 8.0, p.skinLit);
+    g.taperedJaw(fCx + 0.7 * fSign, hpy + 0.2, 4.4, 2.0, 4.8, p.skinHi);
 
-    const eyeY = hpy + 1.5;
+    const eyeY = hpy + 1.4;
     const eyeH = surprised ? 4 : 3;
-    const nearEyeX = fCx + 2.5 * fSign;
-    const farEyeX = fCx - 3.2 * fSign;
-    g.line(nearEyeX - 1.5, eyeY - 2, nearEyeX + 1.5, eyeY - 2, p.hairDark);
-    g.line(farEyeX - 1.5, eyeY - 2, farEyeX + 1.5, eyeY - 2, p.hairDark);
-    g.rect(nearEyeX - 1.5, eyeY - 1, 3, eyeH, p.eyeWhite);
-    g.rect(nearEyeX - (flipLookX ? 1.5 : 0), eyeY - 1, 1.8, eyeH, p.eyeIris);
-    g.set(nearEyeX - (flipLookX ? 1.0 : -0.5), eyeY - 1, p.eyeWhite);
-    g.rect(farEyeX - 1.5, eyeY - 1, 3, eyeH, p.eyeWhite);
-    g.rect(farEyeX - (flipLookX ? 1.5 : 0), eyeY - 1, 1.8, eyeH, p.eyeIris);
-    g.set(farEyeX - (flipLookX ? 1.0 : -0.5), eyeY - 1, p.eyeWhite);
+    const nearEyeX = fCx + 2.3 * fSign;
+    const farEyeX = fCx - 2.9 * fSign;
+    g.line(nearEyeX - 1.4, eyeY - 2, nearEyeX + 1.4, eyeY - 2, p.hairDark);
+    g.line(farEyeX - 1.4, eyeY - 2, farEyeX + 1.4, eyeY - 2, p.hairDark);
+    g.rect(nearEyeX - 1.4, eyeY - 1, 2.8, eyeH, p.eyeWhite);
+    g.rect(nearEyeX - (flipLookX ? 1.4 : 0), eyeY - 1, 1.6, eyeH, p.eyeIris);
+    g.set(nearEyeX - (flipLookX ? 0.9 : -0.4), eyeY - 1, p.eyeWhite);
+    g.rect(farEyeX - 1.4, eyeY - 1, 2.8, eyeH, p.eyeWhite);
+    g.rect(farEyeX - (flipLookX ? 1.4 : 0), eyeY - 1, 1.6, eyeH, p.eyeIris);
+    g.set(farEyeX - (flipLookX ? 0.9 : -0.4), eyeY - 1, p.eyeWhite);
 
     if (surprised) {
-      g.ellipse(fCx + 1.2 * fSign, hpy + 5.2, 1.2, 1.4, p.skinDark);
+      g.ellipse(fCx + 1.1 * fSign, hpy + 5.0, 1.1, 1.3, p.skinDark);
     } else {
-      g.line(fCx + 0.2 * fSign, hpy + 5.1, fCx + 1.8 * fSign, hpy + 5.1, p.skinDark);
+      g.line(fCx + 0.2 * fSign, hpy + 4.9, fCx + 1.7 * fSign, hpy + 4.9, p.skinDark);
     }
 
-    drawBlondeHairLock(g, hpx - 6.0 * fSign, hpy - 3.8, hpx - 8.6 * fSign, hpy + 5.6 + hairBob * 1.5, 2.3, false);
-    drawBlondeHairLock(g, fCx - 1.8 * fSign, hpy - 6.8, fCx - 3.5 * fSign, hpy - 0.5, 2.1, true);
-    drawBlondeHairLock(g, fCx + 2.2 * fSign, hpy - 6.5, fCx + 4.4 * fSign, hpy - 1.0, 1.9, true);
-
-    drawGreenLeafAccessory(fg, hx - 2.6 * fSign, hy - 2.3 + hTilt, (-fSign) as -1 | 1);
+    // Front swept bangs + cheek lock + pointed elf ear & double leaf ponytail tie
+    drawBlondeHairLock(g, hpx - 3.3 * fSign, hpy - 4.4, hpx - 4.1 * fSign, hpy + 4.4, 1.9, true);
+    drawBlondeHairLock(g, fCx - 1.6 * fSign, hpy - 6.8, fCx - 3.2 * fSign, hpy - 0.5, 2.0, true);
+    drawBlondeHairLock(g, fCx + 2.0 * fSign, hpy - 6.5, fCx + 4.1 * fSign, hpy - 1.0, 1.8, true);
+    drawPointedElfEar(fg, hx - 2.4 * fSign, hy + 0.2 + hTilt, (-fSign) as -1 | 1, false);
+    drawGreenLeafAccessory(fg, hx - 1.5 * fSign, hy - 1.8 + hTilt, (-fSign) as -1 | 1, 1.0);
   } else if (base === 'E' || base === 'W') {
     const pDir = base === 'E' ? 1 : -1;
-    drawPointedElfEar(fg, hx - 2.0 * pDir, hy + 0.3 + hTilt, (-pDir) as -1 | 1, false);
+    // Draw voluminous swept-back ponytail behind head crown first
+    drawHighPonytail(g, base, hpx, hpy, hairBob, flipLookX);
 
-    g.ellipse(hpx - 1.2 * pDir, hpy - 1.8, 10.6, 9.6, p.hairMid);
-    g.ellipse(hpx - 0.8 * pDir, hpy - 3.5, 9.2, 7.2, p.hairLit);
-    g.ellipse(hpx - 1.0 * pDir, hpy - 5.9, 6.0, 3.3, p.hairHi);
+    g.squircle(hpx - 1.2 * pDir, hpy - 2.0, 9.2, 7.8, p.hairMid, 2.9);
+    g.squircle(hpx - 0.8 * pDir, hpy - 3.6, 8.0, 5.8, p.hairLit, 2.8);
+    g.squircle(hpx - 1.0 * pDir, hpy - 5.8, 5.4, 2.7, p.hairHi, 2.7);
 
-    const fCx = hpx + 5.1 * pDir;
-    g.ellipse(fCx - 0.8 * pDir, hpy + 1.6, 5.8, 5.9, p.skinMid);
-    g.ellipse(fCx - 0.8 * pDir, hpy + 1.3, 5.4, 5.5, p.skinLit);
+    const fCx = hpx + 4.7 * pDir;
+    g.taperedJaw(fCx - 0.6 * pDir, hpy - 2.2, 4.9, 2.3, 8.4, p.skinMid);
+    g.taperedJaw(fCx - 0.6 * pDir, hpy - 2.0, 4.5, 2.0, 7.9, p.skinLit);
 
-    const eyeY = hpy + 1.5;
+    const eyeY = hpy + 1.4;
     const eyeX = fCx + 0.3 * pDir;
-    g.line(eyeX - 1.4, eyeY - 2, eyeX + 1.4, eyeY - 2, p.hairDark);
-    g.rect(eyeX - 1.4, eyeY - 1, 2.8, surprised ? 4 : 3, p.eyeWhite);
-    g.rect(eyeX + (pDir > 0 ? -0.1 : -1.3), eyeY - 1, 1.5, surprised ? 4 : 3, p.eyeIris);
-    g.set(eyeX + (pDir > 0 ? 0 : -1.0), eyeY - 1, p.eyeWhite);
+    g.line(eyeX - 1.3, eyeY - 2, eyeX + 1.3, eyeY - 2, p.hairDark);
+    g.rect(eyeX - 1.3, eyeY - 1, 2.6, surprised ? 4 : 3, p.eyeWhite);
+    g.rect(eyeX + (pDir > 0 ? -0.1 : -1.2), eyeY - 1, 1.4, surprised ? 4 : 3, p.eyeIris);
+    g.set(eyeX + (pDir > 0 ? 0 : -0.9), eyeY - 1, p.eyeWhite);
 
-    drawBlondeHairLock(g, hpx - 5.6 * pDir, hpy - 3.2, hpx - 8.2 * pDir, hpy + 6.4 + hairBob * 1.5, 2.5, false);
-    drawBlondeHairLock(g, fCx - 1.4 * pDir, hpy - 6.4, fCx + 1.8 * pDir, hpy - 1.2, 1.9, true);
-
-    drawGreenLeafAccessory(fg, hx - 2.2 * pDir, hy - 2.3 + hTilt, (-pDir) as -1 | 1);
+    drawBlondeHairLock(g, hpx - 1.1 * pDir, hpy - 4.4, hpx - 1.4 * pDir, hpy + 4.4, 1.9, true);
+    drawBlondeHairLock(g, fCx - 1.3 * pDir, hpy - 6.4, fCx + 1.7 * pDir, hpy - 1.2, 1.8, true);
+    drawPointedElfEar(fg, hx - 1.9 * pDir, hy + 0.2 + hTilt, (-pDir) as -1 | 1, false);
+    drawGreenLeafAccessory(fg, hx - 1.4 * pDir, hy - 1.9 + hTilt, (-pDir) as -1 | 1, 1.05);
   } else if (base === 'NE') {
-    drawPointedElfEar(fg, hx + 3.8 * fSign, hy + 0.2 + hTilt, fSign as -1 | 1, false);
-    drawPointedElfEar(fg, hx - 4.0 * fSign, hy + 0.2 + hTilt, (-fSign) as -1 | 1, true);
+    drawPointedElfEar(fg, hx + 3.6 * fSign, hy + 0.2 + hTilt, fSign as -1 | 1, false);
+    drawPointedElfEar(fg, hx - 3.8 * fSign, hy + 0.2 + hTilt, (-fSign) as -1 | 1, true);
 
-    // Blonde hair flowing down back & cheek peek
-    fg.ellipse(hx + 2.8 * fSign, hy + 0.2 + hTilt, 1.3, 1.8, p.skinMid);
-    g.ellipse(hpx - 0.4 * fSign, hpy - 1.6, 11.4, 9.8, p.hairMid);
-    g.ellipse(hpx - 0.5 * fSign, hpy - 3.3, 9.8, 7.2, p.hairLit);
-    g.ellipse(hpx - 0.8 * fSign, hpy - 5.8, 6.4, 3.3, p.hairHi);
-    drawBlondeHairLock(g, hpx - 4.0 * fSign, hpy + 1.0, hpx - 5.5 * fSign, hpy + 10.5 + hairBob * 1.5, 2.8, false);
-    drawBlondeHairLock(g, hpx + 1.5 * fSign, hpy + 1.5, hpx + 1.0 * fSign, hpy + 10.0 + hairBob * 1.5, 2.6, true);
-    drawGreenLeafAccessory(fg, hx - 2.4 * fSign, hy - 2.2 + hTilt, (-fSign) as -1 | 1);
+    g.squircle(hpx - 0.4 * fSign, hpy - 1.9, 9.8, 8.0, p.hairMid, 2.9);
+    g.squircle(hpx - 0.5 * fSign, hpy - 3.5, 8.4, 5.9, p.hairLit, 2.8);
+    g.squircle(hpx - 0.8 * fSign, hpy - 5.8, 5.6, 2.7, p.hairHi, 2.7);
+    drawHighPonytail(g, base, hpx, hpy, hairBob, flipLookX);
+    drawGreenLeafAccessory(fg, hx - 1.1 * fSign, hy - 2.1 + hTilt, (-fSign) as -1 | 1, 1.0);
   } else {
-    // N: back of head with long golden-blonde hair locks cascading smoothly over cloak
-    drawPointedElfEar(fg, hx - 4.3, hy + 0.2 + hTilt, -1, false);
-    drawPointedElfEar(fg, hx + 4.3, hy + 0.2 + hTilt, 1, false);
+    // N: back of head with gathered high blonde ponytail & double green leaf tie
+    drawPointedElfEar(fg, hx - 4.1, hy + 0.2 + hTilt, -1, false);
+    drawPointedElfEar(fg, hx + 4.1, hy + 0.2 + hTilt, 1, false);
 
-    g.ellipse(hpx, hpy - 1.6, 12.2, 10.0, p.hairMid);
-    g.ellipse(hpx, hpy - 3.4, 10.6, 7.4, p.hairLit);
-    g.ellipse(hpx, hpy - 5.9, 6.8, 3.4, p.hairHi);
-    drawBlondeHairLock(g, hpx - 5.5, hpy + 1.0, hpx - 6.8, hpy + 10.5 + hairBob * 1.5, 2.6, false);
-    drawBlondeHairLock(g, hpx, hpy + 1.5, hpx, hpy + 11.2 + hairBob * 1.5, 2.8, true);
-    drawBlondeHairLock(g, hpx + 5.5, hpy + 1.0, hpx + 6.8, hpy + 10.5 + hairBob * 1.5, 2.6, false);
-    drawGreenLeafAccessory(fg, hx - 3.2, hy - 2.1 + hTilt, -1);
+    g.squircle(hpx, hpy - 1.9, 10.6, 8.2, p.hairMid, 2.9);
+    g.squircle(hpx, hpy - 3.5, 9.2, 6.0, p.hairLit, 2.8);
+    g.squircle(hpx, hpy - 5.8, 6.0, 2.8, p.hairHi, 2.7);
+    drawHighPonytail(g, base, hpx, hpy, hairBob, flipLookX);
+    drawGreenLeafAccessory(fg, hx - 0.5, hy - 2.1 + hTilt, -1, 1.0);
   }
 }
 
@@ -687,7 +833,7 @@ function getArcherBowPose(
   // Canonical forward aim vector for each facing
   const aimDx =
     base === 'S'
-      ? -0.26
+      ? 0
       : base === 'N'
       ? 0.28
       : base === 'E'
@@ -699,7 +845,7 @@ function getArcherBowPose(
       : 0.88 * fSign;
   const aimDy =
     base === 'S'
-      ? 0.96
+      ? 1.0
       : base === 'N'
       ? -0.96
       : base === 'E' || base === 'W'
@@ -709,7 +855,7 @@ function getArcherBowPose(
       : -0.47;
 
   if (mode === 'lowered') {
-    // Bow lowered comfortably in bow hand + single arrow in draw hand
+    // Bow lowered comfortably in bow hand with free draw hand (no arrow visible when not attacking)
     if (base === 'S') {
       return {
         bowHx: bx - 4.7,
@@ -722,7 +868,7 @@ function getArcherBowPose(
         drawBehind: false,
         drawPull: 0,
         nockedCount: 0,
-        heldIdleArrow: true,
+        heldIdleArrow: false,
         stringTwang: 0,
         glowTips: false,
       };
@@ -739,7 +885,7 @@ function getArcherBowPose(
         drawBehind: false,
         drawPull: 0,
         nockedCount: 0,
-        heldIdleArrow: true,
+        heldIdleArrow: false,
         stringTwang: 0,
         glowTips: false,
       };
@@ -757,7 +903,7 @@ function getArcherBowPose(
         drawBehind: true,
         drawPull: 0,
         nockedCount: 0,
-        heldIdleArrow: true,
+        heldIdleArrow: false,
         stringTwang: 0,
         glowTips: false,
       };
@@ -770,11 +916,11 @@ function getArcherBowPose(
         aimDy: 0.52,
         drawHx: bx - 4.0 * fSign,
         drawHy: torsoY + 1.5,
-        bowBehind: false,
+        bowBehind: true,
         drawBehind: true,
         drawPull: 0,
         nockedCount: 0,
-        heldIdleArrow: true,
+        heldIdleArrow: false,
         stringTwang: 0,
         glowTips: false,
       };
@@ -791,7 +937,7 @@ function getArcherBowPose(
       drawBehind: true,
       drawPull: 0,
       nockedCount: 0,
-      heldIdleArrow: true,
+      heldIdleArrow: false,
       stringTwang: 0,
       glowTips: false,
     };
@@ -803,7 +949,7 @@ function getArcherBowPose(
   const bowRaiseY = torsoY - 1.1;
   const bowHx =
     base === 'S'
-      ? bx - 4.1
+      ? bx - 0.3
       : base === 'N'
       ? bx + 4.2
       : base === 'E'
@@ -813,7 +959,7 @@ function getArcherBowPose(
       : bx + 4.7 * fSign;
   const bowHy =
     base === 'S'
-      ? bowRaiseY + 0.8
+      ? torsoY + 1.6
       : base === 'N'
       ? bowRaiseY - 0.5
       : bowRaiseY;
@@ -821,13 +967,15 @@ function getArcherBowPose(
   const anchorBack = isRelease ? 1.8 : 1.0 + pull * 3.1;
   const drawHx =
     base === 'S'
-      ? bx + 2.6 + pull * 1.3
+      ? isRelease
+        ? bx + 1.1
+        : bowHx
       : base === 'N'
       ? bx - 2.6 - pull * 1.1
       : bowHx - aimDx * anchorBack;
   const drawHy =
     base === 'S'
-      ? bowRaiseY - 0.3 - pull * 0.4
+      ? bowHy - anchorBack
       : base === 'N'
       ? bowRaiseY - 0.5
       : bowHy - aimDy * anchorBack - 0.2;
@@ -839,7 +987,7 @@ function getArcherBowPose(
     aimDy,
     drawHx,
     drawHy,
-    bowBehind: base === 'N',
+    bowBehind: base === 'N' || base === 'NE',
     drawBehind: base === 'N' || base === 'NE',
     drawPull: isRelease ? 0 : pull,
     nockedCount: isRelease ? 0 : mode === 'raise' ? 1 : isTri ? 3 : 1,
@@ -878,10 +1026,77 @@ function drawStandingArcher(
   const torsoY = cy + squashOffset;
   const legTopY = torsoY + 2.3;
 
-  // 1. BACK CLOAK CAPE & LONG BLONDE BACK HAIR
+  const bowPose = getArcherBowPose(base, bx, torsoY, opts, flipLookX);
+  const shLeftX = base === 'E' || base === 'W' ? bx - 0.5 : bx - 3.5;
+  const shRightX = base === 'E' || base === 'W' ? bx + 0.5 : bx + 3.5;
+  const shY = torsoY - 1.0;
+
+  // Bow shoulder vs draw shoulder assignment (never crosses)
+  const bowIsViewerLeft = bowPose.bowHx <= bx;
+  const bowShX = bowIsViewerLeft ? shLeftX : shRightX;
+  const drawShX = bowIsViewerLeft ? shRightX : shLeftX;
+
+  const isNorthView = base === 'N' || base === 'NE';
+  const outSign = base === 'E' ? 1 : base === 'W' ? -1 : leftOnViewerLeft ? 1 : -1;
+  const grabOffShX =
+    base === 'E' ? bx + 0.5 : base === 'W' ? bx - 0.5 : leftOnViewerLeft ? bx + 3.5 : bx - 3.5;
+  const grabOffHandX = grabOffShX + legSwing * 1.25 + outSign * 0.65;
+  const grabOffHandY = cy + 3.8;
+  const grabBowHx = grabOffHandX + outSign * 0.25 + sw * 0.45;
+  const grabBowHy = grabOffHandY + 0.7;
+
+  // 1. ANGLED BACK QUIVER (drawn behind cloak/torso on side & 3/4 views so tube, tan band & 3 arrows protrude cleanly)
+  if (base !== 'N' && base !== 'NE') {
+    drawBackQuiver(fg, base, bx, torsoY, flipLookX, false);
+  }
+
+  // 1b. BACK CLOAK CAPE
   drawBackHairAndCloak(fg, base, bx, torsoY, cloakShift, hairBob, flipLookX);
 
-  // 2. SLIM LEGS & CUFFED BROWN BOOTS (Knight 2-unit leg width)
+  // 2. BACK-LAYER ARMS / BOW (drawn before legs/boots, torso, cloak & quiver so body and feet block the bow in N/NE/NW)
+  if (grab && isNorthView) {
+    drawArcherArm(fg, grabOffShX, shY, grabOffHandX, grabOffHandY, outSign * 0.35, true, 'dangle');
+    drawWoodenLongbow(
+      fg,
+      grabBowHx,
+      grabBowHy,
+      outSign * 0.76 + sw * 0.46,
+      0.64,
+      grabBowHx,
+      grabBowHy,
+      {
+        bowScale: 0.92,
+        drawPull: 0,
+        nockedCount: 0,
+      }
+    );
+  } else if (opts.armsUp && isNorthView) {
+    drawArcherArm(fg, bx - 3.5, shY, bx - 5.1, torsoY - 6.5, -0.5, true);
+    drawArcherArm(fg, bx + 3.5, shY, bx + 5.1, torsoY - 6.5, 0.5, true);
+    drawWoodenLongbow(fg, bx - 5.1, torsoY - 6.5, -0.5, -0.86, bx - 5.1, torsoY - 6.5, {
+      bowScale: 0.92,
+      drawPull: 0,
+      nockedCount: 0,
+    });
+  } else if (!grab && !opts.armsUp) {
+    if (bowPose.bowBehind) {
+      drawArcherArm(fg, bowShX, shY, bowPose.bowHx, bowPose.bowHy, bowIsViewerLeft ? -0.5 : 0.5, true);
+      drawWoodenLongbow(fg, bowPose.bowHx, bowPose.bowHy, bowPose.aimDx, bowPose.aimDy, bowPose.drawHx, bowPose.drawHy, {
+        drawPull: bowPose.drawPull,
+        nockedCount: bowPose.nockedCount,
+        stringTwang: bowPose.stringTwang,
+        glowTips: bowPose.glowTips,
+      });
+    }
+    if (bowPose.drawBehind) {
+      drawArcherArm(fg, drawShX, shY, bowPose.drawHx, bowPose.drawHy, bowIsViewerLeft ? 0.5 : -0.5, true);
+      if (bowPose.heldIdleArrow) {
+        drawCreamFeatheredArrow(fg, bowPose.drawHx, bowPose.drawHy, bowIsViewerLeft ? 0.35 : -0.35, 0.94, 5.2);
+      }
+    }
+  }
+
+  // 3. SLIM LEGS & CUFFED BROWN BOOTS (Knight 2-unit leg width; blocks back-layer bow in North views)
   if (opts.dangling) {
     const legEnd = grab ? 5 : 6;
     if (base === 'S' || base === 'N') {
@@ -941,40 +1156,6 @@ function drawStandingArcher(
     fg.set(rx + 1.6, legTopY + 2.5, p.bootLit);
   }
 
-  // Front-view quiver arrow tails peeking over shoulder behind torso
-  if (base !== 'N' && base !== 'NE') {
-    drawBackQuiver(fg, base, bx, torsoY, flipLookX, false);
-  }
-
-  const bowPose = getArcherBowPose(base, bx, torsoY, opts, flipLookX);
-  const shLeftX = base === 'E' || base === 'W' ? bx - 0.5 : bx - 3.5;
-  const shRightX = base === 'E' || base === 'W' ? bx + 0.5 : bx + 3.5;
-  const shY = torsoY - 1.0;
-
-  // Bow shoulder vs draw shoulder assignment (never crosses)
-  const bowIsViewerLeft = bowPose.bowHx <= bx;
-  const bowShX = bowIsViewerLeft ? shLeftX : shRightX;
-  const drawShX = bowIsViewerLeft ? shRightX : shLeftX;
-
-  // 3. BACK-LAYER ARMS / BOW
-  if (!grab && !opts.armsUp) {
-    if (bowPose.bowBehind) {
-      drawArcherArm(fg, bowShX, shY, bowPose.bowHx, bowPose.bowHy, bowIsViewerLeft ? -0.5 : 0.5, true);
-      drawWoodenLongbow(fg, bowPose.bowHx, bowPose.bowHy, bowPose.aimDx, bowPose.aimDy, bowPose.drawHx, bowPose.drawHy, {
-        drawPull: bowPose.drawPull,
-        nockedCount: bowPose.nockedCount,
-        stringTwang: bowPose.stringTwang,
-        glowTips: bowPose.glowTips,
-      });
-    }
-    if (bowPose.drawBehind) {
-      drawArcherArm(fg, drawShX, shY, bowPose.drawHx, bowPose.drawHy, bowIsViewerLeft ? 0.5 : -0.5, true);
-      if (bowPose.heldIdleArrow) {
-        drawCreamFeatheredArrow(fg, bowPose.drawHx, bowPose.drawHy, bowIsViewerLeft ? 0.35 : -0.35, 0.94, 5.2);
-      }
-    }
-  }
-
   // 4. FOREST-GREEN TUNIC WITH CREAM TRIM & BROWN BELT WITH ROUND GOLD BUCKLE
   const torsoH = opts.squash ? 2.6 : opts.stretch ? 3.3 : 3.0;
   if (base === 'S' || base === 'N') {
@@ -1027,19 +1208,33 @@ function drawStandingArcher(
     fg.ellipse(bkX, torsoY + 1.65, 0.62, 0.62, p.goldLit);
   }
 
-  // N / NE back cloak & diagonal quiver strapped on cloak
+  // N / NE back cloak & shoulder mantle drape
   if (base === 'N' || base === 'NE') {
     const cw = base === 'N' ? 4.4 : 4.0;
     fg.ellipse(bx, torsoY + 0.4 + hairBob * 0.15, cw, 2.8, p.greenDark);
     fg.ellipse(bx, torsoY - 0.1, cw - 0.6, 2.2, p.greenMid);
-    fg.line(bx - cw + 0.8, torsoY + 2.4, bx + cw - 0.8, torsoY + 2.4, p.creamLit);
-    drawBackQuiver(fg, base, bx, torsoY, flipLookX, true);
+    fg.grid.line(
+      fg.sx(bx - cw + 0.9),
+      fg.sy(torsoY + 2.65),
+      fg.sx(bx + cw - 0.9),
+      fg.sy(torsoY + 2.65),
+      p.creamMid
+    );
   }
 
-  // Green cloak mantle drape over shoulders with cream edge trim
+  // Green cloak mantle drape over shoulders (clean green collar, gold clasp in front; quiver sits over cloak on N/NE)
   const collarY = torsoY - 1.9 + stretchOffset * 0.5;
   fg.ellipse(bx, collarY, base === 'E' || base === 'W' ? 3.5 : 4.2, 1.15, p.greenDark);
-  fg.line(bx - 3.4, collarY + 0.6, bx + 3.4, collarY + 0.6, p.creamLit);
+  fg.ellipse(bx, collarY - 0.15, base === 'E' || base === 'W' ? 2.8 : 3.4, 0.75, p.greenMid);
+  if (base === 'S' || base === 'SE') {
+    const claspX = base === 'S' ? bx : bx + 1.3 * fSign;
+    fg.ellipse(claspX, collarY + 0.55, 0.72, 0.72, p.goldDark);
+    fg.ellipse(claspX, collarY + 0.45, 0.48, 0.48, p.goldLit);
+  }
+
+  if (base === 'N' || base === 'NE') {
+    drawBackQuiver(fg, base, bx, torsoY, flipLookX, true);
+  }
 
   // 5. BLONDE ELF HEAD + POINTED EARS + GREEN LEAF HAIR ACCESSORY
   const headY = torsoY - 5.1 + stretchOffset + headDrop;
@@ -1059,26 +1254,35 @@ function drawStandingArcher(
         : cx + hangDx + 4.5;
     const grabShoulderX =
       base === 'E' ? bx - 0.5 : base === 'W' ? bx + 0.5 : leftOnViewerLeft ? bx - 3.5 : bx + 3.5;
-    drawArcherArm(fg, grabShoulderX, shY - 0.5, handX, handY, 0, base === 'E');
+    drawArcherArm(fg, grabShoulderX, shY - 0.5, handX, handY, 0, base === 'E', 'grab');
 
-    const offShX =
-      base === 'E' ? bx + 0.5 : base === 'W' ? bx - 0.5 : leftOnViewerLeft ? bx + 3.5 : bx - 3.5;
-    const offHandX = offShX + legSwing + (base === 'E' ? 1.0 : base === 'W' ? -1.0 : leftOnViewerLeft ? 0.5 : -0.5);
-    const offHandY = cy + 2.5;
-    drawArcherArm(fg, offShX, shY, offHandX, offHandY, 0.3, false);
-    drawWoodenLongbow(fg, offHandX, offHandY, base === 'W' ? -0.45 : 0.45, 0.88, offHandX, offHandY, {
-      bowScale: 0.9,
-      drawPull: 0,
-      nockedCount: 0,
-    });
+    if (!isNorthView) {
+      drawArcherArm(fg, grabOffShX, shY, grabOffHandX, grabOffHandY, outSign * 0.35, false, 'dangle');
+      drawWoodenLongbow(
+        fg,
+        grabBowHx,
+        grabBowHy,
+        outSign * 0.76 + sw * 0.46,
+        0.64,
+        grabBowHx,
+        grabBowHy,
+        {
+          bowScale: 0.92,
+          drawPull: 0,
+          nockedCount: 0,
+        }
+      );
+    }
   } else if (opts.armsUp) {
-    drawArcherArm(fg, bx - 3.5, shY, bx - 5.1, torsoY - 6.5, -0.5, false);
-    drawArcherArm(fg, bx + 3.5, shY, bx + 5.1, torsoY - 6.5, 0.5, false);
-    drawWoodenLongbow(fg, bx - 5.1, torsoY - 6.5, -0.5, -0.86, bx - 5.1, torsoY - 6.5, {
-      bowScale: 0.92,
-      drawPull: 0,
-      nockedCount: 0,
-    });
+    if (!isNorthView) {
+      drawArcherArm(fg, bx - 3.5, shY, bx - 5.1, torsoY - 6.5, -0.5, false);
+      drawArcherArm(fg, bx + 3.5, shY, bx + 5.1, torsoY - 6.5, 0.5, false);
+      drawWoodenLongbow(fg, bx - 5.1, torsoY - 6.5, -0.5, -0.86, bx - 5.1, torsoY - 6.5, {
+        bowScale: 0.92,
+        drawPull: 0,
+        nockedCount: 0,
+      });
+    }
   } else {
     if (!bowPose.bowBehind) {
       const bowShaded = base === 'SE' && ((bowIsViewerLeft && flipLookX) || (!bowIsViewerLeft && !flipLookX));
@@ -1105,7 +1309,8 @@ export function drawArcherDirectional(
   state: AnimState,
   rawFrame: number
 ): HTMLCanvasElement {
-  const frame = ((rawFrame % 8) + 8) % 8;
+  const maxF = state === 'super' ? 12 : 8;
+  const frame = ((rawFrame % maxF) + maxF) % maxF;
   const info = DIRECTION_MAP[dir];
   const base = info.baseSide;
   const p = ARCHER_PAL;
@@ -1128,7 +1333,7 @@ export function drawArcherDirectional(
   const pose: ArcherPoseOpts = {};
 
   if (state === 'idle') {
-    // Bow lowered, one arrow in hand, long blonde hair bobbing gently
+    // Bow lowered, free draw hand, long blonde hair bobbing gently
     const bobMap = [0, 0, -0.45, -0.9, -0.9, -0.45, 0, 0];
     const hairBobMap = [0, 0.25, 0.45, 0.1, -0.25, -0.45, -0.15, 0];
     offY = bobMap[frame];
@@ -1221,36 +1426,37 @@ export function drawArcherDirectional(
       pose.bowMode = 'lowered';
     }
   } else if (state === 'super') {
-    // Tri-Piercing Volley: draws 3 arrows at once, holds, fires in narrow fan
+    // 12-frame Tri-Piercing Volley: reach quiver -> nock 3 -> draw -> hold aim -> fire tri-fan -> lower & settle
     if (frame === 0) {
       pose.bowMode = 'triAim';
-      pose.drawPull = 0.35;
-      pose.squash = true;
+      pose.drawPull = 0.25;
     } else if (frame === 1) {
-      offX = -0.6;
+      offX = -0.3;
       pose.bowMode = 'triAim';
-      pose.drawPull = 0.78;
+      pose.drawPull = 0.52;
       pose.squash = true;
     } else if (frame === 2) {
-      offX = -1.0;
+      offX = -0.6;
+      pose.bowMode = 'triAim';
+      pose.drawPull = 0.82;
+      pose.squash = true;
+    } else if (frame === 3 || frame === 4 || frame === 5) {
+      offX = frame === 3 ? -0.8 : -1.0;
       pose.bowMode = 'triAim';
       pose.drawPull = 1.0;
       pose.squash = true;
-    } else if (frame === 3) {
-      offX = -1.0;
-      pose.bowMode = 'triAim';
-      pose.drawPull = 1.0;
-      pose.squash = true;
-    } else if (frame === 4) {
-      // Volley Fire!
-      offX = 0.6;
+    } else if (frame === 6) {
+      // Tri-Fan Fire!
+      offX = 0.65;
       pose.bowMode = 'triRelease';
       pose.hairBob = -0.5;
-    } else if (frame === 5) {
-      offX = 0.3;
+    } else if (frame === 7) {
+      offX = 0.35;
       pose.bowMode = 'triRelease';
-    } else if (frame === 6) {
-      pose.bowMode = 'lowered';
+      pose.hairBob = -0.25;
+    } else if (frame === 8) {
+      offX = 0.12;
+      pose.bowMode = 'triRelease';
     } else {
       pose.bowMode = 'lowered';
     }
@@ -1437,7 +1643,6 @@ export function drawArcherDirectional(
       fg.ellipse(12.0, 25.4, 2.6, 1.9, p.hairLit);
       fg.set(11.2, 24.6, p.leafMid);
       fg.line(14, 26.2, 17.5, 26.2, p.creamMid);
-      drawCreamFeatheredArrow(fg, 19.2, 27.0, 1, 0, 4.5);
     } else if (frame === 5) {
       fg.ellipse(15.5, 26.5, 5.2, 1.9, p.greenDark);
       fg.ellipse(12.4, 25.9, 2.3, 1.7, p.hairMid);
@@ -1507,25 +1712,25 @@ export function drawArcherDirectional(
     fx.set(bowAnchorX + Math.cos(fwdAngle) * 1.4, bowAnchorY + Math.sin(fwdAngle) * 1.4, p.fanStreakCore);
   }
 
-  // SUPER VFX (Tri-Piercing Volley): Charge glints on hold frames + 3 narrow fan streaks on release!
+  // SUPER VFX (12-frame Tri-Piercing Volley): Charge glints on hold frames 4..5 + 3 narrow fan streaks on release 6..7!
   if (state === 'super') {
-    if (frame === 2 || frame === 3) {
+    if (frame === 4 || frame === 5) {
       const tipX = bowAnchorX + Math.cos(fwdAngle) * 2.4;
       const tipY = bowAnchorY + Math.sin(fwdAngle) * 1.6;
       fx.blend(tipX, tipY, p.fanStreakCore);
       fx.blend(tipX + Math.cos(fwdAngle + 0.24) * 1.5, tipY + Math.sin(fwdAngle + 0.24) * 1.2, p.fanStreakGold);
       fx.blend(tipX + Math.cos(fwdAngle - 0.24) * 1.5, tipY + Math.sin(fwdAngle - 0.24) * 1.2, p.fanStreakGold);
-    } else if (frame === 4 || frame === 5) {
+    } else if (frame === 6 || frame === 7) {
       const fanOffsets = [-0.21, 0, 0.21];
-      const rStart = frame === 4 ? 1.2 : 3.2;
-      const rEnd = frame === 4 ? 7.8 : 9.8;
+      const rStart = frame === 6 ? 1.2 : 3.2;
+      const rEnd = frame === 6 ? 7.8 : 9.8;
       for (const da of fanOffsets) {
         const a = fwdAngle + da;
         const x0 = bowAnchorX + Math.cos(a) * rStart;
         const y0 = bowAnchorY + Math.sin(a) * rStart * 0.72;
         const x1 = bowAnchorX + Math.cos(a) * rEnd;
         const y1 = bowAnchorY + Math.sin(a) * rEnd * 0.72;
-        fx.line(x0, y0, x1, y1, frame === 4 ? p.fanStreakCore : p.fanStreakGold);
+        fx.line(x0, y0, x1, y1, frame === 6 ? p.fanStreakCore : p.fanStreakGold);
         fx.blend(x1, y1, p.fanStreakGreen);
       }
     }

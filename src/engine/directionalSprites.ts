@@ -27,11 +27,13 @@ import {
 import { drawBarbarianDirectional } from './barbarianSprites';
 import { drawAssassinDirectional } from './assassinSprites';
 import { drawArcherDirectional } from './archerSprites';
+import { drawMageDirectional } from './mageSprites';
 
 export {
   drawArcherDirectional,
   drawAssassinDirectional,
   drawBarbarianDirectional,
+  drawMageDirectional,
   drawBarrierBreakCanvas,
   drawBlueBarrierBubble,
   drawHeaterShieldAuraShape,
@@ -152,15 +154,19 @@ export const ANIM_STATE_META: {
   {
     id: 'super',
     label: '7. SUPER',
-    summary: 'Gather, charge-up, bigger glow, peak pose, release, sustain, hold, recover.',
+    summary: '12-frame signature ultimate: gather, charge-up, peak release, sustain burst, follow-through, and recover.',
     frameLabels: [
       'Gather',
+      'Wind-Up',
       'Charge-Up',
+      'Surge Rise',
       'Bigger Glow',
       'Peak Pose',
       'Release',
       'Sustain Burst',
+      'Aftershock',
       'Hold',
+      'Settle',
       'Recover',
     ],
   },
@@ -215,12 +221,13 @@ export interface UnitDef {
   id: string;
   name: string;
   title: string;
-  role: 'Vanguard' | 'Tank' | 'Bruiser' | 'Assassin' | 'Ranger' | 'Mage';
+  role: 'Vanguard' | 'Tank' | 'Bruiser' | 'Assassin' | 'Ranger' | 'Mage' | 'AoE Controller';
   traits: string[];
   cost: number;
   cellW: number;
   cellH: number;
   framesPerAnim: number;
+  animFrameCounts?: Partial<Record<AnimState, number>>;
   maxHp: number;
   maxMana: number;
   attackDmg: number;
@@ -239,6 +246,10 @@ export interface UnitDef {
   superFrameLabels?: string[];
   designSpecs: string[];
   drawFn: (dir: Direction8, state: AnimState, frame: number) => HTMLCanvasElement;
+}
+
+export function getUnitAnimFrameCount(unit: UnitDef, state: AnimState): number {
+  return unit.animFrameCounts?.[state] ?? unit.framesPerAnim;
 }
 
 // -------------------------------------------------------------
@@ -287,7 +298,7 @@ const KNIGHT_PAL = {
   barrierFill: [56, 189, 248, 68] as ColorRGBA,
   glowCore: [186, 230, 253, 230] as ColorRGBA,
   glowOuter: [56, 189, 248, 175] as ColorRGBA,
-  slashFlash: [241, 245, 249, 225] as ColorRGBA,
+  slashFlash: [255, 255, 255, 242] as ColorRGBA,
   dustLit: [226, 232, 240, 210] as ColorRGBA,
   dustMid: [148, 163, 184, 170] as ColorRGBA,
   surpriseGold: [250, 204, 21, 240] as ColorRGBA,
@@ -456,7 +467,8 @@ export function drawKnightDirectional(
   state: AnimState,
   rawFrame: number
 ): HTMLCanvasElement {
-  const frame = ((rawFrame % 8) + 8) % 8;
+  const maxF = state === 'super' ? 12 : 8;
+  const frame = ((rawFrame % maxF) + maxF) % maxF;
   const info = DIRECTION_MAP[dir];
   const base = info.baseSide;
   const k = KNIGHT_PAL;
@@ -640,32 +652,60 @@ export function drawKnightDirectional(
     }
   } else if (state === 'super') {
     if (frame === 0) {
-      offY = 0.5;
+      offY = 0.6;
       pose.squash = true;
-      pose.shieldDy = -1.5;
+      pose.shieldDy = -1.2;
     } else if (frame === 1) {
-      pose.shieldDy = -3;
+      offY = -0.5;
+      pose.shieldDy = -2.4;
     } else if (frame === 2) {
-      offY = 1;
-      pose.shieldDy = -4;
-    } else if (frame === 3) {
-      offY = -2.2;
+      offY = -1.2;
       pose.stretch = true;
-      pose.shieldDy = -4;
-      pose.capeShift = 2;
+      pose.shieldDy = -3.4;
+    } else if (frame === 3) {
+      offY = -1.8;
+      pose.stretch = true;
+      pose.shieldDy = -4.0;
+      pose.capeShift = 1;
     } else if (frame === 4) {
-      offY = 2;
-      pose.squash = true;
-      pose.shieldDy = 4;
-      pose.shieldDx = 1;
+      offY = -2.3;
+      pose.stretch = true;
+      pose.shieldDy = -4.2;
       pose.capeShift = 2;
     } else if (frame === 5) {
-      offY = 1;
-      pose.shieldDy = 2;
-      pose.capeShift = 1;
+      offY = 0.3;
+      pose.shieldDy = 0.5;
+      pose.capeShift = 2;
     } else if (frame === 6) {
-      offY = 0.5;
-      pose.shieldDy = 1;
+      offX = 1.4;
+      offY = 2.0;
+      pose.squash = true;
+      pose.shieldDy = 4.0;
+      pose.shieldDx = 1.0;
+      pose.capeShift = 2;
+      shadowRx = 7.8;
+      shadowAlpha = 115;
+    } else if (frame === 7) {
+      offX = 1.1;
+      offY = 1.0;
+      pose.squash = true;
+      pose.shieldDy = 2.4;
+      pose.shieldDx = 0.6;
+      pose.capeShift = 1;
+    } else if (frame === 8) {
+      offX = 0.6;
+      offY = -0.2;
+      pose.shieldDy = 1.0;
+      pose.capeShift = 1;
+    } else if (frame === 9) {
+      offX = 0.2;
+      offY = -0.4;
+      pose.shieldDy = 0.4;
+    } else if (frame === 10) {
+      offY = 0.2;
+      pose.shieldDy = 0.2;
+    } else {
+      offY = 0;
     }
   } else if (state === 'lift') {
     if (frame === 0) {
@@ -871,7 +911,12 @@ export function drawKnightDirectional(
       const bashY = base === 'N' ? 11 : base === 'S' ? 23 : 18;
       fx.ring(bashX, bashY, 4.5, 4.5, 1.1, k.slashFlash, true);
     } else if (frame === 4 || frame === 5) {
-      drawMeleeSwipeArc(fx, dir, 16 + dx, BASE_CY + dy, frame);
+      drawMeleeSwipeArc(fx, dir, 16 + dx, BASE_CY + dy, frame, {
+        radius: 12.2,
+        maxHalfThick: 2.45,
+        spread: 1.28,
+        forwardShift: 2.2,
+      });
     }
   }
 
@@ -1003,25 +1048,33 @@ export function drawKnightDirectional(
     }
   }
 
-  // SUPER VFX (8-frame barrier slam)
+  // SUPER VFX (12-frame Aegis Slam)
   if (state === 'super') {
     const cx = 16 + dx;
     const cy = BASE_CY - 2 + dy;
     if (frame === 1) {
-      fx.ring(cx, cy - 3, 5, 4, 1, k.glowOuter, true);
+      fx.ring(cx, cy - 3, 4.5, 3.6, 0.9, k.glowOuter, true);
     } else if (frame === 2) {
-      fx.ring(cx, cy - 2, 8, 7, 1.1, k.glowOuter, true);
-      fx.set(cx - 5, cy - 6, k.glowCore);
-      fx.set(cx + 5, cy - 6, k.glowCore);
+      fx.ring(cx, cy - 2.5, 6.8, 5.6, 1.05, k.glowOuter, true);
+      fx.set(cx - 4.2, cy - 5.5, k.glowCore);
+      fx.set(cx + 4.2, cy - 5.5, k.glowCore);
     } else if (frame === 3) {
-      fx.ring(cx, cy - 1, 10, 9, 1.3, k.glowCore, true);
-      fx.ellipse(cx, cy - 3, 4, 4, [125, 211, 252, 95], true);
+      fx.ring(cx, cy - 2, 9.0, 7.6, 1.2, k.glowCore, true);
+      fx.ellipse(cx, cy - 3, 3.2, 3.2, [125, 211, 252, 75], true);
     } else if (frame === 4) {
-      fx.ring(16, 26, 12, 4.5, 1.3, k.glowCore, true);
-      fx.ring(16, 26, 8, 3.0, 0.9, k.glowOuter, true);
+      fx.ring(cx, cy - 1.5, 10.8, 9.4, 1.35, k.glowCore, true);
+      fx.ellipse(cx, cy - 3, 4.5, 4.5, [125, 211, 252, 105], true);
+      fx.set(cx - 6, cy - 7, k.glowCore);
+      fx.set(cx + 6, cy - 7, k.glowCore);
+    } else if (frame === 5) {
+      fx.line(cx, cy - 8, cx, cy - 2, k.glowCore);
+      fx.ring(cx, cy + 2, 6.5, 2.8, 1.0, k.glowOuter, true);
+    } else if (frame === 6) {
+      fx.ring(16 + dx * 0.5, 26, 12.6, 4.6, 1.4, k.glowCore, true);
+      fx.ring(16 + dx * 0.5, 26, 8.4, 3.1, 1.0, k.glowOuter, true);
       fx.set(7, 23, k.glowCore);
       fx.set(25, 23, k.glowCore);
-    } else if (frame >= 5) {
+    } else if (frame >= 7) {
       drawBlueBarrierBubble(fx, cx, cy, 12, 12, frame);
     }
   }
@@ -1267,16 +1320,16 @@ function drawStandingKnight(
   const showEyes = opts.bellow || opts.faceMood === 'surprised' || opts.faceMood === 'scared';
   const eyeCol = opts.bellow ? k.surpriseGold : k.visorEyeHi;
 
-  fg.ellipse(bx, hy - 3 + hTilt, 4.6, 2.8, k.helmetMid);
-  fg.ellipse(bx, hy - 3.5 + hTilt, 3.6, 2.0, k.helmetLit);
+  const hpx = fg.sx(bx);
+  const hpy = fg.sy(hy + hTilt);
+
+  g.squircle(hpx, fg.sy(hy - 3 + hTilt), 13.6, 8.2, k.helmetMid, 2.8);
+  g.squircle(hpx, fg.sy(hy - 3.5 + hTilt), 10.8, 5.8, k.helmetLit, 2.8);
   fg.line(bx - 2, hy - 5 + hTilt, bx + 2, hy - 5 + hTilt, k.helmetHi);
 
   // Center crown ridge
   fg.line(bx, hy - 5 + hTilt, bx, hy - 2 + hTilt, k.helmetHi);
   fg.line(bx + 1, hy - 5 + hTilt, bx + 1, hy - 2 + hTilt, k.ridgeShade);
-
-  const hpx = fg.sx(bx);
-  const hpy = fg.sy(hy + hTilt);
 
   if (base === 'S') {
     fg.rect(bx - 4, hy - 1 + hTilt, 9, 2, k.helmetMid);
@@ -1734,6 +1787,7 @@ export const BATTLER_UNITS: UnitDef[] = [
     cellW: SPRITE_SIZE,
     cellH: SPRITE_SIZE,
     framesPerAnim: 8,
+    animFrameCounts: { super: 12 },
     maxHp: 820,
     maxMana: 60,
     attackDmg: 68,
@@ -1759,7 +1813,21 @@ export const BATTLER_UNITS: UnitDef[] = [
     frontalReductionPct: 0,
     superName: 'Aegis Slam',
     superDesc:
-      'Slams his buckler into the ground, forming a blue barrier bubble around him that absorbs 260 damage and shatters when destroyed.',
+      'Raises and charges his buckler (frames 1–5), plunges and slams it into the ground for a shockwave burst (frames 6–7), and forms a protective blue barrier bubble (frames 8–12).',
+    superFrameLabels: [
+      'Crouch Brace',
+      'Lift Buckler',
+      'Arcane Ring',
+      'Charge Surge',
+      'Peak Apex',
+      'Plunge Down',
+      'Ground Slam!',
+      'Barrier Burst',
+      'Bubble Expand',
+      'Bubble Pulse',
+      'Hold Guard',
+      'Guard Ready',
+    ],
     designSpecs: [
       '100×100 rounded steel helmet with T-shaped visor slit & cheek plates',
       'Feathered royal blue plume crest & brass pauldron rivets',
@@ -1779,6 +1847,7 @@ export const BATTLER_UNITS: UnitDef[] = [
     cellW: SPRITE_SIZE,
     cellH: SPRITE_SIZE,
     framesPerAnim: 8,
+    animFrameCounts: { super: 12 },
     maxHp: 940,
     maxMana: 50,
     attackDmg: 86,
@@ -1794,7 +1863,21 @@ export const BATTLER_UNITS: UnitDef[] = [
     frontalReductionPct: 0,
     superName: 'Whirlwind Spin',
     superDesc:
-      'Coils low and whips through a heavy 360° spin while gripping a blazing white silhouette of his axe rod, leaving heavy crescent slash trails and dust puffs behind.',
+      'Coils low and whips through every 45° angle of a full 360° 12-frame whirlwind spin while gripping a blazing white silhouette of his axe rod, leaving heavy crescent slash trails and dust puffs behind.',
+    superFrameLabels: [
+      'Deep Brace',
+      'Wind-Up -45°',
+      'Spin +45°',
+      'Spin +90°',
+      'Spin +135°',
+      'Spin +180°',
+      'Spin +225°',
+      'Spin +270°',
+      'Spin +315°',
+      '360° Slam',
+      'Heavy Follow',
+      'Brace Recover',
+    ],
     designSpecs: [
       '100×100 pointed wolf-head helmet with lupine snout, ears & sculpted ivory fangs',
       'Smoothed facial features with clean eyes, diagonal red scar & snarling/roaring mouth',
@@ -1814,6 +1897,7 @@ export const BATTLER_UNITS: UnitDef[] = [
     cellW: SPRITE_SIZE,
     cellH: SPRITE_SIZE,
     framesPerAnim: 8,
+    animFrameCounts: { super: 12 },
     maxHp: 640,
     maxMana: 45,
     attackDmg: 74,
@@ -1849,16 +1933,20 @@ export const BATTLER_UNITS: UnitDef[] = [
     frontalReductionPct: 0,
     superName: 'Shadow Slash',
     superDesc:
-      'Dives head-first into the ground shadow amid curling ghost shadowy wisps over frames 1–4, jumps out of the ground in frame 5, and unleashes a rotating twin-dagger slash in frames 6–7.',
+      'Smoothly turns incorporeal across frames 1–5 while diving into the ground shadow, leaps back out spinning 360° with sharp crimson twin-dagger smears across frames 6–9, and lands fully solid in frames 10–12.',
     superFrameLabels: [
       'Dive Coil',
-      'Ground Dive',
-      'Submerge',
-      'Ghost Wisps',
-      'Shadow Leap Out',
-      'Rotating Slash',
-      'Spin Follow',
-      'Crouch Settle',
+      'Shadow Fade',
+      'Ghost Submerge',
+      'Deep Fade',
+      'Incorporeal Pool',
+      'Materialize Leap',
+      'Red Spin +135°',
+      'Red Spin +225°',
+      'Red Spin +315°',
+      'Solid 360° Land',
+      'Recoil Guard',
+      'Crouch Ready',
     ],
     designSpecs: [
       'Near-black charcoal-navy (#232842) compact hood',
@@ -1879,6 +1967,7 @@ export const BATTLER_UNITS: UnitDef[] = [
     cellW: SPRITE_SIZE,
     cellH: SPRITE_SIZE,
     framesPerAnim: 8,
+    animFrameCounts: { super: 12 },
     maxHp: 580,
     maxMana: 55,
     attackDmg: 64,
@@ -1914,30 +2003,104 @@ export const BATTLER_UNITS: UnitDef[] = [
     frontalReductionPct: 0,
     superName: 'Tri-Piercing Volley',
     superDesc:
-      'Draws three cream-feathered arrows at once, holds briefly at full bend, and fires them in a narrow piercing fan across enemy lines.',
+      'Reaches and nocks three cream-feathered arrows (frames 1–4), locks charged aim (frames 5–6), fires a narrow piercing tri-fan (frames 7–9), and lowers her bow cleanly (frames 10–12).',
     superFrameLabels: [
+      'Reach Quiver',
       'Nock Three',
       'Draw Fan',
-      'Hold Full Draw',
-      'Lock Aim',
+      'Full Draw',
+      'Hold Aim',
+      'Lock Target',
       'Tri-Fan Fire!',
       'Piercing Streaks',
+      'Recoil Hold',
       'Lower Bow',
+      'Settle Poise',
       'Ready Stance',
     ],
     designSpecs: [
-      '100×100 blonde elf with long bobbing hair, pointed ears & green leaf hair accessory',
+      '100×100 blonde elf with high fluffy ponytail, double green leaf tie & pointed ears',
       'Forest-green cloak & tunic with cream trim, brown belt with round gold buckle, and brown boots',
-      'Back-strapped leather quiver carrying three cream-feathered arrows',
+      'Prominent angled leather quiver with tan cuff carrying three cream-feathered arrows',
       'Curved wooden longbow in warm orange-brown with flexed cream bowstring',
       'Stacks Rapid Rhythm (1–4) with small speed lines & a growing yellow wisp aura',
     ],
     drawFn: drawArcherDirectional,
   },
+  {
+    id: 'mage',
+    name: 'Arcane Mage',
+    title: 'Witch-Hatted Sorceress · AoE Controller',
+    role: 'AoE Controller',
+    traits: ['Arcane', 'Controller'],
+    cost: 3,
+    cellW: SPRITE_SIZE,
+    cellH: SPRITE_SIZE,
+    framesPerAnim: 8,
+    animFrameCounts: { super: 12 },
+    maxHp: 560,
+    maxMana: 60,
+    attackDmg: 58,
+    attackSpeed: 0.9,
+    attackRange: 3,
+    armor: 16,
+    attackName: 'Fire Bolt',
+    attackDesc:
+      'Crisp flick of her twisted wooden staff that launches a small fire bolt from the glowing orb.',
+    attackFrameLabels: [
+      'Staff Draw',
+      'Ignite Orb',
+      'Staff Flick',
+      'Bolt Release',
+      'Flick Follow',
+      'Recover',
+      'Raise Upright',
+      'Ready Stance',
+    ],
+    passiveName: 'Fiery Cascade',
+    passiveDesc:
+      'Shares her staff-flick attack animation as Fire Bolt ignites flames that cascade and spread to enemies on nearby hexes.',
+    passiveFrameLabels: [
+      'Staff Draw',
+      'Ignite Orb',
+      'Staff Flick',
+      'Flame Spread',
+      'Flick Follow',
+      'Recover',
+      'Raise Upright',
+      'Ready Stance',
+    ],
+    frontalReductionPct: 0,
+    superName: 'Glacial Nova',
+    superDesc:
+      'Gathers power and lifts off (frames 1–3), levitates high in swirling cold mist while awaiting the Glacial Nova (frames 4–9), and descends to land cleanly without any ground circle (frames 10–12).',
+    superFrameLabels: [
+      'Gather Power',
+      'Lift Off',
+      'Ascend High',
+      'Levitate Peak',
+      'Channel Frost 1',
+      'Channel Frost 2',
+      'Await Nova',
+      'Mist Swirl',
+      'Nova Peak',
+      'Descend',
+      'Land Absorb',
+      'Ready Stance',
+    ],
+    designSpecs: [
+      '100×100 big purple witch hat with cream brim edge, orange-brown band & square gold buckle',
+      'Long wavy red hair cascading over a purple collar & cream-trimmed purple cape',
+      'Flowing purple robe with cream trim, brown waist belt & slim cuffed brown boots',
+      'Twisted wooden staff crowned with a glowing lavender orb (turns frost blue in Glacial Nova)',
+      'Grounded default stance & movement; levitates mid-air during Glacial Nova until landing',
+    ],
+    drawFn: drawMageDirectional,
+  },
 ];
 
 /**
- * Generates an 8-direction x 8-frame sprite sheet (800x800 for 100x100 units)
+ * Generates an 8-direction directional sprite sheet (800x800 for 8f, 1200x800 for 12f supers)
  */
 export function make8DirectionSheet(
   unit: UnitDef,
@@ -1946,7 +2109,7 @@ export function make8DirectionSheet(
   const directions: Direction8[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   const cellW = unit.cellW;
   const cellH = unit.cellH;
-  const cols = unit.framesPerAnim;
+  const cols = getUnitAnimFrameCount(unit, state);
   const sheet = document.createElement('canvas');
   sheet.width = cellW * cols;
   sheet.height = cellH * directions.length;

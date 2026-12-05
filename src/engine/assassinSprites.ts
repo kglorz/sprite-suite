@@ -17,7 +17,7 @@
 import { Direction8, DIRECTION_MAP } from './directions';
 import type { AnimState } from './directionalSprites';
 import { ColorRGBA, PixelGrid, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
-import { mirrorCanvasX } from './spriteVfx';
+import { drawMeleeSwipeArc, drawSharpRedSpinSmear, mirrorCanvasX } from './spriteVfx';
 
 const ASSASSIN_PAL = {
   outline: hex('#161922'),
@@ -165,7 +165,8 @@ function drawAssassinHand(
   fg: ScaledPixelGrid,
   hx: number,
   hy: number,
-  shaded = false
+  shaded = false,
+  thickMode: 'normal' | 'dangle' | 'grab' = 'normal'
 ) {
   const a = ASSASSIN_PAL;
   const g = fg.grid;
@@ -174,9 +175,10 @@ function drawAssassinHand(
   const darkCol = shaded ? a.gearDark : a.navyDark;
   const midCol = shaded ? a.navyDark : a.gearMid;
   const hiCol = shaded ? a.navyLit : a.gearLit;
-  g.ellipse(hx0 + 0.15, hy0 + 0.15, 1.4, 1.35, darkCol);
-  g.ellipse(hx0, hy0, 1.25, 1.2, midCol);
-  g.set(hx0 - 0.35, hy0 - 0.35, hiCol);
+  const handScale = thickMode === 'grab' ? 1.72 : thickMode === 'dangle' ? 1.25 : 1.0;
+  g.ellipse(hx0 + 0.15 * handScale, hy0 + 0.15 * handScale, 1.4 * handScale, 1.35 * handScale, darkCol);
+  g.ellipse(hx0, hy0, 1.25 * handScale, 1.2 * handScale, midCol);
+  g.set(hx0 - 0.35 * handScale, hy0 - 0.35 * handScale, hiCol);
 }
 
 function drawAssassinArm(
@@ -186,7 +188,8 @@ function drawAssassinArm(
   hx: number,
   hy: number,
   elbowOffset: number,
-  shaded = false
+  shaded = false,
+  thickMode: 'normal' | 'dangle' | 'grab' = 'normal'
 ) {
   const a = ASSASSIN_PAL;
   const g = fg.grid;
@@ -205,6 +208,7 @@ function drawAssassinArm(
   const midCol = shaded ? a.navyDark : a.navyBase;
   const litCol = shaded ? a.navyBase : a.navyLit;
   const cuffCol = shaded ? a.navyLit : a.gearLit;
+  const scaleR = thickMode === 'grab' ? 1.82 : thickMode === 'dangle' ? 1.28 : 1.0;
 
   const drawSeg = (
     x0: number,
@@ -220,20 +224,21 @@ function drawAssassinArm(
       const t = i / steps;
       const cx = x0 + (x1 - x0) * t;
       const cy = y0 + (y1 - y0) * t;
-      const r = r0 + (r1 - r0) * t;
-      g.ellipse(cx + 0.25, cy + 0.25, r + 0.12, r + 0.1, darkCol);
+      const r = (r0 + (r1 - r0) * t) * scaleR;
+      const shOff = thickMode === 'grab' ? 0.38 : 0.25;
+      g.ellipse(cx + shOff, cy + shOff, r + 0.12, r + 0.1, darkCol);
       g.ellipse(cx, cy, r, r, midCol);
       if (showCuff && t >= 0.65 && t <= 0.82) {
         g.ellipse(cx, cy, r * 0.92, r * 0.92, cuffCol);
       } else if (!shaded) {
-        g.set(cx - 0.35, cy - 0.35, litCol);
+        g.set(cx - 0.35 * scaleR, cy - 0.35 * scaleR, litCol);
       }
     }
   };
 
   drawSeg(sx0, sy0, ex0, ey0, 1.3, 1.2, false);
   drawSeg(ex0, ey0, hx0, hy0, 1.2, 1.05, true);
-  drawAssassinHand(fg, hx, hy, shaded);
+  drawAssassinHand(fg, hx, hy, shaded, thickMode);
 }
 
 /**
@@ -596,31 +601,31 @@ function drawAssassinHead(
   const surprised = opts.faceMood === 'surprised' || opts.faceMood === 'scared';
 
   if (base === 'S') {
-    // Compact Knight-proportioned charcoal-navy hood with crisp red trim edge
-    fg.ellipse(hx, hy - 0.5 + hTilt, 4.9, 4.5, a.navyDark);
-    fg.ellipse(hx, hy - 0.8 + hTilt, 4.5, 4.1, a.navyBase);
-    fg.ellipse(hx - 0.4, hy - 2.4 + hTilt, 3.3, 2.0, a.navyLit);
-    fg.ellipse(hx - 0.6, hy - 3.6 + hTilt, 1.9, 0.9, a.navyHi);
-    fg.ellipse(hx, hy - 4.6 + hTilt, 1.3, 0.7, a.navyLit);
+    // Structured charcoal-navy hood (less round, slightly angular crown)
+    g.squircle(hpx, hpy - 2.5, 11.4, 8.8, a.navyDark, 2.8);
+    g.squircle(hpx, hpy - 3.2, 10.6, 8.0, a.navyBase, 2.8);
+    g.squircle(hpx - 1.0, hpy - 7.5, 7.8, 4.0, a.navyLit, 2.6);
+    g.squircle(hpx - 1.5, hpy - 11.0, 4.6, 2.0, a.navyHi, 2.6);
+    g.taperedJaw(hpx, hpy - 15.2, 2.0, 3.8, 3.5, a.navyLit);
 
-    // Clean charcoal-navy hood framing the face opening (no red edge tip)
-    g.ellipse(hpx, hpy + 0.5, 10.2, 7.8, a.navyBase);
-    g.ellipse(hpx, hpy + 1.0, 9.2, 6.9, a.navyDark); // inner hood shadow rim
-    g.ellipse(hpx, hpy + 1.2, 8.7, 6.4, a.skinLit);
-    g.ellipse(hpx, hpy - 1.8, 8.2, 2.4, a.skinMid);
+    // Structured face opening & tapered crimson lower-face mask
+    g.squircle(hpx, hpy + 0.8, 9.4, 7.2, a.navyBase, 2.9);
+    g.taperedJaw(hpx, hpy - 3.4, 8.2, 4.4, 9.6, a.navyDark);
+    g.taperedJaw(hpx, hpy - 3.0, 7.8, 4.0, 9.0, a.skinLit);
+    g.rect(hpx - 7, hpy - 3, 14, 2, a.skinMid);
 
     // Sculpted layered silver-white hair locks neatly above the eyes
-    drawSilverHairLock(g, hpx - 6.8, hpy - 6.5, hpx - 8.2, hpy - 1.8, 1.7, false);
-    drawSilverHairLock(g, hpx - 3.4, hpy - 7.1, hpx - 4.4, hpy - 2.4, 2.0, true);
-    drawSilverHairLock(g, hpx + 0.0, hpy - 7.3, hpx - 0.5, hpy - 2.1, 2.1, true);
-    drawSilverHairLock(g, hpx + 3.4, hpy - 7.1, hpx + 4.3, hpy - 2.5, 1.9, true);
-    drawSilverHairLock(g, hpx + 6.8, hpy - 6.5, hpx + 8.2, hpy - 1.8, 1.7, false);
+    drawSilverHairLock(g, hpx - 6.4, hpy - 6.5, hpx - 7.6, hpy - 1.8, 1.7, false);
+    drawSilverHairLock(g, hpx - 3.2, hpy - 7.1, hpx - 4.2, hpy - 2.4, 1.9, true);
+    drawSilverHairLock(g, hpx + 0.0, hpy - 7.3, hpx - 0.5, hpy - 2.1, 2.0, true);
+    drawSilverHairLock(g, hpx + 3.2, hpy - 7.1, hpx + 4.1, hpy - 2.5, 1.8, true);
+    drawSilverHairLock(g, hpx + 6.4, hpy - 6.5, hpx + 7.6, hpy - 1.8, 1.7, false);
 
     // Sharp, crisp eyes with brow shadow and bright white catchlights
     const eyeY = hpy + 0.5;
     const eyeH = surprised ? 4 : 3;
-    g.line(hpx - 7, eyeY - 2, hpx - 3, eyeY - 2, a.skinDark);
-    g.line(hpx + 3, eyeY - 2, hpx + 7, eyeY - 2, a.skinDark);
+    g.line(hpx - 6, eyeY - 2, hpx - 2, eyeY - 2, a.skinDark);
+    g.line(hpx + 2, eyeY - 2, hpx + 6, eyeY - 2, a.skinDark);
     g.rect(hpx - 6, eyeY - 1, 4, eyeH, a.eyeWhite);
     g.rect(hpx - 4, eyeY - 1, 2, eyeH, a.eyeDark);
     g.set(hpx - 4, eyeY - 1, a.eyeWhite);
@@ -628,103 +633,101 @@ function drawAssassinHead(
     g.rect(hpx + 2, eyeY - 1, 2, eyeH, a.eyeDark);
     g.set(hpx + 3, eyeY - 1, a.eyeWhite);
 
-    // Crimson red lower-face mask with bright upper edge & crisp dark crimson chin divider
-    g.ellipse(hpx, hpy + 5.7, 8.4, 3.3, a.redDeep);
-    g.ellipse(hpx, hpy + 5.4, 8.0, 2.9, a.redDark);
-    g.ellipse(hpx, hpy + 4.9, 7.2, 2.1, a.redMid);
-    g.ellipse(hpx, hpy + 4.6, 5.8, 1.4, a.redLit);
+    // Tapered crimson red lower-face mask (V-shaped jaw instead of wide round chin)
+    g.taperedJaw(hpx, hpy + 2.8, 7.6, 3.4, 5.4, a.redDeep);
+    g.taperedJaw(hpx, hpy + 2.8, 7.1, 3.0, 4.9, a.redDark);
+    g.taperedJaw(hpx, hpy + 2.8, 6.2, 2.5, 3.7, a.redMid);
+    g.taperedJaw(hpx, hpy + 3.1, 4.8, 1.8, 2.3, a.redLit);
     g.line(hpx - 7, hpy + 2.8, hpx, hpy + 3.4, a.redBright);
     g.line(hpx, hpy + 3.4, hpx + 7, hpy + 2.8, a.redBright);
     g.line(hpx - 5, hpy + 2.8, hpx + 5, hpy + 2.8, a.redHi);
   } else if (base === 'SE') {
-    fg.ellipse(hx - 0.4 * fSign, hy - 0.6 + hTilt, 4.8, 4.4, a.navyDark);
-    fg.ellipse(hx - 0.3 * fSign, hy - 0.8 + hTilt, 4.4, 4.0, a.navyBase);
-    fg.ellipse(hx - 0.7 * fSign, hy - 2.4 + hTilt, 3.2, 2.0, a.navyLit);
-    fg.ellipse(hx - 1.8 * fSign, hy - 3.6 + hTilt, 1.9, 0.9, a.navyHi);
-    fg.ellipse(hx - 3.4 * fSign, hy - 3.4 + hTilt, 1.6, 0.9, a.navyBase);
+    g.squircle(hpx - 1.2 * fSign, hpy - 2.6, 11.2, 8.6, a.navyDark, 2.8);
+    g.squircle(hpx - 0.9 * fSign, hpy - 3.2, 10.4, 7.8, a.navyBase, 2.8);
+    g.squircle(hpx - 1.8 * fSign, hpy - 7.5, 7.5, 4.0, a.navyLit, 2.6);
+    g.squircle(hpx - 4.2 * fSign, hpy - 11.0, 4.5, 2.0, a.navyHi, 2.6);
+    fg.ellipse(hx - 3.4 * fSign, hy - 3.4 + hTilt, 1.5, 0.8, a.navyBase);
     fg.set(hx - 4.5 * fSign, hy - 3.2 + hTilt, a.navyLit);
 
-    const fCx = hpx + 3.0 * fSign;
-    g.ellipse(fCx + 0.3 * fSign, hpy + 0.4, 8.4, 7.2, a.navyBase);
-    g.ellipse(fCx + 0.5 * fSign, hpy + 0.9, 7.6, 6.4, a.navyDark);
-    g.ellipse(fCx + 0.6 * fSign, hpy + 1.1, 7.2, 5.9, a.skinLit);
-    g.ellipse(fCx + 0.6 * fSign, hpy - 1.7, 6.8, 2.2, a.skinMid);
+    const fCx = hpx + 2.8 * fSign;
+    g.squircle(fCx + 0.3 * fSign, hpy + 0.6, 7.8, 6.6, a.navyBase, 2.9);
+    g.taperedJaw(fCx + 0.5 * fSign, hpy - 3.2, 7.0, 3.6, 9.2, a.navyDark);
+    g.taperedJaw(fCx + 0.6 * fSign, hpy - 2.8, 6.5, 3.2, 8.6, a.skinLit);
+    g.rect(fCx - 5 * fSign, hpy - 2.8, 11 * fSign, 2, a.skinMid);
 
-    drawSilverHairLock(g, fCx - 4.4 * fSign, hpy - 6.5, fCx - 5.8 * fSign, hpy - 1.8, 1.6, false);
-    drawSilverHairLock(g, fCx - 0.8 * fSign, hpy - 7.0, fCx - 1.3 * fSign, hpy - 2.2, 1.9, true);
-    drawSilverHairLock(g, fCx + 2.6 * fSign, hpy - 6.8, fCx + 3.6 * fSign, hpy - 2.0, 1.8, true);
-    drawSilverHairLock(g, fCx + 5.4 * fSign, hpy - 5.9, fCx + 6.8 * fSign, hpy - 1.8, 1.5, true);
+    drawSilverHairLock(g, fCx - 4.0 * fSign, hpy - 6.5, fCx - 5.4 * fSign, hpy - 1.8, 1.5, false);
+    drawSilverHairLock(g, fCx - 0.7 * fSign, hpy - 7.0, fCx - 1.2 * fSign, hpy - 2.2, 1.8, true);
+    drawSilverHairLock(g, fCx + 2.4 * fSign, hpy - 6.8, fCx + 3.4 * fSign, hpy - 2.0, 1.7, true);
+    drawSilverHairLock(g, fCx + 5.0 * fSign, hpy - 5.9, fCx + 6.2 * fSign, hpy - 1.8, 1.4, true);
 
     const eyeY = hpy + 0.5;
     const eyeH = surprised ? 4 : 3;
-    const nearEyeX = fCx + 2.6 * fSign;
-    const farEyeX = fCx - 3.4 * fSign;
-    g.line(nearEyeX - 1.5, eyeY - 2, nearEyeX + 1.5, eyeY - 2, a.skinDark);
-    g.line(farEyeX - 1.5, eyeY - 2, farEyeX + 1.5, eyeY - 2, a.skinDark);
-    g.rect(nearEyeX - 1.5, eyeY - 1, 3, eyeH, a.eyeWhite);
-    g.rect(nearEyeX - (flipLookX ? 1.5 : -0.5), eyeY - 1, 2, eyeH, a.eyeDark);
-    g.set(nearEyeX - (flipLookX ? 1.0 : -0.5), eyeY - 1, a.eyeWhite);
-    g.rect(farEyeX - 1.5, eyeY - 1, 3, eyeH, a.eyeWhite);
-    g.rect(farEyeX - (flipLookX ? 1.5 : -0.5), eyeY - 1, 2, eyeH, a.eyeDark);
-    g.set(farEyeX - (flipLookX ? 1.0 : -0.5), eyeY - 1, a.eyeWhite);
+    const nearEyeX = fCx + 2.4 * fSign;
+    const farEyeX = fCx - 3.1 * fSign;
+    g.line(nearEyeX - 1.4, eyeY - 2, nearEyeX + 1.4, eyeY - 2, a.skinDark);
+    g.line(farEyeX - 1.4, eyeY - 2, farEyeX + 1.4, eyeY - 2, a.skinDark);
+    g.rect(nearEyeX - 1.4, eyeY - 1, 2.8, eyeH, a.eyeWhite);
+    g.rect(nearEyeX - (flipLookX ? 1.4 : -0.4), eyeY - 1, 1.8, eyeH, a.eyeDark);
+    g.set(nearEyeX - (flipLookX ? 0.9 : -0.4), eyeY - 1, a.eyeWhite);
+    g.rect(farEyeX - 1.4, eyeY - 1, 2.8, eyeH, a.eyeWhite);
+    g.rect(farEyeX - (flipLookX ? 1.4 : -0.4), eyeY - 1, 1.8, eyeH, a.eyeDark);
+    g.set(farEyeX - (flipLookX ? 0.9 : -0.4), eyeY - 1, a.eyeWhite);
 
-    g.ellipse(fCx + 0.7 * fSign, hpy + 5.5, 7.2, 3.1, a.redDeep);
-    g.ellipse(fCx + 0.9 * fSign, hpy + 5.2, 6.8, 2.7, a.redDark);
-    g.ellipse(fCx + 1.1 * fSign, hpy + 4.7, 5.9, 1.9, a.redMid);
-    g.ellipse(fCx + 1.3 * fSign, hpy + 4.4, 4.6, 1.3, a.redLit);
-    g.line(fCx - 4.8 * fSign, hpy + 2.8, fCx + 6.5 * fSign, hpy + 3.3, a.redBright);
-    g.line(fCx - 3.0 * fSign, hpy + 2.6, fCx + 5.5 * fSign, hpy + 3.0, a.redHi);
+    g.taperedJaw(fCx + 0.7 * fSign, hpy + 2.8, 6.4, 2.8, 5.2, a.redDeep);
+    g.taperedJaw(fCx + 0.8 * fSign, hpy + 2.8, 6.0, 2.4, 4.7, a.redDark);
+    g.taperedJaw(fCx + 1.0 * fSign, hpy + 2.8, 5.1, 2.0, 3.5, a.redMid);
+    g.taperedJaw(fCx + 1.1 * fSign, hpy + 3.0, 3.8, 1.4, 2.1, a.redLit);
+    g.line(fCx - 4.6 * fSign, hpy + 2.8, fCx + 6.0 * fSign, hpy + 3.3, a.redBright);
+    g.line(fCx - 2.8 * fSign, hpy + 2.6, fCx + 5.1 * fSign, hpy + 3.0, a.redHi);
   } else if (base === 'E' || base === 'W') {
     const pDir = base === 'E' ? 1 : -1;
-    fg.ellipse(hx - 0.5 * pDir, hy - 0.6 + hTilt, 4.6, 4.3, a.navyDark);
-    fg.ellipse(hx - 0.3 * pDir, hy - 0.8 + hTilt, 4.2, 3.9, a.navyBase);
-    fg.ellipse(hx - 0.7 * pDir, hy - 2.4 + hTilt, 3.0, 1.9, a.navyLit);
-    fg.ellipse(hx - 1.6 * pDir, hy - 3.5 + hTilt, 1.8, 0.9, a.navyHi);
-    fg.ellipse(hx - 4.0 * pDir, hy - 2.8 + hTilt, 1.6, 1.0, a.navyBase);
+    g.squircle(hpx - 1.5 * pDir, hpy - 2.6, 10.8, 8.4, a.navyDark, 2.8);
+    g.squircle(hpx - 0.9 * pDir, hpy - 3.2, 10.0, 7.6, a.navyBase, 2.8);
+    g.squircle(hpx - 1.9 * pDir, hpy - 7.5, 7.2, 3.8, a.navyLit, 2.6);
+    g.squircle(hpx - 4.2 * pDir, hpy - 10.8, 4.2, 1.9, a.navyHi, 2.6);
+    fg.ellipse(hx - 4.0 * pDir, hy - 2.8 + hTilt, 1.5, 0.9, a.navyBase);
     fg.set(hx - 5.1 * pDir, hy - 2.6 + hTilt, a.navyLit);
 
-    const fCx = hpx + 5.5 * pDir;
-    g.ellipse(fCx - 1.0 * pDir, hpy + 0.4, 6.3, 6.8, a.navyBase);
-    g.ellipse(fCx - 1.1 * pDir, hpy + 0.9, 5.7, 6.1, a.navyDark);
-    g.ellipse(fCx - 1.1 * pDir, hpy + 1.1, 5.4, 5.7, a.skinLit);
-    g.ellipse(fCx - 1.5 * pDir, hpy - 1.5, 4.8, 2.0, a.skinMid);
+    const fCx = hpx + 5.1 * pDir;
+    g.squircle(fCx - 0.9 * pDir, hpy + 0.5, 5.8, 6.2, a.navyBase, 2.9);
+    g.taperedJaw(fCx - 0.9 * pDir, hpy - 3.1, 5.2, 2.7, 9.0, a.navyDark);
+    g.taperedJaw(fCx - 0.9 * pDir, hpy - 2.8, 4.9, 2.4, 8.5, a.skinLit);
 
-    drawSilverHairLock(g, fCx - 3.5 * pDir, hpy - 6.4, fCx - 4.0 * pDir, hpy - 1.7, 1.6, false);
-    drawSilverHairLock(g, fCx - 0.4 * pDir, hpy - 6.5, fCx + 1.1 * pDir, hpy - 2.0, 1.8, true);
-    drawSilverHairLock(g, fCx + 2.2 * pDir, hpy - 5.6, fCx + 4.2 * pDir, hpy - 1.8, 1.5, true);
+    drawSilverHairLock(g, fCx - 3.2 * pDir, hpy - 6.4, fCx - 3.7 * pDir, hpy - 1.7, 1.5, false);
+    drawSilverHairLock(g, fCx - 0.3 * pDir, hpy - 6.5, fCx + 1.0 * pDir, hpy - 2.0, 1.7, true);
+    drawSilverHairLock(g, fCx + 2.0 * pDir, hpy - 5.6, fCx + 3.8 * pDir, hpy - 1.8, 1.4, true);
 
     const eyeY = hpy + 0.5;
     const eyeX = fCx + 0.4 * pDir;
-    g.line(eyeX - 1.5, eyeY - 2, eyeX + 1.5, eyeY - 2, a.skinDark);
-    g.rect(eyeX - 1.5, eyeY - 1, 3, surprised ? 4 : 3, a.eyeWhite);
-    g.rect(eyeX + (pDir > 0 ? 0 : -1.5), eyeY - 1, 1.5, surprised ? 4 : 3, a.eyeDark);
+    g.line(eyeX - 1.4, eyeY - 2, eyeX + 1.4, eyeY - 2, a.skinDark);
+    g.rect(eyeX - 1.4, eyeY - 1, 2.8, surprised ? 4 : 3, a.eyeWhite);
+    g.rect(eyeX + (pDir > 0 ? 0 : -1.4), eyeY - 1, 1.4, surprised ? 4 : 3, a.eyeDark);
     g.set(eyeX + (pDir > 0 ? 0 : -1.0), eyeY - 1, a.eyeWhite);
 
-    g.ellipse(fCx - 0.2 * pDir, hpy + 5.3, 5.6, 2.9, a.redDeep);
-    g.ellipse(fCx + 0.1 * pDir, hpy + 5.0, 5.2, 2.5, a.redDark);
-    g.ellipse(fCx + 0.4 * pDir, hpy + 4.6, 4.4, 1.8, a.redMid);
-    g.ellipse(fCx + 0.7 * pDir, hpy + 4.3, 3.3, 1.2, a.redLit);
-    g.line(fCx - 3.8 * pDir, hpy + 2.8, fCx + 4.5 * pDir, hpy + 3.2, a.redBright);
-    g.line(fCx - 2.0 * pDir, hpy + 2.5, fCx + 3.5 * pDir, hpy + 2.9, a.redHi);
+    g.taperedJaw(fCx - 0.2 * pDir, hpy + 2.8, 5.0, 2.2, 4.9, a.redDeep);
+    g.taperedJaw(fCx + 0.1 * pDir, hpy + 2.8, 4.6, 1.9, 4.4, a.redDark);
+    g.taperedJaw(fCx + 0.3 * pDir, hpy + 2.8, 3.8, 1.5, 3.2, a.redMid);
+    g.taperedJaw(fCx + 0.6 * pDir, hpy + 3.0, 2.8, 1.1, 2.0, a.redLit);
+    g.line(fCx - 3.6 * pDir, hpy + 2.8, fCx + 4.2 * pDir, hpy + 3.2, a.redBright);
+    g.line(fCx - 1.8 * pDir, hpy + 2.5, fCx + 3.2 * pDir, hpy + 2.9, a.redHi);
   } else if (base === 'NE') {
-    // 3/4 rear angle: visible cheek/hair peek + charcoal-navy hood crest (no red hood rim)
-    fg.ellipse(hx + 3.0 * fSign, hy - 0.2 + hTilt, 1.5, 2.0, a.skinMid);
-    fg.set(hx + 3.5 * fSign, hy - 0.9 + hTilt, a.hairLit);
+    // 3/4 rear angle: visible cheek/hair peek + structured charcoal-navy hood
+    fg.ellipse(hx + 2.8 * fSign, hy - 0.2 + hTilt, 1.4, 1.9, a.skinMid);
+    fg.set(hx + 3.3 * fSign, hy - 0.9 + hTilt, a.hairLit);
 
-    fg.ellipse(hx - 0.4 * fSign, hy - 0.6 + hTilt, 4.8, 4.5, a.navyDark);
-    fg.ellipse(hx - 0.4 * fSign, hy - 0.9 + hTilt, 4.4, 4.2, a.navyBase);
-    fg.ellipse(hx - 0.8 * fSign, hy - 2.6 + hTilt, 3.2, 2.2, a.navyLit);
-    fg.ellipse(hx - 1.3 * fSign, hy - 3.7 + hTilt, 1.8, 1.0, a.navyHi);
-    fg.ellipse(hx - 2.4 * fSign, hy - 4.0 + hTilt, 1.5, 1.0, a.navyLit);
-    g.line(hpx + 8.5 * fSign, hpy - 5.5, hpx + 9.8 * fSign, hpy + 3.0, a.navyDark);
-    g.line(hpx + 4.5 * fSign, hpy - 9.5, hpx + 8.5 * fSign, hpy - 5.5, a.navyLit);
+    g.squircle(hpx - 1.2 * fSign, hpy - 2.6, 11.2, 8.8, a.navyDark, 2.8);
+    g.squircle(hpx - 1.2 * fSign, hpy - 3.4, 10.4, 8.0, a.navyBase, 2.8);
+    g.squircle(hpx - 2.2 * fSign, hpy - 7.8, 7.6, 4.2, a.navyLit, 2.6);
+    g.squircle(hpx - 3.8 * fSign, hpy - 11.2, 4.5, 2.0, a.navyHi, 2.6);
+    g.line(hpx + 8.0 * fSign, hpy - 5.5, hpx + 9.2 * fSign, hpy + 3.0, a.navyDark);
+    g.line(hpx + 4.2 * fSign, hpy - 9.5, hpx + 8.0 * fSign, hpy - 5.5, a.navyLit);
   } else {
-    // N: back of charcoal-navy hood with sculpted crown folds (no red hood rim)
-    fg.ellipse(hx, hy - 0.6 + hTilt, 4.9, 4.5, a.navyDark);
-    fg.ellipse(hx, hy - 0.9 + hTilt, 4.5, 4.2, a.navyBase);
-    fg.ellipse(hx, hy - 2.6 + hTilt, 3.3, 2.2, a.navyLit);
-    fg.ellipse(hx, hy - 3.8 + hTilt, 1.9, 1.0, a.navyHi);
-    fg.ellipse(hx, hy - 4.5 + hTilt, 1.3, 0.8, a.navyBase);
+    // N: back of structured charcoal-navy hood with sculpted crown folds
+    g.squircle(hpx, hpy - 2.6, 11.4, 8.8, a.navyDark, 2.8);
+    g.squircle(hpx, hpy - 3.4, 10.6, 8.0, a.navyBase, 2.8);
+    g.squircle(hpx, hpy - 7.8, 7.8, 4.2, a.navyLit, 2.6);
+    g.squircle(hpx, hpy - 11.2, 4.6, 2.0, a.navyHi, 2.6);
+    g.taperedJaw(hpx, hpy - 15.0, 2.0, 3.6, 3.2, a.navyBase);
     fg.line(hx - 3.4, hy + 2.2 + hTilt, hx + 3.4, hy + 2.2 + hTilt, a.navyDark);
     fg.line(hx - 2.4, hy + 1.9 + hTilt, hx + 2.4, hy + 1.9 + hTilt, a.navyLit);
   }
@@ -951,7 +954,7 @@ function getAssassinSuperLungePose(
       : fSign;
   const fwdY = base === 'N' || base === 'NE' ? -0.85 : base === 'E' || base === 'W' ? 0 : 0.85;
 
-  if (frame === 1 || frame === 2) {
+  if (frame >= 1 && frame <= 4) {
     // Diving head-first downward into the ground shadow with daggers swept cleanly along the dive
     return {
       vlHx: bx - 3.6 + fwdX * 0.6,
@@ -966,49 +969,49 @@ function getAssassinSuperLungePose(
       vrBehind: base === 'N',
     };
   }
-  if (frame === 4) {
-    // Jumping out of the ground: coiled mid-air with twin daggers flared out to begin spin
+  if (frame === 5) {
+    // Jumping out of the ground: coiled mid-air with twin daggers flared out to begin 360° spin
     return {
       vlHx: bx - 4.9,
-      vlHy: cy - 0.8,
+      vlHy: cy - 0.6,
       vlDx: -0.92,
       vlDy: -0.38,
-      vlBehind: base === 'N',
+      vlBehind: base === 'N' || base === 'E',
       vrHx: bx + 4.9,
-      vrHy: cy - 0.8,
+      vrHy: cy - 0.6,
       vrDx: 0.92,
       vrDy: -0.38,
-      vrBehind: base === 'N',
+      vrBehind: base === 'N' || base === 'W',
     };
   }
-  if (frame === 5) {
-    // Rotating slash phase 1: opposing tangential dagger sweep
+  if (frame === 6 || frame === 8) {
+    // Rotating slash phase 1 / 3: opposing tangential dagger sweep during mid-air spin
     return {
       vlHx: bx - 5.2,
       vlHy: cy + 1.2,
       vlDx: -0.85,
       vlDy: 0.52,
-      vlBehind: base === 'N' || base === 'NE',
+      vlBehind: base === 'N' || base === 'NE' || base === 'E',
       vrHx: bx + 5.2,
       vrHy: cy - 1.1,
       vrDx: 0.85,
       vrDy: -0.52,
-      vrBehind: base === 'N',
+      vrBehind: base === 'N' || base === 'W',
     };
   }
-  if (frame === 6) {
-    // Rotating slash phase 2: reversed opposite-side spin sweep
+  if (frame === 7) {
+    // Rotating slash phase 2: reversed opposite-side spin sweep during 225° mid-air spin
     return {
       vlHx: bx - 4.9,
       vlHy: cy - 1.0,
       vlDx: -0.78,
       vlDy: -0.62,
-      vlBehind: base === 'N',
+      vlBehind: base === 'N' || base === 'E',
       vrHx: bx + 4.9,
       vrHy: cy + 1.4,
       vrDx: 0.78,
       vrDy: 0.62,
-      vrBehind: base === 'N' || base === 'NE',
+      vrBehind: base === 'N' || base === 'NE' || base === 'W',
     };
   }
   return getAssassinCrouchedReadyPose(base, bx, cy, flipLookX);
@@ -1260,13 +1263,13 @@ function drawStandingAssassin(
         : cx + hangDx + 4.5;
     const grabShoulderX =
       base === 'E' ? bx - 0.5 : base === 'W' ? bx + 0.5 : leftOnViewerLeft ? bx - 3.5 : bx + 3.5;
-    drawAssassinArm(fg, grabShoulderX, shY - 0.5, handX, handY, 0, base === 'E');
+    drawAssassinArm(fg, grabShoulderX, shY - 0.5, handX, handY, 0, base === 'E', 'grab');
 
     const offShX =
       base === 'E' ? bx + 0.5 : base === 'W' ? bx - 0.5 : leftOnViewerLeft ? bx + 3.5 : bx - 3.5;
     const offHandX = offShX + legSwing + (base === 'E' ? 1.0 : base === 'W' ? -1.0 : leftOnViewerLeft ? 0.5 : -0.5);
     const offHandY = cy + 2.5;
-    drawAssassinArm(fg, offShX, shY, offHandX, offHandY, 0.3, false);
+    drawAssassinArm(fg, offShX, shY, offHandX, offHandY, 0.3, false, 'dangle');
     drawAssassinDagger(fg, offHandX, offHandY, base === 'W' ? -0.25 : 0.25, 1, 5.0, false);
   } else if (opts.armsUp) {
     drawAssassinArm(fg, bx - 3.5, shY, bx - 5.1, torsoY - 6.5, -0.5, false);
@@ -1389,7 +1392,8 @@ export function drawAssassinDirectional(
   state: AnimState,
   rawFrame: number
 ): HTMLCanvasElement {
-  const frame = ((rawFrame % 8) + 8) % 8;
+  const maxF = state === 'super' ? 12 : 8;
+  const frame = ((rawFrame % maxF) + maxF) % maxF;
   const info = DIRECTION_MAP[dir];
   const base = info.baseSide;
   const a = ASSASSIN_PAL;
@@ -1411,6 +1415,7 @@ export function drawAssassinDirectional(
   let shadowRx = 6.2;
   let shadowAlpha = 95;
   let bodyAlphaScale = 1.0;
+  let shadowDissolveTint = 0;
   let clipGroundY: number | null = null;
   const pose: AssassinPoseOpts = {
     crouch: 1.05,
@@ -1531,77 +1536,120 @@ export function drawAssassinDirectional(
     shadowAlpha = Math.round(88 * (bodyAlphaScale * 0.7 + 0.3));
     offY = 0.55 + slouchedBreathe[frame];
   } else if (state === 'super') {
-    // Shadow Slash: dives head-first into the ground shadow amid ghost shadowy wisps (frames 1-4),
-    // jumps high out of the ground (frame 5), and unleashes a 360° rotating twin-dagger slash (frames 6-7), recover (8)
+    // 12-frame Shadow Slash: smooth 5-frame dive fade -> leap out + 360° rotating twin-dagger crimson smear -> solid land
     pose.superFrame = frame;
     pose.scarfTrail = 1.9;
-    pose.scarfSway = Math.sin(frame * 1.4);
+    pose.scarfSway = Math.sin(frame * 1.15);
     if (frame === 0) {
-      // Dive coil / crouch prep before plunging into the ground
       pose.superPhase = 'dissolve';
       pose.crouch = 1.75;
       pose.squash = true;
       pose.slouch = true;
       offY = 0.9;
-      bodyAlphaScale = 1.0;
+      bodyAlphaScale = 0.88;
+      shadowDissolveTint = 0.14;
       shadowRx = 7.2;
       shadowAlpha = 135;
     } else if (frame === 1) {
-      // Head-first dive entry into the ground shadow
       pose.superPhase = 'dissolve';
       pose.divePose = true;
       pose.crouch = 1.85;
       pose.squash = true;
-      offX = 1.3;
-      offY = 3.4;
+      offX = 1.2;
+      offY = 3.0;
       clipGroundY = GROUND_Y + 0.4;
-      bodyAlphaScale = 0.96;
-      shadowRx = 8.4;
-      shadowAlpha = 175;
+      bodyAlphaScale = 0.65;
+      shadowDissolveTint = 0.36;
+      shadowRx = 8.2;
+      shadowAlpha = 170;
     } else if (frame === 2) {
-      // Submerging deep into the ground shadow (only hood top, shoulders & scarf tail still above ground)
+      pose.superPhase = 'dissolve';
+      pose.divePose = true;
+      pose.crouch = 1.95;
+      pose.squash = true;
+      offX = 1.7;
+      offY = 5.4;
+      clipGroundY = GROUND_Y + 0.35;
+      bodyAlphaScale = 0.42;
+      shadowDissolveTint = 0.58;
+      shadowRx = 9.0;
+      shadowAlpha = 200;
+    } else if (frame === 3) {
       pose.superPhase = 'dissolve';
       pose.divePose = true;
       pose.crouch = 2.0;
       pose.squash = true;
-      offX = 1.9;
-      offY = 6.7;
+      offX = 2.0;
+      offY = 7.4;
       clipGroundY = GROUND_Y + 0.35;
-      bodyAlphaScale = 0.85;
-      shadowRx = 9.4;
-      shadowAlpha = 215;
-    } else if (frame === 3) {
-      // Fully inside the ground shadow right before jumping out
-      pose.superPhase = 'dissolve';
-      bodyAlphaScale = 0;
-      shadowRx = 9.8;
-      shadowAlpha = 230;
+      bodyAlphaScale = 0.22;
+      shadowDissolveTint = 0.76;
+      shadowRx = 9.6;
+      shadowAlpha = 220;
     } else if (frame === 4) {
-      // Explosive jump straight out of the ground!
+      pose.superPhase = 'dissolve';
+      pose.divePose = true;
+      pose.crouch = 2.0;
+      pose.squash = true;
+      offX = 2.1;
+      offY = 8.8;
+      clipGroundY = GROUND_Y + 0.35;
+      bodyAlphaScale = 0.10;
+      shadowDissolveTint = 0.88;
+      shadowRx = 10.0;
+      shadowAlpha = 235;
+    } else if (frame === 5) {
+      // Materialize Leap out of shadow!
       pose.superPhase = 'lunge';
       pose.crouch = 0.25;
       pose.stretch = true;
       pose.dangling = true;
       offX = 2.3;
       offY = -4.9;
-      bodyAlphaScale = 1.0;
+      bodyAlphaScale = 0.42;
+      shadowDissolveTint = 0.50;
       shadowRx = 7.8;
       shadowAlpha = 130;
-    } else if (frame === 5 || frame === 6) {
-      // Mid-air to landing 360-degree rotating twin-dagger slash after jumping out
+    } else if (frame >= 6 && frame <= 8) {
+      // Rotating twin-dagger slash across frames 6..8, rapidly solidifying
       pose.superPhase = 'slash';
-      pose.crouch = frame === 5 ? 0.8 : 1.3;
-      pose.squash = frame === 6;
-      offX = frame === 5 ? 2.8 : 2.4;
-      offY = frame === 5 ? -2.1 : 0.4;
+      const yArc = [-3.4, -1.6, 0.2][frame - 6];
+      const xArc = [2.7, 2.8, 2.4][frame - 6];
+      const aArc = [0.66, 0.84, 0.94][frame - 6];
+      const tArc = [0.28, 0.12, 0.04][frame - 6];
+      pose.crouch = frame === 6 ? 0.6 : frame === 7 ? 0.95 : 1.3;
+      pose.squash = frame === 8;
+      offX = xArc;
+      offY = yArc;
+      bodyAlphaScale = aArc;
+      shadowDissolveTint = tArc;
+      shadowRx = frame === 6 ? 6.6 : frame === 7 ? 7.2 : 7.8;
+      shadowAlpha = frame === 6 ? 90 : frame === 7 ? 105 : 118;
+    } else if (frame === 9) {
+      // Solid 360° landing impact
+      pose.superPhase = 'recover';
+      pose.crouch = 1.5;
+      pose.squash = true;
+      offX = 1.8;
+      offY = 0.8;
       bodyAlphaScale = 1.0;
-      shadowRx = frame === 5 ? 6.8 : 7.8;
-      shadowAlpha = frame === 5 ? 95 : 115;
-    } else {
+      shadowDissolveTint = 0;
+      shadowRx = 8.0;
+      shadowAlpha = 115;
+    } else if (frame === 10) {
       pose.superPhase = 'recover';
       pose.crouch = 1.25;
-      offX = 1.0;
+      offX = 0.9;
+      offY = 0.2;
       bodyAlphaScale = 1.0;
+      shadowDissolveTint = 0;
+    } else {
+      pose.superPhase = 'recover';
+      pose.crouch = 1.15;
+      offX = 0;
+      offY = 0;
+      bodyAlphaScale = 1.0;
+      shadowDissolveTint = 0;
     }
   } else if (state === 'lift') {
     // Identical 8-frame LIFT sequence to Knight
@@ -1778,9 +1826,19 @@ export function drawAssassinDirectional(
 
   shadowGrid.ellipse(16 + dx, GROUND_Y, shadowRx, 2.1, [12, 14, 20, shadowAlpha], true);
 
-  const flipLookX = dir === 'SW' || dir === 'NW';
+  const spinDirOrder: Direction8[] = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
+  const spinIdx0 = spinDirOrder.indexOf(dir);
+  let effectiveDir = dir;
+  if (state === 'super') {
+    // Rotate cleanly around all 360° across frames 5-9 (+45°, +135°, +225°, +315°, +360°)
+    const stepMap = [0, 0, 0, 0, 0, 1, 3, 5, 7, 0, 0, 0];
+    effectiveDir = spinDirOrder[(spinIdx0 + stepMap[frame] + 8) % 8];
+  }
+  const effectiveBase = DIRECTION_MAP[effectiveDir].baseSide;
+  const effectiveFlip = effectiveDir === 'SW' || effectiveDir === 'NW';
+
   if (bodyAlphaScale > 0) {
-    drawStandingAssassin(fg, base, 16 + dx, BASE_CY + dy, pose, flipLookX);
+    drawStandingAssassin(fg, effectiveBase, 16 + dx, BASE_CY + dy, pose, effectiveFlip);
     if (whiteFlash) {
       fg.applyFlash([255, 255, 255, 255], 0.92);
     }
@@ -1801,6 +1859,9 @@ export function drawAssassinDirectional(
         }
       }
     }
+    if (shadowDissolveTint > 0) {
+      fg.applyFlash([32, 14, 62, 255], shadowDissolveTint);
+    }
     if (bodyAlphaScale < 1.0) {
       fg.scaleAlpha(bodyAlphaScale);
     }
@@ -1809,32 +1870,26 @@ export function drawAssassinDirectional(
   const acx = 16 + dx;
   const acy = BASE_CY + dy;
   const fwdAngle = (info.degrees * Math.PI) / 180;
+  const effAngle = (DIRECTION_MAP[effectiveDir].degrees * Math.PI) / 180;
 
   if (state === 'attack') {
     if (frame === 1 || frame === 2 || frame === 4 || frame === 5) {
       const isSecond = frame === 4 || frame === 5;
-      const anchorX = acx + Math.cos(fwdAngle) * 5.0;
-      const anchorY = acy + Math.sin(fwdAngle) * 3.8;
-      const swingDir = isSecond ? -1 : 1;
-      const spread = frame === 1 || frame === 4 ? 0.95 : 1.15;
-      const rArc = 8.4;
-      for (let i = 0; i <= 26; i++) {
-        const u = i / 26;
-        const ang = fwdAngle + swingDir * (-spread + u * spread * 2);
-        const thick = Math.sin(u * Math.PI) * 1.3;
-        for (let rr = rArc - thick; rr <= rArc + thick; rr += 0.35) {
-          const px = anchorX + Math.cos(ang) * rr;
-          const py = anchorY + Math.sin(ang) * rr;
-          const col =
-            rr >= rArc + thick - 0.55
-              ? a.slashWhite
-              : rr >= rArc
-              ? a.slashCrimson
-              : a.slashRedTrail;
-          fx.blend(px, py, col);
-        }
-      }
-      fx.set(anchorX + Math.cos(fwdAngle) * 9.8, anchorY + Math.sin(fwdAngle) * 9.8, a.daggerRedSpark);
+      const isImpact = frame === 1 || frame === 4;
+      drawMeleeSwipeArc(fx, dir, acx, acy, isImpact ? 4 : 5, {
+        phase: isImpact ? 'impact' : 'follow',
+        swingSign: isSecond ? -1 : 1,
+        radius: 11.2,
+        maxHalfThick: 1.55,
+        spread: 1.32,
+        forwardShift: 2.3,
+        sharpness: 1.55,
+        palette: {
+          core: [254, 220, 220, 250],
+          mid: [239, 68, 68, 244],
+          edge: [153, 27, 27, 180],
+        },
+      });
     }
   }
 
@@ -1850,7 +1905,7 @@ export function drawAssassinDirectional(
 
     // Blue glint on both dagger cutting edges in frames 2 & 6 (0-indexed 1 & 5)
     if (frame === 1 || frame === 5) {
-      const rp = getAssassinCrouchedReadyPose(base, acx, acy + (pose.crouch ?? 1.95) * 0.5 + 1, flipLookX);
+      const rp = getAssassinCrouchedReadyPose(effectiveBase, acx, acy + (pose.crouch ?? 1.95) * 0.5 + 1, effectiveFlip);
       const vlMag = Math.hypot(rp.vlDx, rp.vlDy) || 1;
       const vlUx = rp.vlDx / vlMag;
       const vlUy = rp.vlDy / vlMag;
@@ -1869,65 +1924,42 @@ export function drawAssassinDirectional(
   }
 
   if (state === 'super') {
-    if (frame <= 3) {
-      // Ghost shadowy wisps curling from the ground shadow slit as he dives into the earth
-      const intensity = 0.4 + frame * 0.25;
+    if (frame <= 4) {
+      // Ghost shadowy wisps curling from the ground shadow slit as he turns incorporeal & dives
+      const intensity = 0.35 + frame * 0.22;
       drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, intensity, frame);
-      if (frame === 1 || frame === 2) {
-        drawGhostWispTendril(fx, acx - 2.4, GROUND_Y, -1.6, 5.4, frame * 1.4, a.purpleAuraDark, a.purpleAuraLit);
-        drawGhostWispTendril(fx, acx + 2.4, GROUND_Y, 1.6, 5.4, frame * 1.4 + 2.1, a.purpleAuraDark, a.purpleAuraLit);
-      } else if (frame === 3) {
-        drawGhostWispTendril(fx, acx - 1.2, GROUND_Y - 0.5, -0.7, 7.6, 1.2, a.purpleAuraMid, a.purpleAuraLit);
-        drawGhostWispTendril(fx, acx + 1.2, GROUND_Y - 0.5, 0.7, 7.6, 3.8, a.purpleAuraMid, a.purpleAuraLit);
+      if (frame >= 1 && frame <= 3) {
+        drawGhostWispTendril(fx, acx - 2.4, GROUND_Y, -1.6, 5.4, frame * 1.3, a.purpleAuraDark, a.purpleAuraLit);
+        drawGhostWispTendril(fx, acx + 2.4, GROUND_Y, 1.6, 5.4, frame * 1.3 + 2.1, a.purpleAuraDark, a.purpleAuraLit);
+      } else if (frame === 4) {
+        drawGhostWispTendril(fx, acx - 1.2, GROUND_Y - 0.5, -0.7, 7.8, 1.2, a.purpleAuraMid, a.purpleAuraLit);
+        drawGhostWispTendril(fx, acx + 1.2, GROUND_Y - 0.5, 0.7, 7.8, 3.8, a.purpleAuraMid, a.purpleAuraLit);
         fx.blend(acx, GROUND_Y - 1.8, a.purpleSparkCore);
       }
-    } else if (frame === 4) {
-      // Jumps straight out of the ground with upward ghost shadowy wisp trails
+    } else if (frame === 5) {
+      // Jumps straight out of the ground with upward ghost shadowy wisp trails & sharp red spin windup flicks
       drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, 0.85, frame);
       drawGhostWispTendril(bgAura, acx - 2.6, GROUND_Y - 0.5, -0.8, 10.5, 0.8, a.purpleAuraDark, a.purpleAuraLit);
       drawGhostWispTendril(bgAura, acx + 2.6, GROUND_Y - 0.5, 0.8, 10.5, 2.7, a.purpleAuraDark, a.purpleAuraLit);
       drawGhostWispTendril(fx, acx, GROUND_Y - 0.5, 0, 8.2, 4.0, a.purpleAuraMid, a.purpleSparkCore);
-    } else if (frame === 5 || frame === 6) {
-      // Full 360-degree rotating twin-dagger slash after jumping out + ghost shadowy wisps
-      drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, frame === 5 ? 0.55 : 0.42, frame);
-      const rotBase = fwdAngle + (frame === 5 ? 0 : Math.PI * 0.85);
-      const rMain = frame === 5 ? 11.4 : 12.0;
-      const anchorX = acx;
-      const anchorY = acy - 0.5;
-      for (let blade = 0; blade < 2; blade++) {
-        const bAngle = rotBase + blade * Math.PI;
-        const spread = 1.28;
-        const steps = 34;
-        for (let i = 0; i <= steps; i++) {
-          const u = i / steps;
-          const ang = bAngle + (-spread + u * spread * 2);
-          const thick = Math.sin(u * Math.PI) * (frame === 5 ? 2.1 : 1.55);
-          for (let rr = rMain - thick; rr <= rMain + thick; rr += 0.35) {
-            const px = anchorX + Math.cos(ang) * rr;
-            const py = anchorY + Math.sin(ang) * rr * 0.72;
-            const col =
-              rr >= rMain + thick - 0.65
-                ? a.slashWhite
-                : rr >= rMain
-                ? a.slashCrimson
-                : rr >= rMain - thick * 0.45
-                ? a.slashRedTrail
-                : a.slashShadowEdge;
-            if (Math.sin(ang) < 0) {
-              bgAura.blend(px, py, col);
-            } else {
-              fx.blend(px, py, col);
-            }
-          }
-        }
-        const tipAng = bAngle + spread * 0.75;
-        const tipX = anchorX + Math.cos(tipAng) * rMain;
-        const tipY = anchorY + Math.sin(tipAng) * rMain * 0.72;
-        drawDaggerEdgeGlintStar(fx, tipX, tipY, a.purpleSparkCore, a.purpleAuraLit);
-      }
-    } else {
-      // Recover with fading ghost shadowy wisps at his feet
+      fx.blend(acx + Math.cos(effAngle) * 9.5, acy + Math.sin(effAngle) * 3.8, a.slashCrimson);
+      fx.blend(acx + Math.cos(effAngle - 0.25) * 8.6, acy + Math.sin(effAngle - 0.25) * 3.4, a.slashRedTrail);
+      fx.blend(acx - Math.cos(effAngle) * 9.5, acy - Math.sin(effAngle) * 3.8, a.slashCrimson);
+    } else if (frame >= 6 && frame <= 8) {
+      // Sharper crimson-red version of Barbarian's spin smear synchronized with Assassin's 360° body spin
+      drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, frame === 6 ? 0.55 : frame === 7 ? 0.45 : 0.35, frame);
+      const sweepLead = frame === 6 ? 2.15 : frame === 7 ? 2.0 : 1.75;
+      const sweepTrail = frame === 6 ? 1.7 : frame === 7 ? 1.55 : 1.3;
+      const scaleLead = frame === 6 ? 1.0 : frame === 7 ? 0.96 : 0.88;
+      const scaleTrail = frame === 6 ? 0.82 : frame === 7 ? 0.78 : 0.7;
+      drawSharpRedSpinSmear(bgAura, fx, acx, acy - 0.3, effAngle, sweepLead, 0.4, scaleLead);
+      drawSharpRedSpinSmear(bgAura, fx, acx, acy - 0.3, effAngle + Math.PI, sweepTrail, 0.4, scaleTrail);
+    } else if (frame === 9) {
+      // Crisp fading crimson follow-through smear on 360° landing + settling ghost wisps
+      drawSharpRedSpinSmear(bgAura, fx, acx, acy - 0.2, effAngle, 1.0, 0.38, 0.72);
       drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, 0.28, frame);
+    } else {
+      drawGhostShadowWisps(bgAura, fx, acx, GROUND_Y, 0.16, frame);
     }
   }
 
