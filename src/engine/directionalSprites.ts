@@ -1,0 +1,1614 @@
+/**
+ * Procedural 8-Directional AutoBattler Pixel Art Sprite Engine (100x100 Native + 8-Frame System)
+ * Standard 10-Animation System (8 frames per animation for smooth minor motion):
+ * 1. IDLE    - gentle breathing, micro weight shift, ready stance, seamless loop
+ * 2. MOVE    - hopping leap across hexes: crouch, push-off, rise, apex, descent, squash+dust, rebound, settle
+ * 3. ATTACK  - wind-up draw, wind-up, wind-up peak, strike, impact, follow-through, recoil return, recover
+ * 4. HIT     - hit snap, white flash (frames 2-3), recoil, brace, recover, shake-off, settle
+ * 5. DEATH   - stagger, buckle, fall, collapse, lie flat, dim, fade to pile, resting pile
+ * 6. PASSIVE - permanent trait stance & aura projection (8-frame seamless loop)
+ * 7. SUPER   - gather, charge-up, bigger glow, peak pose, release, sustain, hold, recover
+ * 8. LIFT    - picked up from bench/hex: calm, look up (!), stretch, taut grab, feet lift, sway L, sway R, ready
+ * 9. FLOAT   - carried by cursor: 8-frame pendulum sway & dangle loop
+ * 10. DROP   - released above tile: hang, slip, scared fall arms up, squash+dust, low rebound, stretch bounce, settle, ready
+ */
+
+import { Direction8, DIRECTION_MAP } from './directions';
+import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
+import {
+  drawBarrierBreakCanvas,
+  drawBlueBarrierBubble,
+  drawHeaterShieldAuraShape,
+  drawMeleeSwipeArc,
+  drawShieldAuraSprite,
+  isShieldAuraBehind,
+  mirrorCanvasX,
+} from './spriteVfx';
+import { drawBarbarianDirectional } from './barbarianSprites';
+
+export {
+  drawBarbarianDirectional,
+  drawBarrierBreakCanvas,
+  drawBlueBarrierBubble,
+  drawHeaterShieldAuraShape,
+  drawMeleeSwipeArc,
+  drawShieldAuraSprite,
+  isShieldAuraBehind,
+  mirrorCanvasX,
+};
+
+export type AnimState =
+  | 'idle'
+  | 'move'
+  | 'attack'
+  | 'hit'
+  | 'death'
+  | 'passive'
+  | 'super'
+  | 'lift'
+  | 'float'
+  | 'drop';
+
+export const ANIM_STATE_META: {
+  id: AnimState;
+  label: string;
+  summary: string;
+  frameLabels: string[];
+}[] = [
+  {
+    id: 'idle',
+    label: '1. IDLE',
+    summary: 'Gentle breathing, micro shoulder/weapon sway, ready stance, loops seamlessly.',
+    frameLabels: [
+      'Ready Stance',
+      'Slight Shift',
+      'Inhale Rise',
+      'Breath Peak',
+      'Hold Breath',
+      'Exhale Drop',
+      'Weapon Settle',
+      'Loop Ready',
+    ],
+  },
+  {
+    id: 'move',
+    label: '2. MOVE',
+    summary: 'Hopping leap across hexes with anticipation crouch, air apex, squash landing + dust, rebound, and settle.',
+    frameLabels: [
+      'Crouch Prep',
+      'Push-Off',
+      'Air Ascent',
+      'Leap Apex',
+      'Descent Drop',
+      'Squash + Dust',
+      'Rebound',
+      'Settle Stride',
+    ],
+  },
+  {
+    id: 'attack',
+    label: '3. ATTACK',
+    summary: 'Draw-back, wind-up, peak coil, strike, full impact cleave, follow-through, recoil return, and recover.',
+    frameLabels: [
+      'Draw Back',
+      'Wind-Up',
+      'Wind-Up Peak',
+      'Strike Commit',
+      'Impact Cleave',
+      'Follow-Through',
+      'Recoil Return',
+      'Recover Guard',
+    ],
+  },
+  {
+    id: 'hit',
+    label: '4. HIT',
+    summary: 'Snap back, white flash hurt pose in frames 2–3, recoil stumble, brace, recover, shake-off, settle.',
+    frameLabels: [
+      'Hit Snap',
+      'White Flash 1',
+      'White Flash 2',
+      'Recoil Back',
+      'Brace Stumble',
+      'Recover',
+      'Shake Off',
+      'Settle',
+    ],
+  },
+  {
+    id: 'death',
+    label: '5. DEATH',
+    summary: 'Stagger, buckle, fall, collapse, lie flat, dim, fade to small pile, final resting frame.',
+    frameLabels: [
+      'Stagger',
+      'Buckle',
+      'Fall',
+      'Collapse',
+      'Lie Flat',
+      'Dimming',
+      'Fade to Pile',
+      'Resting Pile',
+    ],
+  },
+  {
+    id: 'passive',
+    label: '6. PASSIVE',
+    summary: '8-frame passive activation & signature aura loop.',
+    frameLabels: [
+      'Activate / Brace',
+      'Surge Rise',
+      'Aura Ignite',
+      'Peak Stance',
+      'Aura Pulse',
+      'Flare Hold',
+      'Sustain',
+      'Loop Ready',
+    ],
+  },
+  {
+    id: 'super',
+    label: '7. SUPER',
+    summary: 'Gather, charge-up, bigger glow, peak pose, release, sustain, hold, recover.',
+    frameLabels: [
+      'Gather',
+      'Charge-Up',
+      'Bigger Glow',
+      'Peak Pose',
+      'Release',
+      'Sustain Burst',
+      'Hold',
+      'Recover',
+    ],
+  },
+  {
+    id: 'lift',
+    label: '8. LIFT',
+    summary: 'Picked up from above (defaults to facing you): calm, look up (!), stretch, taut grab, feet lift, swaying rise.',
+    frameLabels: [
+      'Calm Stand',
+      'Look Up (!)',
+      'Stretch Up',
+      'Arm Taut',
+      'Feet Lift',
+      'Rise Sway L',
+      'Rise Sway R',
+      'Hanging Ready',
+    ],
+  },
+  {
+    id: 'float',
+    label: '9. FLOAT',
+    summary: 'Carried by cursor (defaults to facing you): 8-frame pendulum sway & dangle loop.',
+    frameLabels: [
+      'Sway Left',
+      'Bob Up Left',
+      'Bob Peak',
+      'Cross Center',
+      'Sway Right',
+      'Bob Down Right',
+      'Return Arc',
+      'Sway Center',
+    ],
+  },
+  {
+    id: 'drop',
+    label: '10. DROP',
+    summary: 'Released above tile (defaults to facing away): hang, slip, scared fall, squash + dust, bounce, settle.',
+    frameLabels: [
+      'Hanging',
+      'Slip Start',
+      'Scared Fall',
+      'Squash + Dust',
+      'Low Rebound',
+      'Stretch Bounce',
+      'Settle',
+      'Ready Stance',
+    ],
+  },
+];
+
+export interface UnitDef {
+  id: string;
+  name: string;
+  title: string;
+  role: 'Vanguard' | 'Tank' | 'Bruiser' | 'Ranger' | 'Mage';
+  traits: string[];
+  cost: number;
+  cellW: number;
+  cellH: number;
+  framesPerAnim: number;
+  maxHp: number;
+  maxMana: number;
+  attackDmg: number;
+  attackSpeed: number;
+  attackRange: number;
+  armor: number;
+  attackName: string;
+  attackDesc: string;
+  passiveName: string;
+  passiveDesc: string;
+  frontalReductionPct: number;
+  superName: string;
+  superDesc: string;
+  designSpecs: string[];
+  drawFn: (dir: Direction8, state: AnimState, frame: number) => HTMLCanvasElement;
+}
+
+// -------------------------------------------------------------
+// KNIGHT PALETTE (Refined 100x100 steel & crimson tones)
+// -------------------------------------------------------------
+const KNIGHT_PAL = {
+  outline: hex('#161922'),
+  helmetHi: hex('#f4f7fc'),
+  helmetLit: hex('#c4cfdf'),
+  helmetMid: hex('#8f9cb3'),
+  helmetDark: hex('#5b667d'),
+  ridgeShade: hex('#6d7991'),
+  visorSlit: hex('#0f1622'),
+  visorSeam: hex('#2a3345'),
+  visorEye: hex('#93c5fd'),
+  visorEyeHi: hex('#f8fafc'),
+  plumeHi: hex('#f26b6b'),
+  plumeLit: hex('#de2c3b'),
+  plumeMid: hex('#ad1c2a'),
+  plumeDark: hex('#6e0f18'),
+  armorHi: hex('#b5bfd1'),
+  armorMid: hex('#768096'),
+  armorDark: hex('#4b5366'),
+  flowerRed: hex('#e63946'),
+  flowerHi: hex('#ff7582'),
+  flowerCore: hex('#ffd166'),
+  capeLit: hex('#de2c3b'),
+  capeMid: hex('#ad1c2a'),
+  capeDark: hex('#6e0f18'),
+  beltLit: hex('#995c37'),
+  beltDark: hex('#693b20'),
+  buckle: hex('#e4ebf5'),
+  bladeEdge: hex('#f8fafc'),
+  bladeFlat: hex('#9ca8bd'),
+  bladeFuller: hex('#64748b'),
+  hiltGold: hex('#e0ad38'),
+  hiltDark: hex('#9c7018'),
+  grip: hex('#3b261c'),
+  shieldRim: hex('#c0cce0'),
+  shieldRimDark: hex('#6a768c'),
+  bucklerTanLit: hex('#c7967e'),
+  bucklerTan: hex('#9e6c56'),
+  shieldWhite: hex('#f8fafc'),
+  barrierRim: [72, 199, 255, 235] as ColorRGBA,
+  barrierHi: [214, 244, 255, 240] as ColorRGBA,
+  barrierFill: [56, 189, 248, 68] as ColorRGBA,
+  glowCore: [186, 230, 253, 230] as ColorRGBA,
+  glowOuter: [56, 189, 248, 175] as ColorRGBA,
+  slashFlash: [241, 245, 249, 225] as ColorRGBA,
+  dustLit: [226, 232, 240, 210] as ColorRGBA,
+  dustMid: [148, 163, 184, 170] as ColorRGBA,
+  surpriseGold: [250, 204, 21, 240] as ColorRGBA,
+};
+
+function drawKnightShield(
+  fg: ScaledPixelGrid,
+  cx: number,
+  cy: number,
+  facing: 'front' | 'side' | 'back'
+) {
+  const k = KNIGHT_PAL;
+  if (facing === 'side') {
+    fg.set(cx + 1, cy - 2, k.grip);
+    fg.set(cx + 1, cy + 2, k.grip);
+    fg.set(cx, cy - 2, k.shieldRim);
+    fg.set(cx, cy - 1, k.bucklerTanLit);
+    fg.set(cx, cy, k.bucklerTanLit);
+    fg.set(cx, cy + 1, k.bucklerTan);
+    fg.set(cx, cy + 2, k.shieldRimDark);
+    fg.set(cx - 1, cy - 1, k.shieldRim);
+    fg.set(cx - 1, cy, k.shieldWhite);
+    fg.set(cx - 1, cy + 1, k.shieldRimDark);
+    return;
+  }
+
+  // Smooth 100x100 round buckler with steel rim, rivets & raised specular boss
+  fg.ellipse(cx, cy, 2.5, 2.5, k.shieldRimDark);
+  fg.ellipse(cx - 0.25, cy - 0.25, 2.2, 2.2, k.shieldRim);
+  fg.ellipse(cx, cy, 1.6, 1.6, k.bucklerTan);
+  fg.ellipse(cx - 0.2, cy - 0.2, 1.3, 1.3, k.bucklerTanLit);
+
+  // Native 100x100 rim rivets + raised steel center boss
+  const g = fg.grid;
+  const gx = fg.sx(cx);
+  const gy = fg.sy(cy);
+  g.ellipse(gx, gy, 2.5, 2.5, k.shieldRim);
+  g.ellipse(gx - 0.5, gy - 0.5, 1.5, 1.5, k.shieldWhite);
+  for (const [rx, ry] of [
+    [-5, 0],
+    [5, 0],
+    [0, -5],
+    [0, 5],
+  ]) {
+    g.set(gx + rx, gy + ry, k.shieldWhite);
+  }
+}
+
+function drawKnightSword(
+  fg: ScaledPixelGrid,
+  hx: number,
+  hy: number,
+  dirX: number,
+  dirY: number,
+  length = 10
+) {
+  const k = KNIGHT_PAL;
+  const mag = Math.hypot(dirX, dirY) || 1;
+  const ux = dirX / mag;
+  const uy = dirY / mag;
+  const px = -uy;
+  const py = ux;
+
+  // Pommel
+  fg.set(hx - ux * 1.4, hy - uy * 1.4, k.hiltGold);
+
+  // Blade flat shading + central fuller groove
+  const bladeStart = 2.1;
+  for (let d = bladeStart; d <= length - 1.2; d += 0.25) {
+    const taper = d > length - 2.6 ? 0.6 : 0.95;
+    fg.set(hx + ux * d + px * taper, hy + uy * d + py * taper, k.bladeFlat);
+    if (d < length - 2.5) {
+      fg.set(hx + ux * d + px * 0.35, hy + uy * d + py * 0.35, k.bladeFuller);
+    }
+  }
+
+  // Bright polished blade edge tapering to tip
+  for (let d = bladeStart; d <= length; d += 0.25) {
+    fg.set(hx + ux * d, hy + uy * d, k.bladeEdge);
+  }
+
+  // Crossguard perpendicular to blade
+  const gx = hx + ux * 1.5;
+  const gy = hy + uy * 1.5;
+  for (let t = -1.4; t <= 1.4; t += 0.35) {
+    fg.set(gx + px * t, gy + py * t, Math.abs(t) > 1.0 ? k.hiltDark : k.hiltGold);
+  }
+
+  // Wrapped leather grip in hand
+  fg.set(hx, hy, k.grip);
+  fg.set(hx + ux * 0.7, hy + uy * 0.7, k.grip);
+}
+
+interface PoseOpts {
+  legL?: number;
+  legR?: number;
+  capeShift?: number;
+  shieldDx?: number;
+  shieldDy?: number;
+  swordExtend?: number;
+  swordWindup?: number;
+  attackFrame?: number;
+  dangling?: boolean;
+  oneHandGrab?: boolean;
+  dangleSway?: number;
+  armsUp?: boolean;
+  squash?: boolean;
+  stretch?: boolean;
+  faceMood?: 'normal' | 'surprised' | 'scared';
+}
+
+export function drawKnightDirectional(
+  dir: Direction8,
+  state: AnimState,
+  rawFrame: number
+): HTMLCanvasElement {
+  const frame = ((rawFrame % 8) + 8) % 8;
+  const info = DIRECTION_MAP[dir];
+  const base = info.baseSide;
+  const k = KNIGHT_PAL;
+  const W = SPRITE_SIZE;
+  const H = SPRITE_SIZE;
+
+  const shadowGrid = new ScaledPixelGrid(W, H);
+  const fg = new ScaledPixelGrid(W, H);
+  const fx = new ScaledPixelGrid(W, H);
+
+  const BASE_CY = 20;
+  const GROUND_Y = 27;
+
+  let offX = 0;
+  let offY = 0;
+  let whiteFlash = false;
+  let shadowRx = 6.2;
+  let shadowAlpha = 95;
+  const pose: PoseOpts = {};
+
+  if (state === 'idle') {
+    const bobMap = [0, 0, -0.5, -1, -1, -0.5, 0, 0];
+    offY = bobMap[frame];
+    pose.capeShift = frame >= 2 && frame <= 5 ? 1 : 0;
+    pose.swordWindup = frame === 3 || frame === 4 ? 0.35 : 0;
+  } else if (state === 'move') {
+    // 8-frame hopping leap across hexes
+    if (frame === 0) {
+      offX = -3;
+      offY = 1;
+      pose.squash = true;
+      shadowRx = 7.2;
+      shadowAlpha = 90;
+    } else if (frame === 1) {
+      offX = -2;
+      offY = -1;
+      pose.stretch = true;
+      pose.capeShift = 1;
+      shadowRx = 5.4;
+      shadowAlpha = 70;
+    } else if (frame === 2) {
+      offX = -0.5;
+      offY = -3.2;
+      pose.stretch = true;
+      pose.dangling = true;
+      pose.capeShift = 1;
+      shadowRx = 4.2;
+      shadowAlpha = 50;
+    } else if (frame === 3) {
+      offX = 1.2;
+      offY = -4.2;
+      pose.stretch = true;
+      pose.dangling = true;
+      pose.capeShift = 2;
+      shadowRx = 3.5;
+      shadowAlpha = 38;
+    } else if (frame === 4) {
+      offX = 2.0;
+      offY = -1.6;
+      pose.dangling = true;
+      pose.capeShift = 2;
+      shadowRx = 5.2;
+      shadowAlpha = 68;
+    } else if (frame === 5) {
+      offX = 2.4;
+      offY = 2;
+      pose.squash = true;
+      pose.capeShift = 2;
+      shadowRx = 8.5;
+      shadowAlpha = 110;
+    } else if (frame === 6) {
+      offX = 3;
+      offY = -1;
+      pose.stretch = true;
+      pose.capeShift = 1;
+      shadowRx = 6.0;
+      shadowAlpha = 80;
+    } else {
+      offX = 3;
+      offY = 0;
+      pose.capeShift = 0;
+    }
+  } else if (state === 'attack') {
+    pose.attackFrame = frame;
+    if (frame === 0) {
+      offX = -0.5;
+      pose.shieldDx = -0.5;
+      pose.swordWindup = 0.5;
+    } else if (frame === 1) {
+      offX = -1.2;
+      pose.shieldDx = -1.2;
+      pose.swordWindup = 1.2;
+      pose.capeShift = 1;
+    } else if (frame === 2) {
+      offX = -2;
+      pose.shieldDx = -2;
+      pose.swordWindup = 2;
+      pose.capeShift = 1;
+    } else if (frame === 3) {
+      offX = 2;
+      pose.shieldDx = 3;
+      pose.shieldDy = -1;
+      pose.swordWindup = 1;
+      pose.capeShift = 2;
+    } else if (frame === 4) {
+      offX = 3;
+      pose.shieldDx = 1;
+      pose.swordExtend = 5;
+      pose.capeShift = 2;
+    } else if (frame === 5) {
+      offX = 2.2;
+      pose.swordExtend = 3;
+      pose.capeShift = 1;
+    } else if (frame === 6) {
+      offX = 1;
+      pose.capeShift = 1;
+    }
+  } else if (state === 'hit') {
+    if (frame === 0) {
+      offX = -1;
+      offY = -0.5;
+    } else if (frame === 1 || frame === 2) {
+      offX = -2.2;
+      offY = -1;
+      whiteFlash = true;
+    } else if (frame === 3) {
+      offX = -2.2;
+      pose.shieldDy = 1;
+    } else if (frame === 4) {
+      offX = -1.6;
+      offY = 0.5;
+      pose.shieldDy = 0.5;
+    } else if (frame === 5) {
+      offX = -1;
+    } else if (frame === 6) {
+      offX = -0.4;
+      pose.capeShift = 1;
+    }
+  } else if (state === 'passive') {
+    const dxMap = [0.6, 1.3, 2, 2.2, 2, 1.5, 1, 0.5];
+    const dyMap = [0, -0.5, -1, -1, -1, -0.5, 0, 0];
+    pose.shieldDx = dxMap[frame];
+    pose.shieldDy = dyMap[frame];
+    offY = frame >= 2 && frame <= 4 ? -0.8 : 0;
+    pose.capeShift = frame >= 2 && frame <= 5 ? 1 : 0;
+  } else if (state === 'super') {
+    if (frame === 0) {
+      offY = 0.5;
+      pose.squash = true;
+      pose.shieldDy = -1.5;
+    } else if (frame === 1) {
+      pose.shieldDy = -3;
+    } else if (frame === 2) {
+      offY = 1;
+      pose.shieldDy = -4;
+    } else if (frame === 3) {
+      offY = -2.2;
+      pose.stretch = true;
+      pose.shieldDy = -4;
+      pose.capeShift = 2;
+    } else if (frame === 4) {
+      offY = 2;
+      pose.squash = true;
+      pose.shieldDy = 4;
+      pose.shieldDx = 1;
+      pose.capeShift = 2;
+    } else if (frame === 5) {
+      offY = 1;
+      pose.shieldDy = 2;
+      pose.capeShift = 1;
+    } else if (frame === 6) {
+      offY = 0.5;
+      pose.shieldDy = 1;
+    }
+  } else if (state === 'lift') {
+    if (frame === 0) {
+      offY = 0;
+    } else if (frame === 1) {
+      offY = -0.8;
+      pose.faceMood = 'surprised';
+      pose.capeShift = 1;
+    } else if (frame === 2) {
+      offY = -1.2;
+      pose.stretch = true;
+      pose.oneHandGrab = true;
+      pose.faceMood = 'surprised';
+      shadowRx = 5.4;
+      shadowAlpha = 80;
+    } else if (frame === 3) {
+      offY = -1.8;
+      pose.stretch = true;
+      pose.oneHandGrab = true;
+      pose.faceMood = 'surprised';
+      shadowRx = 5.0;
+      shadowAlpha = 72;
+    } else if (frame === 4) {
+      offY = -2.2;
+      pose.dangling = true;
+      pose.oneHandGrab = true;
+      pose.dangleSway = -1;
+      pose.faceMood = 'surprised';
+      shadowRx = 4.6;
+      shadowAlpha = 68;
+    } else if (frame === 5) {
+      offY = -2.8;
+      pose.dangling = true;
+      pose.oneHandGrab = true;
+      pose.dangleSway = 1;
+      pose.capeShift = 1;
+      shadowRx = 4.0;
+      shadowAlpha = 55;
+    } else if (frame === 6) {
+      offY = -3;
+      pose.dangling = true;
+      pose.oneHandGrab = true;
+      pose.dangleSway = -0.5;
+      pose.capeShift = 2;
+      shadowRx = 3.6;
+      shadowAlpha = 48;
+    } else {
+      offY = -3;
+      pose.dangling = true;
+      pose.oneHandGrab = true;
+      pose.dangleSway = 0;
+      pose.capeShift = 2;
+      shadowRx = 3.5;
+      shadowAlpha = 45;
+    }
+  } else if (state === 'float') {
+    const swayMap = [-1, -1, -0.5, 0, 1, 1, 0.5, 0];
+    const bobMap = [0, -0.8, -1, -0.4, 0.8, 1, 0.4, 0];
+    const capeMap = [0, 1, 2, 2, 1, 0, 1, 1];
+    offX = 0;
+    offY = -2 + bobMap[frame];
+    pose.dangling = true;
+    pose.oneHandGrab = true;
+    pose.dangleSway = swayMap[frame];
+    pose.capeShift = capeMap[frame];
+    shadowRx = 3.6;
+    shadowAlpha = 45;
+  } else if (state === 'drop') {
+    if (frame === 0) {
+      offY = -3;
+      pose.dangling = true;
+      pose.oneHandGrab = true;
+      shadowRx = 3.5;
+      shadowAlpha = 45;
+    } else if (frame === 1) {
+      offY = -2.5;
+      pose.armsUp = true;
+      pose.faceMood = 'surprised';
+      pose.dangling = true;
+      pose.capeShift = 1;
+      shadowRx = 4.2;
+      shadowAlpha = 58;
+    } else if (frame === 2) {
+      offY = -1.6;
+      pose.armsUp = true;
+      pose.faceMood = 'scared';
+      pose.dangling = true;
+      pose.capeShift = 2;
+      shadowRx = 5.0;
+      shadowAlpha = 74;
+    } else if (frame === 3) {
+      offY = 2;
+      pose.squash = true;
+      shadowRx = 7.8;
+      shadowAlpha = 105;
+    } else if (frame === 4) {
+      offY = 0.5;
+      pose.capeShift = 1;
+      shadowRx = 6.8;
+      shadowAlpha = 95;
+    } else if (frame === 5) {
+      offY = -1;
+      pose.stretch = true;
+      shadowRx = 5.8;
+      shadowAlpha = 85;
+    } else if (frame === 6) {
+      offY = 0;
+      pose.capeShift = 1;
+    }
+  }
+
+  // DEATH ANIMATION (8 frames)
+  if (state === 'death') {
+    const flipLookX = dir === 'SW' || dir === 'NW';
+    const staggerBack = (delta: number) => (dir === 'W' || flipLookX ? 16 + delta : 16 - delta);
+    shadowGrid.ellipse(16, GROUND_Y, frame >= 3 ? 9 : 6.5, 2.5, [12, 14, 20, 95], true);
+
+    if (frame === 0) {
+      drawStandingKnight(fg, base, staggerBack(0.5), BASE_CY + 0.5, { capeShift: 1, shieldDx: -0.5 }, flipLookX);
+    } else if (frame === 1) {
+      drawStandingKnight(fg, base, staggerBack(1), BASE_CY + 2.2, { legL: 0.5, legR: -0.5, capeShift: 1, shieldDx: -1, shieldDy: 1 }, flipLookX);
+    } else if (frame === 2) {
+      drawStandingKnight(fg, base, staggerBack(2), BASE_CY + 4.2, { legL: 1, legR: -1, capeShift: 2, shieldDx: -2, shieldDy: 2 }, flipLookX);
+    } else if (frame === 3) {
+      fg.ellipse(15, 26, 6.5, 3.2, k.capeMid);
+      fg.ellipse(14, 25, 4.5, 2.2, k.capeLit);
+      fg.rect(12, 23, 5, 4, k.armorMid);
+      fg.ellipse(10, 24, 3.2, 2.8, k.helmetLit);
+      fg.line(10, 22, 10, 26, k.ridgeShade);
+      drawKnightShield(fg, 20, 25, 'front');
+      drawKnightSword(fg, 19, 27, 1, 0, 5);
+    } else if (frame === 4) {
+      fg.ellipse(16, 27, 7.2, 2.6, k.capeDark);
+      fg.ellipse(15, 26, 5.5, 2.0, k.capeMid);
+      fg.rect(13, 25, 5, 3, k.armorDark);
+      fg.ellipse(10, 26, 2.8, 2.4, k.helmetMid);
+      fg.set(10, 25, k.helmetHi);
+      drawKnightShield(fg, 21, 26, 'side');
+      drawKnightSword(fg, 17, 28, 1, 0, 4);
+    } else if (frame === 5) {
+      fg.ellipse(16, 27, 6.2, 2.4, k.capeDark);
+      fg.ellipse(15, 26.5, 4.8, 1.9, k.capeMid);
+      fg.ellipse(12, 26, 2.6, 2.2, k.helmetMid);
+      fg.set(12, 25, k.helmetHi);
+      fg.rect(18, 25.5, 3, 2.5, k.shieldRimDark);
+      fg.scaleAlpha(0.9);
+    } else if (frame === 6) {
+      fg.ellipse(16, 27, 5.5, 2.2, k.capeDark);
+      fg.ellipse(15, 26, 4.2, 1.8, k.capeMid);
+      fg.ellipse(13, 26, 2.5, 2.0, k.helmetMid);
+      fg.set(13, 25, k.helmetHi);
+      fg.rect(17, 25, 3, 3, k.shieldRimDark);
+      fg.set(18, 26, k.bucklerTanLit);
+      fg.scaleAlpha(0.8);
+    } else {
+      fg.ellipse(16, 27, 4.8, 1.9, k.capeDark);
+      fg.ellipse(15, 27, 3.5, 1.4, k.capeMid);
+      fg.ellipse(14, 26, 2.2, 1.8, k.helmetDark);
+      fg.set(14, 25, k.helmetLit);
+      fg.rect(17, 26, 2, 2, k.shieldRimDark);
+      fg.set(18, 26, k.bucklerTanLit);
+      fg.scaleAlpha(0.68);
+    }
+
+    fg.outline(k.outline);
+    const out = shadowGrid.toCanvas();
+    out.getContext('2d')?.drawImage(fg.toCanvas(), 0, 0);
+    return (dir === 'W' || info.isFlippedX) && frame >= 3 ? mirrorCanvasX(out) : out;
+  }
+
+  const isLateralMotion = state === 'float';
+  const rad = (info.degrees * Math.PI) / 180;
+  const dirForwardX = isLateralMotion ? 1 : base === 'N' || base === 'S' ? 0 : Math.sign(Math.cos(rad));
+  const dirForwardY = isLateralMotion
+    ? 0
+    : base === 'S'
+    ? 1
+    : base === 'N'
+    ? -1
+    : base === 'E' || base === 'W'
+    ? 0
+    : base === 'SE'
+    ? 0.5
+    : -0.5;
+  const dx = offX * dirForwardX;
+  const dy = offY + (isLateralMotion ? 0 : offX * dirForwardY * 0.45);
+
+  shadowGrid.ellipse(16 + dx, GROUND_Y, shadowRx, 2.1, [12, 14, 20, shadowAlpha], true);
+
+  const flipLookX = dir === 'SW' || dir === 'NW';
+  drawStandingKnight(fg, base, 16 + dx, BASE_CY + dy, pose, flipLookX);
+
+  if (whiteFlash) {
+    fg.applyFlash([255, 255, 255, 255], 0.92);
+  }
+
+  fg.outline(k.outline);
+
+  // ATTACK VFX (8-frame: frame 3 bash shockwave, frames 4 & 5 melee swipe arc)
+  if (state === 'attack') {
+    if (frame === 3) {
+      const bashX = base === 'N' || base === 'S' ? 16 : flipLookX || base === 'W' ? 9 : 23;
+      const bashY = base === 'N' ? 11 : base === 'S' ? 23 : 18;
+      fx.ring(bashX, bashY, 4.5, 4.5, 1.1, k.slashFlash, true);
+    } else if (frame === 4 || frame === 5) {
+      drawMeleeSwipeArc(fx, dir, 16 + dx, BASE_CY + dy, frame);
+    }
+  }
+
+  // PASSIVE VFX (heater shield aura; sparks only on frames 4-5)
+  const bgAura = new ScaledPixelGrid(W, H);
+  const passiveAuraActive = state === 'passive' && frame >= 1;
+  const passiveSparkPhase: 0 | 1 | 2 = frame === 4 ? 1 : frame === 5 ? 2 : 0;
+  const passiveHitFlash = frame === 4;
+  const auraBehind = isShieldAuraBehind(dir);
+  const preMirroredAura =
+    passiveAuraActive && flipLookX
+      ? drawShieldAuraSprite(dir, frame, passiveHitFlash, passiveSparkPhase)
+      : null;
+  if (passiveAuraActive && !flipLookX) {
+    drawHeaterShieldAuraShape(
+      auraBehind ? bgAura : fx,
+      base,
+      16 + dx,
+      BASE_CY - 2 + dy,
+      frame,
+      passiveHitFlash,
+      passiveSparkPhase
+    );
+  }
+
+  // SUPER VFX (8-frame barrier slam)
+  if (state === 'super') {
+    const cx = 16 + dx;
+    const cy = BASE_CY - 2 + dy;
+    if (frame === 1) {
+      fx.ring(cx, cy - 3, 5, 4, 1, k.glowOuter, true);
+    } else if (frame === 2) {
+      fx.ring(cx, cy - 2, 8, 7, 1.1, k.glowOuter, true);
+      fx.set(cx - 5, cy - 6, k.glowCore);
+      fx.set(cx + 5, cy - 6, k.glowCore);
+    } else if (frame === 3) {
+      fx.ring(cx, cy - 1, 10, 9, 1.3, k.glowCore, true);
+      fx.ellipse(cx, cy - 3, 4, 4, [125, 211, 252, 95], true);
+    } else if (frame === 4) {
+      fx.ring(16, 26, 12, 4.5, 1.3, k.glowCore, true);
+      fx.ring(16, 26, 8, 3.0, 0.9, k.glowOuter, true);
+      fx.set(7, 23, k.glowCore);
+      fx.set(25, 23, k.glowCore);
+    } else if (frame >= 5) {
+      drawBlueBarrierBubble(fx, cx, cy, 12, 12, frame);
+    }
+  }
+
+  // LIFT surprise glint on Frame 2 (0-indexed 1)
+  if (state === 'lift' && frame === 1) {
+    const gx = 16 + dx;
+    const gy = Math.max(1, BASE_CY + dy - 15);
+    fx.line(gx, gy, gx, gy + 2, k.surpriseGold);
+    fx.set(gx, gy + 3, k.surpriseGold);
+  }
+
+  // DROP (frame 3) & MOVE (frame 5) landing dust puffs
+  if ((state === 'drop' && (frame === 3 || frame === 4)) || (state === 'move' && (frame === 5 || frame === 6))) {
+    const primary = (state === 'drop' && frame === 3) || (state === 'move' && frame === 5);
+    if (primary) {
+      fx.ellipse(8, GROUND_Y - 1, 2.5, 1.5, k.dustLit, true);
+      fx.ellipse(24, GROUND_Y - 1, 2.5, 1.5, k.dustLit, true);
+      fx.set(6, GROUND_Y - 3, k.dustMid);
+      fx.set(26, GROUND_Y - 3, k.dustMid);
+      fx.set(10, GROUND_Y + 1, k.dustMid);
+      fx.set(22, GROUND_Y + 1, k.dustMid);
+    } else {
+      fx.set(6, GROUND_Y - 2, k.dustMid);
+      fx.set(26, GROUND_Y - 2, k.dustMid);
+    }
+  }
+
+  const out = shadowGrid.toCanvas();
+  const ctx = out.getContext('2d');
+  if (ctx) {
+    if (passiveAuraActive && auraBehind) {
+      ctx.drawImage(preMirroredAura ?? bgAura.toCanvas(), 0, 0);
+    }
+    ctx.drawImage(fg.toCanvas(), 0, 0);
+    if (preMirroredAura && !auraBehind) {
+      ctx.drawImage(preMirroredAura, 0, 0);
+    }
+    ctx.drawImage(fx.toCanvas(), 0, 0);
+  }
+  return out;
+}
+
+function drawStandingKnight(
+  fg: ScaledPixelGrid,
+  base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W',
+  cx: number,
+  cy: number,
+  opts: PoseOpts,
+  flipLookX = false
+) {
+  const fSign = flipLookX ? -1 : 1;
+  const k = KNIGHT_PAL;
+  const g = fg.grid;
+  const legL = opts.legL ?? 0;
+  const legR = opts.legR ?? 0;
+  const capeShift = opts.capeShift ?? 0;
+  const shieldDx = opts.shieldDx ?? 0;
+  const shieldDy = opts.shieldDy ?? 0;
+  const swordWindup = opts.swordWindup ?? 0;
+  const stretchOffset = opts.stretch ? -1 : 0;
+  const squashOffset = opts.squash ? 1 : 0;
+  const grab = Boolean(opts.oneHandGrab);
+  const sw = opts.dangleSway ?? 0;
+  const drooping = Boolean(
+    opts.dangling && !opts.armsUp && opts.faceMood !== 'surprised'
+  );
+  const leftOnViewerLeft = base === 'N' || base === 'NE';
+  const hangDx = grab ? (base === 'E' || base === 'W' ? 0 : leftOnViewerLeft ? 1 : -1) : 0;
+  const bodySway = opts.dangling ? sw : 0;
+  const legSwing = opts.dangling ? sw * 2 : 0;
+  const headDrop = drooping ? 2 : grab ? 1 : 0;
+  const bx = cx + hangDx + bodySway;
+
+  // 1. BACK CAPE LAYER
+  const capeLen = opts.dangling ? 7 + capeShift : 5 + capeShift;
+  if (base === 'S') {
+    fg.rect(bx - 5, cy - 1, 2, capeLen, k.capeMid);
+    fg.rect(bx + 4, cy - 1, 2, capeLen, k.capeDark);
+    fg.set(bx - 5 + sw, cy + capeLen - 1, k.capeDark);
+  } else if (base === 'SE') {
+    const cX = flipLookX ? bx + 3 + capeShift : bx - 5 - capeShift;
+    fg.rect(cX, cy - 1, 3, capeLen + 1, k.capeMid);
+    fg.rect(cX + (flipLookX ? 0 : 1), cy, 2, capeLen - 1, k.capeLit);
+  } else if (base === 'E') {
+    fg.rect(bx - 6 - capeShift, cy - 1, 3, capeLen, k.capeMid);
+    fg.rect(bx - 5 - capeShift, cy, 2, capeLen - 2, k.capeLit);
+    fg.set(bx - 6 - capeShift, cy + capeLen - 1, k.capeDark);
+  } else if (base === 'W') {
+    fg.rect(bx + 3 + capeShift, cy - 1, 3, capeLen, k.capeMid);
+    fg.rect(bx + 3 + capeShift, cy, 2, capeLen - 2, k.capeLit);
+    fg.set(bx + 5 + capeShift, cy + capeLen - 1, k.capeDark);
+  }
+
+  // 2. GREAVES & BOOTS
+  if (opts.dangling) {
+    const legEnd = grab ? 5 : 6;
+    if (base === 'S' || base === 'N') {
+      fg.rect(bx - 3 + legSwing, cy + 3, 2, legEnd - 2, k.armorMid);
+      fg.set(bx - 3 + legSwing, cy + legEnd, k.armorDark);
+      fg.rect(bx + 2 + legSwing, cy + 3, 2, legEnd - 2, k.armorMid);
+      fg.set(bx + 3 + legSwing, cy + legEnd, k.armorDark);
+    } else if (base === 'W') {
+      fg.rect(bx + legSwing, cy + 3, 2, legEnd - 2, k.armorDark);
+      fg.rect(bx - 3 + legSwing, cy + 3, 2, legEnd - 2, k.armorMid);
+      fg.set(bx - 3 + legSwing, cy + legEnd, k.armorHi);
+    } else {
+      fg.rect(bx - 2 + legSwing, cy + 3, 2, legEnd - 2, k.armorDark);
+      fg.rect(bx + 1 + legSwing, cy + 3, 2, legEnd - 2, k.armorMid);
+      fg.set(bx + 2 + legSwing, cy + legEnd, k.armorHi);
+    }
+  } else if (opts.squash) {
+    fg.rect(bx - 4, cy + 3, 3, 3, k.armorDark);
+    fg.rect(bx + 2, cy + 3, 3, 3, k.armorMid);
+  } else if (base === 'S' || base === 'N') {
+    const lFootY = cy + 6 + Math.min(0, legL);
+    const rFootY = cy + 6 + Math.min(0, legR);
+    fg.rect(bx - 3, cy + 3, 2, Math.max(2, lFootY - (cy + 2)), k.armorMid);
+    fg.rect(bx - 3, lFootY, 2, 1, k.armorDark);
+    fg.rect(bx + 2, cy + 3, 2, Math.max(2, rFootY - (cy + 2)), k.armorMid);
+    fg.rect(bx + 2, rFootY, 2, 1, k.armorDark);
+  } else if (base === 'W') {
+    const lx = bx - 3 + legL;
+    const rx = bx + legR;
+    fg.rect(rx, cy + 3, 2, 4, k.armorDark);
+    fg.rect(lx, cy + 3, 2, 4, k.armorMid);
+    fg.set(lx - 1, cy + 6, k.armorHi);
+  } else {
+    const lx = bx - 2 + legL;
+    const rx = bx + 1 + legR;
+    fg.rect(lx, cy + 3, 2, 4, k.armorDark);
+    fg.rect(rx, cy + 3, 2, 4, k.armorMid);
+    fg.set(rx + 1, cy + 6, k.armorHi);
+  }
+
+  const attackPose =
+    opts.attackFrame !== undefined
+      ? getKnightAttackSwordPose(base, flipLookX, bx, cy, opts.attackFrame)
+      : null;
+
+  // 3. SWORD BEHIND (always behind in N/NE/NW and in W because weapon is in the right hand)
+  if (attackPose && attackPose.behind) {
+    const shX =
+      base === 'W' ? bx - 1 : base === 'N' || base === 'NE' ? bx + 4 : bx - 4;
+    fg.line(shX, cy - 1, attackPose.hx, attackPose.hy, k.armorDark);
+    drawKnightSword(fg, attackPose.hx, attackPose.hy, attackPose.dx, attackPose.dy, attackPose.len);
+  } else if (!attackPose && (base === 'N' || base === 'NE' || base === 'W')) {
+    if (base === 'W') {
+      if (opts.armsUp) {
+        drawKnightSword(fg, bx - 2, cy - 3, -0.45, -1, 7);
+      } else if (opts.dangling && opts.oneHandGrab) {
+        fg.line(bx - 1, cy, bx - 1 + legSwing, cy + 2, k.armorDark);
+        drawKnightSword(fg, bx - 1 + legSwing, cy + 2, -0.25, 1, 6);
+      } else if (opts.dangling) {
+        fg.line(bx - 1, cy, bx - 2, cy + 1, k.armorDark);
+        drawKnightSword(fg, bx - 2, cy + 1, -0.6, -1, 10.5);
+      } else {
+        const swX = cx - 1.5;
+        const swY = cy + 1 - swordWindup + squashOffset;
+        fg.line(bx - 1, cy + squashOffset, swX, swY, k.armorDark);
+        drawKnightSword(fg, swX, swY, -0.6, -1, 10.5);
+      }
+    } else {
+      const swX = bx + 4;
+      if (opts.armsUp) {
+        drawKnightSword(fg, swX, cy - 3, 0.25, -1, 7);
+      } else if (opts.dangling && opts.oneHandGrab) {
+        drawKnightSword(fg, swX + (opts.dangleSway ?? 0), cy + 1, 0.25, 1, 6);
+      } else {
+        const swY = cy + 1 - swordWindup + squashOffset;
+        drawKnightSword(fg, swX, swY, 0.28, -1, 10);
+      }
+    }
+  }
+
+  // 4. ARMOR TORSO & PAULDRONS
+  const isSideProfile = base === 'E' || base === 'W';
+  const torsoW = (isSideProfile ? 3.2 : 4.2) + (opts.squash ? 1.0 : 0);
+  const torsoH = opts.squash ? 2.4 : opts.stretch ? 3.6 : 3.0;
+  fg.ellipse(bx, cy + squashOffset * 0.5, torsoW, torsoH, k.armorMid);
+  fg.ellipse(bx, cy - 0.5 + squashOffset * 0.5, torsoW - 1.1, torsoH - 0.9, k.armorHi);
+  if (!isSideProfile) {
+    const pSpread = opts.squash ? 5 : 4;
+    const leftY = grab ? -2 : -1;
+    const rightY = grab ? 0 : -1;
+    fg.ellipse(bx - pSpread, cy + (leftOnViewerLeft ? leftY : rightY) + squashOffset, 1.7, 1.4, k.armorHi);
+    fg.ellipse(bx + pSpread, cy + (leftOnViewerLeft ? rightY : leftY) + squashOffset, 1.7, 1.4, k.armorMid);
+    // Native 100x100 pauldron trim rivets
+    g.set(fg.sx(bx - pSpread), fg.sy(cy + (leftOnViewerLeft ? leftY : rightY) + squashOffset) - 1, k.hiltGold);
+    g.set(fg.sx(bx + pSpread), fg.sy(cy + (leftOnViewerLeft ? rightY : leftY) + squashOffset) - 1, k.hiltGold);
+  } else {
+    fg.ellipse(bx, cy + (grab ? -2 : -1) + squashOffset, 2.0, 1.5, k.armorHi);
+    g.set(fg.sx(bx), fg.sy(cy + (grab ? -2 : -1) + squashOffset) - 1, k.hiltGold);
+  }
+
+  // 5. BROWN BELT WITH SILVER BUCKLE
+  const beltY = cy + 2 + squashOffset;
+  const bx0 = isSideProfile ? bx - 3 : bx - 4;
+  const bw = isSideProfile ? 7 : 9;
+  fg.rect(bx0, beltY, bw, 2, k.beltLit);
+  fg.line(bx0, beltY + 1, bx0 + bw - 1, beltY + 1, k.beltDark);
+  if (base !== 'N' && base !== 'NE') {
+    const buckleX =
+      base === 'S' ? bx : base === 'SE' ? bx + fSign : base === 'W' ? bx - 2 : bx + 1;
+    fg.rect(buckleX, beltY, 2, 2, k.buckle);
+    g.rect(fg.sx(buckleX) + 1, fg.sy(beltY) + 1, 2, 2, k.armorDark);
+  }
+
+  // 6. RED FLOWER BADGE ON CHEST (Refined 5-petal crest in 100x100)
+  if (base === 'S' || base === 'SE' || base === 'E' || base === 'W') {
+    const fx = base === 'S' ? bx : base === 'SE' ? bx + fSign : base === 'W' ? bx - 1 : bx + 1;
+    const fy = cy - 1 + squashOffset;
+    const px = fg.sx(fx);
+    const py = fg.sy(fy);
+    g.ellipse(px, py - 2, 1.4, 1.4, k.flowerHi);
+    g.ellipse(px - 2, py, 1.4, 1.4, k.flowerRed);
+    g.ellipse(px + 2, py, 1.4, 1.4, k.flowerRed);
+    g.ellipse(px - 1, py + 2, 1.3, 1.3, k.flowerRed);
+    g.ellipse(px + 1, py + 2, 1.3, 1.3, k.flowerRed);
+    g.ellipse(px, py, 1.3, 1.3, k.flowerCore);
+  }
+
+  // 7. CLOSED GORGET / CHIN GUARD
+  fg.rect(bx - 3, cy - 3 + stretchOffset + squashOffset + headDrop, 7, 2, k.armorDark);
+  if (base !== 'N') {
+    fg.rect(bx - 2, cy - 3 + stretchOffset + squashOffset + headDrop, 5, 1, k.armorHi);
+  }
+
+  // 8. REFINED 100x100 ARMET HELMET + VISOR SLIT & EYES + PLUME
+  const hy = cy - 6 + stretchOffset + squashOffset + headDrop;
+  const hTilt = opts.faceMood === 'surprised' ? -1 : drooping ? 1 : 0;
+
+  fg.ellipse(bx, hy - 3 + hTilt, 4.6, 2.8, k.helmetMid);
+  fg.ellipse(bx, hy - 3.5 + hTilt, 3.6, 2.0, k.helmetLit);
+  fg.line(bx - 2, hy - 5 + hTilt, bx + 2, hy - 5 + hTilt, k.helmetHi);
+
+  // Center crown ridge
+  fg.line(bx, hy - 5 + hTilt, bx, hy - 2 + hTilt, k.helmetHi);
+  fg.line(bx + 1, hy - 5 + hTilt, bx + 1, hy - 2 + hTilt, k.ridgeShade);
+
+  const hpx = fg.sx(bx);
+  const hpy = fg.sy(hy + hTilt);
+
+  if (base === 'S') {
+    fg.rect(bx - 4, hy - 1 + hTilt, 9, 2, k.helmetMid);
+    fg.rect(bx - 3, hy + 1 + hTilt, 7, 2, k.helmetMid);
+    // Steel faceguard frame around T-shaped visor slit (Knight color scheme)
+    g.rect(hpx - 10, hpy - 4, 21, 3, k.helmetLit);
+    g.line(hpx - 9, hpy - 4, hpx + 9, hpy - 4, k.helmetHi);
+    g.rect(hpx - 12, hpy - 3, 2, 3, k.helmetLit); // left temple notch
+    g.rect(hpx + 11, hpy - 3, 2, 3, k.helmetLit); // right temple notch
+    g.rect(hpx - 10, hpy + 2, 8, 7, k.helmetLit); // left cheek guard
+    g.rect(hpx + 3, hpy + 2, 8, 7, k.helmetLit); // right cheek guard
+    g.rect(hpx - 11, hpy + 2, 2, 6, k.helmetMid);
+    g.rect(hpx + 10, hpy + 2, 2, 6, k.helmetMid);
+    g.line(hpx - 3, hpy + 2, hpx - 3, hpy + 8, k.helmetHi);
+    g.line(hpx + 3, hpy + 2, hpx + 3, hpy + 8, k.helmetHi);
+    // T-shaped visor slit (horizontal eye slit + vertical central stem)
+    g.rect(hpx - 10, hpy - 1, 21, 3, k.visorSlit);
+    g.line(hpx - 10, hpy - 1, hpx + 10, hpy - 1, k.visorSeam);
+    g.rect(hpx - 2, hpy + 2, 5, 7, k.visorSlit);
+    g.line(hpx - 2, hpy + 2, hpx - 2, hpy + 8, k.visorSeam);
+    if (opts.faceMood === 'surprised' || opts.faceMood === 'scared') {
+      g.rect(hpx - 7, hpy, 2, 2, k.visorEyeHi);
+      g.rect(hpx + 6, hpy, 2, 2, k.visorEyeHi);
+    }
+  } else if (base === 'SE') {
+    fg.rect(bx - 4, hy - 1 + hTilt, 9, 2, k.helmetMid);
+    fg.rect(bx - 3, hy + 1 + hTilt, 7, 2, k.helmetMid);
+    // Helper to mirror offsets cleanly between SE and SW
+    const fxRect = (ox: number, oy: number, rw: number, rh: number, col: ColorRGBA) => {
+      const rx = flipLookX ? hpx - ox - rw + 1 : hpx + ox;
+      g.rect(rx, hpy + oy, rw, rh, col);
+    };
+    const fxLine = (ox1: number, oy1: number, ox2: number, oy2: number, col: ColorRGBA) => {
+      const rx1 = flipLookX ? hpx - ox1 : hpx + ox1;
+      const rx2 = flipLookX ? hpx - ox2 : hpx + ox2;
+      g.line(rx1, hpy + oy1, rx2, hpy + oy2, col);
+    };
+    // Back steel dome shading + 3/4 faceguard around T-slit
+    fxRect(-12, -3, 6, 11, k.helmetDark);
+    fxRect(-5, -4, 17, 3, k.helmetLit); // top brow bar
+    fxLine(-4, -4, 10, -4, k.helmetHi);
+    fxRect(-7, -3, 2, 3, k.helmetLit); // back temple notch
+    fxRect(-5, 2, 8, 7, k.helmetLit); // near cheek guard
+    fxRect(-6, 2, 2, 6, k.helmetMid); // outer cheek shade
+    fxRect(8, 2, 4, 7, k.helmetLit); // far cheek guard
+    fxLine(2, 2, 2, 8, k.helmetHi);
+    fxLine(8, 2, 8, 8, k.helmetHi);
+    // T-shaped visor slit shifted to 3/4 perspective
+    fxRect(-5, -1, 17, 3, k.visorSlit);
+    fxLine(-5, -1, 11, -1, k.visorSeam);
+    fxRect(3, 2, 5, 7, k.visorSlit);
+    fxLine(3, 2, 3, 8, k.visorSeam);
+    if (opts.faceMood === 'surprised' || opts.faceMood === 'scared') {
+      fxRect(-2, 0, 2, 2, k.visorEyeHi);
+      fxRect(8, 0, 2, 2, k.visorEyeHi);
+    }
+  } else if (base === 'E') {
+    fg.rect(bx - 4, hy - 1 + hTilt, 8, 2, k.helmetMid);
+    fg.rect(bx - 3, hy + 1 + hTilt, 7, 2, k.helmetMid);
+    g.rect(hpx - 12, hpy - 3, 10, 11, k.helmetDark);
+    // Side-profile faceguard & T-slit front edge
+    g.rect(hpx + 2, hpy - 4, 11, 3, k.helmetLit);
+    g.line(hpx + 3, hpy - 4, hpx + 12, hpy - 4, k.helmetHi);
+    g.rect(hpx, hpy - 3, 2, 3, k.helmetLit); // temple notch
+    g.rect(hpx + 3, hpy + 2, 7, 7, k.helmetLit); // near cheek guard
+    g.line(hpx + 9, hpy + 2, hpx + 9, hpy + 8, k.helmetHi);
+    g.rect(hpx + 2, hpy - 1, 11, 3, k.visorSlit); // horizontal eye slit
+    g.line(hpx + 2, hpy - 1, hpx + 12, hpy - 1, k.visorSeam);
+    g.rect(hpx + 10, hpy + 2, 3, 7, k.visorSlit); // vertical front slit
+    if (opts.faceMood === 'surprised' || opts.faceMood === 'scared') {
+      g.rect(hpx + 8, hpy, 2, 2, k.visorEyeHi);
+    }
+  } else if (base === 'W') {
+    fg.rect(bx - 4, hy - 1 + hTilt, 8, 2, k.helmetMid);
+    fg.rect(bx - 3, hy + 1 + hTilt, 7, 2, k.helmetMid);
+    g.rect(hpx + 2, hpy - 3, 10, 11, k.helmetDark);
+    // West profile faceguard & T-slit front edge facing left
+    g.rect(hpx - 13, hpy - 4, 11, 3, k.helmetLit);
+    g.line(hpx - 12, hpy - 4, hpx - 3, hpy - 4, k.helmetHi);
+    g.rect(hpx - 2, hpy - 3, 2, 3, k.helmetLit); // temple notch
+    g.rect(hpx - 10, hpy + 2, 7, 7, k.helmetLit); // near cheek guard
+    g.line(hpx - 9, hpy + 2, hpx - 9, hpy + 8, k.helmetHi);
+    g.rect(hpx - 13, hpy - 1, 11, 3, k.visorSlit); // horizontal eye slit
+    g.line(hpx - 12, hpy - 1, hpx - 2, hpy - 1, k.visorSeam);
+    g.rect(hpx - 13, hpy + 2, 3, 7, k.visorSlit); // vertical front slit
+    if (opts.faceMood === 'surprised' || opts.faceMood === 'scared') {
+      g.rect(hpx - 10, hpy, 2, 2, k.visorEyeHi);
+    }
+  } else {
+    fg.rect(bx - 4, hy - 1 + hTilt, 9, 2, k.helmetDark);
+    fg.rect(bx - 3, hy + 1 + hTilt, 7, 2, k.helmetDark);
+    fg.line(bx - 4, hy + hTilt, bx + 4, hy + hTilt, k.visorSeam);
+  }
+
+  // Red feathered plume crest
+  if (base === 'S') {
+    fg.rect(bx - 1, hy - 6 + hTilt, 3, 2, k.plumeLit);
+    fg.line(bx - 1, hy - 7 + hTilt, bx + 1, hy - 7 + hTilt, k.plumeHi);
+    fg.set(bx + 1, hy - 6 + hTilt, k.plumeMid);
+  } else if (base === 'SE') {
+    fg.rect(bx - 2 * fSign, hy - 7 + hTilt, 3, 2, k.plumeLit);
+    fg.line(bx - 2 * fSign, hy - 7 + hTilt, bx, hy - 7 + hTilt, k.plumeHi);
+    fg.set(bx - 3 * fSign, hy - 6 + hTilt, k.plumeMid);
+    fg.set(bx - 4 * fSign, hy - 5 + hTilt, k.plumeDark);
+  } else if (base === 'E') {
+    fg.rect(bx - 3, hy - 7 + hTilt, 3, 2, k.plumeLit);
+    fg.line(bx - 2, hy - 7 + hTilt, bx, hy - 7 + hTilt, k.plumeHi);
+    fg.rect(bx - 5, hy - 6 + hTilt, 2, 2, k.plumeMid);
+    fg.set(bx - 6, hy - 5 + hTilt, k.plumeDark);
+  } else if (base === 'W') {
+    fg.rect(bx, hy - 7 + hTilt, 3, 2, k.plumeLit);
+    fg.line(bx, hy - 7 + hTilt, bx + 2, hy - 7 + hTilt, k.plumeHi);
+    fg.rect(bx + 3, hy - 6 + hTilt, 2, 2, k.plumeMid);
+    fg.set(bx + 5, hy - 5 + hTilt, k.plumeDark);
+  } else if (base === 'N') {
+    fg.rect(bx - 1, hy - 7 + hTilt, 3, 3, k.plumeLit);
+    fg.line(bx - 1, hy - 7 + hTilt, bx + 1, hy - 7 + hTilt, k.plumeHi);
+    fg.line(bx, hy - 4 + hTilt, bx, hy - 2 + hTilt, k.plumeMid);
+    fg.set(bx, hy - 2 + hTilt, k.plumeDark);
+  } else {
+    fg.rect(bx - 2 * fSign, hy - 7 + hTilt, 3, 2, k.plumeLit);
+    fg.line(bx - 1 * fSign, hy - 7 + hTilt, bx + 1 * fSign, hy - 7 + hTilt, k.plumeHi);
+    fg.rect(bx - 3 * fSign, hy - 6 + hTilt, 2, 2, k.plumeMid);
+    fg.line(bx - 2 * fSign, hy - 4 + hTilt, bx - 2 * fSign, hy - 2 + hTilt, k.plumeDark);
+  }
+
+  // 9. FULL BACK RED CAPE (N / NE / NW)
+  if (base === 'N') {
+    fg.ellipse(bx, cy + 1 + capeShift * 0.4, 4.6, 4.0, k.capeMid);
+    fg.ellipse(bx, cy, 2.8, 3.0, k.capeLit);
+    fg.line(bx + 2, cy - 1, bx + 3 + sw, cy + 4 + capeShift, k.capeDark);
+    fg.line(bx - 4, cy - 2, bx + 4, cy - 2, k.capeLit);
+  } else if (base === 'NE') {
+    fg.ellipse(bx + (-1 - capeShift) * fSign, cy + 1, 4.0, 3.8, k.capeMid);
+    fg.ellipse(bx + (-2 - capeShift) * fSign, cy, 2.3, 2.8, k.capeLit);
+    fg.line(bx + 1 * fSign, cy, bx + 1 * fSign + sw, cy + 4, k.capeDark);
+  }
+
+  // 9b. RAISED LEFT-HAND GRABBED ARM
+  if (grab) {
+    const handY = Math.max(1, cy - 15);
+    const handX =
+      base === 'E'
+        ? cx - 1
+        : base === 'W'
+        ? cx + 1
+        : leftOnViewerLeft
+        ? cx + hangDx - 5
+        : cx + hangDx + 4;
+    const shoulderX =
+      base === 'E' ? bx - 1 : base === 'W' ? bx + 1 : leftOnViewerLeft ? bx - 4 : bx + 4;
+    fg.line(shoulderX, cy - 2, handX, handY + 2, k.armorMid);
+    fg.line(shoulderX + 1, cy - 2, handX + 1, handY + 2, k.armorHi);
+    fg.rect(handX, handY, 2, 2, k.armorHi);
+  }
+
+  // 10. FRONT PROPS: SWORD & BUCKLER SHIELD
+  if (opts.armsUp) {
+    if (base === 'N' || base === 'NE') {
+      drawKnightShield(fg, bx - 5, cy - 3, 'side');
+    } else if (base === 'E') {
+      drawKnightShield(fg, bx - 4, cy - 3, 'side');
+      drawKnightSword(fg, bx + 2, cy - 2, 0.45, -1, 7);
+    } else if (base === 'W') {
+      drawKnightShield(fg, bx - 3, cy - 3, 'side');
+    } else {
+      drawKnightSword(fg, bx - 5, cy - 2, -0.28, -1, 7);
+      drawKnightShield(fg, bx + 5, cy - 3, 'front');
+    }
+  } else if (grab) {
+    if (base === 'S') {
+      fg.line(bx - 4, cy, bx - 5 + legSwing, cy + 2, k.armorHi);
+      drawKnightSword(fg, bx - 5 + legSwing, cy + 2, -0.25, 1, 6);
+      drawKnightShield(fg, bx - 3 + legSwing, cy + 3, 'front');
+    } else if (base === 'SE') {
+      fg.line(bx - 4, cy, bx - 4 + legSwing, cy + 2, k.armorHi);
+      drawKnightSword(fg, bx - 4 + legSwing, cy + 2, -0.25, 1, 6);
+      drawKnightShield(fg, bx - 2 + legSwing, cy + 3, 'front');
+    } else if (base === 'E') {
+      drawKnightShield(fg, bx + 4 + legSwing, cy + 3, 'side');
+      fg.line(bx + 1, cy, bx + 1 + legSwing, cy + 2, k.armorHi);
+      drawKnightSword(fg, bx + 1 + legSwing, cy + 2, 0.25, 1, 6);
+    } else if (base === 'W') {
+      drawKnightShield(fg, bx - 3 + legSwing, cy + 3, 'side');
+    } else {
+      fg.line(bx + 4, cy, bx + 4 + legSwing, cy + 2, k.armorDark);
+      drawKnightSword(fg, bx + 4 + legSwing, cy + 2, 0.25, 1, 6);
+      drawKnightShield(fg, bx + 2 + legSwing, cy + 3, 'side');
+    }
+  } else if (opts.dangling) {
+    if (base === 'S') {
+      fg.line(bx - 4, cy - 1, bx - 5, cy + 1, k.armorMid);
+      drawKnightSword(fg, bx - 5, cy + 1, -0.32, -1, 10);
+      drawKnightShield(fg, bx + 5 + sw, cy + 1, 'front');
+    } else if (base === 'SE') {
+      fg.line(bx - 4, cy - 1, bx - 4, cy + 1, k.armorMid);
+      drawKnightSword(fg, bx - 4, cy + 1, -0.32, -1, 10);
+      drawKnightShield(fg, bx + 4 + sw, cy + 1, 'front');
+    } else if (base === 'E') {
+      drawKnightShield(fg, bx - 4 + sw, cy + 1, 'side');
+      fg.line(bx + 1, cy, bx + 2, cy + 1, k.armorMid);
+      drawKnightSword(fg, bx + 2, cy + 1, 0.52, -1, 10);
+    } else if (base === 'W') {
+      drawKnightShield(fg, bx - 3 + sw, cy + 1, 'side');
+    } else {
+      drawKnightShield(fg, bx - 5 + sw, cy + 1, 'side');
+    }
+  } else {
+    if (base === 'S') {
+      drawKnightShield(fg, cx + 5 + shieldDx * 0.4, cy + shieldDy + squashOffset, 'front');
+    } else if (base === 'SE') {
+      drawKnightShield(fg, cx + 4 + shieldDx * fSign, cy + shieldDy + squashOffset, 'front');
+    } else if (base === 'E') {
+      drawKnightShield(fg, cx - 4 + shieldDx, cy + shieldDy + squashOffset, 'side');
+    } else if (base === 'W') {
+      // Left-hand buckler shield sits on the near side facing West (-X)
+      drawKnightShield(fg, cx - 3 - shieldDx, cy + shieldDy + squashOffset, 'side');
+    } else if (base === 'NE') {
+      drawKnightShield(fg, cx - 5 + shieldDx * 0.4 * fSign, cy + shieldDy, 'side');
+    } else if (base === 'N') {
+      drawKnightShield(fg, cx - 5, cy + shieldDy, 'side');
+    }
+
+    if (attackPose && !attackPose.behind) {
+      const shX = base === 'E' ? bx + 1 : base === 'N' || base === 'NE' ? bx + 4 : bx - 4;
+      fg.line(shX, cy - 1, attackPose.hx, attackPose.hy, k.armorMid);
+      fg.set(attackPose.hx, attackPose.hy, k.armorHi);
+      drawKnightSword(
+        fg,
+        attackPose.hx,
+        attackPose.hy,
+        attackPose.dx,
+        attackPose.dy,
+        attackPose.len
+      );
+    } else if (!attackPose) {
+      if (base === 'S') {
+        const sx = cx - 5;
+        const sy = cy + 1 - swordWindup + squashOffset;
+        fg.line(bx - 4, cy - 1 + squashOffset, sx, sy, k.armorMid);
+        fg.set(sx, sy + 1, k.armorHi);
+        drawKnightSword(fg, sx, sy, -0.28, -1, 10);
+      } else if (base === 'SE') {
+        const sx = cx - 4;
+        const sy = cy + 1 - swordWindup + squashOffset;
+        fg.line(bx - 4, cy - 1 + squashOffset, sx, sy, k.armorMid);
+        fg.set(sx, sy + 1, k.armorHi);
+        drawKnightSword(fg, sx, sy, -0.32, -1, 10);
+      } else if (base === 'E') {
+        const sx = cx + 2;
+        const sy = cy + 1 - swordWindup + squashOffset;
+        fg.line(bx + 1, cy + squashOffset, sx, sy, k.armorMid);
+        fg.set(sx, sy + 1, k.armorHi);
+        drawKnightSword(fg, sx, sy, 0.52, -1, 10);
+      }
+    }
+  }
+}
+
+interface AttackSwordPose {
+  hx: number;
+  hy: number;
+  dx: number;
+  dy: number;
+  len: number;
+  behind: boolean;
+}
+
+function getKnightBaseAttackPose(
+  base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W',
+  flipLookX: boolean,
+  bx: number,
+  cy: number,
+  kFrame: number
+): AttackSwordPose {
+  if (base === 'S') {
+    switch (kFrame) {
+      case 0:
+        return { hx: bx - 5, hy: cy, dx: -0.65, dy: -0.85, len: 10, behind: false };
+      case 1:
+        return { hx: bx - 5, hy: cy - 2, dx: -0.95, dy: -0.45, len: 10, behind: false };
+      case 2:
+        return { hx: bx - 4, hy: cy - 1, dx: -0.8, dy: 0.45, len: 10, behind: false };
+      case 3:
+        return { hx: bx - 1, hy: cy + 2, dx: 0.22, dy: 1.0, len: 9, behind: false };
+      case 4:
+        return { hx: bx + 3, hy: cy + 2, dx: 0.9, dy: 0.45, len: 9, behind: false };
+      default:
+        return { hx: bx - 4, hy: cy + 2, dx: -0.4, dy: -0.9, len: 10, behind: false };
+    }
+  }
+  if (base === 'SE' && flipLookX) {
+    switch (kFrame) {
+      case 0:
+        return { hx: bx - 4, hy: cy, dx: -0.15, dy: -1.0, len: 10, behind: false };
+      case 1:
+        return { hx: bx + 1, hy: cy - 4, dx: 0.85, dy: -0.55, len: 10, behind: true };
+      case 2:
+        return { hx: bx - 3, hy: cy - 2, dx: -0.7, dy: -0.7, len: 10, behind: false };
+      case 3:
+        return { hx: bx - 3, hy: cy + 1, dx: -0.85, dy: 0.65, len: 9, behind: false };
+      case 4:
+        return { hx: bx - 2, hy: cy + 2, dx: -0.25, dy: 0.95, len: 8, behind: false };
+      default:
+        return { hx: bx - 4, hy: cy + 2, dx: -0.35, dy: -0.95, len: 10, behind: false };
+    }
+  }
+  if (base === 'SE') {
+    switch (kFrame) {
+      case 0:
+        return { hx: bx - 5, hy: cy, dx: -0.65, dy: -0.8, len: 10, behind: false };
+      case 1:
+        return { hx: bx - 5, hy: cy - 2, dx: -0.95, dy: -0.4, len: 10, behind: false };
+      case 2:
+        return { hx: bx - 1, hy: cy - 2, dx: 0.75, dy: -0.65, len: 10, behind: false };
+      case 3:
+        return { hx: bx + 2, hy: cy + 1, dx: 0.85, dy: 0.65, len: 10, behind: false };
+      case 4:
+        return { hx: bx + 1, hy: cy + 2, dx: 0.3, dy: 0.95, len: 8, behind: false };
+      default:
+        return { hx: bx - 3, hy: cy + 2, dx: -0.35, dy: -0.95, len: 10, behind: false };
+    }
+  }
+  if (base === 'E') {
+    switch (kFrame) {
+      case 0:
+        return { hx: bx, hy: cy, dx: -0.25, dy: -1.0, len: 10, behind: false };
+      case 1:
+        return { hx: bx - 2, hy: cy - 1, dx: -0.75, dy: -0.7, len: 10, behind: false };
+      case 2:
+        return { hx: bx + 1, hy: cy - 2, dx: 0.75, dy: -0.7, len: 10, behind: false };
+      case 3:
+        return { hx: bx + 2, hy: cy, dx: 1.0, dy: 0.15, len: 9, behind: false };
+      case 4:
+        return { hx: bx + 2, hy: cy + 2, dx: 0.75, dy: 0.7, len: 9, behind: false };
+      default:
+        return { hx: bx + 2, hy: cy + 2, dx: 0.55, dy: -0.85, len: 10, behind: false };
+    }
+  }
+  if (base === 'W') {
+    switch (kFrame) {
+      case 0:
+        return { hx: bx, hy: cy, dx: 0.25, dy: -1.0, len: 10, behind: true };
+      case 1:
+        return { hx: bx + 2, hy: cy - 1, dx: 0.75, dy: -0.7, len: 10, behind: true };
+      case 2:
+        return { hx: bx - 1, hy: cy - 2, dx: -0.75, dy: -0.7, len: 10, behind: true };
+      case 3:
+        return { hx: bx - 3, hy: cy, dx: -1.0, dy: 0.15, len: 10, behind: true };
+      case 4:
+        return { hx: bx - 2, hy: cy + 2, dx: -0.75, dy: 0.7, len: 10, behind: true };
+      default:
+        return { hx: bx - 2, hy: cy + 2, dx: -0.6, dy: -0.85, len: 10.5, behind: true };
+    }
+  }
+  if (base === 'NE' && flipLookX) {
+    switch (kFrame) {
+      case 0:
+        return { hx: bx + 5, hy: cy + 1, dx: 0.65, dy: -0.75, len: 9, behind: true };
+      case 1:
+        return { hx: bx + 5, hy: cy, dx: 0.95, dy: -0.2, len: 9, behind: true };
+      case 2:
+        return { hx: bx + 3, hy: cy - 3, dx: 0.1, dy: -1.0, len: 10, behind: true };
+      case 3:
+        return { hx: bx - 4, hy: cy - 2, dx: -0.85, dy: -0.65, len: 10, behind: true };
+      case 4:
+        return { hx: bx - 5, hy: cy - 1, dx: -0.95, dy: -0.1, len: 9, behind: false };
+      default:
+        return { hx: bx + 4, hy: cy + 1, dx: 0.35, dy: -0.95, len: 10, behind: true };
+    }
+  }
+  if (base === 'NE') {
+    switch (kFrame) {
+      case 0:
+        return { hx: bx + 5, hy: cy + 1, dx: 0.65, dy: -0.75, len: 9, behind: true };
+      case 1:
+        return { hx: bx + 5, hy: cy + 2, dx: 0.95, dy: 0.25, len: 9, behind: true };
+      case 2:
+        return { hx: bx + 5, hy: cy - 1, dx: 0.8, dy: -0.6, len: 10, behind: true };
+      case 3:
+        return { hx: bx + 4, hy: cy - 3, dx: 0.6, dy: -0.85, len: 10, behind: true };
+      case 4:
+        return { hx: bx - 3, hy: cy - 4, dx: -0.6, dy: -0.85, len: 9, behind: true };
+      default:
+        return { hx: bx + 4, hy: cy + 1, dx: 0.4, dy: -0.9, len: 10, behind: true };
+    }
+  }
+  switch (kFrame) {
+    case 0:
+      return { hx: bx + 5, hy: cy + 1, dx: 0.65, dy: -0.75, len: 9, behind: true };
+    case 1:
+      return { hx: bx + 5, hy: cy - 1, dx: 0.95, dy: -0.4, len: 9, behind: true };
+    case 2:
+      return { hx: bx + 5, hy: cy - 3, dx: 0.5, dy: -0.9, len: 10, behind: true };
+    case 3:
+      return { hx: bx - 3, hy: cy - 5, dx: -0.45, dy: -0.95, len: 9, behind: true };
+    case 4:
+      return { hx: bx - 5, hy: cy - 2, dx: -0.9, dy: -0.4, len: 9, behind: true };
+    default:
+      return { hx: bx + 4, hy: cy + 1, dx: 0.4, dy: -0.9, len: 10, behind: true };
+  }
+}
+
+function getKnightAttackSwordPose(
+  base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W',
+  flipLookX: boolean,
+  bx: number,
+  cy: number,
+  frame: number
+): AttackSwordPose {
+  // Smooth 8-frame curve interpolated across the 6 directional keyframes
+  const lerpPose = (a: AttackSwordPose, b: AttackSwordPose, t: number): AttackSwordPose => ({
+    hx: a.hx + (b.hx - a.hx) * t,
+    hy: a.hy + (b.hy - a.hy) * t,
+    dx: a.dx + (b.dx - a.dx) * t,
+    dy: a.dy + (b.dy - a.dy) * t,
+    len: a.len + (b.len - a.len) * t,
+    behind: t < 0.5 ? a.behind : b.behind,
+  });
+
+  const p0 = getKnightBaseAttackPose(base, flipLookX, bx, cy, 0);
+  const p1 = getKnightBaseAttackPose(base, flipLookX, bx, cy, 1);
+  const p2 = getKnightBaseAttackPose(base, flipLookX, bx, cy, 2);
+  const p3 = getKnightBaseAttackPose(base, flipLookX, bx, cy, 3);
+  const p4 = getKnightBaseAttackPose(base, flipLookX, bx, cy, 4);
+  const p5 = getKnightBaseAttackPose(base, flipLookX, bx, cy, 5);
+
+  switch (frame) {
+    case 0:
+      return lerpPose(p5, p0, 0.55);
+    case 1:
+      return p0;
+    case 2:
+      return p1;
+    case 3:
+      return p2;
+    case 4:
+      return p3;
+    case 5:
+      return p4;
+    case 6:
+      return lerpPose(p4, p5, 0.55);
+    default:
+      return p5;
+  }
+}
+
+// -------------------------------------------------------------
+// AUTOBATTLER UNITS ROSTER (100x100 Native, 8 Frames/Anim)
+// -------------------------------------------------------------
+export const BATTLER_UNITS: UnitDef[] = [
+  {
+    id: 'knight',
+    name: 'Royal Knight',
+    title: 'Chibi Plumed Armet · Buckler Vanguard',
+    role: 'Vanguard',
+    traits: ['Kingdom', 'Guardian'],
+    cost: 2,
+    cellW: SPRITE_SIZE,
+    cellH: SPRITE_SIZE,
+    framesPerAnim: 8,
+    maxHp: 820,
+    maxMana: 60,
+    attackDmg: 68,
+    attackSpeed: 0.85,
+    attackRange: 1,
+    armor: 40,
+    attackName: 'Shield Bash & Slash',
+    attackDesc:
+      'Buckler bash with his steel-rimmed round buckler followed by a crescent-arc sword slash.',
+    passiveName: 'Aegis Ward',
+    passiveDesc:
+      'Projects a permanent frontal shield aura from his buckler that reduces incoming frontal damage by 35% and bounces sparks off when struck by ranged attacks.',
+    frontalReductionPct: 35,
+    superName: 'Aegis Slam',
+    superDesc:
+      'Slams his buckler into the ground, forming a blue barrier bubble around him that absorbs 260 damage and shatters when destroyed.',
+    designSpecs: [
+      '100×100 rounded steel helmet with T-shaped visor slit & cheek plates',
+      'Feathered red plume crest & brass pauldron rivets',
+      'Grey plate armor with 5-petal crimson chest rose badge',
+      'Red cape & beveled brown belt with silver frame buckle',
+      'Fuller-grooved steel sword & riveted round buckler',
+    ],
+    drawFn: drawKnightDirectional,
+  },
+  {
+    id: 'barbarian',
+    name: 'Wolf Barbarian',
+    title: 'Wolf-Head Hood · Greataxe Berserker',
+    role: 'Bruiser',
+    traits: ['Wild', 'Berserker'],
+    cost: 3,
+    cellW: SPRITE_SIZE,
+    cellH: SPRITE_SIZE,
+    framesPerAnim: 8,
+    maxHp: 940,
+    maxMana: 50,
+    attackDmg: 86,
+    attackSpeed: 0.9,
+    attackRange: 1,
+    armor: 26,
+    attackName: 'Wide Axe Swing',
+    attackDesc:
+      'Crushing two-handed greataxe cleave with smooth anticipation wind-up, impact, and follow-through.',
+    passiveName: 'Wolfblood Rage',
+    passiveDesc:
+      'Roars first on activation with an angry callout, then erupts into flickering red rage flames that leave fiery wisps behind as he moves.',
+    frontalReductionPct: 0,
+    superName: 'Whirlwind Spin',
+    superDesc:
+      'Rotates 360° with a glowing charge-up and sweeps his big grey axe in a circular melee arc around him.',
+    designSpecs: [
+      '100×100 pointed wolf-head helmet with lupine snout, ears & sculpted ivory fangs',
+      'Smoothed facial features with clean eyes, diagonal red scar & snarling/roaring mouth',
+      'Smooth sculpted grey beard & bare muscular chest with stitched brown strap',
+      'Fur-trimmed brown belt with engraved round bronze buckle',
+      'Fur-cuffed brown boots & bevel-edged big grey greataxe',
+    ],
+    drawFn: drawBarbarianDirectional,
+  },
+];
+
+/**
+ * Generates an 8-direction x 8-frame sprite sheet (800x800 for 100x100 units)
+ */
+export function make8DirectionSheet(
+  unit: UnitDef,
+  state: AnimState = 'idle'
+): HTMLCanvasElement {
+  const directions: Direction8[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const cellW = unit.cellW;
+  const cellH = unit.cellH;
+  const cols = unit.framesPerAnim;
+  const sheet = document.createElement('canvas');
+  sheet.width = cellW * cols;
+  sheet.height = cellH * directions.length;
+  const ctx = sheet.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false;
+    directions.forEach((dir, row) => {
+      for (let frame = 0; frame < cols; frame++) {
+        const frameCanvas = unit.drawFn(dir, state, frame);
+        ctx.drawImage(frameCanvas, frame * cellW, row * cellH);
+      }
+    });
+  }
+  return sheet;
+}
