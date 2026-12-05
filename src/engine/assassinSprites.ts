@@ -602,134 +602,238 @@ function drawAssassinHead(
 
   if (base === 'S') {
     // Structured charcoal-navy hood (less round, slightly angular crown)
-    g.squircle(hpx, hpy - 2.5, 11.4, 8.8, a.navyDark, 2.8);
-    g.squircle(hpx, hpy - 3.2, 10.6, 8.0, a.navyBase, 2.8);
-    g.squircle(hpx - 1.0, hpy - 7.5, 7.8, 4.0, a.navyLit, 2.6);
-    g.squircle(hpx - 1.5, hpy - 11.0, 4.6, 2.0, a.navyHi, 2.6);
-    g.taperedJaw(hpx, hpy - 15.2, 2.0, 3.8, 3.5, a.navyLit);
+    g.squircle(hpx, hpy - 2.8, 13.6, 10.4, a.navyDark, 2.8);
+    g.squircle(hpx, hpy - 3.6, 12.6, 9.5, a.navyBase, 2.8);
+    g.squircle(hpx - 1.2, hpy - 8.8, 9.3, 4.8, a.navyLit, 2.6);
+    g.squircle(hpx - 1.8, hpy - 13.0, 5.5, 2.4, a.navyHi, 2.6);
+    g.taperedJaw(hpx, hpy - 18.0, 2.4, 4.5, 4.2, a.navyLit);
 
     // Structured face opening & tapered crimson lower-face mask
-    g.squircle(hpx, hpy + 0.8, 9.4, 7.2, a.navyBase, 2.9);
-    g.taperedJaw(hpx, hpy - 3.4, 8.2, 4.4, 9.6, a.navyDark);
-    g.taperedJaw(hpx, hpy - 3.0, 7.8, 4.0, 9.0, a.skinLit);
-    g.rect(hpx - 7, hpy - 3, 14, 2, a.skinMid);
+    g.squircle(hpx, hpy + 1.0, 11.2, 8.6, a.navyBase, 2.9);
+    g.taperedJaw(hpx, hpy - 4.0, 9.8, 5.2, 11.4, a.navyDark);
+    g.taperedJaw(hpx, hpy - 3.6, 9.3, 4.8, 10.7, a.skinLit);
+    g.rect(hpx - 8.4, hpy - 3.6, 16.8, 2.4, a.skinMid);
 
     // Sculpted layered silver-white hair locks neatly above the eyes
-    drawSilverHairLock(g, hpx - 6.4, hpy - 6.5, hpx - 7.6, hpy - 1.8, 1.7, false);
-    drawSilverHairLock(g, hpx - 3.2, hpy - 7.1, hpx - 4.2, hpy - 2.4, 1.9, true);
-    drawSilverHairLock(g, hpx + 0.0, hpy - 7.3, hpx - 0.5, hpy - 2.1, 2.0, true);
-    drawSilverHairLock(g, hpx + 3.2, hpy - 7.1, hpx + 4.1, hpy - 2.5, 1.8, true);
-    drawSilverHairLock(g, hpx + 6.4, hpy - 6.5, hpx + 7.6, hpy - 1.8, 1.7, false);
+    drawSilverHairLock(g, hpx - 7.7, hpy - 7.7, hpx - 9.1, hpy - 2.1, 2.0, false);
+    drawSilverHairLock(g, hpx - 3.8, hpy - 8.4, hpx - 5.0, hpy - 2.8, 2.25, true);
+    drawSilverHairLock(g, hpx + 0.0, hpy - 8.6, hpx - 0.6, hpy - 2.5, 2.35, true);
+    drawSilverHairLock(g, hpx + 3.8, hpy - 8.4, hpx + 4.9, hpy - 2.9, 2.15, true);
+    drawSilverHairLock(g, hpx + 7.7, hpy - 7.7, hpx + 9.1, hpy - 2.1, 2.0, false);
 
     // Sharp, crisp eyes with brow shadow and bright white catchlights
-    const eyeY = hpy + 0.5;
-    const eyeH = surprised ? 4 : 3;
-    g.line(hpx - 6, eyeY - 2, hpx - 2, eyeY - 2, a.skinDark);
-    g.line(hpx + 2, eyeY - 2, hpx + 6, eyeY - 2, a.skinDark);
-    g.rect(hpx - 6, eyeY - 1, 4, eyeH, a.eyeWhite);
-    g.rect(hpx - 4, eyeY - 1, 2, eyeH, a.eyeDark);
-    g.set(hpx - 4, eyeY - 1, a.eyeWhite);
-    g.rect(hpx + 2, eyeY - 1, 4, eyeH, a.eyeWhite);
-    g.rect(hpx + 2, eyeY - 1, 2, eyeH, a.eyeDark);
-    g.set(hpx + 3, eyeY - 1, a.eyeWhite);
+    const eyeY = hpy + 0.6;
+    const eyeH = surprised ? 4.5 : 3.5;
+    g.line(hpx - 7.2, eyeY - 2.3, hpx - 2.4, eyeY - 2.3, a.skinDark);
+    g.line(hpx + 2.4, eyeY - 2.3, hpx + 7.2, eyeY - 2.3, a.skinDark);
+    g.rect(hpx - 7.2, eyeY - 1.2, 4.6, eyeH, a.eyeWhite);
+    g.rect(hpx - 4.8, eyeY - 1.2, 2.4, eyeH, a.eyeDark);
+    g.set(hpx - 4.8, eyeY - 1.2, a.eyeWhite);
+    g.rect(hpx + 2.6, eyeY - 1.2, 4.6, eyeH, a.eyeWhite);
+    g.rect(hpx + 2.6, eyeY - 1.2, 2.4, eyeH, a.eyeDark);
+    g.set(hpx + 3.8, eyeY - 1.2, a.eyeWhite);
 
     // Tapered crimson red lower-face mask (V-shaped jaw instead of wide round chin)
-    g.taperedJaw(hpx, hpy + 2.8, 7.6, 3.4, 5.4, a.redDeep);
-    g.taperedJaw(hpx, hpy + 2.8, 7.1, 3.0, 4.9, a.redDark);
-    g.taperedJaw(hpx, hpy + 2.8, 6.2, 2.5, 3.7, a.redMid);
-    g.taperedJaw(hpx, hpy + 3.1, 4.8, 1.8, 2.3, a.redLit);
-    g.line(hpx - 7, hpy + 2.8, hpx, hpy + 3.4, a.redBright);
-    g.line(hpx, hpy + 3.4, hpx + 7, hpy + 2.8, a.redBright);
-    g.line(hpx - 5, hpy + 2.8, hpx + 5, hpy + 2.8, a.redHi);
+    g.taperedJaw(hpx, hpy + 3.3, 9.1, 4.0, 6.2, a.redDeep);
+    g.taperedJaw(hpx, hpy + 3.3, 8.5, 3.6, 5.7, a.redDark);
+    g.taperedJaw(hpx, hpy + 3.3, 7.4, 3.0, 4.3, a.redMid);
+    g.taperedJaw(hpx, hpy + 3.6, 5.7, 2.1, 2.7, a.redLit);
+    g.line(hpx - 8.4, hpy + 3.3, hpx, hpy + 4.0, a.redBright);
+    g.line(hpx, hpy + 4.0, hpx + 8.4, hpy + 3.3, a.redBright);
+    g.line(hpx - 6.0, hpy + 3.3, hpx + 6.0, hpy + 3.3, a.redHi);
   } else if (base === 'SE') {
-    g.squircle(hpx - 1.2 * fSign, hpy - 2.6, 11.2, 8.6, a.navyDark, 2.8);
-    g.squircle(hpx - 0.9 * fSign, hpy - 3.2, 10.4, 7.8, a.navyBase, 2.8);
-    g.squircle(hpx - 1.8 * fSign, hpy - 7.5, 7.5, 4.0, a.navyLit, 2.6);
-    g.squircle(hpx - 4.2 * fSign, hpy - 11.0, 4.5, 2.0, a.navyHi, 2.6);
-    fg.ellipse(hx - 3.4 * fSign, hy - 3.4 + hTilt, 1.5, 0.8, a.navyBase);
-    fg.set(hx - 4.5 * fSign, hy - 3.2 + hTilt, a.navyLit);
+    g.squircle(hpx - 1.4 * fSign, hpy - 3.0, 13.4, 10.2, a.navyDark, 2.8);
+    g.squircle(hpx - 1.1 * fSign, hpy - 3.7, 12.4, 9.3, a.navyBase, 2.8);
+    g.squircle(hpx - 2.1 * fSign, hpy - 8.8, 8.9, 4.8, a.navyLit, 2.6);
+    g.squircle(hpx - 5.0 * fSign, hpy - 13.0, 5.4, 2.4, a.navyHi, 2.6);
+    fg.ellipse(hx - 4.0 * fSign, hy - 4.0 + hTilt, 1.8, 0.95, a.navyBase);
+    fg.set(hx - 5.3 * fSign, hy - 3.8 + hTilt, a.navyLit);
 
-    const fCx = hpx + 2.8 * fSign;
-    g.squircle(fCx + 0.3 * fSign, hpy + 0.6, 7.8, 6.6, a.navyBase, 2.9);
-    g.taperedJaw(fCx + 0.5 * fSign, hpy - 3.2, 7.0, 3.6, 9.2, a.navyDark);
-    g.taperedJaw(fCx + 0.6 * fSign, hpy - 2.8, 6.5, 3.2, 8.6, a.skinLit);
-    g.rect(fCx - 5 * fSign, hpy - 2.8, 11 * fSign, 2, a.skinMid);
+    const fCx = hpx + 3.3 * fSign;
+    g.squircle(fCx + 0.4 * fSign, hpy + 0.7, 9.3, 7.8, a.navyBase, 2.9);
+    g.taperedJaw(fCx + 0.6 * fSign, hpy - 3.8, 8.4, 4.3, 10.9, a.navyDark);
+    g.taperedJaw(fCx + 0.7 * fSign, hpy - 3.3, 7.8, 3.8, 10.2, a.skinLit);
+    g.rect(fCx - 6.0 * fSign, hpy - 3.3, 13.2 * fSign, 2.4, a.skinMid);
 
-    drawSilverHairLock(g, fCx - 4.0 * fSign, hpy - 6.5, fCx - 5.4 * fSign, hpy - 1.8, 1.5, false);
-    drawSilverHairLock(g, fCx - 0.7 * fSign, hpy - 7.0, fCx - 1.2 * fSign, hpy - 2.2, 1.8, true);
-    drawSilverHairLock(g, fCx + 2.4 * fSign, hpy - 6.8, fCx + 3.4 * fSign, hpy - 2.0, 1.7, true);
-    drawSilverHairLock(g, fCx + 5.0 * fSign, hpy - 5.9, fCx + 6.2 * fSign, hpy - 1.8, 1.4, true);
+    drawSilverHairLock(g, fCx - 4.8 * fSign, hpy - 7.7, fCx - 6.4 * fSign, hpy - 2.1, 1.8, false);
+    drawSilverHairLock(g, fCx - 0.8 * fSign, hpy - 8.3, fCx - 1.4 * fSign, hpy - 2.6, 2.15, true);
+    drawSilverHairLock(g, fCx + 2.9 * fSign, hpy - 8.1, fCx + 4.0 * fSign, hpy - 2.4, 2.0, true);
+    drawSilverHairLock(g, fCx + 6.0 * fSign, hpy - 7.0, fCx + 7.4 * fSign, hpy - 2.1, 1.7, true);
 
-    const eyeY = hpy + 0.5;
-    const eyeH = surprised ? 4 : 3;
-    const nearEyeX = fCx + 2.4 * fSign;
-    const farEyeX = fCx - 3.1 * fSign;
-    g.line(nearEyeX - 1.4, eyeY - 2, nearEyeX + 1.4, eyeY - 2, a.skinDark);
-    g.line(farEyeX - 1.4, eyeY - 2, farEyeX + 1.4, eyeY - 2, a.skinDark);
-    g.rect(nearEyeX - 1.4, eyeY - 1, 2.8, eyeH, a.eyeWhite);
-    g.rect(nearEyeX - (flipLookX ? 1.4 : -0.4), eyeY - 1, 1.8, eyeH, a.eyeDark);
-    g.set(nearEyeX - (flipLookX ? 0.9 : -0.4), eyeY - 1, a.eyeWhite);
-    g.rect(farEyeX - 1.4, eyeY - 1, 2.8, eyeH, a.eyeWhite);
-    g.rect(farEyeX - (flipLookX ? 1.4 : -0.4), eyeY - 1, 1.8, eyeH, a.eyeDark);
-    g.set(farEyeX - (flipLookX ? 0.9 : -0.4), eyeY - 1, a.eyeWhite);
+    const eyeY = hpy + 0.6;
+    const eyeH = surprised ? 4.5 : 3.5;
+    const nearEyeX = fCx + 2.9 * fSign;
+    const farEyeX = fCx - 3.7 * fSign;
+    g.line(nearEyeX - 1.7, eyeY - 2.3, nearEyeX + 1.7, eyeY - 2.3, a.skinDark);
+    g.line(farEyeX - 1.7, eyeY - 2.3, farEyeX + 1.7, eyeY - 2.3, a.skinDark);
+    g.rect(nearEyeX - 1.7, eyeY - 1.2, 3.4, eyeH, a.eyeWhite);
+    g.rect(nearEyeX - (flipLookX ? 1.7 : -0.4), eyeY - 1.2, 2.1, eyeH, a.eyeDark);
+    g.set(nearEyeX - (flipLookX ? 1.0 : -0.5), eyeY - 1.2, a.eyeWhite);
+    g.rect(farEyeX - 1.7, eyeY - 1.2, 3.4, eyeH, a.eyeWhite);
+    g.rect(farEyeX - (flipLookX ? 1.7 : -0.4), eyeY - 1.2, 2.1, eyeH, a.eyeDark);
+    g.set(farEyeX - (flipLookX ? 1.0 : -0.5), eyeY - 1.2, a.eyeWhite);
 
-    g.taperedJaw(fCx + 0.7 * fSign, hpy + 2.8, 6.4, 2.8, 5.2, a.redDeep);
-    g.taperedJaw(fCx + 0.8 * fSign, hpy + 2.8, 6.0, 2.4, 4.7, a.redDark);
-    g.taperedJaw(fCx + 1.0 * fSign, hpy + 2.8, 5.1, 2.0, 3.5, a.redMid);
-    g.taperedJaw(fCx + 1.1 * fSign, hpy + 3.0, 3.8, 1.4, 2.1, a.redLit);
-    g.line(fCx - 4.6 * fSign, hpy + 2.8, fCx + 6.0 * fSign, hpy + 3.3, a.redBright);
-    g.line(fCx - 2.8 * fSign, hpy + 2.6, fCx + 5.1 * fSign, hpy + 3.0, a.redHi);
+    g.taperedJaw(fCx + 0.8 * fSign, hpy + 3.3, 7.6, 3.3, 6.0, a.redDeep);
+    g.taperedJaw(fCx + 1.0 * fSign, hpy + 3.3, 7.1, 2.9, 5.4, a.redDark);
+    g.taperedJaw(fCx + 1.2 * fSign, hpy + 3.3, 6.1, 2.4, 4.1, a.redMid);
+    g.taperedJaw(fCx + 1.3 * fSign, hpy + 3.6, 4.5, 1.7, 2.5, a.redLit);
+    g.line(fCx - 5.5 * fSign, hpy + 3.3, fCx + 7.1 * fSign, hpy + 3.9, a.redBright);
+    g.line(fCx - 3.3 * fSign, hpy + 3.1, fCx + 6.1 * fSign, hpy + 3.5, a.redHi);
   } else if (base === 'E' || base === 'W') {
     const pDir = base === 'E' ? 1 : -1;
-    g.squircle(hpx - 1.5 * pDir, hpy - 2.6, 10.8, 8.4, a.navyDark, 2.8);
-    g.squircle(hpx - 0.9 * pDir, hpy - 3.2, 10.0, 7.6, a.navyBase, 2.8);
-    g.squircle(hpx - 1.9 * pDir, hpy - 7.5, 7.2, 3.8, a.navyLit, 2.6);
-    g.squircle(hpx - 4.2 * pDir, hpy - 10.8, 4.2, 1.9, a.navyHi, 2.6);
-    fg.ellipse(hx - 4.0 * pDir, hy - 2.8 + hTilt, 1.5, 0.9, a.navyBase);
-    fg.set(hx - 5.1 * pDir, hy - 2.6 + hTilt, a.navyLit);
+    g.squircle(hpx - 1.8 * pDir, hpy - 3.0, 12.8, 10.0, a.navyDark, 2.8);
+    g.squircle(hpx - 1.1 * pDir, hpy - 3.7, 11.9, 9.0, a.navyBase, 2.8);
+    g.squircle(hpx - 2.3 * pDir, hpy - 8.8, 8.6, 4.5, a.navyLit, 2.6);
+    g.squircle(hpx - 5.0 * pDir, hpy - 12.8, 5.0, 2.3, a.navyHi, 2.6);
+    fg.ellipse(hx - 4.7 * pDir, hy - 3.3 + hTilt, 1.8, 1.05, a.navyBase);
+    fg.set(hx - 6.0 * pDir, hy - 3.1 + hTilt, a.navyLit);
 
-    const fCx = hpx + 5.1 * pDir;
-    g.squircle(fCx - 0.9 * pDir, hpy + 0.5, 5.8, 6.2, a.navyBase, 2.9);
-    g.taperedJaw(fCx - 0.9 * pDir, hpy - 3.1, 5.2, 2.7, 9.0, a.navyDark);
-    g.taperedJaw(fCx - 0.9 * pDir, hpy - 2.8, 4.9, 2.4, 8.5, a.skinLit);
+    const fCx = hpx + 6.0 * pDir;
+    g.squircle(fCx - 1.1 * pDir, hpy + 0.6, 6.9, 7.4, a.navyBase, 2.9);
+    g.taperedJaw(fCx - 1.1 * pDir, hpy - 3.7, 6.2, 3.2, 10.7, a.navyDark);
+    g.taperedJaw(fCx - 1.1 * pDir, hpy - 3.3, 5.8, 2.9, 10.1, a.skinLit);
 
-    drawSilverHairLock(g, fCx - 3.2 * pDir, hpy - 6.4, fCx - 3.7 * pDir, hpy - 1.7, 1.5, false);
-    drawSilverHairLock(g, fCx - 0.3 * pDir, hpy - 6.5, fCx + 1.0 * pDir, hpy - 2.0, 1.7, true);
-    drawSilverHairLock(g, fCx + 2.0 * pDir, hpy - 5.6, fCx + 3.8 * pDir, hpy - 1.8, 1.4, true);
+    drawSilverHairLock(g, fCx - 3.8 * pDir, hpy - 7.6, fCx - 4.4 * pDir, hpy - 2.0, 1.8, false);
+    drawSilverHairLock(g, fCx - 0.4 * pDir, hpy - 7.7, fCx + 1.2 * pDir, hpy - 2.4, 2.0, true);
+    drawSilverHairLock(g, fCx + 2.4 * pDir, hpy - 6.6, fCx + 4.5 * pDir, hpy - 2.1, 1.7, true);
 
-    const eyeY = hpy + 0.5;
-    const eyeX = fCx + 0.4 * pDir;
-    g.line(eyeX - 1.4, eyeY - 2, eyeX + 1.4, eyeY - 2, a.skinDark);
-    g.rect(eyeX - 1.4, eyeY - 1, 2.8, surprised ? 4 : 3, a.eyeWhite);
-    g.rect(eyeX + (pDir > 0 ? 0 : -1.4), eyeY - 1, 1.4, surprised ? 4 : 3, a.eyeDark);
-    g.set(eyeX + (pDir > 0 ? 0 : -1.0), eyeY - 1, a.eyeWhite);
+    const eyeY = hpy + 0.6;
+    const eyeX = fCx + 0.5 * pDir;
+    g.line(eyeX - 1.7, eyeY - 2.3, eyeX + 1.7, eyeY - 2.3, a.skinDark);
+    g.rect(eyeX - 1.7, eyeY - 1.2, 3.4, surprised ? 4.5 : 3.5, a.eyeWhite);
+    g.rect(eyeX + (pDir > 0 ? 0 : -1.7), eyeY - 1.2, 1.7, surprised ? 4.5 : 3.5, a.eyeDark);
+    g.set(eyeX + (pDir > 0 ? 0 : -1.1), eyeY - 1.2, a.eyeWhite);
 
-    g.taperedJaw(fCx - 0.2 * pDir, hpy + 2.8, 5.0, 2.2, 4.9, a.redDeep);
-    g.taperedJaw(fCx + 0.1 * pDir, hpy + 2.8, 4.6, 1.9, 4.4, a.redDark);
-    g.taperedJaw(fCx + 0.3 * pDir, hpy + 2.8, 3.8, 1.5, 3.2, a.redMid);
-    g.taperedJaw(fCx + 0.6 * pDir, hpy + 3.0, 2.8, 1.1, 2.0, a.redLit);
-    g.line(fCx - 3.6 * pDir, hpy + 2.8, fCx + 4.2 * pDir, hpy + 3.2, a.redBright);
-    g.line(fCx - 1.8 * pDir, hpy + 2.5, fCx + 3.2 * pDir, hpy + 2.9, a.redHi);
+    g.taperedJaw(fCx - 0.2 * pDir, hpy + 3.3, 6.0, 2.6, 5.7, a.redDeep);
+    g.taperedJaw(fCx + 0.1 * pDir, hpy + 3.3, 5.5, 2.3, 5.1, a.redDark);
+    g.taperedJaw(fCx + 0.4 * pDir, hpy + 3.3, 4.5, 1.8, 3.8, a.redMid);
+    g.taperedJaw(fCx + 0.7 * pDir, hpy + 3.5, 3.3, 1.3, 2.4, a.redLit);
+    g.line(fCx - 4.3 * pDir, hpy + 3.3, fCx + 5.0 * pDir, hpy + 3.8, a.redBright);
+    g.line(fCx - 2.1 * pDir, hpy + 3.0, fCx + 3.8 * pDir, hpy + 3.4, a.redHi);
   } else if (base === 'NE') {
-    // 3/4 rear angle: visible cheek/hair peek + structured charcoal-navy hood
-    fg.ellipse(hx + 2.8 * fSign, hy - 0.2 + hTilt, 1.4, 1.9, a.skinMid);
-    fg.set(hx + 3.3 * fSign, hy - 0.9 + hTilt, a.hairLit);
+    // 3/4 rear angle: continuous hood dome with prominent swept-back hood tail protrusion + tucked face peek
+    const domCx = hpx - 0.8 * fSign;
 
-    g.squircle(hpx - 1.2 * fSign, hpy - 2.6, 11.2, 8.8, a.navyDark, 2.8);
-    g.squircle(hpx - 1.2 * fSign, hpy - 3.4, 10.4, 8.0, a.navyBase, 2.8);
-    g.squircle(hpx - 2.2 * fSign, hpy - 7.8, 7.6, 4.2, a.navyLit, 2.6);
-    g.squircle(hpx - 3.8 * fSign, hpy - 11.2, 4.5, 2.0, a.navyHi, 2.6);
-    g.line(hpx + 8.0 * fSign, hpy - 5.5, hpx + 9.2 * fSign, hpy + 3.0, a.navyDark);
-    g.line(hpx + 4.2 * fSign, hpy - 9.5, hpx + 8.0 * fSign, hpy - 5.5, a.navyLit);
+    // 1. Main hood dome
+    g.squircle(domCx, hpy - 3.0, 12.6, 9.9, a.navyDark, 2.75);
+    g.squircle(domCx + 0.1 * fSign, hpy - 3.6, 11.7, 9.1, a.navyBase, 2.75);
+
+    // Smooth arched crown sweeping cleanly into the backward-pointing hood tail
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16; // 0 = upper dome crest, 1 = crisp pointed hood tail tip sticking out behind skull
+      const px = hpx + (-1.6 - 15.2 * t) * fSign;
+      const py = hpy - 12.2 + 2.0 * Math.pow(t, 1.2);
+      const rx = 6.4 * (1 - t) + 1.45 * t;
+      const ry = 4.3 * Math.pow(1 - t, 0.9) + 1.05 * t;
+      g.ellipse(px, py, rx, ry, a.navyDark);
+    }
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16;
+      const px = hpx + (-1.5 - 14.7 * t) * fSign;
+      const py = hpy - 12.5 + 2.0 * Math.pow(t, 1.2);
+      const rx = 5.9 * (1 - t) + 1.15 * t;
+      const ry = 3.9 * Math.pow(1 - t, 0.9) + 0.85 * t;
+      g.ellipse(px, py, rx, ry, a.navyBase);
+    }
+
+    // 2. Crisp 3-value ramp across dome, crown crest, and upper ridge of the back protrusion
+    g.squircle(hpx - 1.8 * fSign, hpy - 7.3, 8.6, 4.6, a.navyLit, 2.55);
+    for (let i = 0; i <= 14; i++) {
+      const t = i / 14;
+      const px = hpx + (-2.0 - 13.5 * t) * fSign;
+      const py = hpy - 12.9 + 2.2 * Math.pow(t, 1.2);
+      const rx = 4.8 * (1 - t) + 0.9 * t;
+      const ry = 2.9 * Math.pow(1 - t, 0.9) + 0.65 * t;
+      g.ellipse(px, py, rx, ry, a.navyLit);
+    }
+    g.squircle(hpx - 2.3 * fSign, hpy - 10.6, 4.8, 2.1, a.navyHi, 2.55);
+    g.ellipse(hpx - 6.8 * fSign, hpy - 12.6, 3.4, 1.4, a.navyHi);
+    g.ellipse(hpx - 12.6 * fSign, hpy - 11.8, 1.8, 0.8, a.navyHi);
+
+    // Underside fold shadow clearly carving out the protruding hood tail from the back of the skull
+    g.line(hpx - 14.2 * fSign, hpy - 9.0, hpx - 7.8 * fSign, hpy - 6.9, a.navyDark);
+    g.line(hpx - 13.0 * fSign, hpy - 8.4, hpx - 7.0 * fSign, hpy - 6.3, a.navyDark);
+
+    // Subtle hood brow curve flush over the temple
+    g.ellipse(hpx + 7.5 * fSign, hpy - 6.8, 2.3, 1.9, a.navyBase);
+    g.ellipse(hpx + 7.0 * fSign, hpy - 7.2, 1.8, 1.4, a.navyLit);
+
+    // 3. Hood rim shadow cleanly framing the hood opening behind hair/cheek/mask
+    g.line(hpx + 7.2 * fSign, hpy - 6.8, hpx + 8.6 * fSign, hpy - 1.8, a.navyDark);
+    g.line(hpx + 8.6 * fSign, hpy - 1.8, hpx + 7.6 * fSign, hpy + 5.8, a.navyDark);
+
+    // 4. Sculpted 3/4-rear cheek & tapered crimson mask sliver (tucked neatly along hood opening)
+    for (let yOff = -5; yOff <= 6; yOff++) {
+      const t = (yOff + 5) / 11; // 0 at temple, 1 at jaw/collar
+      const outerX =
+        yOff <= 0
+          ? 10.7 + Math.sin(((yOff + 5) / 5) * Math.PI * 0.65) * 1.1
+          : 11.8 - Math.pow(yOff / 6, 1.35) * 3.4;
+      const innerX = yOff >= 5 ? 6.6 : 8.5 - t * 0.4;
+      const xStart = Math.round(hpx + innerX * fSign);
+      const xEnd = Math.round(hpx + outerX * fSign);
+      const loX = Math.min(xStart, xEnd);
+      const hiX = Math.max(xStart, xEnd);
+      for (let px = loX; px <= hiX; px++) {
+        const isEdge = (fSign > 0 && px >= hiX - 1) || (fSign < 0 && px <= loX + 1);
+        if (yOff <= 2) {
+          const col = yOff <= -3 ? a.skinDark : isEdge ? a.skinLit : a.skinMid;
+          g.set(px, hpy + yOff, col);
+        } else if (yOff === 3) {
+          g.set(px, hpy + yOff, isEdge ? a.redBright : a.redMid);
+        } else {
+          const col = yOff >= 6 ? a.redDeep : isEdge ? a.redMid : a.redDark;
+          g.set(px, hpy + yOff, col);
+        }
+      }
+    }
+
+    // 5. Crisp silver-white temple hair lock peeking cleanly under the hood brow
+    drawSilverHairLock(
+      g,
+      hpx + 8.0 * fSign,
+      hpy - 6.5,
+      hpx + 11.2 * fSign,
+      hpy - 1.9,
+      1.35,
+      true
+    );
   } else {
-    // N: back of structured charcoal-navy hood with sculpted crown folds
-    g.squircle(hpx, hpy - 2.6, 11.4, 8.8, a.navyDark, 2.8);
-    g.squircle(hpx, hpy - 3.4, 10.6, 8.0, a.navyBase, 2.8);
-    g.squircle(hpx, hpy - 7.8, 7.8, 4.2, a.navyLit, 2.6);
-    g.squircle(hpx, hpy - 11.2, 4.6, 2.0, a.navyHi, 2.6);
-    g.taperedJaw(hpx, hpy - 15.0, 2.0, 3.6, 3.2, a.navyBase);
-    fg.line(hx - 3.4, hy + 2.2 + hTilt, hx + 3.4, hy + 2.2 + hTilt, a.navyDark);
-    fg.line(hx - 2.4, hy + 1.9 + hTilt, hx + 2.4, hy + 1.9 + hTilt, a.navyLit);
+    // N: back of structured charcoal-navy hood with prominent protruding hood point & draped fold
+    g.squircle(hpx, hpy - 3.0, 13.6, 10.4, a.navyDark, 2.8);
+    g.squircle(hpx, hpy - 4.0, 12.6, 9.5, a.navyBase, 2.8);
+    g.squircle(hpx, hpy - 9.2, 9.3, 5.0, a.navyLit, 2.6);
+    g.squircle(hpx, hpy - 13.2, 5.5, 2.4, a.navyHi, 2.6);
+
+    // Prominent raised hood point rising cleanly above crown & flaring into skull
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10;
+      const py = hpy - 18.6 + 5.8 * t;
+      const hw = 1.4 + 4.8 * Math.pow(t, 1.25);
+      g.ellipse(hpx, py, hw, 0.9, a.navyDark);
+    }
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10;
+      const py = hpy - 18.2 + 5.6 * t;
+      const hw = 1.0 + 4.6 * Math.pow(t, 1.25);
+      g.ellipse(hpx, py, hw, 0.85, a.navyBase);
+    }
+    for (let i = 1; i <= 10; i++) {
+      const t = i / 10;
+      const py = hpy - 17.8 + 5.2 * t;
+      const hw = 0.8 + 3.4 * Math.pow(t, 1.2);
+      g.ellipse(hpx, py, hw, 0.8, a.navyLit);
+    }
+    g.ellipse(hpx, hpy - 14.0, 2.6, 1.8, a.navyHi);
+
+    // 3D draped hood tail fold down center-back of skull with crisp dark crease shadows
+    g.taperedJaw(hpx, hpy - 12.0, 5.4, 1.2, 10.2, a.navyDark);
+    g.taperedJaw(hpx, hpy - 12.0, 4.2, 0.9, 9.4, a.navyBase);
+    g.taperedJaw(hpx, hpy - 12.0, 2.9, 0.7, 8.0, a.navyLit);
+    g.taperedJaw(hpx, hpy - 12.0, 1.7, 0.5, 4.6, a.navyHi);
+
+    fg.line(hx - 4.0, hy + 2.6 + hTilt, hx + 4.0, hy + 2.6 + hTilt, a.navyDark);
+    fg.line(hx - 2.8, hy + 2.2 + hTilt, hx + 2.8, hy + 2.2 + hTilt, a.navyLit);
   }
 }
 
@@ -1234,7 +1338,7 @@ function drawStandingAssassin(
   }
 
   // 5. COMPACT KNIGHT-PROPORTIONED HEAD + SILVER HAIR + RED MASK + CHARCOAL-NAVY HOOD
-  const headY = torsoY - 5.1 + stretchOffset + headDrop;
+  const headY = torsoY - 5.7 + stretchOffset + headDrop;
   const hTilt = opts.faceMood === 'surprised' || opts.faceMood === 'scared' ? -1 : drooping || opts.divePose ? 1 : 0;
   drawAssassinHead(fg, base, bx + slouchLeanX, headY, hTilt, opts, flipLookX);
 
@@ -1770,17 +1874,17 @@ export function drawAssassinDirectional(
       drawStandingAssassin(fg, base, staggerBack(2.0), BASE_CY + 4.0, { legL: 1, legR: -1, squash: true }, flipLookX);
     } else if (frame === 3) {
       fg.ellipse(15, 25, 5.4, 2.7, a.navyBase);
-      fg.ellipse(11.4, 24.4, 2.8, 2.2, a.navyLit);
-      fg.line(9.5, 23.2, 13.0, 23.2, a.navyHi);
-      fg.set(12.2, 24.4, a.hairLit);
+      fg.ellipse(11.1, 24.1, 3.3, 2.6, a.navyLit);
+      fg.line(9.0, 22.8, 13.0, 22.8, a.navyHi);
+      fg.set(12.2, 24.2, a.hairLit);
       fg.ellipse(15.0, 25.2, 3.8, 1.5, a.redMid);
       fg.ellipse(14.5, 24.9, 2.8, 1.0, a.redLit);
       drawAssassinDagger(fg, 20, 26.6, 0.9, 0.25, 4.8, false);
       drawAssassinDagger(fg, 8.5, 26.8, -0.8, 0.3, 4.4, false);
     } else if (frame === 4) {
       fg.ellipse(15.5, 26.1, 6.0, 2.2, a.navyBase);
-      fg.ellipse(12.0, 25.4, 2.7, 1.9, a.navyLit);
-      fg.line(10.5, 24.4, 13.0, 24.4, a.navyHi);
+      fg.ellipse(11.8, 25.2, 3.2, 2.3, a.navyLit);
+      fg.line(10.0, 24.0, 13.0, 24.0, a.navyHi);
       fg.ellipse(15.2, 25.8, 3.4, 1.2, a.redMid);
       drawAssassinDagger(fg, 19.5, 27.0, 1, 0, 4.2, false);
     } else if (frame === 5) {
@@ -1966,7 +2070,7 @@ export function drawAssassinDirectional(
   // LIFT surprise glint on Frame 2 (0-indexed 1) matching Knight
   if (state === 'lift' && frame === 1) {
     const gx = 16 + dx;
-    const gy = Math.max(1, BASE_CY + dy - 14.5);
+    const gy = Math.max(1, BASE_CY + dy - 15.5);
     fx.line(gx, gy, gx, gy + 2, a.surpriseGold);
     fx.set(gx, gy + 3, a.surpriseGold);
   }

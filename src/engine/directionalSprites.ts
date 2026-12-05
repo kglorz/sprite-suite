@@ -2090,7 +2090,7 @@ export const BATTLER_UNITS: UnitDef[] = [
     ],
     designSpecs: [
       '100×100 big purple witch hat with cream brim edge, orange-brown band & square gold buckle',
-      'Long wavy red hair cascading over a purple collar & cream-trimmed purple cape',
+      'Long wavy red hair cascading over a purple collar & shoulders',
       'Flowing purple robe with cream trim, brown waist belt & slim cuffed brown boots',
       'Twisted wooden staff crowned with a glowing lavender orb (turns frost blue in Glacial Nova)',
       'Grounded default stance & movement; levitates mid-air during Glacial Nova until landing',

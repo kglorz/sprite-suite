@@ -576,269 +576,269 @@ function drawRefinedBarbarianFace(
 
   if (base === 'S') {
     // Shaggy curved wolf-fur locks framing the sides of the jaw & neck
-    g.ellipse(hpx - 9.8, hpy + 0.5, 3.8, 5.2, b.wolfDark);
-    g.ellipse(hpx + 9.8, hpy + 0.5, 3.8, 5.2, b.wolfDark);
-    g.ellipse(hpx - 9.4, hpy - 1.5, 3.2, 4.0, b.wolfMid);
-    g.ellipse(hpx + 9.4, hpy - 1.5, 3.2, 4.0, b.wolfMid);
-    drawWolfFurSpike(g, hpx - 10, hpy - 6, hpx - 13.5, hpy - 3, 2.4, b.wolfMid, b.wolfLit, 1.5);
-    drawWolfFurSpike(g, hpx + 10, hpy - 6, hpx + 13.5, hpy - 3, 2.4, b.wolfMid, b.wolfLit, 1.5);
-    drawWolfFurSpike(g, hpx - 10, hpy - 1, hpx - 13, hpy + 3, 2.5, b.wolfMid, b.wolfHi, 1.5);
-    drawWolfFurSpike(g, hpx + 10, hpy - 1, hpx + 13, hpy + 3, 2.5, b.wolfMid, b.wolfHi, 1.5);
-    drawWolfFurSpike(g, hpx - 8.5, hpy + 3, hpx - 10, hpy + 7.5, 2.3, b.wolfDark, b.wolfMid, 1.0);
-    drawWolfFurSpike(g, hpx + 8.5, hpy + 3, hpx + 10, hpy + 7.5, 2.3, b.wolfDark, b.wolfMid, 1.0);
+    g.ellipse(hpx - 11.6, hpy + 0.6, 4.5, 6.2, b.wolfDark);
+    g.ellipse(hpx + 11.6, hpy + 0.6, 4.5, 6.2, b.wolfDark);
+    g.ellipse(hpx - 11.2, hpy - 1.8, 3.8, 4.7, b.wolfMid);
+    g.ellipse(hpx + 11.2, hpy - 1.8, 3.8, 4.7, b.wolfMid);
+    drawWolfFurSpike(g, hpx - 11.8, hpy - 7.0, hpx - 16.0, hpy - 3.5, 2.8, b.wolfMid, b.wolfLit, 1.8);
+    drawWolfFurSpike(g, hpx + 11.8, hpy - 7.0, hpx + 16.0, hpy - 3.5, 2.8, b.wolfMid, b.wolfLit, 1.8);
+    drawWolfFurSpike(g, hpx - 11.8, hpy - 1.2, hpx - 15.4, hpy + 3.5, 2.9, b.wolfMid, b.wolfHi, 1.8);
+    drawWolfFurSpike(g, hpx + 11.8, hpy - 1.2, hpx + 15.4, hpy + 3.5, 2.9, b.wolfMid, b.wolfHi, 1.8);
+    drawWolfFurSpike(g, hpx - 10.0, hpy + 3.5, hpx - 11.8, hpy + 8.6, 2.7, b.wolfDark, b.wolfMid, 1.2);
+    drawWolfFurSpike(g, hpx + 10.0, hpy + 3.5, hpx + 11.8, hpy + 8.6, 2.7, b.wolfDark, b.wolfMid, 1.2);
 
     // Sculpted face with deep wolf-visor shadow cast across where the eyes would be
-    g.taperedJaw(hpx, hpy - 3.8, 6.8, 5.2, 6.2, b.skinLit);
-    g.taperedJaw(hpx, hpy + 0.4, 4.8, 3.2, 2.8, b.skinSoft);
-    g.ellipse(hpx, hpy - 2.0, 6.8, 2.8, b.skinShadow);
-    g.ellipse(hpx - 3.2, hpy - 1.0, 2.4, 1.6, b.skinShadow);
-    g.ellipse(hpx + 3.2, hpy - 1.0, 2.4, 1.6, b.skinShadow);
-    g.ellipse(hpx, hpy - 3.1, 6.7, 2.3, b.skinMid);
-    g.ellipse(hpx, hpy - 3.8, 6.6, 2.0, b.skinDark);
-    g.ellipse(hpx - 3.4, hpy - 2.1, 2.3, 1.5, b.skinDark);
-    g.ellipse(hpx + 3.4, hpy - 2.1, 2.3, 1.5, b.skinDark);
-    g.ellipse(hpx, hpy - 2.6, 2.2, 1.7, b.skinDark);
-    g.ellipse(hpx, hpy + 1.1, 1.4, 1.1, b.skinHi);
-    g.set(hpx, hpy + 2.1, b.skinShadow);
+    g.taperedJaw(hpx, hpy - 4.4, 8.1, 6.2, 7.2, b.skinLit);
+    g.taperedJaw(hpx, hpy + 0.5, 5.7, 3.8, 3.3, b.skinSoft);
+    g.ellipse(hpx, hpy - 2.3, 8.1, 3.3, b.skinShadow);
+    g.ellipse(hpx - 3.8, hpy - 1.1, 2.9, 1.9, b.skinShadow);
+    g.ellipse(hpx + 3.8, hpy - 1.1, 2.9, 1.9, b.skinShadow);
+    g.ellipse(hpx, hpy - 3.6, 8.0, 2.7, b.skinMid);
+    g.ellipse(hpx, hpy - 4.4, 7.8, 2.4, b.skinDark);
+    g.ellipse(hpx - 4.0, hpy - 2.4, 2.7, 1.8, b.skinDark);
+    g.ellipse(hpx + 4.0, hpy - 2.4, 2.7, 1.8, b.skinDark);
+    g.ellipse(hpx, hpy - 3.0, 2.6, 2.0, b.skinDark);
+    g.ellipse(hpx, hpy + 1.3, 1.7, 1.3, b.skinHi);
+    g.set(hpx, hpy + 2.5, b.skinShadow);
 
     // Cheek scar beneath fangs
-    g.line(hpx - 5, hpy + 1, hpx - 3, hpy + 3, b.scarRed);
-    g.set(hpx - 4, hpy + 2, angry ? b.scarHi : b.scarRed);
+    g.line(hpx - 6, hpy + 1.2, hpx - 3.6, hpy + 3.5, b.scarRed);
+    g.set(hpx - 4.8, hpy + 2.4, angry ? b.scarHi : b.scarRed);
 
     // Reference-style wolf muzzle: wide upper snout bridge at brow level + curved jaw arch + black nose
-    g.squircle(hpx, hpy - 8.4, 5.2, 3.4, b.wolfLit, 2.7);
-    g.squircle(hpx, hpy - 9.4, 4.0, 2.2, b.wolfHi, 2.7);
-    g.ellipse(hpx, hpy - 6.0, 4.2, 2.0, b.wolfMid);
-    g.line(hpx - 9, hpy - 5.2, hpx - 3, hpy - 4.6, b.wolfDark);
-    g.line(hpx + 3, hpy - 4.6, hpx + 9, hpy - 5.2, b.wolfDark);
-    g.ellipse(hpx, hpy - 5.6, 2.1, 1.4, b.wolfNose);
-    g.set(hpx - 1, hpy - 6.4, b.wolfNoseHi);
-    drawWolfPeltXMark(g, hpx - 8.5, hpy - 7.5, Boolean(angry));
+    g.squircle(hpx, hpy - 9.8, 6.2, 4.0, b.wolfLit, 2.7);
+    g.squircle(hpx, hpy - 11.0, 4.8, 2.6, b.wolfHi, 2.7);
+    g.ellipse(hpx, hpy - 7.0, 5.0, 2.4, b.wolfMid);
+    g.line(hpx - 10.6, hpy - 6.0, hpx - 3.5, hpy - 5.3, b.wolfDark);
+    g.line(hpx + 3.5, hpy - 5.3, hpx + 10.6, hpy - 6.0, b.wolfDark);
+    g.ellipse(hpx, hpy - 6.6, 2.5, 1.65, b.wolfNose);
+    g.set(hpx - 1.1, hpy - 7.5, b.wolfNoseHi);
+    drawWolfPeltXMark(g, hpx - 10.0, hpy - 8.8, Boolean(angry));
 
     // Strictly TWO wolf helmet fangs hanging from the upper jaw
-    drawWolfFang(g, hpx - 6.4, hpy - 5.2, 7.6, 1.65, -1, 0.7);
-    drawWolfFang(g, hpx + 6.4, hpy - 5.2, 7.6, 1.65, 1, -0.7);
+    drawWolfFang(g, hpx - 7.6, hpy - 6.0, 8.8, 1.95, -1, 0.8);
+    drawWolfFang(g, hpx + 7.6, hpy - 6.0, 8.8, 1.95, 1, -0.8);
 
     // Chiseled tapered warrior grey beard
-    g.taperedJaw(hpx, hpy + 2.6, 7.4, 3.2, 8.8, b.beardDark);
-    g.taperedJaw(hpx, hpy + 2.6, 6.8, 2.7, 7.8, b.beardMid);
-    g.taperedJaw(hpx, hpy + 2.8, 5.6, 2.1, 6.4, b.beardLit);
-    g.ellipse(hpx - 2.6, hpy + 3.6, 2.4, 1.3, b.beardHi);
-    g.ellipse(hpx + 2.6, hpy + 3.6, 2.4, 1.3, b.beardHi);
-    g.taperedJaw(hpx, hpy + 5.2, 2.2, 1.0, 4.2, b.beardHi);
+    g.taperedJaw(hpx, hpy + 3.0, 8.8, 3.8, 9.6, b.beardDark);
+    g.taperedJaw(hpx, hpy + 3.0, 8.1, 3.2, 8.6, b.beardMid);
+    g.taperedJaw(hpx, hpy + 3.2, 6.6, 2.5, 7.2, b.beardLit);
+    g.ellipse(hpx - 3.1, hpy + 4.2, 2.8, 1.5, b.beardHi);
+    g.ellipse(hpx + 3.1, hpy + 4.2, 2.8, 1.5, b.beardHi);
+    g.taperedJaw(hpx, hpy + 6.0, 2.6, 1.2, 4.7, b.beardHi);
 
     if (opts.roarPose) {
-      g.ellipse(hpx, hpy + 4.4, 3.6, 2.6, b.mouthDark);
-      g.ellipse(hpx, hpy + 5.4, 2.0, 1.2, b.tongueRed);
-      g.set(hpx - 2, hpy + 3, b.snarlWhite);
-      g.set(hpx + 2, hpy + 3, b.snarlWhite);
-      g.set(hpx - 2, hpy + 6, b.snarlWhite);
-      g.set(hpx + 2, hpy + 6, b.snarlWhite);
+      g.ellipse(hpx, hpy + 5.1, 4.2, 3.0, b.mouthDark);
+      g.ellipse(hpx, hpy + 6.2, 2.3, 1.4, b.tongueRed);
+      g.set(hpx - 2.4, hpy + 3.5, b.snarlWhite);
+      g.set(hpx + 2.4, hpy + 3.5, b.snarlWhite);
+      g.set(hpx - 2.4, hpy + 6.9, b.snarlWhite);
+      g.set(hpx + 2.4, hpy + 6.9, b.snarlWhite);
     } else if (opts.rageFace) {
-      g.ellipse(hpx, hpy + 3.8, 3.2, 1.3, b.mouthDark);
-      g.line(hpx - 2, hpy + 4, hpx + 2, hpy + 4, b.snarlWhite);
+      g.ellipse(hpx, hpy + 4.4, 3.8, 1.5, b.mouthDark);
+      g.line(hpx - 2.4, hpy + 4.6, hpx + 2.4, hpy + 4.6, b.snarlWhite);
     } else if (scared) {
-      g.ellipse(hpx, hpy + 4.2, 1.8, 2.0, b.mouthDark);
+      g.ellipse(hpx, hpy + 4.9, 2.1, 2.3, b.mouthDark);
     } else {
-      g.line(hpx - 2, hpy + 3.6, hpx + 2, hpy + 3.6, b.skinDark);
+      g.line(hpx - 2.4, hpy + 4.2, hpx + 2.4, hpy + 4.2, b.skinDark);
     }
   } else if (base === 'SE') {
-    const fCenter = hpx + 2 * fSign;
+    const fCenter = hpx + 2.4 * fSign;
 
     // Swept-back shaggy wolf mane covering the back & side of the neck (matches reference outline)
-    g.ellipse(hpx - 7.4 * fSign, hpy + 2.6 + napeDrop * 0.4, 5.4, 6.8 + napeDrop * 0.4, b.wolfDark);
-    g.ellipse(hpx - 7.4 * fSign, hpy - 0.2 + napeDrop * 0.3, 4.8, 5.6, b.wolfMid);
-    g.ellipse(hpx - 6.8 * fSign, hpy - 2.6, 3.6, 4.0, b.wolfLit);
-    drawWolfFurSpike(g, hpx - 9.5 * fSign, hpy - 5.5, hpx - 14.5 * fSign, hpy - 2.5, 2.4, b.wolfMid, b.wolfLit, 1.8);
-    drawWolfFurSpike(g, hpx - 9.5 * fSign, hpy + 0.2, hpx - 14.2 * fSign, hpy + 4.0, 2.6, b.wolfMid, b.wolfHi, 1.8);
-    drawWolfFurSpike(g, hpx - 7.2 * fSign, hpy + 6.0 + napeDrop * 0.5, hpx - 10.2 * fSign, hpy + 10.5 + napeDrop * 0.5, 2.4, b.wolfDark, b.wolfMid, 1.2);
-    drawWolfPeltXMark(g, hpx - 6.5 * fSign, hpy - 6.8, Boolean(angry));
+    g.ellipse(hpx - 8.8 * fSign, hpy + 3.0 + napeDrop * 0.4, 6.4, 7.8 + napeDrop * 0.4, b.wolfDark);
+    g.ellipse(hpx - 8.8 * fSign, hpy - 0.2 + napeDrop * 0.3, 5.7, 6.6, b.wolfMid);
+    g.ellipse(hpx - 8.1 * fSign, hpy - 3.0, 4.3, 4.7, b.wolfLit);
+    drawWolfFurSpike(g, hpx - 11.3 * fSign, hpy - 6.4, hpx - 17.2 * fSign, hpy - 2.9, 2.8, b.wolfMid, b.wolfLit, 2.1);
+    drawWolfFurSpike(g, hpx - 11.3 * fSign, hpy + 0.2, hpx - 16.8 * fSign, hpy + 4.6, 3.0, b.wolfMid, b.wolfHi, 2.1);
+    drawWolfFurSpike(g, hpx - 8.5 * fSign, hpy + 6.8 + napeDrop * 0.5, hpx - 12.0 * fSign, hpy + 11.8 + napeDrop * 0.5, 2.8, b.wolfDark, b.wolfMid, 1.4);
+    drawWolfPeltXMark(g, hpx - 7.7 * fSign, hpy - 8.0, Boolean(angry));
 
     // Smooth 3/4 face with deep wolf-visor shadow cast across where the eyes would be
-    g.ellipse(fCenter, hpy + 0.5, 6.2, 4.4, b.skinLit);
-    g.ellipse(fCenter + 1 * fSign, hpy + 1.5, 4.4, 2.7, b.skinSoft);
-    g.ellipse(fCenter, hpy - 1.9, 6.2, 2.8, b.skinShadow);
-    g.ellipse(fCenter + 0.6 * fSign, hpy - 1.0, 4.8, 1.7, b.skinShadow);
-    g.ellipse(fCenter, hpy - 3.0, 6.0, 2.2, b.skinMid);
-    g.ellipse(fCenter, hpy - 3.7, 5.8, 2.0, b.skinDark);
-    g.ellipse(fCenter - 2.4 * fSign, hpy - 2.0, 2.2, 1.5, b.skinDark);
-    g.ellipse(fCenter + 2.3 * fSign, hpy - 2.0, 2.3, 1.5, b.skinDark);
-    g.ellipse(fCenter + 1.5 * fSign, hpy + 1.1, 1.3, 1.1, b.skinHi);
-    g.set(fCenter + 2.0 * fSign, hpy + 2.1, b.skinShadow);
+    g.ellipse(fCenter, hpy + 0.6, 7.4, 5.2, b.skinLit);
+    g.ellipse(fCenter + 1.2 * fSign, hpy + 1.8, 5.2, 3.2, b.skinSoft);
+    g.ellipse(fCenter, hpy - 2.2, 7.4, 3.3, b.skinShadow);
+    g.ellipse(fCenter + 0.7 * fSign, hpy - 1.2, 5.7, 2.0, b.skinShadow);
+    g.ellipse(fCenter, hpy - 3.5, 7.1, 2.6, b.skinMid);
+    g.ellipse(fCenter, hpy - 4.3, 6.9, 2.3, b.skinDark);
+    g.ellipse(fCenter - 2.8 * fSign, hpy - 2.3, 2.6, 1.8, b.skinDark);
+    g.ellipse(fCenter + 2.7 * fSign, hpy - 2.3, 2.7, 1.8, b.skinDark);
+    g.ellipse(fCenter + 1.8 * fSign, hpy + 1.3, 1.55, 1.3, b.skinHi);
+    g.set(fCenter + 2.4 * fSign, hpy + 2.5, b.skinShadow);
 
-    g.line(fCenter - 4 * fSign, hpy + 1, fCenter - 2 * fSign, hpy + 3, b.scarRed);
-    g.set(fCenter - 3 * fSign, hpy + 2, angry ? b.scarHi : b.scarRed);
+    g.line(fCenter - 4.7 * fSign, hpy + 1.2, fCenter - 2.4 * fSign, hpy + 3.5, b.scarRed);
+    g.set(fCenter - 3.6 * fSign, hpy + 2.4, angry ? b.scarHi : b.scarRed);
 
     // Pronounced forward-projecting 3/4 wolf muzzle & nose for SE / SW
-    for (let dx = 1; dx <= 15; dx++) {
-      const t = (dx - 1) / 14;
-      const top = Math.round(hpy - 11.6 + t * 3.4);
-      const bot = Math.round(hpy - 4.6 - t * 1.1);
+    for (let dx = 1; dx <= 18; dx++) {
+      const t = (dx - 1) / 17;
+      const top = Math.round(hpy - 13.6 + t * 4.0);
+      const bot = Math.round(hpy - 5.4 - t * 1.3);
       for (let y = top; y <= bot; y++) {
         const col = y <= top + 1 ? b.wolfHi : y >= bot - 1 ? b.wolfMid : b.wolfLit;
         g.set(hpx + dx * fSign, y, col);
       }
     }
-    g.line(hpx + 2 * fSign, hpy - 11.4, hpx + 11 * fSign, hpy - 9.2, b.wolfHi);
-    g.line(fCenter - 6 * fSign, hpy - 4.8, hpx + 13.2 * fSign, hpy - 5.4, b.wolfDark);
-    g.ellipse(hpx + 14.2 * fSign, hpy - 7.1, 2.2, 1.45, b.wolfNose);
-    g.set(hpx + 13.3 * fSign, hpy - 7.8, b.wolfNoseHi);
-    g.set(hpx + 14.3 * fSign, hpy - 7.8, b.wolfNoseHi);
+    g.line(hpx + 2.4 * fSign, hpy - 13.4, hpx + 13 * fSign, hpy - 10.8, b.wolfHi);
+    g.line(fCenter - 7 * fSign, hpy - 5.6, hpx + 15.6 * fSign, hpy - 6.3, b.wolfDark);
+    g.ellipse(hpx + 16.9 * fSign, hpy - 8.4, 2.6, 1.7, b.wolfNose);
+    g.set(hpx + 15.8 * fSign, hpy - 9.2, b.wolfNoseHi);
+    g.set(hpx + 17.0 * fSign, hpy - 9.2, b.wolfNoseHi);
 
     // Strictly TWO wolf helmet fangs hanging from the upper jaw
-    drawWolfFang(g, hpx + 10.6 * fSign, hpy - 5.2, 7.6, 1.65, fSign, -0.55 * fSign);
-    drawWolfFang(g, hpx - 3.8 * fSign, hpy - 5.4, 7.6, 1.65, -fSign, 0.55 * fSign);
+    drawWolfFang(g, hpx + 12.6 * fSign, hpy - 6.0, 8.8, 1.95, fSign, -0.65 * fSign);
+    drawWolfFang(g, hpx - 4.5 * fSign, hpy - 6.2, 8.8, 1.95, -fSign, 0.65 * fSign);
 
     // Chiseled 3/4 grey beard
-    g.taperedJaw(fCenter, hpy + 2.6, 6.6, 2.9, 8.4, b.beardDark);
-    g.taperedJaw(fCenter + 0.5 * fSign, hpy + 2.6, 6.0, 2.5, 7.5, b.beardMid);
-    g.taperedJaw(fCenter + 1.0 * fSign, hpy + 2.8, 5.0, 1.9, 6.1, b.beardLit);
-    g.ellipse(fCenter + 2.0 * fSign, hpy + 3.6, 2.2, 1.2, b.beardHi);
-    g.ellipse(fCenter - 1.5 * fSign, hpy + 4.0, 1.9, 1.1, b.beardHi);
-    g.taperedJaw(fCenter + 0.5 * fSign, hpy + 5.2, 2.0, 0.9, 3.9, b.beardHi);
+    g.taperedJaw(fCenter, hpy + 3.0, 7.8, 3.4, 9.2, b.beardDark);
+    g.taperedJaw(fCenter + 0.6 * fSign, hpy + 3.0, 7.1, 3.0, 8.3, b.beardMid);
+    g.taperedJaw(fCenter + 1.2 * fSign, hpy + 3.2, 5.9, 2.3, 6.8, b.beardLit);
+    g.ellipse(fCenter + 2.4 * fSign, hpy + 4.2, 2.6, 1.4, b.beardHi);
+    g.ellipse(fCenter - 1.8 * fSign, hpy + 4.6, 2.2, 1.3, b.beardHi);
+    g.taperedJaw(fCenter + 0.6 * fSign, hpy + 6.0, 2.4, 1.1, 4.3, b.beardHi);
 
     if (opts.roarPose) {
-      g.ellipse(fCenter + fSign, hpy + 4.2, 3.0, 2.4, b.mouthDark);
-      g.ellipse(fCenter + fSign, hpy + 5.2, 1.8, 1.1, b.tongueRed);
-      g.set(fCenter + 2 * fSign, hpy + 3, b.snarlWhite);
-      g.set(fCenter + 2 * fSign, hpy + 6, b.snarlWhite);
+      g.ellipse(fCenter + fSign, hpy + 4.9, 3.5, 2.8, b.mouthDark);
+      g.ellipse(fCenter + fSign, hpy + 6.0, 2.1, 1.3, b.tongueRed);
+      g.set(fCenter + 2.4 * fSign, hpy + 3.5, b.snarlWhite);
+      g.set(fCenter + 2.4 * fSign, hpy + 6.9, b.snarlWhite);
     } else if (opts.rageFace) {
-      g.ellipse(fCenter + fSign, hpy + 3.8, 2.8, 1.2, b.mouthDark);
-      g.line(fCenter - 1, hpy + 4, fCenter + 2, hpy + 4, b.snarlWhite);
+      g.ellipse(fCenter + fSign, hpy + 4.4, 3.3, 1.4, b.mouthDark);
+      g.line(fCenter - 1.2, hpy + 4.6, fCenter + 2.4, hpy + 4.6, b.snarlWhite);
     } else if (scared) {
-      g.ellipse(fCenter + fSign, hpy + 4.2, 1.6, 1.8, b.mouthDark);
+      g.ellipse(fCenter + fSign, hpy + 4.9, 1.9, 2.1, b.mouthDark);
     } else {
-      g.line(fCenter, hpy + 3.6, fCenter + 2 * fSign, hpy + 3.6, b.skinDark);
+      g.line(fCenter, hpy + 4.2, fCenter + 2.4 * fSign, hpy + 4.2, b.skinDark);
     }
   } else if (base === 'E' || base === 'W') {
     const pDir: -1 | 1 = base === 'E' ? 1 : -1;
 
     // Reference-exact swept-back shaggy wolf mane covering the back of the head & neck
-    g.ellipse(hpx - 5.4 * pDir, hpy + 2.8 + napeDrop * 0.5, 7.2, 8.2 + napeDrop * 0.5, b.wolfDark);
-    g.ellipse(hpx - 5.0 * pDir, hpy - 0.2 + napeDrop * 0.3, 6.8, 6.8, b.wolfMid);
-    g.ellipse(hpx - 6.6 * pDir, hpy + 3.6 + napeDrop * 0.4, 5.2, 5.2, b.wolfMid);
-    g.ellipse(hpx - 4.0 * pDir, hpy - 3.6, 5.2, 4.2, b.wolfLit);
-    g.ellipse(hpx - 4.8 * pDir, hpy + 2.4 + napeDrop * 0.3, 4.0, 3.8, b.wolfLit);
-    drawWolfFurSpike(g, hpx - 9.5 * pDir, hpy - 6.5, hpx - 15.0 * pDir, hpy - 3.5, 2.5, b.wolfMid, b.wolfLit, 2.0);
-    drawWolfFurSpike(g, hpx - 9.5 * pDir, hpy - 0.5, hpx - 14.8 * pDir, hpy + 3.5, 2.7, b.wolfMid, b.wolfHi, 2.2);
-    drawWolfFurSpike(g, hpx - 8.2 * pDir, hpy + 5.5 + napeDrop * 0.4, hpx - 12.2 * pDir, hpy + 10.0 + napeDrop * 0.4, 2.6, b.wolfDark, b.wolfMid, 1.5);
-    drawWolfFurSpike(g, hpx - 3.5 * pDir, hpy + 8.5 + napeDrop * 0.6, hpx - 5.5 * pDir, hpy + 12.8 + napeDrop * 0.6, 2.6, b.wolfDark, b.wolfMid, 0.8);
-    drawWolfPeltXMark(g, hpx - 3.5 * pDir, hpy - 6.8, Boolean(angry));
+    g.ellipse(hpx - 6.4 * pDir, hpy + 3.2 + napeDrop * 0.5, 8.5, 9.4 + napeDrop * 0.5, b.wolfDark);
+    g.ellipse(hpx - 5.9 * pDir, hpy - 0.2 + napeDrop * 0.3, 8.0, 8.0, b.wolfMid);
+    g.ellipse(hpx - 7.8 * pDir, hpy + 4.1 + napeDrop * 0.4, 6.2, 6.1, b.wolfMid);
+    g.ellipse(hpx - 4.8 * pDir, hpy - 4.2, 6.2, 4.9, b.wolfLit);
+    g.ellipse(hpx - 5.7 * pDir, hpy + 2.8 + napeDrop * 0.3, 4.7, 4.4, b.wolfLit);
+    drawWolfFurSpike(g, hpx - 11.3 * pDir, hpy - 7.6, hpx - 17.8 * pDir, hpy - 4.0, 2.9, b.wolfMid, b.wolfLit, 2.3);
+    drawWolfFurSpike(g, hpx - 11.3 * pDir, hpy - 0.6, hpx - 17.5 * pDir, hpy + 4.0, 3.1, b.wolfMid, b.wolfHi, 2.5);
+    drawWolfFurSpike(g, hpx - 9.7 * pDir, hpy + 6.3 + napeDrop * 0.4, hpx - 14.4 * pDir, hpy + 11.4 + napeDrop * 0.4, 3.0, b.wolfDark, b.wolfMid, 1.7);
+    drawWolfFurSpike(g, hpx - 4.2 * pDir, hpy + 9.8 + napeDrop * 0.6, hpx - 6.5 * pDir, hpy + 14.6 + napeDrop * 0.6, 3.0, b.wolfDark, b.wolfMid, 0.9);
+    drawWolfPeltXMark(g, hpx - 4.2 * pDir, hpy - 8.0, Boolean(angry));
 
     // Smooth profile face tucked cleanly beneath horizontal wolf jaw with shadowed upper eye region
-    g.ellipse(hpx + 4.4 * pDir, hpy + 0.5, 5.0, 4.1, b.skinLit);
-    g.ellipse(hpx + 5.8 * pDir, hpy + 1.3, 3.4, 2.4, b.skinSoft);
-    g.ellipse(hpx + 4.6 * pDir, hpy - 1.8, 4.9, 2.4, b.skinShadow);
-    g.ellipse(hpx + 4.6 * pDir, hpy - 2.9, 4.7, 2.0, b.skinMid);
-    g.ellipse(hpx + 4.6 * pDir, hpy - 3.6, 4.5, 1.8, b.skinDark);
-    g.ellipse(hpx + 5.6 * pDir, hpy - 1.9, 2.4, 1.4, b.skinDark);
-    g.ellipse(hpx + 9.2 * pDir, hpy + 1.0, 1.4, 1.1, b.skinHi);
-    g.set(hpx + 9 * pDir, hpy + 2.0, b.skinShadow);
+    g.ellipse(hpx + 5.2 * pDir, hpy + 0.6, 5.9, 4.9, b.skinLit);
+    g.ellipse(hpx + 6.9 * pDir, hpy + 1.5, 4.0, 2.8, b.skinSoft);
+    g.ellipse(hpx + 5.5 * pDir, hpy - 2.1, 5.8, 2.8, b.skinShadow);
+    g.ellipse(hpx + 5.5 * pDir, hpy - 3.4, 5.6, 2.4, b.skinMid);
+    g.ellipse(hpx + 5.5 * pDir, hpy - 4.2, 5.3, 2.1, b.skinDark);
+    g.ellipse(hpx + 6.6 * pDir, hpy - 2.2, 2.8, 1.7, b.skinDark);
+    g.ellipse(hpx + 10.9 * pDir, hpy + 1.2, 1.7, 1.3, b.skinHi);
+    g.set(hpx + 10.7 * pDir, hpy + 2.4, b.skinShadow);
 
-    g.line(hpx + 2 * pDir, hpy + 1, hpx + 4 * pDir, hpy + 3, b.scarRed);
-    g.set(hpx + 3 * pDir, hpy + 2, angry ? b.scarHi : b.scarRed);
+    g.line(hpx + 2.4 * pDir, hpy + 1.2, hpx + 4.8 * pDir, hpy + 3.5, b.scarRed);
+    g.set(hpx + 3.6 * pDir, hpy + 2.4, angry ? b.scarHi : b.scarRed);
 
     // Reference-picture horizontal projecting wolf muzzle + dark nose tip at brow height
-    for (let dx = 1; dx <= 13; dx++) {
-      const t = (dx - 1) / 12;
-      const top = Math.round(hpy - 11.8 + t * 3.0);
-      const bot = Math.round(hpy - 4.8 - t * 0.8);
+    for (let dx = 1; dx <= 16; dx++) {
+      const t = (dx - 1) / 15;
+      const top = Math.round(hpy - 13.8 + t * 3.5);
+      const bot = Math.round(hpy - 5.6 - t * 0.9);
       for (let y = top; y <= bot; y++) {
         const col = y <= top + 1 ? b.wolfHi : y >= bot - 1 ? b.wolfMid : b.wolfLit;
         g.set(hpx + dx * pDir, y, col);
       }
     }
-    g.line(hpx + 1 * pDir, hpy - 4.8, hpx + 11 * pDir, hpy - 5.2, b.wolfDark);
-    g.ellipse(hpx + 13.0 * pDir, hpy - 7.2, 1.9, 1.4, b.wolfNose);
-    g.set(hpx + 12.2 * pDir, hpy - 7.8, b.wolfNoseHi);
+    g.line(hpx + 1.2 * pDir, hpy - 5.6, hpx + 13 * pDir, hpy - 6.0, b.wolfDark);
+    g.ellipse(hpx + 15.5 * pDir, hpy - 8.5, 2.25, 1.65, b.wolfNose);
+    g.set(hpx + 14.5 * pDir, hpy - 9.2, b.wolfNoseHi);
 
     // Strictly TWO wolf helmet fangs framing the shadowed eye & cheek
-    drawWolfFang(g, hpx + 10.6 * pDir, hpy - 5.2, 7.6, 1.65, pDir, -0.55 * pDir);
-    drawWolfFang(g, hpx + 3.0 * pDir, hpy - 5.2, 7.2, 1.55, -pDir, 0.25 * pDir);
+    drawWolfFang(g, hpx + 12.6 * pDir, hpy - 6.0, 8.8, 1.95, pDir, -0.65 * pDir);
+    drawWolfFang(g, hpx + 3.6 * pDir, hpy - 6.0, 8.4, 1.85, -pDir, 0.3 * pDir);
 
     // Chiseled profile grey beard
-    g.taperedJaw(hpx + 4.5 * pDir, hpy + 2.6, 4.8, 2.2, 8.0, b.beardDark);
-    g.taperedJaw(hpx + 5.2 * pDir, hpy + 2.6, 4.2, 1.9, 7.1, b.beardMid);
-    g.taperedJaw(hpx + 5.8 * pDir, hpy + 2.8, 3.3, 1.5, 5.7, b.beardLit);
-    g.ellipse(hpx + 6.5 * pDir, hpy + 3.6, 1.9, 1.1, b.beardHi);
-    g.taperedJaw(hpx + 5.5 * pDir, hpy + 5.2, 1.6, 0.8, 3.6, b.beardHi);
+    g.taperedJaw(hpx + 5.3 * pDir, hpy + 3.0, 5.7, 2.6, 8.8, b.beardDark);
+    g.taperedJaw(hpx + 6.2 * pDir, hpy + 3.0, 5.0, 2.25, 7.9, b.beardMid);
+    g.taperedJaw(hpx + 6.9 * pDir, hpy + 3.2, 3.9, 1.8, 6.4, b.beardLit);
+    g.ellipse(hpx + 7.7 * pDir, hpy + 4.2, 2.25, 1.3, b.beardHi);
+    g.taperedJaw(hpx + 6.5 * pDir, hpy + 6.0, 1.9, 0.95, 4.0, b.beardHi);
 
     if (opts.roarPose) {
-      g.ellipse(hpx + 6.5 * pDir, hpy + 4.0, 2.4, 2.1, b.mouthDark);
-      g.ellipse(hpx + 7.0 * pDir, hpy + 4.9, 1.4, 1.0, b.tongueRed);
-      g.set(hpx + 8 * pDir, hpy + 3, b.snarlWhite);
+      g.ellipse(hpx + 7.7 * pDir, hpy + 4.7, 2.8, 2.4, b.mouthDark);
+      g.ellipse(hpx + 8.3 * pDir, hpy + 5.7, 1.7, 1.2, b.tongueRed);
+      g.set(hpx + 9.4 * pDir, hpy + 3.5, b.snarlWhite);
     } else if (opts.rageFace) {
-      g.ellipse(hpx + 6.5 * pDir, hpy + 3.6, 2.2, 1.1, b.mouthDark);
-      g.line(hpx + 5 * pDir, hpy + 4, hpx + 8 * pDir, hpy + 4, b.snarlWhite);
+      g.ellipse(hpx + 7.7 * pDir, hpy + 4.2, 2.6, 1.3, b.mouthDark);
+      g.line(hpx + 6.0 * pDir, hpy + 4.6, hpx + 9.4 * pDir, hpy + 4.6, b.snarlWhite);
     } else if (scared) {
-      g.ellipse(hpx + 6.5 * pDir, hpy + 4.0, 1.4, 1.6, b.mouthDark);
+      g.ellipse(hpx + 7.7 * pDir, hpy + 4.7, 1.65, 1.9, b.mouthDark);
     } else {
-      g.line(hpx + 6 * pDir, hpy + 3.5, hpx + 8 * pDir, hpy + 3.5, b.skinDark);
+      g.line(hpx + 7.1 * pDir, hpy + 4.1, hpx + 9.4 * pDir, hpy + 4.1, b.skinDark);
     }
   } else if (base === 'NE') {
     // NE / NW: 45-degree away tilt with reference-style wolf muzzle, two fangs, red X & shaggy back mane
     const fDir: -1 | 1 = flipLookX ? -1 : 1;
 
-    g.ellipse(hpx + 7.2 * fDir, hpy + 0.1, 2.8, 3.5, b.skinLit);
-    g.ellipse(hpx + 7.4 * fDir, hpy - 1.6, 2.6, 1.6, b.skinShadow);
-    g.ellipse(hpx + 7.4 * fDir, hpy - 2.4, 2.5, 1.6, b.skinDark);
-    g.set(hpx + 8 * fDir, hpy + 1, b.scarRed);
-    g.ellipse(hpx + 6.4 * fDir, hpy + 5.8, 3.4, 3.4, b.beardDark);
-    g.ellipse(hpx + 7.3 * fDir, hpy + 5.0, 2.8, 2.8, b.beardMid);
-    g.ellipse(hpx + 8.0 * fDir, hpy + 4.4, 2.0, 2.0, b.beardLit);
-    g.set(hpx + 8 * fDir, hpy + 4, b.beardHi);
+    g.ellipse(hpx + 8.5 * fDir, hpy + 0.1, 3.3, 4.1, b.skinLit);
+    g.ellipse(hpx + 8.8 * fDir, hpy - 1.9, 3.1, 1.9, b.skinShadow);
+    g.ellipse(hpx + 8.8 * fDir, hpy - 2.8, 3.0, 1.9, b.skinDark);
+    g.set(hpx + 9.4 * fDir, hpy + 1.2, b.scarRed);
+    g.ellipse(hpx + 7.6 * fDir, hpy + 6.6, 4.0, 3.9, b.beardDark);
+    g.ellipse(hpx + 8.6 * fDir, hpy + 5.7, 3.3, 3.2, b.beardMid);
+    g.ellipse(hpx + 9.4 * fDir, hpy + 5.0, 2.4, 2.3, b.beardLit);
+    g.set(hpx + 9.4 * fDir, hpy + 4.6, b.beardHi);
 
     // Bushy wolf-pelt mane draped over the back & side of the neck with short curved fur locks
-    g.ellipse(hpx - 2.0 * fDir, hpy + 3.2 + napeDrop * 0.5, 11.0, 8.2 + napeDrop * 0.5, b.wolfDark);
-    g.ellipse(hpx - 5.2 * fDir, hpy + 2.4 + napeDrop * 0.4, 6.8, 6.2, b.wolfMid);
-    g.ellipse(hpx + 1.5 * fDir, hpy + 2.8 + napeDrop * 0.4, 6.0, 5.8, b.wolfMid);
-    g.ellipse(hpx - 2.5 * fDir, hpy - 1.0, 7.6, 5.4, b.wolfMid);
-    g.ellipse(hpx - 4.0 * fDir, hpy - 2.2, 4.8, 3.8, b.wolfLit);
-    g.ellipse(hpx - 1.5 * fDir, hpy + 3.6 + napeDrop * 0.3, 5.2, 3.8, b.wolfLit);
-    g.ellipse(hpx - 2.5 * fDir, hpy - 5.0, 4.2, 2.2, b.wolfHi);
+    g.ellipse(hpx - 2.4 * fDir, hpy + 3.6 + napeDrop * 0.5, 13.0, 9.4 + napeDrop * 0.5, b.wolfDark);
+    g.ellipse(hpx - 6.2 * fDir, hpy + 2.8 + napeDrop * 0.4, 8.0, 7.2, b.wolfMid);
+    g.ellipse(hpx + 1.8 * fDir, hpy + 3.2 + napeDrop * 0.4, 7.1, 6.7, b.wolfMid);
+    g.ellipse(hpx - 3.0 * fDir, hpy - 1.2, 9.0, 6.3, b.wolfMid);
+    g.ellipse(hpx - 4.7 * fDir, hpy - 2.6, 5.7, 4.4, b.wolfLit);
+    g.ellipse(hpx - 1.8 * fDir, hpy + 4.1 + napeDrop * 0.3, 6.2, 4.4, b.wolfLit);
+    g.ellipse(hpx - 3.0 * fDir, hpy - 5.9, 5.0, 2.6, b.wolfHi);
 
-    drawWolfFurSpike(g, hpx - 8 * fDir, hpy - 6, hpx - 13.5 * fDir, hpy - 3, 2.5, b.wolfMid, b.wolfLit, 1.8);
-    drawWolfFurSpike(g, hpx - 9 * fDir, hpy + 0, hpx - 13.8 * fDir, hpy + 4, 2.7, b.wolfMid, b.wolfHi, 1.8);
-    drawWolfFurSpike(g, hpx - 6 * fDir, hpy + 7.5 + napeDrop * 0.5, hpx - 9.0 * fDir, hpy + 11.8 + napeDrop * 0.5, 2.6, b.wolfDark, b.wolfMid, 1.0);
-    drawWolfFurSpike(g, hpx - 1 * fDir, hpy + 9.0 + napeDrop * 0.6, hpx - 2 * fDir, hpy + 13.0 + napeDrop * 0.6, 2.7, b.wolfDark, b.wolfLit, 0.6);
-    drawWolfFurSpike(g, hpx + 4 * fDir, hpy + 7.5 + napeDrop * 0.5, hpx + 4 * fDir, hpy + 11.4 + napeDrop * 0.5, 2.4, b.wolfDark, b.wolfMid, 0.8);
-    drawWolfPeltXMark(g, hpx - 2.5 * fDir, hpy - 6.5, Boolean(angry));
+    drawWolfFurSpike(g, hpx - 9.5 * fDir, hpy - 7.0, hpx - 16.0 * fDir, hpy - 3.5, 2.9, b.wolfMid, b.wolfLit, 2.1);
+    drawWolfFurSpike(g, hpx - 10.6 * fDir, hpy + 0, hpx - 16.3 * fDir, hpy + 4.6, 3.1, b.wolfMid, b.wolfHi, 2.1);
+    drawWolfFurSpike(g, hpx - 7.1 * fDir, hpy + 8.6 + napeDrop * 0.5, hpx - 10.6 * fDir, hpy + 13.5 + napeDrop * 0.5, 3.0, b.wolfDark, b.wolfMid, 1.2);
+    drawWolfFurSpike(g, hpx - 1.2 * fDir, hpy + 10.4 + napeDrop * 0.6, hpx - 2.4 * fDir, hpy + 14.8 + napeDrop * 0.6, 3.1, b.wolfDark, b.wolfLit, 0.7);
+    drawWolfFurSpike(g, hpx + 4.7 * fDir, hpy + 8.6 + napeDrop * 0.5, hpx + 4.7 * fDir, hpy + 13.0 + napeDrop * 0.5, 2.8, b.wolfDark, b.wolfMid, 0.9);
+    drawWolfPeltXMark(g, hpx - 3.0 * fDir, hpy - 7.7, Boolean(angry));
 
     // Projecting wolf muzzle & dark nose tip silhouetted horizontally
-    for (let dx = 4; dx <= 13; dx++) {
-      const t = (dx - 4) / 9;
-      const top = Math.round(hpy - 11.5 + t * 2.5);
-      const bot = Math.round(hpy - 4.8 - t * 0.7);
+    for (let dx = 5; dx <= 16; dx++) {
+      const t = (dx - 5) / 11;
+      const top = Math.round(hpy - 13.5 + t * 2.9);
+      const bot = Math.round(hpy - 5.6 - t * 0.8);
       for (let y = top; y <= bot; y++) {
         const col = y <= top + 1 ? b.wolfHi : y >= bot - 1 ? b.wolfMid : b.wolfLit;
         g.set(hpx + dx * fDir, y, col);
       }
     }
-    g.ellipse(hpx + 12.8 * fDir, hpy - 7.0, 1.8, 1.3, b.wolfNose);
-    g.set(hpx + 12.0 * fDir, hpy - 7.6, b.wolfNoseHi);
+    g.ellipse(hpx + 15.2 * fDir, hpy - 8.2, 2.1, 1.55, b.wolfNose);
+    g.set(hpx + 14.3 * fDir, hpy - 8.9, b.wolfNoseHi);
 
     // Two curved wolf fangs hanging under the protruding muzzle
-    drawWolfFang(g, hpx + 11.0 * fDir, hpy - 5.2, 7.2, 1.55, fDir, -0.5 * fDir);
-    drawWolfFang(g, hpx + 6.2 * fDir, hpy - 5.2, 5.8, 1.3, fDir, 0);
+    drawWolfFang(g, hpx + 13.0 * fDir, hpy - 6.0, 8.4, 1.85, fDir, -0.6 * fDir);
+    drawWolfFang(g, hpx + 7.4 * fDir, hpy - 6.0, 6.8, 1.55, fDir, 0);
   } else {
     // N: pure back view — thick bushy wolf-pelt mane completely covering the neck with short curved locks
-    g.ellipse(hpx, hpy + 3.2 + napeDrop * 0.5, 12.2, 8.2 + napeDrop * 0.5, b.wolfDark);
-    g.ellipse(hpx - 5.4, hpy + 2.8 + napeDrop * 0.4, 7.0, 6.6, b.wolfMid);
-    g.ellipse(hpx + 5.4, hpy + 2.8 + napeDrop * 0.4, 7.0, 6.6, b.wolfMid);
-    g.ellipse(hpx, hpy + 1.2 + napeDrop * 0.3, 9.4, 6.8, b.wolfMid);
-    g.ellipse(hpx - 3.5, hpy - 1.2, 5.2, 4.4, b.wolfLit);
-    g.ellipse(hpx + 3.5, hpy - 1.2, 5.2, 4.4, b.wolfLit);
-    g.ellipse(hpx, hpy - 3.5, 6.2, 3.6, b.wolfLit);
-    g.ellipse(hpx, hpy + 4.4 + napeDrop * 0.3, 5.8, 4.2, b.wolfLit);
-    g.ellipse(hpx, hpy - 5.2, 4.0, 2.0, b.wolfHi);
+    g.ellipse(hpx, hpy + 3.6 + napeDrop * 0.5, 14.4, 9.4 + napeDrop * 0.5, b.wolfDark);
+    g.ellipse(hpx - 6.4, hpy + 3.2 + napeDrop * 0.4, 8.2, 7.6, b.wolfMid);
+    g.ellipse(hpx + 6.4, hpy + 3.2 + napeDrop * 0.4, 8.2, 7.6, b.wolfMid);
+    g.ellipse(hpx, hpy + 1.4 + napeDrop * 0.3, 11.1, 7.8, b.wolfMid);
+    g.ellipse(hpx - 4.1, hpy - 1.4, 6.2, 5.1, b.wolfLit);
+    g.ellipse(hpx + 4.1, hpy - 1.4, 6.2, 5.1, b.wolfLit);
+    g.ellipse(hpx, hpy - 4.1, 7.3, 4.2, b.wolfLit);
+    g.ellipse(hpx, hpy + 5.0 + napeDrop * 0.3, 6.8, 4.9, b.wolfLit);
+    g.ellipse(hpx, hpy - 6.1, 4.7, 2.35, b.wolfHi);
 
-    drawWolfFurSpike(g, hpx - 10, hpy - 6, hpx - 14, hpy - 3, 2.5, b.wolfMid, b.wolfLit, 1.6);
-    drawWolfFurSpike(g, hpx + 10, hpy - 6, hpx + 14, hpy - 3, 2.5, b.wolfMid, b.wolfLit, 1.6);
-    drawWolfFurSpike(g, hpx - 10, hpy + 1, hpx - 14, hpy + 4.5, 2.6, b.wolfDark, b.wolfMid, 1.4);
-    drawWolfFurSpike(g, hpx + 10, hpy + 1, hpx + 14, hpy + 4.5, 2.6, b.wolfDark, b.wolfMid, 1.4);
-    drawWolfFurSpike(g, hpx - 6, hpy + 8.5 + napeDrop * 0.5, hpx - 8, hpy + 12.2 + napeDrop * 0.5, 2.7, b.wolfDark, b.wolfLit, 0.8);
-    drawWolfFurSpike(g, hpx, hpy + 9.2 + napeDrop * 0.6, hpx, hpy + 13.2 + napeDrop * 0.6, 2.9, b.wolfMid, b.wolfLit, 0.6);
-    drawWolfFurSpike(g, hpx + 6, hpy + 8.5 + napeDrop * 0.5, hpx + 8, hpy + 12.2 + napeDrop * 0.5, 2.7, b.wolfDark, b.wolfLit, 0.8);
+    drawWolfFurSpike(g, hpx - 11.8, hpy - 7.0, hpx - 16.5, hpy - 3.5, 2.9, b.wolfMid, b.wolfLit, 1.9);
+    drawWolfFurSpike(g, hpx + 11.8, hpy - 7.0, hpx + 16.5, hpy - 3.5, 2.9, b.wolfMid, b.wolfLit, 1.9);
+    drawWolfFurSpike(g, hpx - 11.8, hpy + 1.2, hpx - 16.5, hpy + 5.2, 3.0, b.wolfDark, b.wolfMid, 1.6);
+    drawWolfFurSpike(g, hpx + 11.8, hpy + 1.2, hpx + 16.5, hpy + 5.2, 3.0, b.wolfDark, b.wolfMid, 1.6);
+    drawWolfFurSpike(g, hpx - 7.1, hpy + 9.8 + napeDrop * 0.5, hpx - 9.4, hpy + 14.0 + napeDrop * 0.5, 3.1, b.wolfDark, b.wolfLit, 0.9);
+    drawWolfFurSpike(g, hpx, hpy + 10.6 + napeDrop * 0.6, hpx, hpy + 15.0 + napeDrop * 0.6, 3.3, b.wolfMid, b.wolfLit, 0.7);
+    drawWolfFurSpike(g, hpx + 7.1, hpy + 9.8 + napeDrop * 0.5, hpx + 9.4, hpy + 14.0 + napeDrop * 0.5, 3.1, b.wolfDark, b.wolfLit, 0.9);
   }
 }
 
@@ -1396,36 +1396,36 @@ function drawStandingBarbarian(
   }
 
   // 7. REFINED 100x100 HEAD: WOLF-HEAD HELMET & SMOOTH FACE + GREY BEARD
-  const hy = cy - 6 + stretchOffset + squashOffset + headDrop;
+  const hy = cy - 6.2 + stretchOffset + squashOffset + headDrop;
   const hTilt = opts.faceMood === 'surprised' || opts.roarPose ? -1 : drooping ? 1 : 0;
   const hpx = fg.sx(bx);
   const hpy = fg.sy(hy + hTilt);
 
-  const headShiftX = isDiagBack ? 1.5 * fSign : base === 'SE' ? -1.0 * fSign : 0;
-  const crownRx = isDiagBack ? 10.6 : base === 'SE' ? 10.6 : 11.4;
-  g.squircle(hpx + headShiftX, hpy - 10.2, crownRx, 6.0, b.wolfMid, 2.8);
-  g.squircle(hpx + headShiftX * 0.8, hpy - 11.4, crownRx - 2.0, 4.4, b.wolfLit, 2.8);
-  g.squircle(hpx + headShiftX * 0.6, hpy - 13.4, 6.2, 2.4, b.wolfHi, 2.7);
+  const headShiftX = isDiagBack ? 1.8 * fSign : base === 'SE' ? -1.2 * fSign : 0;
+  const crownRx = isDiagBack ? 12.6 : base === 'SE' ? 12.6 : 13.6;
+  g.squircle(hpx + headShiftX, hpy - 11.4, crownRx, 7.0, b.wolfMid, 2.8);
+  g.squircle(hpx + headShiftX * 0.8, hpy - 12.8, crownRx - 2.3, 5.2, b.wolfLit, 2.8);
+  g.squircle(hpx + headShiftX * 0.6, hpy - 15.1, 7.4, 2.8, b.wolfHi, 2.7);
 
   // Pointed triangular lupine wolf ears
   if (base === 'E') {
-    drawWolfEar(g, hpx - 5, hpy - 14, hpx - 7, hpy - 23, 3.5, -1, false);
-    drawWolfEar(g, hpx + 1.5, hpy - 14, hpx + 1.5, hpy - 22, 3.3, 1, true);
+    drawWolfEar(g, hpx - 6.0, hpy - 15.5, hpx - 8.2, hpy - 24.5, 4.1, -1, false);
+    drawWolfEar(g, hpx + 1.8, hpy - 15.5, hpx + 1.8, hpy - 23.5, 3.8, 1, true);
   } else if (base === 'W') {
-    drawWolfEar(g, hpx + 5, hpy - 14, hpx + 7, hpy - 23, 3.5, 1, false);
-    drawWolfEar(g, hpx - 1.5, hpy - 14, hpx - 1.5, hpy - 22, 3.3, -1, true);
+    drawWolfEar(g, hpx + 6.0, hpy - 15.5, hpx + 8.2, hpy - 24.5, 4.1, 1, false);
+    drawWolfEar(g, hpx - 1.8, hpy - 15.5, hpx - 1.8, hpy - 23.5, 3.8, -1, true);
   } else if (base === 'SE') {
-    drawWolfEar(g, hpx - 8.5 * fSign, hpy - 14, hpx - 11.5 * fSign, hpy - 24, 3.5, -fSign as -1 | 1, true);
-    drawWolfEar(g, hpx + 5.8 * fSign, hpy - 14, hpx + 8.2 * fSign, hpy - 24, 3.4, fSign as -1 | 1, true);
+    drawWolfEar(g, hpx - 10.0 * fSign, hpy - 15.5, hpx - 13.4 * fSign, hpy - 24.5, 4.1, -fSign as -1 | 1, true);
+    drawWolfEar(g, hpx + 6.8 * fSign, hpy - 15.5, hpx + 9.6 * fSign, hpy - 24.5, 3.9, fSign as -1 | 1, true);
   } else if (base === 'NE') {
-    drawWolfEar(g, hpx - 5 * fSign, hpy - 14, hpx - 10 * fSign, hpy - 24, 3.5, -fSign as -1 | 1, false);
-    drawWolfEar(g, hpx + 5 * fSign, hpy - 14, hpx + 8 * fSign, hpy - 22, 3.1, fSign as -1 | 1, false);
+    drawWolfEar(g, hpx - 6.0 * fSign, hpy - 15.5, hpx - 11.8 * fSign, hpy - 24.5, 4.1, -fSign as -1 | 1, false);
+    drawWolfEar(g, hpx + 6.0 * fSign, hpy - 15.5, hpx + 9.4 * fSign, hpy - 23.2, 3.6, fSign as -1 | 1, false);
   } else if (base === 'N') {
-    drawWolfEar(g, hpx - 9, hpy - 14, hpx - 12, hpy - 24, 3.6, -1, false);
-    drawWolfEar(g, hpx + 9, hpy - 14, hpx + 12, hpy - 24, 3.6, 1, false);
+    drawWolfEar(g, hpx - 10.6, hpy - 15.5, hpx - 14.0, hpy - 24.5, 4.2, -1, false);
+    drawWolfEar(g, hpx + 10.6, hpy - 15.5, hpx + 14.0, hpy - 24.5, 4.2, 1, false);
   } else {
-    drawWolfEar(g, hpx - 9, hpy - 14, hpx - 12, hpy - 24, 3.6, -1, true);
-    drawWolfEar(g, hpx + 9, hpy - 14, hpx + 12, hpy - 24, 3.6, 1, true);
+    drawWolfEar(g, hpx - 10.6, hpy - 15.5, hpx - 14.0, hpy - 24.5, 4.2, -1, true);
+    drawWolfEar(g, hpx + 10.6, hpy - 15.5, hpx + 14.0, hpy - 24.5, 4.2, 1, true);
   }
 
   drawRefinedBarbarianFace(fg, base, bx, hy, hTilt, opts, flipLookX);
@@ -1907,15 +1907,15 @@ export function drawBarbarianDirectional(
     } else if (frame === 3) {
       fg.rect(12, 23, 5, 4, b.skinMid);
       fg.line(13, 23, 16, 26, b.strapDark);
-      fg.ellipse(10, 24, 3.4, 2.8, b.wolfMid);
-      fg.set(9, 21, b.wolfDark);
+      fg.ellipse(9.8, 23.8, 4.0, 3.3, b.wolfMid);
+      fg.set(8.6, 20.5, b.wolfDark);
       fg.rect(11, 25, 3, 2, b.beardLit);
       fg.rect(17, 24, 3, 2, b.furLit);
       drawBarbarianAxe(fg, 19, 27, 1, 0, 6);
     } else if (frame === 4) {
       fg.ellipse(15, 26, 6.5, 2.4, b.skinDark);
       fg.rect(13, 25, 4, 2, b.beltDark);
-      fg.ellipse(10, 26, 2.8, 2.4, b.wolfMid);
+      fg.ellipse(10, 26, 3.3, 2.8, b.wolfMid);
       fg.set(10, 27, b.beardMid);
       drawBarbarianAxe(fg, 17, 28, 1, 0, 5);
     } else if (frame === 5) {
@@ -2061,7 +2061,7 @@ export function drawBarbarianDirectional(
   // LIFT surprise glint on Frame 2 (0-indexed 1)
   if (state === 'lift' && frame === 1) {
     const gx = 16 + dx;
-    const gy = Math.max(1, BASE_CY + dy - 15);
+    const gy = Math.max(1, BASE_CY + dy - 16);
     fx.line(gx, gy, gx, gy + 2, b.surpriseGold);
     fx.set(gx, gy + 3, b.surpriseGold);
   }
