@@ -19,12 +19,14 @@ import { DIRECTIONS_8, DIRECTION_MAP, Direction8 } from '../engine/directions';
 import { BATTLER_UNITS, UNIT_FACTIONS, UnitDef } from '../engine/directionalSprites';
 import {
   BOARD_EFFECT_BLUEPRINT,
+  drawArcherLightningArrowsBoardEffect,
   drawAssassinShadowSlashBoardEffect,
   drawBarbarianWhirlwindBoardEffect,
   drawFallingGlacierSprite,
   drawFireballSpreadBoardEffect,
   drawFrozenZoneBoardEffect,
   drawGlacierImpactBoardEffect,
+  drawRzrSawstormBoardEffect,
   getFireballSpreadHexes,
 } from '../engine/boardEffects';
 import {
@@ -176,19 +178,19 @@ function getSkillMeta(
         durationText: tier2Passive ? '3.5s Taunt' : '2.5s Taunt',
         damageType: 'Control / Tank (0 Dmg)',
         description:
-          'Deflects hits with sparks bouncing off its domed quilted shell (frames 1–4), vents pressurized steam from the seams (frame 5), emits a red alarm pulse ring along the ground (frames 6–7) to taunt nearby foes, and snaps back to guard (frame 8).',
+          'Braces on its back petal-legs and raises its two front legs high to taunt enemies (frames 1–4), flares narrow teal eye-lights, vents seam steam (frame 5), sends out a red alarm pulse ring along the ground (frames 6–7), and closes into Defense formation (frame 8).',
         tierUpgradeTitle: 'Tier 2 Bonus: Wide Alarm Ring & Fortify',
         tierUpgradeDesc:
           'Expands the red ground alarm pulse to a 2-hex radius, extends taunt lock, and engages a protective +120 shield pulse while dealing 0 damage.',
         stepLabels: [
-          'Spark Bounce 1',
-          'Spark Bounce 2',
-          'Spark Bounce 3',
-          'Spark Bounce 4',
+          'Brace Back',
+          'Raise Front Legs!',
+          'Taunt Wave',
+          'Taunt Shake',
           'Seam Steam!',
           'Red Alarm Ring!',
           'Alarm Expand',
-          'Back to Guard',
+          'Defense Lock',
           'Taunt Hold',
           'Wall Guard',
           'Stand Firm',
@@ -204,23 +206,23 @@ function getSkillMeta(
       durationText: tier3Super ? 'Barrier + Team Bubble' : '12-Frame Barrier',
       damageType: 'Barrier / Protect (0 Dmg)',
       description:
-        'Curls tight into an armored ball, flares its overlapping shell plates slightly as the shell glows bright teal, and holds a shimmering protective barrier over its whole body.',
+        'Closes its 6 pads into the solid T-visor Defense formation as the shell glows teal and the eye-lights brighten, locks a shimmering barrier bubble overhead, then cracks the petals slightly open with the barrier still active.',
       tierUpgradeTitle: 'Tier 3 Bonus: Allied Barrier Bubbles',
       tierUpgradeDesc:
         'Extends the Aegis Barrier pulse to adjacent allies, projecting protective energy bubbles across nearby teammates without dealing damage.',
       stepLabels: [
-        'Tuck Start',
-        'Curl Tight',
-        'Ball Lock',
-        'Plates Flare',
-        'Teal Core Peak',
-        'Emit Field',
+        'Draw Petals',
+        'Defense Lock',
+        'Teal Glow Rise',
+        'Shell Glow',
+        'Eyes & Core Peak',
+        'Field Charge',
         'Barrier Lock!',
         'Shimmer Hold',
         'Ally Bubbles!',
         'Field Hold',
-        'Plates Settle',
-        'Barrier Ready',
+        'Slight Open',
+        'Guard Barrier',
       ],
     };
   }
@@ -461,6 +463,57 @@ function getSkillMeta(
     };
   }
 
+  if (unitId === 'exe') {
+    if (skillKind === 'passive') {
+      return {
+        title: tier2Passive ? 'Vanish II' : 'Vanish',
+        tierLabel: tier2Passive ? 'Tier 2 Upgrade' : 'Tier 1 Base',
+        rangeText: 'Self (In Place)',
+        outputText: tier2Passive ? 'Scanline Ghost + Crit' : 'Opaque Dither Stealth',
+        durationText: '8-Frame Cloak',
+        damageType: 'Glitch Stealth',
+        description:
+          'Wraps its bladed cloak closed as cybernetic tiles flicker out one by one into an opaque dithered scanline ghost—leaving only the teal eye slit, faint dither outline, and dagger-tip glints on frames 2 & 6.',
+        tierUpgradeTitle: 'Tier 2 Bonus: Deepened Ghost & Ambush Crit',
+        tierUpgradeDesc:
+          'Extends opaque scanline stealth in place and empowers the next cloak-blade slash when emerging from Vanish.',
+        stepLabels: [
+          'Wrap & Flicker',
+          'Dagger Glint 1',
+          'Tiles Drop Out',
+          'Scanline Ghost',
+          'Stealth Hold',
+          'Dagger Glint 2',
+          'Tiles Reboot',
+          'Cloak Open',
+        ],
+      };
+    }
+    return {
+      title: tier3Super ? 'Portal Ambush III' : 'Portal Ambush',
+      tierLabel: tier3Super ? 'Tier 3 Upgrade' : 'Tier 1 Base',
+      rangeText: tier3Super ? '1 Target + 2 Glitch Clones' : 'Single Target Behind',
+      outputText: tier3Super ? '195 + 2×145 Slash' : '195 Cloak Slash',
+      durationText: '8-Frame Portal',
+      damageType: 'Cyber Assassin',
+      description:
+        'Sinks into a small 1-hex glowing teal floor portal (frames 1–3), opens a destination portal on empty ground behind an enemy (frame 4), pops up blade-tips first (frames 5–6), leaps out bursting open to slash (frame 7), and lands cleanly (frame 8).',
+      tierUpgradeTitle: 'Tier 3 Bonus: Twin Glitch Clones',
+      tierUpgradeDesc:
+        'Opens two additional mini teal portals beside secondary enemies so glitch clones emerge and slash their single targets simultaneously.',
+      stepLabels: [
+        'Open Entry Portal',
+        'Wrap & Sink',
+        'Submerge Close',
+        'Open Exit Portal',
+        'Tips & Head Pop',
+        'Half-Emerge',
+        'Leap Burst Slash!',
+        'Portal Close & Land',
+      ],
+    };
+  }
+
   if (unitId === 'archer') {
     if (skillKind === 'passive') {
       return {
@@ -492,30 +545,30 @@ function getSkillMeta(
       };
     }
     return {
-      title: tier3Super ? 'Tri-Piercing Volley III' : 'Tri-Piercing Volley',
+      title: tier3Super ? 'Golden Lightning Storm III' : 'Golden Lightning Volley',
       tierLabel: tier3Super ? 'Tier 3 Upgrade' : 'Tier 1 Base',
-      rangeText: tier3Super ? '5-Arrow Storm Fan' : '3-Arrow Line Pierce',
-      outputText: tier3Super ? '145×5 Piercing' : '105×3 Piercing',
-      durationText: 'Line Piercing',
-      damageType: 'Piercing Physical',
+      rangeText: tier3Super ? '5-Arrow Lightning Cone' : '3-Arrow Lightning Line',
+      outputText: tier3Super ? '145×5 Lightning' : '105×3 Lightning',
+      durationText: 'Board Effect',
+      damageType: 'Lightning Piercing',
       description:
-        'Nocks three cream-feathered golden arrows, locks charged aim, and unleashes a narrow piercing fan that skewers every foe in its trajectory.',
-      tierUpgradeTitle: 'Tier 3 Bonus: 5-Arrow Gale-Force Barrage',
+        'Charges her bow with electricity and unleashes a board-scale volley of slightly-oversized golden lightning arrows with crackling golden-white lightning trails across enemy hexes.',
+      tierUpgradeTitle: 'Tier 3 Bonus: 5-Arrow Golden Lightning Storm',
       tierUpgradeDesc:
-        'Expands the piercing fan to 5 blazing golden-cyan arrows covering all enemy lanes with 145 piercing damage and impact shock rings.',
+        'Expands the lightning arrow board effect to 5 golden lightning arrows with dense branching lightning trails across all enemy lanes for 145 piercing damage.',
       stepLabels: [
         'Reach Quiver',
-        'Nock Fan',
-        'Draw String',
-        'Full Draw',
-        'Hold Aim',
+        'Spark Nock',
+        'Static Draw',
+        'Charge Bow',
+        'Arc Aim',
         'Lock Lanes',
-        'Volley Fire!',
-        'Pierce Pass',
-        'Deep Impact',
-        'Lower Bow',
-        'Settle Poise',
-        'Ready Stance',
+        'Lightning Volley!',
+        'Trail Surge',
+        'Deep Pierce',
+        'Trail Peak',
+        'Static Crackle',
+        'Fade Sparks',
       ],
     };
   }
@@ -621,14 +674,15 @@ export const SkillsStudio: React.FC = () => {
     [unit.id, skillKind, tier2Passive, tier3Super]
   );
 
-  const safeStep = step % TOTAL_STEPS;
+  const stepCount = skillMeta.stepLabels.length || TOTAL_STEPS;
+  const safeStep = step % stepCount;
   const isMageFrozenZoneCapable =
     unit.id === 'mage' && skillKind === 'super' && tier3Super;
   const zoneDurationMs = isMageFrozenZoneCapable ? 4000 : 0;
   const holdingFrozenZone =
-    playing && zoneDurationMs > 0 && safeStep === TOTAL_STEPS - 1;
+    playing && zoneDurationMs > 0 && safeStep === stepCount - 1;
   const inFrozenZonePhase =
-    zoneDurationMs > 0 && safeStep === TOTAL_STEPS - 1 && zoneElapsedMs > 0;
+    zoneDurationMs > 0 && safeStep === stepCount - 1 && zoneElapsedMs > 0;
 
   // Reset step & zone timer when switching unit/skill/tier
   const resetPlayback = () => {
@@ -648,10 +702,10 @@ export const SkillsStudio: React.FC = () => {
 
     const ms = Math.max(60, Math.round(1000 / fps));
     const timer = window.setInterval(() => {
-      setStep((s) => (s + 1) % TOTAL_STEPS);
+      setStep((s) => (s + 1) % stepCount);
     }, ms);
     return () => window.clearInterval(timer);
-  }, [playing, fps, holdingFrozenZone, zoneDurationMs]);
+  }, [playing, fps, holdingFrozenZone, zoneDurationMs, stepCount]);
 
   useEffect(() => {
     if (holdingFrozenZone && zoneElapsedMs >= zoneDurationMs) {
@@ -664,7 +718,8 @@ export const SkillsStudio: React.FC = () => {
   const boardLayout = useMemo(() => {
     const isRangedSkill =
       unit.id === 'mage' || unit.id === 'archer';
-    const isAssassinTeleportSkill = unit.id === 'assassin' && skillKind === 'super';
+    const isAssassinTeleportSkill =
+      (unit.id === 'assassin' || unit.id === 'exe') && skillKind === 'super';
     const casterOriginHex: HexCoord = isRangedSkill
       ? getRing2HexInDirection(getOppositeDir(direction))
       : isAssassinTeleportSkill
@@ -721,7 +776,7 @@ export const SkillsStudio: React.FC = () => {
           );
         });
       }
-      if (unit.id === 'assassin') {
+      if (unit.id === 'assassin' || unit.id === 'exe') {
         if (skillKind === 'passive') {
           const dirRad = (DIRECTION_MAP[direction].degrees * Math.PI) / 180;
           return RING_1_HEXES.filter((h) => {
@@ -811,7 +866,7 @@ export const SkillsStudio: React.FC = () => {
       enemyHexes[0] ??
       { q: 0, r: 0 };
     const assassinTeleportHex: HexCoord =
-      unit.id === 'assassin'
+      unit.id === 'assassin' || unit.id === 'exe'
         ? findEmptyHexBehindTarget(
             assassinPrimaryEnemy,
             casterOriginHex,
@@ -820,7 +875,7 @@ export const SkillsStudio: React.FC = () => {
           ) ?? casterOriginHex
         : casterOriginHex;
     const assassinCloneStrikes: Array<{ targetHex: HexCoord; emptyBehindHex: HexCoord }> = [];
-    if (unit.id === 'assassin' && skillKind === 'super' && tier3Super) {
+    if ((unit.id === 'assassin' || unit.id === 'exe') && skillKind === 'super' && tier3Super) {
       const takenKeys = new Set<string>([
         ...enemyKeySet,
         hexKey(assassinTeleportHex),
@@ -955,14 +1010,14 @@ export const SkillsStudio: React.FC = () => {
         }
       }
 
-      if (unit.id === 'assassin') {
+      if (unit.id === 'assassin' || unit.id === 'exe') {
         const isPrimary = hexEquals(h, assassinPrimaryEnemy);
         const isBehindEmpty = hexEquals(h, assassinTeleportHex);
         if (skillKind === 'passive') {
           const inZone = hexEquals(h, casterOriginHex);
           return {
             inZone,
-            hitNow: inZone && safeStep >= 1,
+            hitNow: inZone && safeStep >= 1 && (unit.id === 'assassin' || safeStep <= 6),
             hitAge: -1,
           };
         } else {
@@ -972,7 +1027,7 @@ export const SkillsStudio: React.FC = () => {
           const hitAge = isSingleTarget && safeStep >= 6 ? safeStep - 6 : -1;
           return {
             inZone,
-            hitNow: isSingleTarget && safeStep >= 6 && safeStep <= 8,
+            hitNow: isSingleTarget && safeStep >= 6 && (unit.id === 'exe' || safeStep <= 8),
             hitAge,
           };
         }
@@ -1092,6 +1147,13 @@ export const SkillsStudio: React.FC = () => {
           strokeCol = st.hitNow
             ? 'rgba(216, 180, 254, 0.9)'
             : 'rgba(168, 85, 247, 0.45)';
+        } else if (unit.id === 'exe') {
+          fillCol = st.hitNow
+            ? 'rgba(20, 184, 166, 0.28)'
+            : 'rgba(20, 184, 166, 0.11)';
+          strokeCol = st.hitNow
+            ? 'rgba(94, 234, 212, 0.92)'
+            : 'rgba(45, 212, 191, 0.45)';
         } else if (unit.id === 'archer') {
           fillCol = st.hitNow
             ? 'rgba(250, 204, 21, 0.25)'
@@ -1318,37 +1380,38 @@ export const SkillsStudio: React.FC = () => {
       }
     }
 
-    // 1c. Assassin shadow-teleport arc onto empty hex behind enemy (Super only; Passive stays invisible in place)
+    // 1c. Assassin / .exe shadow-or-portal teleport arc onto empty hex behind enemy (Super only)
     if (
-      unit.id === 'assassin' &&
+      (unit.id === 'assassin' || unit.id === 'exe') &&
       skillKind === 'super' &&
       showOverlay &&
       !hexEquals(assassinTeleportHex, casterOriginHex)
     ) {
+      const isExe = unit.id === 'exe';
       const startPt = hexToPixel(casterOriginHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
       const endPt = hexToPixel(assassinTeleportHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
       const midX = (startPt.x + endPt.x) * 0.5;
       const midY = (startPt.y + endPt.y) * 0.5 - 18;
       ctx.save();
       ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = 'rgba(192, 132, 252, 0.78)';
+      ctx.strokeStyle = isExe ? 'rgba(45, 212, 191, 0.78)' : 'rgba(192, 132, 252, 0.78)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(startPt.x, startPt.y + 4);
       ctx.quadraticCurveTo(midX, midY, endPt.x, endPt.y + 4);
       ctx.stroke();
 
-      // Empty destination hex marker before Assassin arrives
-      if (safeStep < 5) {
+      // Empty destination hex marker before Assassin / .exe portal arrives
+      if (safeStep < (isExe ? 3 : 5)) {
         ctx.setLineDash([]);
-        ctx.strokeStyle = 'rgba(216, 180, 254, 0.85)';
+        ctx.strokeStyle = isExe ? 'rgba(94, 234, 212, 0.85)' : 'rgba(216, 180, 254, 0.85)';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.ellipse(endPt.x, endPt.y + 10, 18, 7, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.font = '700 9px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(216, 180, 254, 0.9)';
+        ctx.fillStyle = isExe ? 'rgba(94, 234, 212, 0.92)' : 'rgba(216, 180, 254, 0.9)';
         ctx.fillText('EMPTY HEX', endPt.x, endPt.y + 3);
       }
       ctx.restore();
@@ -1439,13 +1502,14 @@ export const SkillsStudio: React.FC = () => {
         casterAnimState = 'super';
         casterAnimFrame = safeStep;
       }
-    } else if (unit.id === 'assassin') {
+    } else if (unit.id === 'assassin' || unit.id === 'exe') {
       if (skillKind === 'passive') {
-        // Vanish passive: stays in place and turns semi-transparent invisible with flowing purple edge aura (no teleport)
+        // Vanish passive: stays in place without teleporting
         casterAnimState = 'passive';
         casterAnimFrame = safeStep % 8;
       } else {
-        // Super: Front-flip dive into shadow (0..4) at start hex, teleport to empty hex behind enemy & backflip slash (5..11)
+        // Assassin teleports at step 5 (12f); .exe teleports at step 3 (frame 4 empty exit portal on 8f)
+        const tpStep = unit.id === 'exe' ? 3 : 5;
         const tpPt = hexToPixel(assassinTeleportHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
         const backstabFacing = getHexFacingDirection(
           assassinTeleportHex,
@@ -1454,7 +1518,7 @@ export const SkillsStudio: React.FC = () => {
         );
         casterAnimState = 'super';
         casterAnimFrame = safeStep;
-        if (safeStep >= 5) {
+        if (safeStep >= tpStep) {
           casterDrawX = tpPt.x;
           casterDrawY = tpPt.y;
           casterFacing = backstabFacing;
@@ -1510,13 +1574,13 @@ export const SkillsStudio: React.FC = () => {
           : 0,
     });
 
-    // Tier 3 Shadow Assassin Super: 2 Shadow Clones teleport to empty hexes beside secondary targets & X-slash their single target
+    // Tier 3 Assassin / .exe Super: 2 clones teleport to empty hexes beside secondary targets
     if (
-      unit.id === 'assassin' &&
+      (unit.id === 'assassin' || unit.id === 'exe') &&
       skillKind === 'super' &&
       tier3Super &&
-      safeStep >= 5 &&
-      safeStep <= 10
+      safeStep >= (unit.id === 'exe' ? 3 : 5) &&
+      safeStep <= (unit.id === 'exe' ? 7 : 10)
     ) {
       assassinCloneStrikes.forEach(({ targetHex, emptyBehindHex }, idx) => {
         const clonePt = hexToPixel(emptyBehindHex, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
@@ -1529,10 +1593,10 @@ export const SkillsStudio: React.FC = () => {
           animState: 'super',
           animFrame: safeStep,
           role: 'clone',
-          alpha: 0.68,
+          alpha: unit.id === 'exe' ? 1.0 : 0.68,
           hitAge: -1,
           dmgText: '',
-          badge: safeStep <= 8 ? 'CLONE' : undefined,
+          badge: safeStep <= (unit.id === 'exe' ? 7 : 8) ? 'CLONE' : undefined,
         });
       });
     }
@@ -1573,7 +1637,7 @@ export const SkillsStudio: React.FC = () => {
       if (st.hitAge >= 0 && st.hitAge <= 2 && unit.id !== 'knight' && unit.id !== 'e403') {
         const push =
           (3 - st.hitAge) *
-          (unit.id === 'assassin' && skillKind === 'super' ? 2.6 : 1.45);
+          ((unit.id === 'assassin' || unit.id === 'exe') && skillKind === 'super' ? 2.6 : 1.45);
         const dx = pt.x - casterPt.x;
         const dy = pt.y - casterPt.y;
         const m = Math.hypot(dx, dy) || 1;
@@ -1595,7 +1659,7 @@ export const SkillsStudio: React.FC = () => {
             ? '-265'
             : '-165';
         }
-        if (unit.id === 'assassin') {
+        if (unit.id === 'assassin' || unit.id === 'exe') {
           return skillKind === 'passive'
             ? ''
             : !hexEquals(eh, assassinPrimaryEnemy)
@@ -1658,7 +1722,14 @@ export const SkillsStudio: React.FC = () => {
           : 'rgba(244, 63, 94, 0.24)';
       ctx.fill();
 
-      const sprite = actor.unit.drawFn(actor.facing, actor.animState, actor.animFrame);
+      const sprite = actor.unit.drawFn(
+        actor.facing,
+        actor.animState,
+        actor.animFrame,
+        actor.unit.id === 'e403' && actor.showShieldBubble && actor.animState !== 'super'
+          ? { hasShield: true }
+          : undefined
+      );
       const dw = Math.round(sprite.width * unitScale);
       const dh = Math.round(sprite.height * unitScale);
       const drawX = Math.round(actor.x - dw / 2);
@@ -1743,6 +1814,8 @@ export const SkillsStudio: React.FC = () => {
             ? '#fbbf24'
             : actor.badge === 'FROZEN'
             ? '#bae6fd'
+            : unit.id === 'exe'
+            ? '#5eead4'
             : '#c084fc';
         ctx.fillText(actor.badge, actor.x, drawY - 10);
         ctx.restore();
@@ -1801,42 +1874,54 @@ export const SkillsStudio: React.FC = () => {
       }
     }
 
-    // RZR Frenzy saw sweep and Core Split Saw ground shockwave
+    // RZR Frenzy red saw sweep and Core Split Saw multi-blade red board effect
     if (unit.id === 'rzr') {
       if (skillKind === 'passive') {
         if (safeStep === 8 || safeStep === 9) {
           ctx.save();
-          ctx.strokeStyle = '#2dd4bf';
+          ctx.strokeStyle = '#ef4444';
           ctx.lineWidth = 4;
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.arc(casterPt.x, casterPt.y - 4, 46, dirRad - 1.12, dirRad + 1.12);
           ctx.stroke();
-          ctx.strokeStyle = '#e0fffe';
+          ctx.strokeStyle = '#fecaca';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.arc(casterPt.x, casterPt.y - 4, 49, dirRad - 0.9, dirRad + 0.9);
           ctx.stroke();
           ctx.restore();
         }
-      } else if (safeStep >= 3 && safeStep <= 9) {
-        const prog = (safeStep - 3) / 6;
-        const maxRx = SHOWCASE_HEX_RADIUS * (tier3Super ? 2.2 : 1.45);
-        const rx = 28 + prog * maxRx;
-        const ry = rx * 0.48;
-        ctx.save();
-        ctx.globalAlpha = Math.max(0.22, 0.92 - prog * 0.65);
-        ctx.strokeStyle = '#2dd4bf';
-        ctx.lineWidth = 4.2 - prog * 1.6;
-        ctx.beginPath();
-        ctx.ellipse(casterPt.x, casterPt.y + 4, rx, ry, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = '#e0fffe';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.ellipse(casterPt.x, casterPt.y + 4, Math.max(18, rx - 5), Math.max(9, ry - 3), 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
+      } else {
+        const effCanvas = drawRzrSawstormBoardEffect(safeStep, direction);
+        ctx.drawImage(
+          effCanvas,
+          Math.round(casterPt.x - effSize / 2),
+          Math.round(casterPt.y - effSize / 2),
+          effSize,
+          effSize
+        );
+        // Tier 3: Outer Ring-2 multi-blade red saw arcs
+        if (tier3Super && safeStep >= 2 && safeStep <= 10) {
+          const baseLead = dirRad - 0.65 - (safeStep - 2) * 0.28;
+          ctx.save();
+          ctx.globalAlpha = safeStep >= 9 ? 0.55 : 0.88;
+          ctx.lineCap = 'round';
+          for (let b = 0; b < 4; b++) {
+            const lead = baseLead + (b * Math.PI) / 2;
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 4.6;
+            ctx.beginPath();
+            ctx.arc(casterPt.x, casterPt.y - 2, SHOWCASE_HEX_RADIUS * 2.08, lead - 0.9, lead);
+            ctx.stroke();
+            ctx.strokeStyle = '#fecaca';
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.arc(casterPt.x, casterPt.y - 2, SHOWCASE_HEX_RADIUS * 2.13, lead - 0.65, lead);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
       }
     }
 
@@ -1870,13 +1955,11 @@ export const SkillsStudio: React.FC = () => {
       }
     }
 
-    // Archer Pixel-Art Arrow Flights
+    // Archer Pixel-Art Arrow Flights (Passive) & Golden Lightning Arrows Board Effect (Super)
     if (unit.id === 'archer') {
-      const arrowDef = PROJECTILES.find((p) =>
-        skillKind === 'super' ? p.id === 'piercing_arrow' : p.id === 'archer_arrow'
-      );
-      if (arrowDef) {
-        if (skillKind === 'passive' && safeStep >= 1) {
+      if (skillKind === 'passive' && safeStep >= 1) {
+        const arrowDef = PROJECTILES.find((p) => p.id === 'archer_arrow');
+        if (arrowDef) {
           const cycleProgress = (safeStep % 2) * 0.48 + 0.25;
           const dist = cycleProgress * SHOWCASE_HEX_RADIUS * 3.1;
           const ax = casterPt.x + Math.cos(dirRad) * dist;
@@ -1892,18 +1975,23 @@ export const SkillsStudio: React.FC = () => {
             ctx.drawImage(arrowSprite, Math.round(ex - 22), Math.round(ey - 22), 44, 44);
             ctx.restore();
           }
-        } else if (skillKind === 'super' && safeStep >= 6 && safeStep <= 9) {
-          const p = (safeStep - 6) / 3;
-          const dist = 26 + p * SHOWCASE_HEX_RADIUS * 3.4;
-          const offsets = tier3Super ? [-0.26, -0.13, 0, 0.13, 0.26] : [-0.15, 0, 0.15];
-          for (const off of offsets) {
-            const a = dirRad + off;
-            const ax = casterPt.x + Math.cos(a) * dist;
-            const ay = casterPt.y - 6 + Math.sin(a) * dist;
-            const arrowSprite = arrowDef.drawFn(direction, 'flight', safeStep % 8);
-            ctx.drawImage(arrowSprite, Math.round(ax - 24), Math.round(ay - 24), 48, 48);
-          }
         }
+      } else if (skillKind === 'super') {
+        const effCanvas = drawArcherLightningArrowsBoardEffect(
+          safeStep,
+          direction,
+          tier3Super ? 3 : 1
+        );
+        const effSize = Math.round(SHOWCASE_HEX_RADIUS * 6.4);
+        const effCx = casterPt.x + Math.cos(dirRad) * SHOWCASE_HEX_RADIUS * 2.8;
+        const effCy = casterPt.y + Math.sin(dirRad) * SHOWCASE_HEX_RADIUS * 2.8;
+        ctx.drawImage(
+          effCanvas,
+          Math.round(effCx - effSize / 2),
+          Math.round(effCy - effSize / 2),
+          effSize,
+          effSize
+        );
       }
     }
 
@@ -2004,7 +2092,7 @@ export const SkillsStudio: React.FC = () => {
         if (skillKind === 'super' && safeStep >= 3 && safeStep <= 9) {
           return {
             text: tier3Super ? 'CORE SPLIT SAW III!' : 'CORE SPLIT SAW!',
-            color: '#2dd4bf',
+            color: '#f87171',
           };
         }
       }
@@ -2050,6 +2138,20 @@ export const SkillsStudio: React.FC = () => {
           };
         }
       }
+      if (unit.id === 'exe') {
+        if (skillKind === 'passive' && safeStep >= 1 && safeStep <= 6) {
+          return {
+            text: tier2Passive ? 'VANISH II (SCANLINE)' : 'VANISH (DITHER)',
+            color: '#5eead4',
+          };
+        }
+        if (skillKind === 'super' && safeStep >= 3 && safeStep <= 7) {
+          return {
+            text: tier3Super ? 'PORTAL AMBUSH III (CLONES)!' : 'PORTAL AMBUSH!',
+            color: '#5eead4',
+          };
+        }
+      }
       if (unit.id === 'archer') {
         if (skillKind === 'passive' && safeStep >= 1) {
           const stk = tier2Passive
@@ -2062,7 +2164,7 @@ export const SkillsStudio: React.FC = () => {
         }
         if (skillKind === 'super' && safeStep >= 6 && safeStep <= 10) {
           return {
-            text: tier3Super ? 'STORM PIERCING VOLLEY III!' : 'TRI-PIERCING VOLLEY!',
+            text: tier3Super ? 'GOLDEN LIGHTNING STORM III!' : 'LIGHTNING VOLLEY!',
             color: '#fde047',
           };
         }
@@ -2117,6 +2219,8 @@ export const SkillsStudio: React.FC = () => {
           ? '#7dd3fc'
           : unit.id === 'assassin'
           ? '#e879f9'
+          : unit.id === 'exe'
+          ? '#5eead4'
           : '#fbbf24';
       ctx.fillText(actor.dmgText, actor.x, actor.y - 32 - lift);
       ctx.restore();
@@ -2445,7 +2549,7 @@ export const SkillsStudio: React.FC = () => {
                     onClick={() => {
                       setPlaying(false);
                       setZoneElapsedMs(0);
-                      setStep((s) => (s - 1 + TOTAL_STEPS) % TOTAL_STEPS);
+                      setStep((s) => (s - 1 + stepCount) % stepCount);
                     }}
                     title="Previous Step"
                     className="p-1.5 rounded-lg bg-[#12161f] border border-[#262e40] text-[#94a3b8] hover:text-white cursor-pointer"
@@ -2456,7 +2560,7 @@ export const SkillsStudio: React.FC = () => {
                     onClick={() => {
                       setPlaying(false);
                       setZoneElapsedMs(0);
-                      setStep((s) => (s + 1) % TOTAL_STEPS);
+                      setStep((s) => (s + 1) % stepCount);
                     }}
                     title="Next Step"
                     className="p-1.5 rounded-lg bg-[#12161f] border border-[#262e40] text-[#94a3b8] hover:text-white cursor-pointer"
@@ -2497,7 +2601,7 @@ export const SkillsStudio: React.FC = () => {
                 <span className="font-mono tabular-nums text-emerald-400">
                   {inFrozenZonePhase
                     ? `Frozen Zone · ${((zoneDurationMs - zoneElapsedMs) / 1000).toFixed(1)}s / 4.0s`
-                    : `Step ${safeStep + 1}/${TOTAL_STEPS} · ${skillMeta.stepLabels[safeStep]}`}
+                    : `Step ${safeStep + 1}/${stepCount} · ${skillMeta.stepLabels[safeStep]}`}
                 </span>
               </div>
             </div>

@@ -1,29 +1,33 @@
 /**
- * Procedural 8-Directional E-403 Sprite Engine (Machines Faction · Pill-Bug / Armadillo Vanguard)
- * Matches the dark slate-teal & glowing cyan/teal mechanical reference aesthetic:
- * - Armored pill-bug / armadillo machine whose big, thick, domed shell of overlapping padded
- *   (quilted, cushioned) plates IS the shield
- * - Stubby thick legs underneath
- * - Tiny head with one wide teal visor slit tucked low at the front of the shell
- * - Glowing teal lines in the plate seams; wide, low, and chunky; no separate shield or weapon
+ * Procedural 8-Directional E-403 Sprite Engine (Machines Faction · Armored Petal-Shell Knight)
+ * - Chunky, stocky orb-bodied machine: a thick padded shell wrapped around a hollow dark navy-black core (#16142A)
+ * - Built from a ring of 6 thick, curved, padded armor petals hinged to an upper crown collar (no separate legs)
+ * - Open: 6 petals spread outward and down, tips planted on the ground like stubby legs holding the #16142A core up;
+ *   the front two petals each have an inner visor-notch cut so closing together visibly forms the T-shaped visor
+ * - Unshielded Attack: stays open on 5 petal-legs and extends one front padded petal forward to poke the enemy
+ * - Defense Formation (hasShield / Super / Idle-shielded): seals into a smooth chunky armored ball resting low on
+ *   the ground with consistent #0a131a black structural seams and ONLY a front T-shaped visor hole (#16142A + 2 teal eyes);
+ *   while shielded, Attack becomes rolling forward to bump the opponent
  */
 import { Direction8, DIRECTION_MAP } from './directions';
 import { AnimState } from './directionalSprites';
-import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
+import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, drawEtchedCodeName, hex } from './pixel';
 import { drawRedBarrierBubble, mirrorCanvasX } from './spriteVfx';
 
 const E403_PAL = {
   outline: hex('#0a131a'),
+  voidCore: hex('#16142A'), // Solid dark navy-black void inside core & T-visor (never pure black)
+  voidRim: hex('#1f1c3a'),
   shellDeep: hex('#0e212b'),
   shellDark: hex('#16313e'),
   shellMid: hex('#234c5d'),
   shellLit: hex('#32677c'),
   shellHi: hex('#4f8fa3'),
   shellRim: hex('#73b7c4'),
-  seamDark: hex('#0b1a22'),
-  jointDark: hex('#101d26'),
-  jointMid: hex('#1c3644'),
-  visorBezel: hex('#08131a'),
+  seamDark: hex('#0a131a'), // Matches outline black for consistent ball seam lines
+  crownDark: hex('#132a36'),
+  crownMid: hex('#224859'),
+  crownHi: hex('#498498'),
   tealCore: hex('#e0fffe'),
   tealBright: hex('#5eead4'),
   tealLit: hex('#2dd4bf'),
@@ -32,7 +36,8 @@ const E403_PAL = {
   tealDim: hex('#115e59'),
   sparkWhite: [255, 255, 255, 250] as ColorRGBA,
   sparkTeal: [94, 234, 212, 245] as ColorRGBA,
-  sparkGold: [253, 224, 71, 240] as ColorRGBA,
+  sparkGold: [253, 224, 71, 245] as ColorRGBA,
+  sparkOrange: [249, 115, 22, 240] as ColorRGBA,
   steamHi: [236, 254, 255, 225] as ColorRGBA,
   steamMid: [165, 243, 252, 180] as ColorRGBA,
   alarmRedBright: [254, 202, 202, 245] as ColorRGBA,
@@ -40,20 +45,40 @@ const E403_PAL = {
   alarmRedOuter: [220, 38, 38, 180] as ColorRGBA,
   dustLit: [203, 213, 225, 210] as ColorRGBA,
   dustMid: [100, 116, 139, 170] as ColorRGBA,
-  barrierRim: [239, 68, 68, 240] as ColorRGBA,
   barrierHi: [254, 202, 202, 245] as ColorRGBA,
   surpriseGold: [251, 191, 36, 245] as ColorRGBA,
 };
 
+export interface E403RenderOptions {
+  hasShield?: boolean;
+}
+
 interface E403Pose {
+  /** 0 = sealed Defense Formation (T-visor ball on ground), 0.48 = Idle half-open, 0.95 = Provocation wide-open */
+  openness: number;
+  shiftX?: number;
   padSquash?: number;
   padFlare?: number;
-  curledBall?: number; // 0..1 curls tight into pill-bug sphere for Super
-  bodyGlow?: number; // 0..1 intense teal shell glow in Super
-  tealPulse?: number; // 0..1
-  rockTilt?: number; // -1 (rock back on back legs) .. +1 (ram forward)
+  /** Subtle faint teal edge pulse on pads (0..1) */
+  tealPulse?: number;
+  /** Full teal shell illumination for Super (0..1) */
+  bodyGlow?: number;
+  /** Eye brightness multiplier (0 = off, 1 = normal, 1.8 = Super bright) */
+  eyeBright?: number;
+  eyesBlink?: boolean;
+  eyesNarrow?: boolean;
   alarmFlash?: boolean;
-  visorWide?: boolean;
+  lookUp?: boolean;
+  rockTilt?: number;
+  /** Forward rolling pitch in radians when rolling in Defense ball mode */
+  rollSpin?: number;
+  /** Unshielded petal poke forward (-0.6 windup .. +1.2 thrust) and lift (0..1) */
+  pokeAmt?: number;
+  pokeLift?: number;
+  /** Taunt raise for BOTH front two petal-legs (0 = planted, 1.0+ = raised high in front to taunt) */
+  frontRaise?: number;
+  /** Asymmetric wave tilt between left/right raised front legs during taunt */
+  tauntWave?: number;
   dangling?: boolean;
   oneHandGrab?: boolean;
   dangleSway?: number;
@@ -61,33 +86,40 @@ interface E403Pose {
   stretch?: boolean;
 }
 
-function getTealTone(pulse: number, bodyGlow = 0): { core: ColorRGBA; mid: ColorRGBA; dim: ColorRGBA } {
-  const b = Math.min(1, Math.max(0, pulse + bodyGlow * 0.7));
-  if (b > 0.72) {
+function getEyeTones(bright: number, alarmFlash = false): { halo: ColorRGBA; mid: ColorRGBA; core: ColorRGBA } {
+  if (alarmFlash) {
     return {
-      core: E403_PAL.tealCore,
-      mid: E403_PAL.tealBright,
-      dim: E403_PAL.tealLit,
+      halo: [220, 38, 38, 175],
+      mid: E403_PAL.alarmRedMid,
+      core: E403_PAL.alarmRedBright,
     };
   }
-  if (b > 0.36) {
+  if (bright >= 1.35) {
     return {
-      core: E403_PAL.tealBright,
-      mid: E403_PAL.tealGlow,
-      dim: E403_PAL.tealDeep,
+      halo: [45, 212, 191, 185],
+      mid: E403_PAL.tealBright,
+      core: E403_PAL.tealCore,
+    };
+  }
+  if (bright <= 0.35) {
+    return {
+      halo: [15, 118, 110, 110],
+      mid: E403_PAL.tealDim,
+      core: E403_PAL.tealDeep,
     };
   }
   return {
-    core: E403_PAL.tealLit,
-    mid: E403_PAL.tealDeep,
-    dim: E403_PAL.tealDim,
+    halo: [20, 184, 166, 130],
+    mid: E403_PAL.tealLit,
+    core: E403_PAL.tealCore,
   };
 }
 
 export function drawE403Directional(
   dir: Direction8,
   state: AnimState,
-  rawFrame: number
+  rawFrame: number,
+  options?: E403RenderOptions
 ): HTMLCanvasElement {
   const maxF = state === 'super' ? 12 : 8;
   const frame = ((rawFrame % maxF) + maxF) % maxF;
@@ -96,398 +128,562 @@ export function drawE403Directional(
   const p = E403_PAL;
   const W = SPRITE_SIZE;
   const H = SPRITE_SIZE;
+  const hasShield = Boolean(options?.hasShield);
 
   const shadowGrid = new ScaledPixelGrid(W, H);
   const bgFx = new ScaledPixelGrid(W, H);
   const fg = new ScaledPixelGrid(W, H);
   const fx = new ScaledPixelGrid(W, H);
 
-  const BASE_CY = 21.6;
+  const BASE_CY = 19.8;
   const GROUND_Y = 27.3;
 
   let offX = 0;
   let offY = 0;
   let whiteFlash = false;
-  let shadowRx = 8.4;
+  let shadowRx = 8.6;
   let shadowAlpha = 104;
-  const pose: E403Pose = {};
+  const pose: E403Pose = { openness: hasShield ? 0 : 0.48 };
 
   if (state === 'idle') {
-    // Planted wide, shell plates settling and breathing, teal seams pulsing slowly
-    const settleMap = [0, 0.25, 0.45, 0.35, 0.05, -0.2, -0.15, 0];
-    const pulseMap = [0.25, 0.4, 0.6, 0.82, 0.9, 0.7, 0.48, 0.3];
-    offY = settleMap[frame] * 0.45;
-    pose.padSquash = settleMap[frame];
-    pose.tealPulse = pulseMap[frame];
-  } else if (state === 'move') {
-    // {HOP FLAVOR}: heavy thud hop, shell plates jiggle, dust puff on landing
-    if (frame === 0) {
-      offX = -2.0;
-      offY = 1.1;
-      pose.squash = true;
-      pose.padSquash = 0.85;
-      shadowRx = 9.0;
-      shadowAlpha = 110;
-    } else if (frame === 1) {
-      offX = -1.0;
-      offY = -0.8;
-      pose.stretch = true;
-      pose.padSquash = -0.55;
-      shadowRx = 7.4;
-      shadowAlpha = 86;
-    } else if (frame === 2) {
-      offX = 0.2;
-      offY = -2.3;
-      pose.dangling = true;
-      pose.padSquash = -0.3;
-      shadowRx = 6.2;
-      shadowAlpha = 66;
-    } else if (frame === 3) {
-      offX = 1.4;
-      offY = -2.6;
-      pose.dangling = true;
-      pose.padSquash = 0.15;
-      shadowRx = 5.8;
-      shadowAlpha = 58;
-    } else if (frame === 4) {
-      offX = 2.0;
-      offY = -0.6;
-      pose.dangling = true;
-      pose.padSquash = -0.2;
-      shadowRx = 7.4;
-      shadowAlpha = 84;
-    } else if (frame === 5) {
-      // Heavy thud!
-      offX = 2.3;
-      offY = 1.9;
-      pose.squash = true;
-      pose.padSquash = 1.35;
-      shadowRx = 10.4;
-      shadowAlpha = 128;
-    } else if (frame === 6) {
-      // Shell plates jiggle on rebound
-      offX = 2.4;
-      offY = 0.2;
-      pose.stretch = true;
-      pose.padSquash = -0.85;
-      shadowRx = 8.8;
-      shadowAlpha = 106;
-    } else {
-      offX = 2.2;
-      offY = 0.2;
-      pose.padSquash = 0.42;
+    const breathMap = [0, 0.16, 0.32, 0.22, 0.04, -0.18, -0.12, 0];
+    const swayMap = [0, 0.14, 0.25, 0.2, 0, -0.16, -0.22, -0.08];
+    const pulseMap = [0.15, 0.35, 0.6, 0.85, 0.95, 0.72, 0.45, 0.2];
+    if (hasShield) {
+      // Stays locked in Defense Mode while shielded
+      offY = breathMap[frame] * 0.18;
+      pose.openness = 0;
+      pose.tealPulse = pulseMap[frame];
+      pose.eyesBlink = frame === 5;
+      pose.eyeBright = 1.25;
       shadowRx = 8.4;
-      shadowAlpha = 102;
-    }
-    pose.tealPulse = 0.48;
-  } else if (state === 'attack') {
-    // {ATTACK}: body bump: rocks back on its back legs (0-1), rams whole shell forward (2-4), rocks back (5-7)
-    if (frame === 0) {
-      offX = -0.9;
-      offY = 0.2;
-      pose.rockTilt = -0.55;
-      pose.tealPulse = 0.45;
-    } else if (frame === 1) {
-      offX = -2.1;
-      offY = 0.35;
-      pose.rockTilt = -1.0;
-      pose.squash = true;
-      pose.padSquash = 0.55;
-      pose.tealPulse = 0.68;
-    } else if (frame === 2) {
-      offX = 0.9;
-      offY = -0.25;
-      pose.rockTilt = 0.45;
-      pose.tealPulse = 0.85;
-    } else if (frame === 3) {
-      // Rams whole domed shell forward!
-      offX = 3.9;
-      offY = 0.4;
-      pose.rockTilt = 1.0;
-      pose.squash = true;
-      pose.padSquash = 0.75;
-      pose.tealPulse = 1.0;
-      shadowRx = 9.5;
-    } else if (frame === 4) {
-      offX = 4.2;
-      offY = 0.6;
-      pose.rockTilt = 0.85;
-      pose.padSquash = -0.45;
-      pose.tealPulse = 0.92;
-      shadowRx = 9.2;
-    } else if (frame === 5) {
-      // Rocks back from impact
-      offX = 1.5;
-      offY = -0.2;
-      pose.rockTilt = -0.65;
-      pose.padSquash = 0.45;
-      pose.tealPulse = 0.6;
-    } else if (frame === 6) {
-      offX = -0.7;
-      offY = 0.15;
-      pose.rockTilt = -0.35;
-      pose.padSquash = -0.2;
-      pose.tealPulse = 0.45;
     } else {
-      offX = 0;
-      offY = 0;
-      pose.rockTilt = 0;
-      pose.tealPulse = 0.35;
+      // {IDLE FLAVOR}: petals half-open, standing on padded tips like legs, breathing & blinking once
+      offY = breathMap[frame] * 0.46;
+      pose.shiftX = swayMap[frame];
+      pose.openness = 0.48 + breathMap[frame] * 0.05;
+      pose.padSquash = breathMap[frame] * 0.6;
+      pose.tealPulse = pulseMap[frame];
+      pose.eyesBlink = frame === 5;
+      shadowRx = 8.6 + breathMap[frame] * 0.25;
+    }
+  } else if (state === 'move') {
+    if (hasShield) {
+      // Shielded Move: stays in Defense Mode and rolls cleanly across the hex!
+      const rollOffs = [-2.2, -1.2, 0, 1.3, 2.3, 2.5, 1.5, 0.4];
+      const rollSpins = [-0.25, 0.15, 0.6, 1.0, 1.25, 0.7, 0.25, 0];
+      offX = rollOffs[frame];
+      offY = frame === 2 || frame === 3 ? -0.35 : 0.15;
+      pose.openness = 0;
+      pose.rollSpin = rollSpins[frame];
+      pose.tealPulse = 0.6;
+      pose.eyeBright = 1.25;
+      shadowRx = 8.5;
+    } else {
+      // {HOP FLAVOR}: petal-legs crouch, snap together closed in mid-air (T-visor forward), land heavy + dust, re-open
+      if (frame === 0) {
+        offX = -2.0;
+        offY = 0.85;
+        pose.openness = 0.62;
+        pose.squash = true;
+        pose.padSquash = 0.9;
+        shadowRx = 9.2;
+        shadowAlpha = 112;
+      } else if (frame === 1) {
+        offX = -0.9;
+        offY = -0.9;
+        pose.openness = 0.22;
+        pose.stretch = true;
+        pose.padSquash = -0.5;
+        shadowRx = 7.4;
+        shadowAlpha = 86;
+      } else if (frame === 2) {
+        offX = 0.2;
+        offY = -2.6;
+        pose.openness = 0;
+        pose.dangling = true;
+        shadowRx = 6.1;
+        shadowAlpha = 64;
+      } else if (frame === 3) {
+        offX = 1.4;
+        offY = -3.1;
+        pose.openness = 0;
+        pose.dangling = true;
+        shadowRx = 5.6;
+        shadowAlpha = 56;
+      } else if (frame === 4) {
+        offX = 2.0;
+        offY = -0.8;
+        pose.openness = 0.18;
+        pose.dangling = true;
+        shadowRx = 7.3;
+        shadowAlpha = 82;
+      } else if (frame === 5) {
+        offX = 2.3;
+        offY = 1.45;
+        pose.openness = 0.66;
+        pose.squash = true;
+        pose.padSquash = 1.35;
+        shadowRx = 10.6;
+        shadowAlpha = 130;
+      } else if (frame === 6) {
+        offX = 2.4;
+        offY = 0.1;
+        pose.openness = 0.56;
+        pose.stretch = true;
+        pose.padSquash = -0.85;
+        shadowRx = 8.9;
+        shadowAlpha = 106;
+      } else {
+        offX = 2.2;
+        offY = 0.1;
+        pose.openness = 0.48;
+        pose.padSquash = 0.35;
+        shadowRx = 8.6;
+        shadowAlpha = 102;
+      }
+      pose.tealPulse = 0.45;
+    }
+  } else if (state === 'attack') {
+    if (hasShield) {
+      // SHIELDED ATTACK: stays in Defense Mode and rolls to bump the opponent!
+      if (frame === 0) {
+        offX = -1.3;
+        offY = 0.15;
+        pose.openness = 0;
+        pose.rollSpin = -0.25;
+        pose.rockTilt = -0.45;
+        pose.tealPulse = 0.65;
+        pose.eyeBright = 1.35;
+      } else if (frame === 1) {
+        offX = -2.4;
+        offY = 0.25;
+        pose.openness = 0;
+        pose.rollSpin = -0.5;
+        pose.rockTilt = -0.85;
+        pose.squash = true;
+        pose.tealPulse = 0.8;
+        pose.eyeBright = 1.45;
+      } else if (frame === 2) {
+        offX = 0.9;
+        offY = -0.25;
+        pose.openness = 0;
+        pose.rollSpin = 0.48;
+        pose.rockTilt = 0.5;
+        pose.tealPulse = 0.95;
+        pose.eyeBright = 1.55;
+      } else if (frame === 3) {
+        // Rolling ball slams into opponent!
+        offX = 4.2;
+        offY = 0.1;
+        pose.openness = 0;
+        pose.rollSpin = 1.05;
+        pose.rockTilt = 0.9;
+        pose.squash = true;
+        pose.tealPulse = 1.0;
+        pose.eyeBright = 1.7;
+        shadowRx = 9.4;
+      } else if (frame === 4) {
+        offX = 3.9;
+        offY = 0.25;
+        pose.openness = 0;
+        pose.rollSpin = 1.25;
+        pose.rockTilt = 0.7;
+        pose.tealPulse = 0.9;
+        pose.eyeBright = 1.5;
+        shadowRx = 9.1;
+      } else if (frame === 5) {
+        offX = 1.3;
+        offY = -0.15;
+        pose.openness = 0;
+        pose.rollSpin = 0.6;
+        pose.rockTilt = -0.4;
+        pose.tealPulse = 0.7;
+        pose.eyeBright = 1.3;
+      } else if (frame === 6) {
+        offX = -0.5;
+        offY = 0.1;
+        pose.openness = 0;
+        pose.rollSpin = 0.18;
+        pose.tealPulse = 0.55;
+        pose.eyeBright = 1.25;
+      } else {
+        offX = 0;
+        offY = 0;
+        pose.openness = 0;
+        pose.rollSpin = 0;
+        pose.tealPulse = 0.45;
+        pose.eyeBright = 1.25;
+      }
+    } else {
+      // UNSHIELDED ATTACK: stands open on petal-legs and extends one curved padded petal forward to poke enemy!
+      pose.openness = 0.5;
+      if (frame === 0) {
+        offX = -0.4;
+        offY = 0.25;
+        pose.pokeAmt = -0.42;
+        pose.pokeLift = 0.55;
+        pose.tealPulse = 0.45;
+      } else if (frame === 1) {
+        offX = -0.85;
+        offY = 0.35;
+        pose.pokeAmt = -0.7;
+        pose.pokeLift = 1.05;
+        pose.squash = true;
+        pose.tealPulse = 0.65;
+      } else if (frame === 2) {
+        offX = 0.85;
+        offY = -0.1;
+        pose.pokeAmt = 0.8;
+        pose.pokeLift = 0.65;
+        pose.tealPulse = 0.85;
+      } else if (frame === 3) {
+        // Full padded petal poke thrust!
+        offX = 2.1;
+        offY = 0.1;
+        pose.pokeAmt = 1.45;
+        pose.pokeLift = 0.45;
+        pose.tealPulse = 1.0;
+        pose.eyeBright = 1.4;
+        shadowRx = 9.6;
+      } else if (frame === 4) {
+        offX = 2.0;
+        offY = 0.2;
+        pose.pokeAmt = 1.2;
+        pose.pokeLift = 0.45;
+        pose.tealPulse = 0.9;
+        pose.eyeBright = 1.25;
+        shadowRx = 9.3;
+      } else if (frame === 5) {
+        offX = 0.7;
+        offY = 0.05;
+        pose.pokeAmt = 0.48;
+        pose.pokeLift = 0.58;
+        pose.tealPulse = 0.6;
+      } else if (frame === 6) {
+        offX = -0.2;
+        offY = 0.15;
+        pose.pokeAmt = -0.14;
+        pose.pokeLift = 0.25;
+        pose.tealPulse = 0.45;
+      } else {
+        offX = 0;
+        offY = 0;
+        pose.pokeAmt = 0;
+        pose.pokeLift = 0;
+        pose.tealPulse = 0.35;
+      }
     }
   } else if (state === 'passive') {
-    // {PASSIVE} Provocation:
-    // Frames 0..3 (1 to 4): small sparks bounce off the shell
-    // Frame 4 (5): vents steam from the seams
-    // Frames 5..6 (6 and 7): red alarm pulse ring along the ground
-    // Frame 7 (8): back to guard
-    if (frame <= 3) {
-      offX = frame % 2 === 1 ? -0.4 : 0.2;
-      offY = frame % 2 === 1 ? 0.55 : 0.25;
+    // {PASSIVE} Provocation: braces on its back legs and raises BOTH front petal-legs upward to taunt the enemy,
+    // flares bright narrow eye-lights, vents seam steam, sends out a red alarm ring (frames 6–7), then closes to guard
+    if (frame === 0) {
+      offY = 0.4;
+      pose.openness = 0.44;
+      pose.frontRaise = 0.24;
       pose.squash = true;
-      pose.padSquash = frame % 2 === 1 ? 0.65 : 0.35;
-      pose.tealPulse = 0.65;
-      shadowRx = 8.7;
-    } else if (frame === 4) {
+      pose.tealPulse = 0.6;
+      shadowRx = 8.9;
+    } else if (frame === 1) {
+      offY = -0.25;
+      pose.openness = 0.68;
+      pose.frontRaise = 1.05;
+      pose.padFlare = 0.4;
+      pose.eyesNarrow = true;
+      pose.eyeBright = 1.65;
+      pose.tealPulse = 0.85;
+      shadowRx = 9.2;
+    } else if (frame === 2) {
+      offX = 0.25;
       offY = -0.35;
-      pose.stretch = true;
+      pose.openness = 0.72;
+      pose.frontRaise = 1.24;
+      pose.tauntWave = 0.3;
       pose.padFlare = 0.35;
-      pose.tealPulse = 0.92;
-    } else if (frame === 5 || frame === 6) {
-      offY = 0.65;
-      pose.squash = true;
-      pose.padSquash = 0.5;
-      pose.alarmFlash = true;
-      pose.tealPulse = 1.0;
+      pose.eyesNarrow = true;
+      pose.eyeBright = 1.75;
+      pose.tealPulse = 0.85;
       shadowRx = 9.0;
+    } else if (frame === 3) {
+      offX = -0.2;
+      offY = -0.15;
+      pose.openness = 0.7;
+      pose.frontRaise = 1.08;
+      pose.tauntWave = -0.25;
+      pose.padFlare = 0.3;
+      pose.eyesNarrow = true;
+      pose.eyeBright = 1.7;
+      pose.tealPulse = 0.82;
+      shadowRx = 9.1;
+    } else if (frame === 4) {
+      offY = -0.25;
+      pose.openness = 0.66;
+      pose.frontRaise = 0.96;
+      pose.stretch = true;
+      pose.eyesNarrow = true;
+      pose.eyeBright = 1.65;
+      pose.tealPulse = 0.92;
+      shadowRx = 9.0;
+    } else if (frame === 5 || frame === 6) {
+      offY = 0.45;
+      pose.openness = frame === 5 ? 0.42 : 0.14;
+      pose.frontRaise = frame === 5 ? 0.25 : 0;
+      pose.squash = true;
+      pose.alarmFlash = true;
+      pose.eyesNarrow = frame === 5;
+      pose.eyeBright = 1.65;
+      pose.tealPulse = 0.8;
+      shadowRx = 8.9;
     } else {
-      offY = 0;
-      pose.tealPulse = 0.4;
+      offY = 0.1;
+      pose.openness = 0;
+      pose.frontRaise = 0;
+      pose.tealPulse = 0.5;
+      shadowRx = 8.4;
     }
   } else if (state === 'super') {
-    // {SUPER} Aegis Barrier (12 frames):
-    // Curls tight into a ball, plates flare slightly, shell glows teal, barrier shimmers over whole body and holds
+    // {SUPER} Aegis Barrier (12 frames)
     if (frame === 0) {
-      offY = 0.5;
+      offY = 0.35;
+      pose.openness = hasShield ? 0 : 0.24;
       pose.squash = true;
-      pose.curledBall = 0.35;
       pose.tealPulse = 0.6;
+      pose.eyeBright = 1.15;
     } else if (frame === 1) {
-      offY = 0.3;
-      pose.curledBall = 0.72;
-      pose.bodyGlow = 0.35;
+      offY = 0.15;
+      pose.openness = 0;
+      pose.bodyGlow = 0.28;
       pose.tealPulse = 0.82;
-      shadowRx = 8.0;
+      pose.eyeBright = 1.35;
+      shadowRx = 8.4;
     } else if (frame === 2) {
-      offY = -0.2;
-      pose.curledBall = 1.0;
-      pose.padFlare = 0.35;
-      pose.bodyGlow = 0.65;
+      offY = 0;
+      pose.openness = 0;
+      pose.bodyGlow = 0.58;
       pose.tealPulse = 0.95;
-      shadowRx = 7.4;
-    } else if (frame === 3) {
-      offY = -0.6;
-      pose.curledBall = 1.0;
-      pose.padFlare = 0.85;
-      pose.bodyGlow = 0.92;
+      pose.eyeBright = 1.6;
+      shadowRx = 8.3;
+    } else if (frame === 3 || frame === 4 || frame === 5) {
+      offY = frame === 4 ? -0.2 : 0;
+      pose.openness = 0;
+      pose.bodyGlow = frame === 4 ? 1.0 : 0.88;
       pose.tealPulse = 1.0;
-      shadowRx = 7.2;
-    } else if (frame === 4) {
-      offY = -0.7;
-      pose.curledBall = 1.0;
-      pose.padFlare = 1.1;
-      pose.bodyGlow = 1.0;
-      pose.tealPulse = 1.0;
-      shadowRx = 7.2;
-    } else if (frame === 5) {
-      offY = -0.5;
-      pose.curledBall = 1.0;
-      pose.padFlare = 0.95;
-      pose.bodyGlow = 0.95;
-      pose.tealPulse = 1.0;
-      shadowRx = 7.2;
+      pose.eyeBright = frame === 4 ? 1.95 : 1.75;
+      shadowRx = 8.3;
     } else if (frame <= 9) {
-      offY = -0.4;
-      pose.curledBall = 1.0;
-      pose.padFlare = 0.65;
-      pose.bodyGlow = 0.82;
+      offY = 0;
+      pose.openness = 0;
+      pose.bodyGlow = 0.78;
       pose.tealPulse = 0.92;
-      shadowRx = 7.3;
+      pose.eyeBright = 1.65;
+      shadowRx = 8.3;
     } else {
-      offY = frame === 10 ? -0.15 : 0.1;
-      pose.curledBall = frame === 10 ? 0.85 : 0.65;
-      pose.padFlare = frame === 10 ? 0.4 : 0.25;
-      pose.bodyGlow = 0.65;
-      pose.tealPulse = 0.8;
-      shadowRx = 7.6;
+      // Pads open slightly while barrier stays up (unless forced Defense lock by active shield flag)
+      offY = 0;
+      pose.openness = hasShield ? 0 : frame === 10 ? 0.26 : 0.32;
+      pose.bodyGlow = 0.58;
+      pose.tealPulse = 0.82;
+      pose.eyeBright = 1.45;
+      shadowRx = hasShield ? 8.4 : 8.7;
     }
   } else if (state === 'hit') {
+    // {HIT FLAVOR}: clamps into defense formation on hit with sparks; stays closed if shielded, slowly re-opens otherwise
     if (frame === 0) {
-      offX = -0.9;
-      offY = -0.3;
+      offX = -0.8;
+      offY = -0.15;
+      pose.openness = hasShield ? 0 : 0.16;
     } else if (frame === 1 || frame === 2) {
-      offX = -2.0;
-      offY = -0.6;
+      offX = -1.9;
+      offY = -0.3;
+      pose.openness = 0;
       whiteFlash = true;
-      pose.padSquash = 0.55;
     } else if (frame === 3) {
-      offX = -2.0;
-      pose.padSquash = 0.4;
+      offX = -1.9;
+      offY = 0;
+      pose.openness = 0;
     } else if (frame === 4) {
-      offX = -1.3;
-      offY = 0.4;
+      offX = -1.2;
+      offY = 0.25;
+      pose.openness = hasShield ? 0 : 0.18;
     } else if (frame === 5) {
-      offX = -0.7;
+      offX = -0.6;
+      pose.openness = hasShield ? 0 : 0.32;
     } else if (frame === 6) {
-      offX = -0.3;
+      offX = -0.2;
+      pose.openness = hasShield ? 0 : 0.42;
+    } else {
+      pose.openness = hasShield ? 0 : 0.48;
     }
     pose.tealPulse = 0.25;
   } else if (state === 'lift') {
     if (frame === 0) {
       offY = 0;
+      pose.openness = hasShield ? 0 : 0.48;
     } else if (frame === 1) {
-      offY = -0.6;
-      pose.visorWide = true;
+      offY = -0.5;
+      pose.openness = hasShield ? 0 : 0.54;
+      pose.lookUp = true;
     } else if (frame === 2) {
       offY = -1.2;
+      pose.openness = hasShield ? 0 : 0.44;
       pose.stretch = true;
       pose.oneHandGrab = true;
-      pose.visorWide = true;
+      pose.lookUp = true;
       shadowRx = 7.2;
       shadowAlpha = 84;
     } else if (frame === 3) {
-      offY = -1.7;
+      offY = -1.8;
+      pose.openness = hasShield ? 0 : 0.4;
       pose.stretch = true;
       pose.oneHandGrab = true;
-      pose.visorWide = true;
-      shadowRx = 6.6;
+      pose.lookUp = true;
+      shadowRx = 6.5;
       shadowAlpha = 74;
     } else if (frame === 4) {
-      offY = -2.2;
+      offY = -2.3;
+      pose.openness = hasShield ? 0 : 0.38;
       pose.dangling = true;
       pose.oneHandGrab = true;
       pose.dangleSway = -0.8;
-      pose.visorWide = true;
+      pose.lookUp = true;
       shadowRx = 5.8;
       shadowAlpha = 64;
     } else if (frame === 5) {
-      offY = -2.6;
+      offY = -2.7;
+      pose.openness = hasShield ? 0 : 0.4;
       pose.dangling = true;
       pose.oneHandGrab = true;
       pose.dangleSway = 0.8;
       shadowRx = 5.2;
       shadowAlpha = 54;
     } else if (frame === 6) {
-      offY = -2.8;
+      offY = -2.9;
+      pose.openness = hasShield ? 0 : 0.42;
       pose.dangling = true;
       pose.oneHandGrab = true;
       pose.dangleSway = -0.4;
       shadowRx = 4.8;
       shadowAlpha = 48;
     } else {
-      offY = -2.8;
+      offY = -2.9;
+      pose.openness = hasShield ? 0 : 0.42;
       pose.dangling = true;
       pose.oneHandGrab = true;
       pose.dangleSway = 0;
       shadowRx = 4.8;
       shadowAlpha = 46;
     }
-    pose.tealPulse = 0.55;
+    pose.tealPulse = 0.52;
   } else if (state === 'float') {
     const swayMap = [-0.85, -0.8, -0.4, 0, 0.85, 0.8, 0.4, 0];
     const bobMap = [0, -0.7, -0.9, -0.3, 0.7, 0.9, 0.3, 0];
     offX = 0;
-    offY = -2.0 + bobMap[frame];
+    offY = -2.1 + bobMap[frame];
+    pose.openness = hasShield ? 0 : 0.42;
     pose.dangling = true;
     pose.oneHandGrab = true;
     pose.dangleSway = swayMap[frame];
-    pose.tealPulse = 0.48;
+    pose.tealPulse = 0.45;
     shadowRx = 5.0;
     shadowAlpha = 48;
   } else if (state === 'drop') {
     if (frame === 0) {
-      offY = -2.8;
+      offY = -2.9;
+      pose.openness = hasShield ? 0 : 0.36;
       pose.dangling = true;
       pose.oneHandGrab = true;
       shadowRx = 4.8;
       shadowAlpha = 48;
     } else if (frame === 1) {
       offY = -2.2;
-      pose.visorWide = true;
+      pose.openness = hasShield ? 0 : 0.24;
       pose.dangling = true;
       shadowRx = 5.8;
       shadowAlpha = 64;
     } else if (frame === 2) {
-      offY = -1.2;
-      pose.visorWide = true;
+      offY = -1.1;
+      pose.openness = hasShield ? 0 : 0.14;
       pose.dangling = true;
-      shadowRx = 6.8;
+      shadowRx = 6.9;
       shadowAlpha = 82;
     } else if (frame === 3) {
-      offY = 2.0;
+      offY = 1.6;
+      pose.openness = hasShield ? 0 : 0.68;
       pose.squash = true;
       pose.padSquash = 1.3;
       shadowRx = 10.6;
       shadowAlpha = 126;
     } else if (frame === 4) {
-      offY = 0.4;
+      offY = 0.3;
+      pose.openness = hasShield ? 0 : 0.58;
       pose.stretch = true;
       pose.padSquash = -0.75;
       shadowRx = 8.8;
       shadowAlpha = 104;
     } else if (frame === 5) {
-      offY = -0.7;
-      pose.padSquash = 0.45;
-      shadowRx = 8.0;
+      offY = -0.5;
+      pose.openness = hasShield ? 0 : 0.52;
+      pose.padSquash = 0.4;
+      shadowRx = 8.1;
       shadowAlpha = 94;
     } else {
       offY = 0;
+      pose.openness = hasShield ? 0 : 0.48;
       pose.padSquash = frame === 6 ? -0.2 : 0;
     }
-    pose.tealPulse = 0.5;
+    pose.tealPulse = 0.48;
   }
 
-  // DEATH ANIMATION (8 frames): heavy pill-bug shell collapses flat & powers down
+  // DEATH ANIMATION (8 frames):
   if (state === 'death') {
     const flipLookX = dir === 'SW' || dir === 'NW';
     const staggerBack = (delta: number) => (dir === 'W' || flipLookX ? 16 + delta : 16 - delta);
-    shadowGrid.ellipse(16, GROUND_Y, frame >= 3 ? 10.4 : 8.4, 2.5, [10, 16, 22, 102], true);
+    shadowGrid.ellipse(16, GROUND_Y, frame >= 3 ? 11.2 : 8.6, 2.5, [10, 16, 22, 102], true);
 
     if (frame === 0) {
-      drawStandingE403(fg, fx, base, staggerBack(0.6), BASE_CY + 0.4, { rockTilt: -0.6, tealPulse: 0.35 }, flipLookX);
+      drawE403Body(
+        fg,
+        base,
+        staggerBack(0.5),
+        BASE_CY + 0.7,
+        GROUND_Y,
+        { openness: 0.66, rockTilt: -0.5, padSquash: 0.5, eyeBright: 0.75, tealPulse: 0.35 },
+        flipLookX
+      );
     } else if (frame === 1) {
-      drawStandingE403(fg, fx, base, staggerBack(1.3), BASE_CY + 1.5, { rockTilt: -0.9, squash: true, tealPulse: 0.15 }, flipLookX);
+      drawE403Body(
+        fg,
+        base,
+        staggerBack(1.1),
+        BASE_CY + 1.8,
+        GROUND_Y,
+        { openness: 0.88, rockTilt: -0.75, squash: true, padSquash: 0.9, eyeBright: 0.42, tealPulse: 0.16 },
+        flipLookX
+      );
     } else if (frame === 2) {
-      drawStandingE403(fg, fx, base, staggerBack(2.0), BASE_CY + 2.5, { squash: true, tealPulse: 0.05 }, flipLookX);
+      drawE403Body(
+        fg,
+        base,
+        staggerBack(1.6),
+        BASE_CY + 2.8,
+        GROUND_Y,
+        { openness: 1.05, squash: true, padSquash: 1.15, eyeBright: 0.25, tealPulse: 0.05 },
+        flipLookX
+      );
     } else if (frame === 3) {
-      // Domed pill-bug shell crashes down onto the ground
-      fg.ellipse(16, 24.4, 8.8, 4.0, p.shellDark);
-      fg.ellipse(16, 23.6, 7.6, 3.2, p.shellMid);
-      fg.ellipse(15.6, 22.8, 5.8, 2.2, p.shellLit);
-      fg.line(10.0, 23.5, 22.0, 23.5, p.tealDim);
-      fg.line(11.4, 22.0, 20.6, 22.0, p.tealDim);
-      fg.rect(10.4, 25.0, 3.6, 1.5, p.visorBezel);
-      fg.line(10.8, 25.6, 13.4, 25.6, p.tealDeep);
-      fx.ellipse(7.5, GROUND_Y - 1, 2.8, 1.5, p.dustLit, true);
-      fx.ellipse(24.5, GROUND_Y - 1, 2.8, 1.5, p.dustLit, true);
+      drawFloppedPetalsAndCore(fg, 16, GROUND_Y, 0, true);
+      fx.ellipse(6.5, GROUND_Y - 1.0, 2.8, 1.5, p.dustLit, true);
+      fx.ellipse(25.5, GROUND_Y - 1.0, 2.8, 1.5, p.dustLit, true);
     } else if (frame === 4) {
-      fg.ellipse(16, 25.2, 8.5, 3.3, p.shellDeep);
-      fg.ellipse(16, 24.6, 7.0, 2.5, p.shellDark);
-      fg.line(11.0, 24.5, 21.0, 24.5, p.seamDark);
-      fg.line(12.2, 23.2, 19.8, 23.2, p.tealDim);
+      drawFloppedPetalsAndCore(fg, 16, GROUND_Y, 1, false);
     } else if (frame === 5) {
-      fg.ellipse(16, 25.7, 7.6, 2.8, p.shellDeep);
-      fg.ellipse(16, 25.2, 6.0, 2.0, p.shellDark);
-      fg.line(11.8, 25.1, 20.2, 25.1, p.seamDark);
-      fg.scaleAlpha(0.9);
+      drawCrackedPile(fg, 16, GROUND_Y, 0);
     } else if (frame === 6) {
-      fg.ellipse(16, 26.0, 6.6, 2.4, p.shellDeep);
-      fg.ellipse(16, 25.6, 5.0, 1.7, p.shellDark);
-      fg.set(14.5, 25.2, p.tealDim);
-      fg.scaleAlpha(0.8);
+      drawCrackedPile(fg, 16, GROUND_Y, 1);
+      fg.scaleAlpha(0.88);
     } else {
-      fg.ellipse(16, 26.3, 5.6, 2.0, p.shellDeep);
-      fg.ellipse(16, 26.0, 4.0, 1.4, p.shellDark);
-      fg.scaleAlpha(0.68);
+      drawCrackedPile(fg, 16, GROUND_Y, 2);
+      fg.scaleAlpha(0.76);
     }
 
     fg.outline(p.outline);
@@ -524,7 +720,7 @@ export function drawE403Directional(
   shadowGrid.ellipse(16 + dx, GROUND_Y, shadowRx, 2.3, [10, 16, 22, shadowAlpha], true);
 
   const flipLookX = dir === 'SW' || dir === 'NW';
-  drawStandingE403(fg, fx, base, 16 + dx, BASE_CY + dy, pose, flipLookX);
+  drawE403Body(fg, base, 16 + dx, BASE_CY + dy, GROUND_Y, pose, flipLookX);
 
   if (whiteFlash) {
     fg.applyFlash([255, 255, 255, 255], 0.92);
@@ -535,86 +731,97 @@ export function drawE403Directional(
   const cx = 16 + dx;
   const cy = BASE_CY + dy;
 
-  // ATTACK VFX: Shell-ram impact shockwave (frames 3 & 4)
-  if (state === 'attack' && (frame === 3 || frame === 4)) {
-    const bumpX = cx + dirForwardX * (frame === 3 ? 7.6 : 8.6);
-    const bumpY = cy + dirForwardY * 3.8 + 0.4;
-    const shockCol: ColorRGBA = frame === 3 ? p.sparkWhite : p.sparkTeal;
-    const rimCol: ColorRGBA = frame === 3 ? p.sparkTeal : p.tealBright;
-    if (frame === 3) {
-      fx.ring(bumpX, bumpY, 3.2, 3.5, 1.15, shockCol, true);
-      fx.ring(bumpX + dirForwardX * 1.1, bumpY, 4.9, 5.2, 0.9, rimCol, true);
-    } else {
-      fx.ring(bumpX, bumpY, 5.3, 5.5, 0.95, rimCol, true);
-      fx.set(bumpX + dirForwardX * 2.5, bumpY - 2.4, p.sparkTeal);
-      fx.set(bumpX + dirForwardX * 2.5, bumpY + 2.4, p.sparkTeal);
+  // ATTACK VFX:
+  // - Shielded Rolling Bump: impact shockwave + roll trail arcs on frames 2..4
+  // - Unshielded Petal Poke: sharp poke impact spark & shockwave right at the extended petal tip on frames 3..4
+  if (state === 'attack') {
+    if (hasShield) {
+      if (frame === 2 || frame === 3) {
+        const trailX = cx - dirForwardX * 7.8;
+        const trailY = cy + 0.6 - dirForwardY * 3.2;
+        fx.line(trailX, trailY - 2.0, trailX - dirForwardX * 2.4, trailY - 2.0, p.sparkTeal);
+        fx.line(trailX, trailY + 1.2, trailX - dirForwardX * 2.0, trailY + 1.2, p.tealBright);
+      }
+      if (frame === 3 || frame === 4) {
+        const bumpX = cx + dirForwardX * (frame === 3 ? 8.6 : 9.4);
+        const bumpY = cy + dirForwardY * 5.2 + 1.8;
+        const shockCol: ColorRGBA = frame === 3 ? p.sparkWhite : p.sparkTeal;
+        const rimCol: ColorRGBA = frame === 3 ? p.sparkTeal : p.tealBright;
+        if (frame === 3) {
+          fx.ring(bumpX, bumpY, 3.0, 3.2, 1.05, shockCol, true);
+          fx.ring(bumpX + dirForwardX * 1.1, bumpY, 4.7, 4.9, 0.85, rimCol, true);
+        } else {
+          fx.ring(bumpX, bumpY, 5.1, 5.3, 0.9, rimCol, true);
+          fx.set(bumpX + dirForwardX * 2.4, bumpY - 2.2, p.sparkTeal);
+          fx.set(bumpX + dirForwardX * 2.4, bumpY + 2.2, p.sparkTeal);
+        }
+      }
+    } else if (frame === 3 || frame === 4) {
+      // Unshielded petal-poke impact right at the extended petal tip!
+      const fSign = flipLookX ? -1 : 1;
+      const pokeX =
+        base === 'S'
+          ? cx + 4.0
+          : base === 'N'
+          ? cx - 3.2
+          : base === 'SE' || base === 'NE'
+          ? cx + 10.4 * fSign
+          : base === 'E'
+          ? cx + 11.4
+          : cx - 11.4;
+      const pokeY =
+        base === 'S'
+          ? cy + 5.8
+          : base === 'N'
+          ? cy - 3.8
+          : base === 'SE'
+          ? cy + 3.2
+          : base === 'NE'
+          ? cy - 2.6
+          : cy + 1.0;
+      if (frame === 3) {
+        fx.line(pokeX - 1.5, pokeY - 1.5, pokeX + 1.5, pokeY + 1.5, p.sparkWhite);
+        fx.line(pokeX - 1.5, pokeY + 1.5, pokeX + 1.5, pokeY - 1.5, p.sparkTeal);
+        fx.ring(pokeX, pokeY, 2.5, 2.5, 0.9, p.sparkTeal, true);
+      } else {
+        fx.ring(pokeX + dirForwardX * 0.6, pokeY + dirForwardY * 0.5, 3.6, 3.6, 0.8, p.tealBright, true);
+        fx.set(pokeX + 1.8 * dirForwardX, pokeY - 1.8, p.sparkWhite);
+      }
     }
   }
 
-  // PASSIVE VFX (Provocation):
-  // Frames 0..3: small sparks bounce off the shell
-  // Frame 4: vents steam from the seams
-  // Frames 5..6: red alarm pulse ring along the ground
+  // HIT VFX: Crisp orange/gold sparks bursting off the closed defense padding (frames 1..3)
+  if (state === 'hit' && frame >= 1 && frame <= 3) {
+    const impactX = cx + dirForwardX * 3.8 + (frame === 2 ? -0.5 : 0.4);
+    const impactY = cy + (frame === 1 ? -1.0 : frame === 2 ? 0.9 : -0.3);
+    fx.line(impactX - 1.6, impactY - 1.6, impactX + 1.6, impactY + 1.6, p.sparkOrange);
+    fx.line(impactX - 1.6, impactY + 1.6, impactX + 1.6, impactY - 1.6, p.sparkGold);
+    fx.set(impactX, impactY, p.sparkWhite);
+    fx.set(impactX + 2.3, impactY - 2.2, p.sparkOrange);
+    fx.set(impactX - 2.1, impactY + 2.0, p.sparkGold);
+    fx.set(impactX + 1.5, impactY + 2.4, p.sparkTeal);
+  }
+
+  // PASSIVE VFX (Provocation — raised front legs taunt + steam + red alarm ring)
   if (state === 'passive') {
-    const fSign = flipLookX ? -1 : 1;
-
-    if (frame <= 3) {
-      let impactX = cx;
-      let impactY = cy - 1.2;
-      let ox = 1;
-      if (base === 'S') {
-        impactX = cx + (frame % 2 === 0 ? -2.4 : 2.6);
-        impactY = cy - (frame <= 1 ? 2.8 : 0.8);
-        ox = frame % 2 === 0 ? -1 : 1;
-      } else if (base === 'SE') {
-        impactX = cx + 3.6 * fSign;
-        impactY = cy - (frame % 2 === 0 ? 2.6 : 0.8);
-        ox = fSign;
-      } else if (base === 'E') {
-        impactX = cx + 5.0;
-        impactY = cy - (frame % 2 === 0 ? 2.4 : 0.8);
-        ox = 1;
-      } else if (base === 'W') {
-        impactX = cx - 5.0;
-        impactY = cy - (frame % 2 === 0 ? 2.4 : 0.8);
-        ox = -1;
-      } else {
-        impactX = cx + (frame % 2 === 0 ? -5.8 : 5.8);
-        impactY = cy - 1.8;
-        ox = frame % 2 === 0 ? -1 : 1;
-      }
-
-      const bounce = (frame % 2) * 1.4;
-      fx.line(impactX - 1.4, impactY - 1.4, impactX + 1.4, impactY + 1.4, p.sparkWhite);
-      fx.line(impactX - 1.4, impactY + 1.4, impactX + 1.4, impactY - 1.4, p.sparkGold);
-      fx.grid.rect(Math.round(impactX * fx.scale), Math.round(impactY * fx.scale), 2, 2, p.sparkWhite);
-      fx.grid.rect(
-        Math.round((impactX + ox * (2.1 + bounce)) * fx.scale),
-        Math.round((impactY - 2.3 - bounce * 0.5) * fx.scale),
-        2,
-        2,
-        p.sparkGold
-      );
-      fx.grid.rect(
-        Math.round((impactX + ox * (2.6 + bounce)) * fx.scale),
-        Math.round((impactY + 1.8 + bounce * 0.4) * fx.scale),
-        2,
-        2,
-        p.sparkTeal
-      );
-      fx.set(impactX + ox * 1.5, impactY - 3.0, p.sparkWhite);
+    if (frame === 1 || frame === 2) {
+      const raiseY = cy - 4.8;
+      fx.line(cx - 8.8, raiseY - 0.8, cx - 10.6, raiseY - 2.2, p.sparkWhite);
+      fx.line(cx + 8.8, raiseY - 0.8, cx + 10.6, raiseY - 2.2, p.sparkWhite);
+      fx.set(cx - 9.8, raiseY - 3.2, p.sparkTeal);
+      fx.set(cx + 9.8, raiseY - 3.2, p.sparkTeal);
+      fx.set(cx - 10.8, raiseY + 0.4, p.sparkGold);
+      fx.set(cx + 10.8, raiseY + 0.4, p.sparkGold);
     } else if (frame === 4) {
-      // Frame 5 (0-indexed 4): vents pressurized steam from the shell seams!
-      const ventY = cy - 4.8;
-      fx.ellipse(cx - 5.2, ventY - 1.2, 2.0, 1.5, p.steamHi, true);
-      fx.ellipse(cx - 7.0, ventY - 3.0, 1.5, 1.2, p.steamMid, true);
-      fx.ellipse(cx + 5.2, ventY - 1.2, 2.0, 1.5, p.steamHi, true);
-      fx.ellipse(cx + 7.0, ventY - 3.0, 1.5, 1.2, p.steamMid, true);
-      fx.ellipse(cx, ventY - 3.8, 1.7, 1.25, p.steamHi, true);
-      fx.set(cx - 8.2, ventY - 4.4, p.steamMid);
-      fx.set(cx + 8.2, ventY - 4.4, p.steamMid);
+      const ventY = cy - 3.2;
+      fx.ellipse(cx - 5.8, ventY - 1.0, 2.0, 1.5, p.steamHi, true);
+      fx.ellipse(cx - 7.6, ventY - 2.8, 1.5, 1.2, p.steamMid, true);
+      fx.ellipse(cx + 5.8, ventY - 1.0, 2.0, 1.5, p.steamHi, true);
+      fx.ellipse(cx + 7.6, ventY - 2.8, 1.5, 1.2, p.steamMid, true);
+      fx.ellipse(cx, ventY - 3.2, 1.6, 1.2, p.steamHi, true);
+      fx.set(cx - 8.8, ventY - 4.2, p.steamMid);
+      fx.set(cx + 8.8, ventY - 4.2, p.steamMid);
     } else if (frame === 5 || frame === 6) {
-      // Frames 6 & 7 (0-indexed 5 & 6): red alarm pulse ring along the ground
       const ringRx = frame === 5 ? 10.2 : 14.0;
       const ringRy = frame === 5 ? 3.3 : 4.6;
       const ringCol = frame === 5 ? p.alarmRedBright : p.alarmRedMid;
@@ -622,27 +829,24 @@ export function drawE403Directional(
       bgFx.ring(16, GROUND_Y - 0.1, ringRx, ringRy, 1.25, outerCol, true);
       bgFx.ring(16, GROUND_Y - 0.1, Math.max(5, ringRx - 1.3), Math.max(2, ringRy - 0.5), 0.9, ringCol, true);
 
-      const hy = cy - 7.8;
+      const hy = cy - 6.6;
       fx.line(cx - 2.6, hy - 0.5, cx - 4.5, hy - 2.0, ringCol);
       fx.line(cx + 2.6, hy - 0.5, cx + 4.5, hy - 2.0, ringCol);
       fx.set(cx, hy - 2.4, p.alarmRedBright);
     }
   }
 
-  // SUPER VFX (12-frame Aegis Barrier):
-  // Curls tight into ball + shell glows teal (2..5), then shimmering red barrier holds (6..11)
+  // SUPER VFX (12-frame Aegis Barrier)
   if (state === 'super') {
-    const ballCy = BASE_CY - 1.8 + dy;
+    const ballCy = BASE_CY + dy + 0.6;
     if (frame >= 2 && frame <= 5) {
-      const pulseR = frame === 2 ? 9.2 : frame === 3 ? 11.0 : frame === 4 ? 12.2 : 11.4;
-      const pulseCol: ColorRGBA =
-        frame === 4 ? [94, 234, 212, 185] : [20, 184, 166, 145];
-      bgFx.ring(cx, ballCy, pulseR, pulseR - 0.6, 1.3, pulseCol, true);
+      const pulseR = frame === 2 ? 9.4 : frame === 3 ? 11.2 : frame === 4 ? 12.4 : 11.4;
+      const pulseCol: ColorRGBA = frame === 4 ? [94, 234, 212, 190] : [20, 184, 166, 150];
+      bgFx.ring(cx, ballCy, pulseR, pulseR - 0.7, 1.3, pulseCol, true);
       if (frame >= 3) {
-        // Teal energy wisps flaring off the curled orb like the reference
-        fx.set(cx - 8.2, ballCy - 3.2, p.tealCore);
-        fx.set(cx + 8.2, ballCy - 3.2, p.tealCore);
-        fx.set(cx, ballCy - 8.8, p.tealBright);
+        fx.set(cx - 8.8, ballCy - 2.8, p.tealCore);
+        fx.set(cx + 8.8, ballCy - 2.8, p.tealCore);
+        fx.set(cx, ballCy - 9.4, p.tealBright);
       }
     } else if (frame >= 6) {
       drawRedBarrierBubble(fx, cx, ballCy, 12.8, 12.2, frame);
@@ -657,26 +861,26 @@ export function drawE403Directional(
   // LIFT surprise glint on Frame 2 (0-indexed 1)
   if (state === 'lift' && frame === 1) {
     const gx = 16 + dx;
-    const gy = Math.max(1.5, BASE_CY + dy - 11.5);
+    const gy = Math.max(1.5, BASE_CY + dy - 10.8);
     fx.line(gx, gy, gx, gy + 2, p.surpriseGold);
     fx.set(gx, gy + 3, p.surpriseGold);
   }
 
-  // MOVE (frame 5-6, heavy thud) & DROP (frame 3-4) landing dust puffs
+  // MOVE (frame 5-6, heavy thud when hopping) & DROP (frame 3-4) landing dust puffs
   if (
-    (state === 'move' && (frame === 5 || frame === 6)) ||
+    (!hasShield && state === 'move' && (frame === 5 || frame === 6)) ||
     (state === 'drop' && (frame === 3 || frame === 4))
   ) {
     const primary = (state === 'move' && frame === 5) || (state === 'drop' && frame === 3);
     if (primary) {
-      fx.ellipse(6.4, GROUND_Y - 1.1, 2.9, 1.6, p.dustLit, true);
-      fx.ellipse(25.6, GROUND_Y - 1.1, 2.9, 1.6, p.dustLit, true);
+      fx.ellipse(6.0, GROUND_Y - 1.1, 3.0, 1.6, p.dustLit, true);
+      fx.ellipse(26.0, GROUND_Y - 1.1, 3.0, 1.6, p.dustLit, true);
       fx.ellipse(16, GROUND_Y + 0.6, 3.4, 1.1, p.dustMid, true);
-      fx.set(4.5, GROUND_Y - 3.0, p.dustMid);
-      fx.set(27.5, GROUND_Y - 3.0, p.dustMid);
+      fx.set(4.2, GROUND_Y - 3.0, p.dustMid);
+      fx.set(27.8, GROUND_Y - 3.0, p.dustMid);
     } else {
-      fx.ellipse(5.5, GROUND_Y - 1.5, 2.1, 1.1, p.dustMid, true);
-      fx.ellipse(26.5, GROUND_Y - 1.5, 2.1, 1.1, p.dustMid, true);
+      fx.ellipse(5.1, GROUND_Y - 1.5, 2.1, 1.1, p.dustMid, true);
+      fx.ellipse(26.9, GROUND_Y - 1.5, 2.1, 1.1, p.dustMid, true);
     }
   }
 
@@ -690,234 +894,570 @@ export function drawE403Directional(
   return out;
 }
 
-function drawStandingE403(
+function getFacingAngleRad(base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W', flipLookX: boolean): number {
+  const fSign = flipLookX ? -1 : 1;
+  if (base === 'S') return 0;
+  if (base === 'SE') return (Math.PI / 4) * fSign;
+  if (base === 'E') return Math.PI / 2;
+  if (base === 'W') return -Math.PI / 2;
+  if (base === 'NE') return ((3 * Math.PI) / 4) * fSign;
+  return Math.PI; // N
+}
+
+/**
+ * Draws ONLY the two small round glowing teal eye-lights floating inside the #16142A dark void.
+ */
+function drawVoidEyes(
   fg: ScaledPixelGrid,
-  fx: ScaledPixelGrid,
   base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W',
   cx: number,
   cy: number,
   opts: E403Pose,
+  flipLookX: boolean,
+  isClosedDefense: boolean,
+  visorYOffset = 0
+) {
+  if (base === 'N' || base === 'NE') return;
+  const fSign = flipLookX ? -1 : 1;
+  const g = fg.grid;
+  const tones = getEyeTones(opts.eyeBright ?? 1.0, Boolean(opts.alarmFlash));
+  const lookYOff = (opts.lookUp ? -2 : 0) + Math.round(visorYOffset * fg.scale);
+
+  let lx = 0;
+  let ly = 0;
+  let rx = 0;
+  let ry = 0;
+
+  if (base === 'S') {
+    lx = fg.sx(cx) - 5;
+    rx = fg.sx(cx) + 5;
+    ly = fg.sy(cy) + lookYOff;
+    ry = ly;
+  } else if (base === 'SE') {
+    const centerShift = isClosedDefense ? 2.5 : 3.2;
+    const shiftPx = fg.sx(cx + centerShift * fSign);
+    lx = shiftPx - (fSign > 0 ? 2 : 4);
+    rx = shiftPx + (fSign > 0 ? 4 : 2);
+    ly = fg.sy(cy) + lookYOff;
+    ry = ly;
+  } else {
+    const s = base === 'E' ? 1 : -1;
+    const frontShift = isClosedDefense ? 5.0 : 1.9;
+    const edgePx = fg.sx(cx + frontShift * s);
+    lx = edgePx - 2 * s;
+    rx = edgePx + 2 * s;
+    ly = fg.sy(cy) + lookYOff;
+    ry = ly;
+  }
+
+  const drawSingleEye = (ex: number, ey: number, tiny = false) => {
+    if (opts.eyesBlink) {
+      g.line(ex - 1, ey, ex + 1, ey, E403_PAL.tealDeep);
+      return;
+    }
+    if (opts.eyesNarrow) {
+      g.blend(ex - 2, ey - 1, tones.halo);
+      g.blend(ex + 2, ey - 1, tones.halo);
+      g.line(ex - 2, ey, ex + 2, ey, tones.mid);
+      g.line(ex - 1, ey, ex + 1, ey, tones.core);
+      return;
+    }
+
+    const rOuter = tiny ? 1 : 2;
+    for (let dy = -rOuter; dy <= rOuter; dy++) {
+      for (let dx = -rOuter; dx <= rOuter; dx++) {
+        if (dx * dx + dy * dy <= rOuter * rOuter + 0.5) {
+          g.blend(ex + dx, ey + dy, tones.halo);
+        }
+      }
+    }
+    if (tiny) {
+      g.rect(ex, ey, 2, 2, tones.mid);
+      g.set(ex, ey, tones.core);
+    } else {
+      g.rect(ex - 1, ey - 1, 3, 3, tones.mid);
+      g.set(ex, ey, tones.core);
+      if ((opts.eyeBright ?? 1.0) >= 1.35) {
+        g.set(ex + 1, ey, tones.core);
+        g.set(ex, ey + 1, tones.core);
+      }
+    }
+  };
+
+  drawSingleEye(lx, ly, false);
+  drawSingleEye(rx, ry, base === 'E' || base === 'W');
+}
+
+function drawE403Body(
+  fg: ScaledPixelGrid,
+  base: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'W',
+  cx: number,
+  cy: number,
+  groundY: number,
+  opts: E403Pose,
   flipLookX = false
 ) {
-  const fSign = flipLookX ? -1 : 1;
   const p = E403_PAL;
   const g = fg.grid;
-
+  const fSign = flipLookX ? -1 : 1;
+  const open = Math.max(0, Math.min(1.1, opts.openness));
+  const bodyGlow = opts.bodyGlow ?? 0;
+  const tealPulse = opts.tealPulse ?? 0.4;
+  const squashY = (opts.squash ? 0.55 : 0) + (opts.stretch ? -0.45 : 0);
   const padSquash = opts.padSquash ?? 0;
   const padFlare = opts.padFlare ?? 0;
-  const curled = opts.curledBall ?? 0;
-  const bodyGlow = opts.bodyGlow ?? 0;
-  const teal = getTealTone(opts.tealPulse ?? 0.45, bodyGlow);
-  const visorMain = opts.alarmFlash ? E403_PAL.alarmRedMid : teal.mid;
-  const visorCore = opts.alarmFlash ? E403_PAL.alarmRedBright : teal.core;
-
-  const squashY = (opts.squash ? 0.85 : 0) + (opts.stretch ? -0.55 : 0);
-  const grab = Boolean(opts.oneHandGrab);
-  const sw = opts.dangleSway ?? 0;
-  const bodySway = opts.dangling ? sw : 0;
-  const legSwing = opts.dangling ? sw * 1.4 : 0;
   const rock = opts.rockTilt ?? 0;
-  const isSide = base === 'E' || base === 'W';
+  const rollSpin = opts.rollSpin ?? 0;
+  const bx = cx + (opts.shiftX ?? 0) + (opts.dangling ? opts.dangleSway ?? 0 : 0);
 
-  const bx = cx + bodySway;
+  const edgeAlpha = bodyGlow > 0.25 ? Math.min(245, Math.round(120 + bodyGlow * 125)) : Math.round(32 + tealPulse * 58);
+  const padEdgeCol: ColorRGBA =
+    bodyGlow > 0.65
+      ? [180, 255, 250, edgeAlpha]
+      : [45, 212, 191, edgeAlpha];
 
-  // SUPER CURLED BALL MODE (armadillo/pill-bug rolls tight into a glowing teal armored sphere like reference!)
-  if (curled > 0.65) {
-    const ballCy = cy - 1.6;
-    const rX = 7.4 + padFlare * 0.95;
-    const rY = 7.0 + padFlare * 0.85;
+  // ============================================================================
+  // CASE 1: CLOSED DEFENSE FORMATION (open <= 0.08)
+  // Smooth chunky armored ball/dome resting low on the ground, NO gaps, NO legs visible,
+  // CONSISTENT continuous #0a131a black structural petal seam lines + crown collar,
+  // ONLY a T-shaped visor hole in front revealing #16142A void + 2 teal eye-lights.
+  // Supports rolling pitch (`rollSpin`) when rolling to bump opponents while shielded!
+  // ============================================================================
+  if (open <= 0.08) {
+    const shellW = 8.4 + (opts.squash ? 0.35 : 0);
+    const shellH = 7.1 - (opts.squash ? 0.3 : 0);
+    const shellCy = opts.dangling ? cy + 0.8 : groundY - shellH + 0.15 + squashY * 0.25;
+    const tiltX = rock * (base === 'E' ? 0.75 : base === 'W' ? -0.75 : 0.32 * fSign);
 
-    // Bright glowing teal core aura peeking between flared overlapping armor plates
-    fg.ellipse(bx, ballCy, rX, rY, bodyGlow > 0.55 ? teal.core : teal.mid);
-    fg.ellipse(bx, ballCy, rX - 0.8, rY - 0.8, p.shellDeep);
-
-    // Curved overlapping pill-bug armor bands wrapping the curled ball
-    const bands = [-3.8, -1.3, 1.3, 3.8];
-    bands.forEach((bOff, idx) => {
-      const bandY = ballCy + bOff * (1 + padFlare * 0.14);
-      const halfW = Math.max(3.2, Math.sqrt(Math.max(1, rX * rX - bOff * bOff)) - 0.5);
-      fg.ellipse(bx, bandY, halfW, 1.55, idx % 2 === 0 ? p.shellMid : p.shellLit);
-      fg.line(bx - halfW * 0.75, bandY - 0.8, bx + halfW * 0.75, bandY - 0.8, p.shellHi);
-      // Glowing teal plate seam line
-      fg.line(bx - halfW * 0.88, bandY + 0.9, bx + halfW * 0.88, bandY + 0.9, teal.core);
-    });
-
-    // Quilted vertical cushion notches along the curled plates
-    for (const qx of [-3.5, 0, 3.5]) {
-      fg.line(bx + qx, ballCy - 4.6, bx + qx, ballCy + 4.6, p.seamDark);
+    if (bodyGlow > 0.25) {
+      fg.ellipse(bx + tiltX, shellCy, shellW + 0.55, shellH + 0.45, bodyGlow > 0.7 ? p.tealCore : p.tealLit);
     }
 
-    // Center glowing teal visor slit peeking through the curled armor (like the eye in image_47ffdfb0.png!)
+    // Main chunky armored dome resting low on ground
+    fg.ellipse(bx + tiltX, shellCy + 0.35, shellW + 0.15, shellH * 0.94, p.shellDeep);
+    fg.ellipse(bx + tiltX, shellCy, shellW, shellH, bodyGlow > 0.6 ? p.shellLit : p.shellDark);
+    fg.ellipse(bx + tiltX, shellCy - 0.5, shellW - 0.65, shellH - 0.7, bodyGlow > 0.6 ? p.shellHi : p.shellMid);
+    fg.ellipse(bx + tiltX, shellCy - 2.2, shellW * 0.72, shellH * 0.48, p.shellLit);
+    fg.ellipse(bx + tiltX, shellCy - 3.7, shellW * 0.48, shellH * 0.28, p.shellHi);
+
+    // Rolling pitch shifts vertical surface coordinates smoothly along the ball's curvature
+    const rollShiftY = Math.sin(rollSpin) * 1.45;
+    const crownCapY = shellCy - shellH + 2.1 + rollShiftY * 0.45;
+    const midSeamY = shellCy + 0.15 + rollShiftY * 0.85;
+
+    const visorCenterY = shellCy + 0.65 + rollShiftY;
+    const vOffX =
+      base === 'S'
+        ? 0
+        : base === 'SE'
+        ? 2.5 * fSign
+        : base === 'E'
+        ? 5.0
+        : base === 'W'
+        ? -5.0
+        : 0;
+
+    // 1. Mid-body continuous horizontal black (#0a131a) seam curved cleanly along the 3D sphere contour
+    const normMidY = Math.max(-0.92, Math.min(0.92, (midSeamY - shellCy) / shellH));
+    const midHalfW = Math.sqrt(Math.max(0.08, 1 - normMidY * normMidY)) * shellW;
+    const midCurve = base === 'N' || base === 'NE' ? -1.25 : 1.75;
+    let prevMx = bx + tiltX - midHalfW;
+    let prevMy = midSeamY;
+    for (let s = 1; s <= 22; s++) {
+      const u = (s / 22) * 2 - 1;
+      const curX = bx + tiltX + u * midHalfW;
+      const curY = midSeamY + Math.sqrt(Math.max(0, 1 - u * u)) * midCurve;
+      fg.line(prevMx, prevMy, curX, curY, p.seamDark);
+      prevMx = curX;
+      prevMy = curY;
+    }
+
+    // 1b. Curved vertical/longitude petal-edge seams wrapping smoothly around the sphere
+    const meridianAngles =
+      base === 'S'
+        ? [-0.58, 0.58]
+        : base === 'SE'
+        ? [-0.62 * fSign, 0.12 * fSign, 0.78 * fSign]
+        : base === 'E' || base === 'W'
+        ? [-0.45, 0.35]
+        : [-0.52, 0.52];
+    for (const mSin of meridianAngles) {
+      let pmx = 0;
+      let pmy = 0;
+      for (let s = 0; s <= 12; s++) {
+        const v = -0.56 + (s / 12) * 1.44;
+        const latR = Math.sqrt(Math.max(0.05, 1 - v * v));
+        const mx = bx + tiltX + mSin * latR * shellW;
+        const my = shellCy + v * shellH + rollShiftY * 0.5 * latR;
+        if (s > 0) {
+          fg.line(pmx, pmy, mx, my, p.seamDark);
+        }
+        pmx = mx;
+        pmy = my;
+      }
+    }
+
+    // Subtle faint teal edge light subtly kissing the bottom padded skirt of the closed shell
+    for (let x = -shellW * 0.7; x <= shellW * 0.7; x += 0.4) {
+      const edgeY = shellCy + Math.sqrt(Math.max(0, 1 - (x / shellW) ** 2)) * (shellH * 0.88);
+      fg.blend(bx + tiltX + x, edgeY - 0.35, padEdgeCol);
+    }
+
+    // 2. Upper Crown Hinge Cap (no top black line in ball mode) + etched 'E-403' nameplate
+    fg.ellipse(bx + tiltX, crownCapY + 0.15, 6.0, 2.35, p.crownDark);
+    fg.ellipse(bx + tiltX, crownCapY - 0.05, 5.7, 2.05, bodyGlow > 0.6 ? p.shellLit : p.crownMid);
+    fg.ellipse(bx + tiltX, crownCapY - 1.05, 4.2, 0.85, p.crownHi);
+
+    if (base !== 'N' && base !== 'NE' && rollShiftY > -1.05) {
+      const browShift =
+        base === 'S'
+          ? 0
+          : base === 'SE'
+          ? 0.55 * fSign
+          : base === 'E'
+          ? 0.75
+          : -0.75;
+      drawEtchedCodeName(
+        g,
+        fg.sx(bx + tiltX + browShift),
+        fg.sy(crownCapY + 0.05),
+        'E-403',
+        [195, 246, 250, 250],
+        [6, 16, 24, 245],
+        0
+      );
+    }
+
+    // ONLY a T-shaped visor hole in the front (wide horizontal slit + short vertical slit down from its middle)
     if (base !== 'N' && base !== 'NE') {
-      const vShift = base === 'S' ? 0 : base === 'SE' ? 1.5 * fSign : base === 'E' ? 2.6 : -2.6;
-      fg.ellipse(bx + vShift, ballCy + 0.2, 3.2, 1.4, p.visorBezel);
-      fg.line(bx + vShift - 2.4, ballCy + 0.2, bx + vShift + 2.4, ballCy + 0.2, teal.core);
-      fg.ellipse(bx + vShift, ballCy + 0.2, 1.1, 0.8, teal.core);
+      const vx = fg.sx(bx + tiltX + vOffX);
+      const vy = fg.sy(visorCenterY);
+
+      if (base === 'S') {
+        g.rect(vx - 10, vy - 3, 21, 6, p.seamDark);
+        g.rect(vx - 3, vy + 2, 7, 6, p.seamDark);
+        g.rect(vx - 9, vy - 2, 19, 4, p.voidCore);
+        g.rect(vx - 2, vy + 2, 5, 5, p.voidCore);
+      } else if (base === 'SE') {
+        const s = fSign;
+        g.rect(vx - 8 + s, vy - 3, 16, 6, p.seamDark);
+        g.rect(vx - 2 + s, vy + 2, 6, 6, p.seamDark);
+        g.rect(vx - 7 + s, vy - 2, 14, 4, p.voidCore);
+        g.rect(vx - 1 + s, vy + 2, 4, 5, p.voidCore);
+      } else if (base === 'E') {
+        g.rect(vx - 4, vy - 3, 9, 6, p.seamDark);
+        g.rect(vx + 1, vy + 2, 5, 6, p.seamDark);
+        g.rect(vx - 3, vy - 2, 8, 4, p.voidCore);
+        g.rect(vx + 2, vy + 2, 3, 5, p.voidCore);
+      } else {
+        g.rect(vx - 5, vy - 3, 9, 6, p.seamDark);
+        g.rect(vx - 6, vy + 2, 5, 6, p.seamDark);
+        g.rect(vx - 5, vy - 2, 8, 4, p.voidCore);
+        g.rect(vx - 5, vy + 2, 3, 5, p.voidCore);
+      }
+
+      drawVoidEyes(fg, base, bx + tiltX, shellCy + 0.85, opts, flipLookX, true, rollShiftY);
     }
 
-    // Orbiting flared dark-teal armor shards when bodyGlow peaks (homage to image_47ffdfb0.png)
-    if (padFlare > 0.35) {
-      const flareDist = 8.4 + padFlare * 1.4;
-      fx.line(bx - flareDist, ballCy - 3.6, bx - flareDist + 1.1, ballCy - 1.4, p.shellLit);
-      fx.line(bx + flareDist, ballCy - 3.6, bx + flareDist - 1.1, ballCy - 1.4, p.shellLit);
-      fx.line(bx - flareDist + 0.6, ballCy + 2.2, bx - flareDist + 1.8, ballCy + 4.2, p.shellMid);
-      fx.line(bx + flareDist - 0.6, ballCy + 2.2, bx + flareDist - 1.8, ballCy + 4.2, p.shellMid);
+    if (opts.oneHandGrab) {
+      const topY = shellCy - shellH;
+      const handY = Math.max(1.5, topY - 4.0);
+      fg.line(bx, topY + 0.4, bx, handY + 2, p.shellMid);
+      fg.rect(bx - 1.2, handY, 2.4, 2.0, p.shellHi);
     }
     return;
   }
 
-  // 1. STUBBY THICK LEGS UNDERNEATH THE DOMED PILL-BUG SHELL
-  const footY = cy + 5.6;
-  const legTopY = cy + 2.2 + squashY * 0.45;
-  const drawStubbyLeg = (lx: number, topY: number, botY: number, bright: boolean) => {
-    const col = bright ? p.shellMid : p.shellDark;
-    const edge = bright ? p.shellLit : p.shellMid;
-    const swayX = opts.dangling ? legSwing : 0;
-    const liftY = opts.dangling ? -0.4 : 0;
-    fg.rect(lx - 1.1 + swayX, topY + liftY, 2.2, Math.max(1.8, botY - topY), p.shellDeep);
-    fg.rect(lx - 0.9 + swayX, topY + 0.3 + liftY, 1.8, Math.max(1.4, botY - topY - 0.3), col);
-    fg.line(lx - 0.7 + swayX, topY + 0.4 + liftY, lx + 0.6 + swayX, topY + 0.4 + liftY, edge);
-    // Chunky broad mechanical foot pad
-    fg.rect(lx - 1.3 + swayX, botY + liftY, 2.6, 1.25, p.jointDark);
-    fg.set(lx + swayX, topY + 1.5 + liftY, teal.mid);
+  // ============================================================================
+  // CASE 2: OPEN STANCE (open > 0.08)
+  // 6 thick curved padded armor petals hinged to crown collar open outward & down,
+  // front two petals each have an inner visor-notch cut so closing forms the T-visor!
+  // Supports poking with one front padded petal (`pokeAmt`, `pokeLift`) when unshielded!
+  // ============================================================================
+  const coreCy = cy - 0.8 + squashY * 0.45;
+  const coreRx = 5.4;
+  const coreRy = 4.9;
+  const crownY = coreCy - 3.75;
+
+  const frontAngle = (44 + open * 13) * (Math.PI / 180);
+  const midAngle = (102 + open * 8) * (Math.PI / 180);
+  const backAngle = (154 - open * 2) * (Math.PI / 180);
+  const localAngles = [-frontAngle, frontAngle, -midAngle, midAngle, -backAngle, backAngle];
+  const facingRad = getFacingAngleRad(base, flipLookX);
+  const fForwardX = Math.sin(facingRad);
+  const fForwardZ = Math.cos(facingRad);
+
+  // Choose which front petal pokes during unshielded attack: right front petal (index 1) for S/SE/E, left (index 0) for SW/W
+  const isPoking = Math.abs(opts.pokeAmt ?? 0) > 0.02 || (opts.pokeLift ?? 0) > 0.02;
+  const pokeIndex = base === 'W' || flipLookX ? 0 : 1;
+  const frontRaise = opts.frontRaise ?? 0;
+  const tauntWave = opts.tauntWave ?? 0;
+
+  interface PetalGeom {
+    idx: number;
+    az: number;
+    cz: number;
+    sx: number;
+    frontNotchDir: number; // +1 if inner visor notch faces right (+x), -1 if left (-x), 0 otherwise
+    hingeX: number;
+    hingeY: number;
+    midX: number;
+    midY: number;
+    tipX: number;
+    tipY: number;
+  }
+
+  const petals: PetalGeom[] = localAngles.map((loc, idx) => {
+    const az = facingRad + loc;
+    const sx = Math.sin(az);
+    const cz = Math.cos(az);
+
+    // Front two petals (idx 0 = front-left, idx 1 = front-right) carry the visor-notch cut on their inner edge!
+    let frontNotchDir = 0;
+    if (idx === 0 || idx === 1) {
+      const innerDirSign = idx === 0 ? 1 : -1;
+      const worldInnerX = innerDirSign * Math.cos(facingRad);
+      if (Math.abs(worldInnerX) > 0.25) {
+        frontNotchDir = Math.sign(worldInnerX);
+      } else {
+        frontNotchDir = idx === 0 ? 1 : -1;
+      }
+    }
+
+    const rHinge = 3.7;
+    const rMid = 6.6 + open * 3.1 + padFlare * 0.75 + padSquash * 0.25;
+    const rTip = 5.5 + open * 4.0 + padFlare * 0.55 + padSquash * 0.45;
+
+    const hingeX = bx + sx * rHinge;
+    const hingeY = crownY + cz * 0.85 + 0.55;
+
+    let midX = bx + sx * rMid;
+    let midY = coreCy + 0.7 - open * 0.5 + cz * 1.15 + padSquash * 0.35;
+
+    const swayOffset = opts.dangling ? (opts.dangleSway ?? 0) * 1.4 : 0;
+    let tipX = bx + sx * rTip + swayOffset;
+    const baseTipY = opts.dangling ? coreCy + 6.4 - open * 0.8 : groundY - 0.75;
+    let tipY = baseTipY + cz * 1.25;
+
+    // Poking articulation for the active front padded petal!
+    if (isPoking && idx === pokeIndex) {
+      const pAmt = opts.pokeAmt ?? 0;
+      const pLift = opts.pokeLift ?? 0;
+      const thrustX = fForwardX * pAmt * 4.8 + sx * Math.max(0, pAmt) * 1.4;
+      const thrustY = fForwardZ * pAmt * 2.2 - pLift * 3.4;
+      midX += thrustX * 0.45;
+      midY += thrustY * 0.55 - pLift * 1.1;
+      tipX += thrustX;
+      tipY += thrustY;
+    }
+
+    // Passive Provocation taunt: raises BOTH front two petal-legs (idx 0 & 1) outward & upward beside the crown (\ o /) to taunt!
+    if (frontRaise > 0.02 && (idx === 0 || idx === 1)) {
+      const sideSign = idx === 0 ? -1 : 1;
+      const waveOffset = sideSign * tauntWave;
+      const raiseAmt = Math.max(0, frontRaise + waveOffset);
+      const outX = sx * 3.1 + fForwardX * 1.6;
+      midX += outX * 0.65 * Math.min(1.2, raiseAmt);
+      midY -= raiseAmt * 2.8;
+      tipX += outX * 1.15 * Math.min(1.25, raiseAmt);
+      tipY -= raiseAmt * 9.0;
+    }
+
+    return { idx, az, cz, sx, frontNotchDir, hingeX, hingeY, midX, midY, tipX, tipY };
+  });
+
+  const backPetals = petals.filter((pt) => pt.cz < -0.1).sort((a, b) => a.cz - b.cz);
+  const frontPetals = petals.filter((pt) => pt.cz >= -0.1).sort((a, b) => a.cz - b.cz);
+
+  const drawCurvedPetal = (pt: PetalGeom, isBack: boolean) => {
+    const baseShade = bodyGlow > 0.55 ? p.shellHi : isBack ? p.shellDark : p.shellMid;
+    const padShade = bodyGlow > 0.55 ? p.tealBright : isBack ? p.shellMid : p.shellLit;
+    const hiShade = bodyGlow > 0.55 ? p.tealCore : isBack ? p.shellLit : p.shellHi;
+
+    const steps = 36;
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const omt = 1 - t;
+      const px = omt * omt * pt.hingeX + 2 * omt * t * pt.midX + t * t * pt.tipX;
+      const py = omt * omt * pt.hingeY + 2 * omt * t * pt.midY + t * t * pt.tipY;
+
+      const swell = Math.sin(t * Math.PI);
+      const halfW = 1.35 + swell * 1.0 + (t > 0.78 ? 0.12 : 0);
+      const halfH = 0.95 + swell * 0.5;
+      const col = t < 0.2 ? baseShade : t < 0.8 ? padShade : baseShade;
+
+      // FRONT TWO LEGS VISOR-NOTCH CUT:
+      // Carves an unmistakable stepped L-notch cutaway out of the inner mid-upper edge of each front petal
+      // so closing edge-to-edge visibly forms the T-shaped visor!
+      const inNotchBand = pt.frontNotchDir !== 0 && !isBack && t >= 0.22 && t <= 0.49;
+      if (inNotchBand) {
+        const notchDepth = t <= 0.36 ? 1.25 : 0.65;
+        const shiftOut = -pt.frontNotchDir * notchDepth;
+        const cutW = Math.max(0.65, halfW - notchDepth * 0.55);
+        fg.ellipse(px + shiftOut, py, cutW, halfH, col);
+        if (t > 0.14) {
+          fg.ellipse(px + shiftOut + pt.sx * 0.1, py - 0.32, cutW * 0.55, halfH * 0.45, hiShade);
+        }
+        // Crisp dark inner notch rim lining the recessed cutaway
+        const cutEdgeX = px + shiftOut + pt.frontNotchDir * (cutW * 0.85);
+        fg.set(cutEdgeX, py, p.seamDark);
+      } else {
+        fg.ellipse(px, py, halfW, halfH, col);
+        if (!isBack && t > 0.14 && t < 0.82) {
+          fg.ellipse(px + pt.sx * 0.2, py - 0.35, halfW * 0.58, halfH * 0.48, hiShade);
+        }
+      }
+    }
+
+    // Thick cushioned pad tip (unless extended as poking tip, draw impact-reinforced padded ram tip)
+    const tipActive = isPoking && pt.idx === pokeIndex;
+    fg.ellipse(pt.tipX, pt.tipY + 0.12, tipActive ? 1.65 : 1.55, 0.9, p.shellDeep);
+    fg.ellipse(pt.tipX, pt.tipY - 0.12, tipActive ? 1.45 : 1.35, 0.72, tipActive ? p.shellHi : isBack ? p.shellDark : p.shellMid);
+
+    // Subtle quilted horizontal armor crease mid-petal (consistent dark seam)
+    const qx = 0.25 * pt.hingeX + 0.5 * pt.midX + 0.25 * pt.tipX;
+    const qy = 0.25 * pt.hingeY + 0.5 * pt.midY + 0.25 * pt.tipY;
+    fg.line(qx - 1.3, qy, qx + 1.3, qy, p.seamDark);
+
+    // Faint teal edge light subtly kissing the inner pad edge
+    if (!isBack) {
+      for (let t = 0.22; t <= 0.86; t += 0.08) {
+        if (pt.frontNotchDir !== 0 && t >= 0.24 && t <= 0.5) continue;
+        const omt = 1 - t;
+        const px = omt * omt * pt.hingeX + 2 * omt * t * pt.midX + t * t * pt.tipX;
+        const py = omt * omt * pt.hingeY + 2 * omt * t * pt.midY + t * t * pt.tipY;
+        const swell = Math.sin(t * Math.PI);
+        const halfW = 1.35 + swell * 1.0;
+        fg.blend(px - pt.sx * (halfW * 0.72), py, tipActive ? p.sparkTeal : padEdgeCol);
+      }
+    }
   };
 
-  // Rock-back / body-bump leg articulation: back legs compress & front lift when rocking back
-  const frontLift = rock < 0 ? rock * 1.1 : 0;
-  const backLift = rock > 0 ? -rock * 0.7 : 0;
-
-  if (base === 'S' || base === 'N') {
-    // Wide planted outer & inner pairs of stubby legs
-    drawStubbyLeg(bx - 6.0, legTopY, footY, base === 'S');
-    drawStubbyLeg(bx - 2.6, legTopY + 0.2, footY + 0.1, base === 'S');
-    drawStubbyLeg(bx + 2.6, legTopY + 0.2, footY + 0.1, base === 'S');
-    drawStubbyLeg(bx + 6.0, legTopY, footY, base === 'S');
-  } else if (base === 'E') {
-    // 3 stubby thick legs visible along right-facing profile
-    drawStubbyLeg(bx - 5.2, legTopY + backLift * 0.4, footY + backLift, false);
-    drawStubbyLeg(bx - 0.2, legTopY, footY + 0.1, true);
-    drawStubbyLeg(bx + 4.8, legTopY + frontLift * 0.4, footY + frontLift, true);
-  } else if (base === 'W') {
-    drawStubbyLeg(bx + 5.2, legTopY + backLift * 0.4, footY + backLift, false);
-    drawStubbyLeg(bx + 0.2, legTopY, footY + 0.1, true);
-    drawStubbyLeg(bx - 4.8, legTopY + frontLift * 0.4, footY + frontLift, true);
-  } else {
-    // SE / SW / NE / NW
-    drawStubbyLeg(bx - 5.4 * fSign, legTopY + backLift * 0.3, footY + backLift, false);
-    drawStubbyLeg(bx - 0.6 * fSign, legTopY + 0.2, footY + 0.2, true);
-    drawStubbyLeg(bx + 4.6 * fSign, legTopY + frontLift * 0.3, footY + frontLift, base === 'SE');
+  // 1. Back petals behind the core
+  for (const pt of backPetals) {
+    drawCurvedPetal(pt, true);
   }
 
-  // 2. BIG, THICK, DOMED PILL-BUG / ARMADILLO SHELL MADE OF OVERLAPPING QUILTED PADDED PLATES
-  // Wide, low, chunky silhouette — the entire domed shell IS the shield!
-  const shellW = (isSide ? 8.8 : base === 'SE' || base === 'NE' ? 8.6 : 8.5) + (opts.squash ? 0.55 : 0) + padFlare * 0.55;
-  const shellH = (opts.squash ? 5.9 : 6.4) + padSquash * 0.32;
-  const rockShiftY = rock * (base === 'N' ? 0.4 : -0.4);
-  const shellCy = cy - 1.2 + squashY * 0.5 + padSquash * 0.25 + rockShiftY;
-
-  // Dark underside rim shadow + deep chassis core
-  fg.ellipse(bx, shellCy + 1.0, shellW + 0.2, shellH * 0.72, p.shellDeep);
-  // Main big domed shell silhouette
-  fg.ellipse(bx, shellCy, shellW, shellH, p.shellDark);
-  fg.ellipse(bx, shellCy - 0.4, shellW - 0.7, shellH - 0.6, p.shellMid);
-
-  // Overlapping padded/quilted horizontal pill-bug plates from top crown down to shell skirt!
-  // Plus glowing teal lines tucked cleanly into every overlapping plate seam!
-  const shellTop = shellCy - shellH + 0.8;
-  const shellBot = shellCy + shellH - 1.2;
-  const numPlates = 4;
-  const plateStep = (shellBot - shellTop) / numPlates;
-
-  for (let i = 0; i < numPlates; i++) {
-    const pTop = shellTop + i * plateStep;
-    const pMidY = pTop + plateStep * 0.48;
-    const relY = (pMidY - shellCy) / shellH;
-    const rowSpan = Math.max(3.0, shellW * Math.sqrt(Math.max(0.18, 1 - relY * relY * 0.82)) - 0.4);
-    const jiggle = padSquash * (i % 2 === 0 ? 0.18 : -0.14);
-
-    // Padded convex plate ridge (cushioned/quilted look in native 100x100 pixels)
-    fg.ellipse(bx, pMidY + jiggle, rowSpan, plateStep * 0.56, i === 0 ? p.shellHi : p.shellLit);
-    fg.line(bx - rowSpan * 0.78, pTop + 0.35 + jiggle, bx + rowSpan * 0.78, pTop + 0.35 + jiggle, p.shellRim);
-
-    // Quilted vertical cushion dividers on each overlapping band
-    const px = fg.sx(bx);
-    const py = fg.sy(pMidY + jiggle);
-    const pw = Math.round(rowSpan * fg.scale);
-    const cols = isSide ? 3 : 4;
-    for (let c = 1; c < cols; c++) {
-      const divX = Math.round(px - pw * 0.76 + (c / cols) * (pw * 1.52));
-      g.line(divX, py - 3, divX, py + 3, p.seamDark);
-      g.line(divX + 1, py - 2, divX + 1, py + 2, p.shellHi);
-    }
-
-    // Glowing teal line inside each overlapping seam!
-    const seamY = pTop + plateStep - 0.15 + jiggle;
-    const seamHalfW = rowSpan * 0.92;
-    fg.line(bx - seamHalfW, seamY, bx + seamHalfW, seamY, p.seamDark);
-    fg.line(bx - seamHalfW * 0.86, seamY + 0.25, bx + seamHalfW * 0.86, seamY + 0.25, teal.mid);
-    if (i === 1 || i === 2) {
-      fg.line(bx - seamHalfW * 0.45, seamY + 0.25, bx + seamHalfW * 0.45, seamY + 0.25, teal.core);
-    }
+  // 2. Hollow #16142A dark navy-black orb core suspended cleanly above the ground
+  if (bodyGlow > 0.25) {
+    fg.ellipse(bx, coreCy, coreRx + 0.45, coreRy + 0.45, p.tealLit);
   }
+  fg.ellipse(bx, coreCy, coreRx, coreRy, p.shellDeep);
+  fg.ellipse(bx, coreCy + 0.15, coreRx - 0.55, coreRy - 0.55, p.voidRim);
+  fg.ellipse(bx, coreCy + 0.2, coreRx - 0.9, coreRy - 0.9, p.voidCore);
 
-  // Lower armored shell skirt rim + side teal trim dots
-  fg.ellipse(bx, shellCy + shellH - 1.3, shellW * 0.9, 1.3, p.shellDark);
-  fg.line(bx - shellW * 0.72, shellCy + shellH - 0.9, bx + shellW * 0.72, shellCy + shellH - 0.9, teal.dim);
+  // ONLY two small round glowing teal eye-lights floating inside the #16142A void!
+  drawVoidEyes(fg, base, bx, coreCy + 0.2, opts, flipLookX, false);
 
-  // 3. TINY HEAD WITH ONE WIDE TEAL VISOR SLIT TUCKED LOW AT THE FRONT OF THE SHELL
+  // 3. Upper Crown Hinge Cap bridging all 6 petals + clear high-contrast etched 'E-403' code name
+  fg.ellipse(bx, crownY + 0.15, 6.2, 2.55, p.crownDark);
+  fg.ellipse(bx, crownY - 0.05, 5.9, 2.25, bodyGlow > 0.55 ? p.shellLit : p.crownMid);
+  fg.ellipse(bx, crownY - 1.15, 4.4, 0.9, p.crownHi);
+  fg.line(bx - 3.8, crownY - 1.75, bx + 3.8, crownY - 1.75, p.shellRim);
+  fg.line(bx - 4.9, crownY + 1.55, bx + 4.9, crownY + 1.55, p.seamDark);
+
   if (base !== 'N' && base !== 'NE') {
-    const headShiftX =
+    const browShift =
       base === 'S'
         ? 0
         : base === 'SE'
-        ? 3.2 * fSign
+        ? 0.55 * fSign
         : base === 'E'
-        ? 6.1
-        : -6.1;
-    const headX = bx + headShiftX;
-    const headY = cy + 2.3 + squashY * 0.55 - (rock > 0 ? 0.3 : 0);
-    const headW = isSide ? 2.8 : 4.2;
-    const headH = 2.0;
-
-    // Tiny armored hood tucked snugly under the lower front rim of the shell
-    fg.ellipse(headX, headY, headW, headH, p.shellDark);
-    fg.ellipse(headX, headY - 0.3, headW - 0.5, headH - 0.5, p.shellLit);
-
-    const hx = fg.sx(headX);
-    const hy = fg.sy(headY);
-    const vH = opts.visorWide ? 4 : 3;
-
-    if (base === 'S') {
-      g.rect(hx - 9, hy - 1, 19, 5, p.visorBezel);
-      g.rect(hx - 8, hy, 17, vH - 1, visorMain);
-      g.rect(hx - 5, hy, 11, vH, visorCore);
-    } else if (base === 'SE') {
-      const s = fSign;
-      g.rect(hx - 7 + s, hy - 1, 15, 5, p.visorBezel);
-      g.rect(hx - 6 + s, hy, 13, vH - 1, visorMain);
-      g.rect(hx - 3 + s, hy, 7, vH, visorCore);
-    } else if (base === 'E') {
-      g.rect(hx - 1, hy - 1, 8, 5, p.visorBezel);
-      g.rect(hx, hy, 7, vH - 1, visorMain);
-      g.rect(hx + 2, hy, 4, vH, visorCore);
-    } else {
-      g.rect(hx - 7, hy - 1, 8, 5, p.visorBezel);
-      g.rect(hx - 7, hy, 7, vH - 1, visorMain);
-      g.rect(hx - 6, hy, 4, vH, visorCore);
-    }
-  } else {
-    // Rear tail-skirt seam & twin low exhaust vents on N / NE / NW
-    fg.rect(bx - 3.6, cy + 1.8 + squashY * 0.5, 2.2, 1.4, p.visorBezel);
-    fg.rect(bx + 1.4, cy + 1.8 + squashY * 0.5, 2.2, 1.4, p.visorBezel);
-    fg.set(bx - 2.5, cy + 2.4 + squashY * 0.5, opts.alarmFlash ? visorCore : teal.core);
-    fg.set(bx + 2.5, cy + 2.4 + squashY * 0.5, opts.alarmFlash ? visorCore : teal.core);
+        ? 0.75
+        : -0.75;
+    drawEtchedCodeName(
+      g,
+      fg.sx(bx + browShift),
+      fg.sy(crownY + 0.05),
+      'E-403',
+      [195, 246, 250, 250],
+      [6, 16, 24, 245],
+      0
+    );
   }
 
-  // 4. CURSOR GRAB HOOK OVERHEAD (when carried in Lift / Float / Drop)
-  if (grab) {
-    const topY = shellCy - shellH;
-    const handY = Math.max(1.5, topY - 4.2);
-    fg.line(bx, topY + 0.5, bx, handY + 2, p.shellMid);
+  // 4. Mid & front curved padded armor petals framing the core (standing on tips or poking!)
+  for (const pt of frontPetals) {
+    drawCurvedPetal(pt, false);
+  }
+
+  // 5. Cursor grab hook overhead
+  if (opts.oneHandGrab) {
+    const topY = crownY - 2.0;
+    const handY = Math.max(1.5, topY - 4.0);
+    fg.line(bx, topY + 0.4, bx, handY + 2, p.shellMid);
     fg.rect(bx - 1.2, handY, 2.4, 2.0, p.shellHi);
+  }
+}
+
+/**
+ * Death frames 3 & 4: petals flop open radially on the ground around the sunken #16142A core
+ */
+function drawFloppedPetalsAndCore(
+  fg: ScaledPixelGrid,
+  cx: number,
+  groundY: number,
+  stage: number,
+  dimEyes: boolean
+) {
+  const p = E403_PAL;
+  const coreCy = groundY - 2.2;
+
+  const flopCoords = [
+    [-8.0, -0.4, 3.0, 1.45, p.shellMid],
+    [8.0, -0.4, 3.0, 1.45, p.shellMid],
+    [-5.4, -2.6, 2.6, 1.25, p.shellDark],
+    [5.4, -2.6, 2.6, 1.25, p.shellDark],
+    [-5.6, 0.9, 2.9, 1.35, p.shellLit],
+    [5.6, 0.9, 2.9, 1.35, p.shellLit],
+  ] as const;
+  for (const [dx, dy, rx, ry, col] of flopCoords) {
+    fg.ellipse(cx + dx, groundY - 1.0 + dy * 0.45, rx, ry, col);
+    fg.line(cx + dx - rx * 0.6, groundY - 1.3 + dy * 0.45, cx + dx + rx * 0.6, groundY - 1.3 + dy * 0.45, p.shellHi);
+  }
+
+  fg.ellipse(cx, coreCy, 5.0, 2.5, p.shellDeep);
+  fg.ellipse(cx, coreCy + 0.2, 4.2, 2.0, p.voidCore);
+  fg.ellipse(cx, coreCy - 1.5, 4.3, 1.2, p.crownMid);
+
+  if (dimEyes) {
+    fg.grid.set(fg.sx(cx) - 4, fg.sy(coreCy + 0.3), p.tealDeep);
+    fg.grid.set(fg.sx(cx) + 4, fg.sy(coreCy + 0.3), p.tealDeep);
+  }
+
+  if (stage >= 1) {
+    fg.line(cx - 2.6, coreCy - 2.2, cx - 0.5, coreCy - 0.5, p.outline);
+    fg.line(cx + 2.2, coreCy - 2.1, cx + 0.3, coreCy - 0.3, p.outline);
+    fg.line(cx - 0.2, coreCy - 0.6, cx + 0.6, coreCy + 1.0, p.outline);
+  }
+}
+
+/**
+ * Death frames 5..7: shell cracks and splits apart into a small pile of armored petal parts.
+ */
+function drawCrackedPile(
+  fg: ScaledPixelGrid,
+  cx: number,
+  groundY: number,
+  stage: number
+) {
+  const p = E403_PAL;
+  const spread = stage === 0 ? 1.0 : stage === 1 ? 1.15 : 1.22;
+
+  fg.ellipse(cx, groundY - 1.8, 4.2 - stage * 0.2, 2.0 - stage * 0.1, p.voidCore);
+  fg.ellipse(cx - 1.0, groundY - 2.0, 2.4, 1.15, p.shellDeep);
+
+  fg.ellipse(cx - 5.6 * spread, groundY - 1.0, 3.0, 1.35, p.shellDark);
+  fg.ellipse(cx + 5.5 * spread, groundY - 0.95, 3.0, 1.35, p.shellDark);
+  fg.ellipse(cx - 2.7 * spread, groundY - 0.55, 2.8, 1.25, p.shellMid);
+  fg.ellipse(cx + 2.8 * spread, groundY - 0.55, 2.7, 1.25, p.shellMid);
+  fg.line(cx - 3.8 * spread, groundY - 1.0, cx - 1.6 * spread, groundY - 1.0, p.shellHi);
+  fg.line(cx + 1.8 * spread, groundY - 1.0, cx + 3.9 * spread, groundY - 1.0, p.shellHi);
+
+  fg.ellipse(cx - 1.9 * spread, groundY - 2.6 + stage * 0.2, 2.6, 1.2, p.crownMid);
+  fg.line(cx - 3.0 * spread, groundY - 3.1 + stage * 0.2, cx - 0.8 * spread, groundY - 3.1 + stage * 0.2, p.crownHi);
+  fg.ellipse(cx + 2.1 * spread, groundY - 2.3 + stage * 0.25, 2.4, 1.1, p.crownDark);
+  if (stage === 0) {
+    fg.set(cx - 0.8, groundY - 1.8, p.tealDim);
   }
 }

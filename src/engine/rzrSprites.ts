@@ -10,7 +10,7 @@
  */
 import { Direction8, DIRECTION_MAP } from './directions';
 import { AnimState } from './directionalSprites';
-import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, hex } from './pixel';
+import { ColorRGBA, SPRITE_SIZE, ScaledPixelGrid, drawEtchedCodeName, hex } from './pixel';
 import { mirrorCanvasX } from './spriteVfx';
 
 const RZR_PAL = {
@@ -42,10 +42,11 @@ const RZR_PAL = {
   redLit: hex('#ef4444'),
   redDeep: hex('#b91c1c'),
   // VFX
-  hoverCore: [224, 255, 254, 225] as ColorRGBA,
-  hoverTeal: [45, 212, 191, 175] as ColorRGBA,
-  sawBlurTeal: [45, 212, 191, 210] as ColorRGBA,
-  sawBlurWhite: [236, 254, 255, 235] as ColorRGBA,
+  hoverCore: [153, 246, 228, 72] as ColorRGBA,
+  hoverTeal: [45, 212, 191, 42] as ColorRGBA,
+  hoverWisp: [94, 234, 212, 56] as ColorRGBA,
+  sawBlurRed: [239, 68, 68, 215] as ColorRGBA,
+  sawBlurHot: [254, 202, 202, 238] as ColorRGBA,
   sirenBeamRed: [239, 68, 68, 175] as ColorRGBA,
   sirenBeamBright: [254, 202, 202, 225] as ColorRGBA,
   steamHi: [236, 254, 255, 225] as ColorRGBA,
@@ -75,6 +76,7 @@ interface RzrPose {
   oneHandGrab?: boolean;
   dangling?: boolean;
   dangleSway?: number;
+  mirrorEtch?: boolean;
 }
 
 function getTealTone(pulse: number): { core: ColorRGBA; mid: ColorRGBA; dim: ColorRGBA } {
@@ -117,17 +119,17 @@ function drawTorsoSawDisc(
     const ty = cy + Math.sin(ang) * tipRy;
     const bx = cx + Math.cos(ang - 0.14) * baseRx;
     const by = cy + Math.sin(ang - 0.14) * baseRy;
-    const toothCol = active ? (blur > 0.5 ? p.tealBright : p.sawEdge) : p.sawLit;
+    const toothCol = active ? (blur > 0.5 ? p.redBright : p.sawEdge) : p.sawLit;
     fg.line(bx, by, tx, ty, toothCol);
     if (active) {
-      fg.set(tx, ty, blur > 0.35 ? p.tealCore : p.sawEdge);
+      fg.set(tx, ty, blur > 0.35 ? p.redCore : p.sawEdge);
     }
   }
 
-  // Spinning blur arcs when rotating fast in Attack / Frenzy / Super
+  // Spinning red blur arcs when rotating fast in Attack / Frenzy / Super
   if (blur > 0.18) {
-    const ringAlpha = Math.min(240, Math.round(85 + blur * 155));
-    fg.ring(cx, cy, rx + 0.55, ry + 0.3, 0.5 + blur * 0.35, [94, 234, 212, ringAlpha], true);
+    const ringAlpha = Math.min(240, Math.round(90 + blur * 150));
+    fg.ring(cx, cy, rx + 0.55, ry + 0.3, 0.5 + blur * 0.35, [239, 68, 68, ringAlpha], true);
     if (blur > 0.48) {
       for (let s = 0; s < 3; s++) {
         const a0 = phase * 1.4 + (s * Math.PI * 2) / 3;
@@ -136,15 +138,15 @@ function drawTorsoSawDisc(
           fg.blend(
             cx + Math.cos(a) * (rx + 0.9),
             cy + Math.sin(a) * (ry + 0.45),
-            u > 3 ? p.sawBlurWhite : p.sawBlurTeal
+            u > 3 ? p.sawBlurHot : p.sawBlurRed
           );
         }
       }
     }
   }
 
-  // Glowing inner rotor ring
-  fg.ring(cx, cy, rx * 0.44, ry * 0.44, 0.4, active ? teal.core : teal.dim, true);
+  // Glowing red inner rotor ring
+  fg.ring(cx, cy, rx * 0.44, ry * 0.44, 0.4, active ? p.redLit : p.sirenRim, true);
 }
 
 export function drawRzrDirectional(
@@ -165,8 +167,8 @@ export function drawRzrDirectional(
   const fg = new ScaledPixelGrid(W, H);
   const fx = new ScaledPixelGrid(W, H);
 
-  const BASE_CY = 18.2; // Floating droid hovers nicely above ground shadow
-  const GROUND_Y = 27.3;
+  const BASE_CY = 17.3; // Floating droid hovers cleanly above ground shadow
+  const GROUND_Y = 27.4;
 
   let offX = 0;
   let offY = 0;
@@ -195,53 +197,18 @@ export function drawRzrDirectional(
     pose.tealPulse = pulseMap[frame];
     pose.sawPhase = 0.35; // Stationary until attacking/super/frenzy
   } else if (state === 'move') {
-    // Floating sphere banks forward, hops/surges with bright thruster flare
-    if (frame === 0) {
-      offX = -1.8;
-      offY = 0.6;
-      pose.leanBack = 0.6;
-      pose.hoverFlame = 0.55;
-    } else if (frame === 1) {
-      offX = -0.8;
-      offY = -0.7;
-      pose.leanFwd = 0.5;
-      pose.hoverFlame = 1.0;
-    } else if (frame === 2) {
-      offX = 0.6;
-      offY = -2.1;
-      pose.leanFwd = 1.0;
-      pose.hoverFlame = 1.15;
-      shadowRx = 5.4;
-      shadowAlpha = 60;
-    } else if (frame === 3) {
-      offX = 1.8;
-      offY = -2.4;
-      pose.leanFwd = 1.1;
-      pose.hoverFlame = 1.15;
-      shadowRx = 5.0;
-      shadowAlpha = 54;
-    } else if (frame === 4) {
-      offX = 2.4;
-      offY = -0.9;
-      pose.leanFwd = 0.7;
-      pose.hoverFlame = 0.95;
-    } else if (frame === 5) {
-      offX = 2.5;
-      offY = 1.1;
-      pose.squash = true;
-      pose.hoverFlame = 0.85;
-      shadowRx = 8.4;
-      shadowAlpha = 104;
-    } else if (frame === 6) {
-      offX = 2.3;
-      offY = -0.2;
-      pose.stretch = true;
-      pose.hoverFlame = 0.75;
-    } else {
-      offX = 2.0;
-      offY = 0;
-    }
-    pose.tealPulse = 0.68;
+    // Floating sphere levitates higher and glides smoothly to the next hex (no ground hop or squash)
+    const glideX = [-0.9, -0.2, 0.7, 1.6, 2.3, 2.1, 1.3, 0.4];
+    const levitateY = [-0.8, -1.7, -2.4, -2.8, -2.7, -2.2, -1.4, -0.7];
+    const bankFwd = [0.25, 0.55, 0.85, 1.0, 0.95, 0.7, 0.4, 0.15];
+    const flameBoost = [0.95, 1.1, 1.2, 1.25, 1.2, 1.1, 1.0, 0.9];
+    offX = glideX[frame];
+    offY = levitateY[frame];
+    pose.leanFwd = bankFwd[frame];
+    pose.hoverFlame = flameBoost[frame];
+    shadowRx = 5.4 - Math.abs(levitateY[frame]) * 0.28;
+    shadowAlpha = Math.round(68 - Math.abs(levitateY[frame]) * 5);
+    pose.tealPulse = 0.72;
   } else if (state === 'attack') {
     // Middle torso sawblade spins up and rotates rapidly as the sphere darts & cleaves forward!
     const spinCurve = [0.6, 1.7, 3.2, 5.4, 7.9, 10.2, 11.8, 12.6];
@@ -467,6 +434,7 @@ export function drawRzrDirectional(
   // DEATH ANIMATION (8 frames): thruster sputters out and sphere drops onto the floor
   if (state === 'death') {
     const flipLookX = dir === 'SW' || dir === 'NW';
+    const willMirrorDeath = dir === 'W' || info.isFlippedX;
     const staggerBack = (delta: number) => (dir === 'W' || flipLookX ? 16 + delta : 16 - delta);
     shadowGrid.ellipse(16, GROUND_Y, frame >= 3 ? 8.2 : 6.4, 2.2, [10, 16, 22, 92], true);
 
@@ -478,19 +446,19 @@ export function drawRzrDirectional(
       drawFloatingRzr(fg, fx, bgFx, base, staggerBack(1.8), BASE_CY + 4.4, { squash: true, hoverFlame: 0, tealPulse: 0.05 }, flipLookX);
     } else if (frame === 3) {
       // Sphere lands heavily on the ground, dimmed with dormant dark-red alarm dome
-      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 21.6, { squash: true, hoverFlame: 0, tealPulse: 0.08, sawRadius: 5.9 }, flipLookX);
+      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 21.6, { squash: true, hoverFlame: 0, tealPulse: 0.08, sawRadius: 5.9, mirrorEtch: willMirrorDeath }, flipLookX);
       fx.ellipse(8.8, GROUND_Y - 1, 2.4, 1.3, p.dustLit, true);
       fx.ellipse(23.2, GROUND_Y - 1, 2.4, 1.3, p.dustLit, true);
     } else if (frame === 4) {
-      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 22.0, { squash: true, hoverFlame: 0, tealPulse: 0.02, sawRadius: 5.7 }, flipLookX);
+      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 22.0, { squash: true, hoverFlame: 0, tealPulse: 0.02, sawRadius: 5.7, mirrorEtch: willMirrorDeath }, flipLookX);
     } else if (frame === 5) {
-      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 22.2, { squash: true, hoverFlame: 0, tealPulse: 0, sawRadius: 5.5 }, flipLookX);
+      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 22.2, { squash: true, hoverFlame: 0, tealPulse: 0, sawRadius: 5.5, mirrorEtch: willMirrorDeath }, flipLookX);
       fg.scaleAlpha(0.85);
     } else if (frame === 6) {
-      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 22.4, { squash: true, hoverFlame: 0, tealPulse: 0, sawRadius: 5.4 }, flipLookX);
+      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 22.4, { squash: true, hoverFlame: 0, tealPulse: 0, sawRadius: 5.4, mirrorEtch: willMirrorDeath }, flipLookX);
       fg.scaleAlpha(0.7);
     } else {
-      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 22.6, { squash: true, hoverFlame: 0, tealPulse: 0, sawRadius: 5.3 }, flipLookX);
+      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 22.6, { squash: true, hoverFlame: 0, tealPulse: 0, sawRadius: 5.3, mirrorEtch: willMirrorDeath }, flipLookX);
       fg.scaleAlpha(0.55);
     }
 
@@ -566,8 +534,8 @@ export function drawRzrDirectional(
       if (sx < 0.8 || sx > 31.2 || sy < 0.8 || sy > 31.2) continue;
       const col: ColorRGBA =
         u > 0.35 && u < 0.75
-          ? [224, 255, 254, Math.round(240 * alphaScale)]
-          : [45, 212, 191, Math.round(210 * alphaScale)];
+          ? [254, 202, 202, Math.round(240 * alphaScale)]
+          : [239, 68, 68, Math.round(215 * alphaScale)];
       fx.ellipse(sx, sy, 0.85, 0.65, col, true);
     }
   }
@@ -589,31 +557,28 @@ export function drawRzrDirectional(
     }
   }
 
-  // SUPER VFX: Expanding shockwave ring while separated upper & lower hemispheres spin the huge sawblade
+  // SUPER VFX: Expanding red shockwave ring while separated upper & lower hemispheres spin the huge sawblade
   if (state === 'super' && frame >= 3 && frame <= 10) {
     const pulse = frame <= 6 ? 1.0 : Math.max(0.25, 1.0 - (frame - 6) * 0.2);
     const ringR = Math.min(14.5, (pose.sawRadius ?? 10) + 1.4);
-    fx.ring(cx, cy + 0.4, ringR, ringR * 0.42, 0.9, [94, 234, 212, Math.round(215 * pulse)], true);
+    fx.ring(cx, cy + 0.4, ringR, ringR * 0.42, 0.9, [239, 68, 68, Math.round(220 * pulse)], true);
     if (frame >= 4 && frame <= 8) {
-      fx.set(cx - ringR, cy + 0.4, p.sparkWhite);
-      fx.set(cx + ringR, cy + 0.4, p.sparkWhite);
+      fx.set(cx - ringR, cy + 0.4, p.redCore);
+      fx.set(cx + ringR, cy + 0.4, p.redCore);
     }
   }
 
   // LIFT surprise glint
   if (state === 'lift' && frame === 1) {
     const gx = 16 + dx;
-    const gy = Math.max(1.5, BASE_CY + dy - 11.5);
+    const gy = Math.max(1.2, BASE_CY + dy - 12.6);
     fx.line(gx, gy, gx, gy + 2, p.surpriseGold);
     fx.set(gx, gy + 3, p.surpriseGold);
   }
 
-  // DROP landing dust puffs
-  if (
-    (state === 'move' && (frame === 5 || frame === 6)) ||
-    (state === 'drop' && (frame === 3 || frame === 4))
-  ) {
-    const primary = (state === 'move' && frame === 5) || (state === 'drop' && frame === 3);
+  // DROP landing dust puffs (only when dropped onto board — levitating move has no dust thud)
+  if (state === 'drop' && (frame === 3 || frame === 4)) {
+    const primary = frame === 3;
     if (primary) {
       fx.ellipse(7.2, GROUND_Y - 1.1, 2.5, 1.4, p.dustLit, true);
       fx.ellipse(24.8, GROUND_Y - 1.1, 2.5, 1.4, p.dustLit, true);
@@ -651,43 +616,193 @@ function drawSphereHemisphere(
   const ryPx = ry * s;
   const yCut = Math.round(cyPx);
 
+  // Perspective tilt of the equatorial rim for a complete 3D upper half-sphere
+  const rimTilt = 0.24;
   const x0 = Math.floor(cxPx - rxPx - 1);
   const x1 = Math.ceil(cxPx + rxPx + 1);
   const y0 = isTop ? Math.floor(cyPx - ryPx - 1) : yCut;
-  const y1 = isTop ? yCut : Math.ceil(cyPx + ryPx + 1);
+  const y1 = isTop ? Math.ceil(cyPx + ryPx * rimTilt + 1) : Math.ceil(cyPx + ryPx + 1);
 
   for (let py = y0; py <= y1; py++) {
     for (let px = x0; px <= x1; px++) {
       const nx = (px - cxPx) / rxPx;
       const ny = (py - cyPx) / ryPx;
-      const r2 = nx * nx + ny * ny;
-      if (r2 > 1.0) continue;
+      const nx2 = nx * nx;
+      if (nx2 > 1.0) continue;
 
-      const nz = Math.sqrt(Math.max(0, 1.0 - r2));
-      // 3D spherical lighting from top-left-front
-      const ndotl = nx * -0.44 + ny * -0.58 + nz * 0.68;
+      if (isTop) {
+        const horizSpan = Math.sqrt(Math.max(0, 1.0 - nx2));
+        // Upper crown bounded by semicircle (ny >= -horizSpan), front equatorial rim curves smoothly down
+        if (ny < -horizSpan) continue;
+        const nyRim = rimTilt * horizSpan;
+        if (ny > nyRim) continue;
 
-      let col: ColorRGBA;
-      if (Math.abs(ny) < 0.085) {
-        // Crisp equatorial saw-slot bezel
-        col = r2 > 0.72 ? p.shellDeep : p.seamLine;
-      } else if (ndotl > 0.66 && r2 < 0.78) {
-        col = p.shellHi;
-      } else if (ndotl > 0.42) {
-        col = p.shellLit;
-      } else if (ndotl > 0.14) {
-        col = p.shellMid;
-      } else if (ndotl > -0.18) {
-        col = p.shellDark;
+        // Map ny from [-horizSpan, nyRim] smoothly into [-horizSpan, 0] for continuous 3D dome shading
+        const nyDome = ny <= 0 ? ny * 0.9 : 0;
+        const r2Dome = Math.min(1.0, nx2 + nyDome * nyDome);
+        const nz = Math.sqrt(Math.max(0, 1.0 - r2Dome));
+        const ndotl = nx * -0.44 + nyDome * -0.58 + nz * 0.68;
+
+        let col: ColorRGBA;
+        if (nyRim - ny < 0.085) {
+          // Crisp curved equatorial rim bevel along the bottom of the upper half-sphere
+          col = r2Dome > 0.78 ? p.shellDeep : p.seamLine;
+        } else if (nyRim - ny < 0.16 && nx * -0.35 + nz * 0.5 > 0.1) {
+          col = p.shellLit;
+        } else if (ndotl > 0.66 && r2Dome < 0.78) {
+          col = p.shellHi;
+        } else if (ndotl > 0.42) {
+          col = p.shellLit;
+        } else if (ndotl > 0.14) {
+          col = p.shellMid;
+        } else if (ndotl > -0.18) {
+          col = p.shellDark;
+        } else {
+          col = p.shellDeep;
+        }
+
+        // Subtle curved teal rim gleam near outer silhouette edge
+        if (r2Dome > 0.84 && ny < 0.15 && nx * -0.3 + ny * -0.5 > 0.05 && nyRim - ny >= 0.085) {
+          col = teal.dim;
+        }
+        fg.grid.set(px, py, col);
       } else {
-        col = p.shellDeep;
+        const r2 = nx2 + ny * ny;
+        if (r2 > 1.0) continue;
+
+        const nz = Math.sqrt(Math.max(0, 1.0 - r2));
+        const ndotl = nx * -0.44 + ny * -0.58 + nz * 0.68;
+
+        let col: ColorRGBA;
+        if (Math.abs(ny) < 0.085) {
+          col = r2 > 0.72 ? p.shellDeep : p.seamLine;
+        } else if (ndotl > 0.66 && r2 < 0.78) {
+          col = p.shellHi;
+        } else if (ndotl > 0.42) {
+          col = p.shellLit;
+        } else if (ndotl > 0.14) {
+          col = p.shellMid;
+        } else if (ndotl > -0.18) {
+          col = p.shellDark;
+        } else {
+          col = p.shellDeep;
+        }
+
+        if (r2 > 0.84 && ny < 0.2 && nx * -0.3 + ny * -0.5 > 0.05) {
+          col = teal.dim;
+        }
+        fg.grid.set(px, py, col);
+      }
+    }
+  }
+}
+
+function drawPoliceAlarmBeacon(
+  fg: ScaledPixelGrid,
+  fx: ScaledPixelGrid,
+  bgFx: ScaledPixelGrid,
+  bx: number,
+  crownY: number,
+  sirenActive: boolean,
+  sirenBright: number,
+  sirenSweep: number
+) {
+  const p = RZR_PAL;
+  const s = fg.scale;
+
+  // Stepped metallic collar seated cleanly onto the crown of the upper half-sphere
+  const collarBotY = crownY + 0.25;
+  const collarTopY = crownY - 0.75;
+  fg.ellipse(bx, collarBotY - 0.15, 1.7, 0.45, p.shellDeep);
+  fg.rect(bx - 1.55, collarTopY + 0.35, 3.1, 0.55, p.shellDark);
+  fg.ellipse(bx, collarTopY + 0.2, 1.55, 0.32, p.shellLit);
+  fg.line(bx - 1.2, collarTopY + 0.12, bx + 1.2, collarTopY + 0.12, p.shellHi);
+
+  // Tall tapered cylindrical police-alarm glass housing with rounded dome cap
+  const glassBotY = collarTopY + 0.15;
+  const cylHeight = 1.95;
+  const domeRx = 1.22;
+  const domeRy = 1.18;
+  const domeCenterY = glassBotY - cylHeight;
+
+  const cxPx = bx * s;
+  const botPx = Math.round(glassBotY * s);
+  const shoulderPx = Math.round(domeCenterY * s);
+  const topPx = Math.floor((domeCenterY - domeRy) * s) - 1;
+  const baseHalfPx = 1.38 * s;
+  const topHalfPx = domeRx * s;
+  const domeRyPx = domeRy * s;
+
+  const dormantRim: ColorRGBA = hex('#991b1b');
+  const dormantGlint: ColorRGBA = hex('#dc2626');
+  const dormantBody: ColorRGBA = hex('#6b1414');
+
+  for (let py = topPx; py <= botPx; py++) {
+    let halfW: number;
+    let ny = 0;
+    if (py >= shoulderPx) {
+      // Slightly tapered cylindrical skirt
+      const t = (botPx - py) / Math.max(1, botPx - shoulderPx);
+      halfW = baseHalfPx + (topHalfPx - baseHalfPx) * t;
+      ny = 0;
+    } else {
+      // Rounded dome top cap
+      ny = (py - shoulderPx) / domeRyPx;
+      if (ny < -1.0) continue;
+      halfW = topHalfPx * Math.sqrt(Math.max(0, 1.0 - ny * ny));
+    }
+
+    const xStart = Math.ceil(cxPx - halfW);
+    const xEnd = Math.floor(cxPx + halfW);
+    for (let px = xStart; px <= xEnd; px++) {
+      const nx = (px - cxPx) / Math.max(0.5, halfW);
+      let col: ColorRGBA;
+
+      if (sirenActive) {
+        const bright = sirenBright;
+        const sweepOff = sirenSweep * 0.42;
+        const distBulb = Math.hypot(nx - sweepOff, (py - (shoulderPx + 1.5)) / (cylHeight * s * 0.55));
+        if (distBulb < 0.42 && bright > 0.45) {
+          col = p.redCore;
+        } else if (distBulb < 0.72) {
+          col = bright > 0.55 ? p.redBright : p.redLit;
+        } else if (nx > 0.55) {
+          col = p.redDeep;
+        } else {
+          col = bright > 0.5 ? p.redLit : p.redDeep;
+        }
+      } else {
+        // Dormant police beacon: dark ruby cylindrical lens with inner reflector core & vertical glass highlight
+        const isGlassGlint = nx >= -0.68 && nx <= -0.36 && py >= topPx + 2 && py <= botPx - 1;
+        const isInnerReflector = Math.abs(nx) <= 0.34 && py >= shoulderPx - 1 && py <= botPx - 1;
+        if (isGlassGlint) {
+          col = dormantGlint;
+        } else if (isInnerReflector) {
+          col = dormantRim;
+        } else if (nx > 0.42 || ny < -0.78) {
+          col = p.sirenDark;
+        } else {
+          col = dormantBody;
+        }
       }
 
-      // Subtle curved teal rim gleam near outer silhouette edge (matching image_47ffdfb0.png)
-      if (r2 > 0.84 && ny < 0.2 && nx * -0.3 + ny * -0.5 > 0.05) {
-        col = teal.dim;
-      }
       fg.grid.set(px, py, col);
+    }
+  }
+
+  // Police siren rotating light beams & pulsing halo ONLY when active (Frenzy)
+  if (sirenActive) {
+    const beamY = domeCenterY + 0.55;
+    const haloAlpha = Math.round(55 + sirenBright * 85);
+    bgFx.ellipse(bx, beamY, 4.6, 3.8, [239, 68, 68, Math.round(haloAlpha * 0.45)], true);
+    bgFx.ellipse(bx, beamY, 2.9, 2.5, [239, 68, 68, Math.round(haloAlpha * 0.75)], true);
+    if (sirenBright > 0.55) {
+      const bDir = sirenSweep >= 0 ? 1 : -1;
+      fx.line(bx, beamY, bx + bDir * 6.4, beamY - 2.2, p.sirenBeamRed);
+      fx.line(bx, beamY, bx + bDir * 6.8, beamY + 0.6, p.sirenBeamRed);
+      fx.line(bx, beamY, bx + bDir * 4.8, beamY - 0.9, p.sirenBeamBright);
+      fx.line(bx, beamY, bx - bDir * 3.8, beamY - 1.3, [239, 68, 68, 120]);
+      fx.ellipse(bx, beamY, 1.15, 1.05, p.sirenBeamBright, true);
     }
   }
 }
@@ -702,7 +817,6 @@ function drawFloatingRzr(
   opts: RzrPose,
   flipLookX = false
 ) {
-  const fSign = flipLookX ? -1 : 1;
   const p = RZR_PAL;
 
   const teal = getTealTone(opts.tealPulse ?? 0.55);
@@ -728,17 +842,17 @@ function drawFloatingRzr(
 
   // Upper & lower hemispheres meet cleanly at equator midY, and separate vertically during Super
   const midY = cy + 0.4;
-  const seamHalf = 0.2 + splitGap * 0.55;
-  const topAnchorY = midY - seamHalf;
-  const botAnchorY = midY + seamHalf;
+  const topAnchorY = midY - (0.52 + splitGap * 0.55);
+  const botAnchorY = midY + (0.2 + splitGap * 0.55);
 
-  // 1. HOVER THRUSTER PLASMA PLUME BELOW LOWER SPHERE POLE (matching image_47ffdfb0.png!)
+  // 1. LONGER, SUBTLE DIFFUSED HOVER THRUSTER LIGHT BELOW LOWER SPHERE POLE
   if (hoverFlame > 0.08) {
-    const flameY = botAnchorY + ry + 0.1;
-    const fLen = 1.9 + hoverFlame * 2.1;
-    bgFx.ellipse(bx, flameY + fLen * 0.35, 2.4 * hoverFlame, fLen * 0.65, p.hoverTeal, true);
-    fx.ellipse(bx, flameY + 0.45, 1.7 * hoverFlame, 1.2 * hoverFlame, p.hoverCore, true);
-    fx.ellipse(bx, flameY + fLen * 0.45, 1.0 * hoverFlame, fLen * 0.55, p.hoverTeal, true);
+    const flameY = botAnchorY + ry + 0.2;
+    const fLen = 1.9 + hoverFlame * 2.15;
+    const wScale = Math.min(1.18, hoverFlame);
+    bgFx.ellipse(bx, flameY + fLen * 0.55, 1.42 * wScale, fLen * 0.65, p.hoverTeal, true);
+    bgFx.ellipse(bx, flameY + fLen * 0.42, 0.96 * wScale, fLen * 0.52, p.hoverWisp, true);
+    fx.ellipse(bx, flameY + fLen * 0.24, 0.68 * wScale, fLen * 0.34, p.hoverCore, true);
   }
 
   // 2. LOWER HEMISPHERE OF THE SPHERE
@@ -765,70 +879,48 @@ function drawFloatingRzr(
     teal
   );
 
-  // 4. UPPER HEMISPHERE OF THE SPHERE
-  if (splitGap > 0.35) {
-    // Underside cutaway face visible under lifted upper hemisphere
-    fg.ellipse(bx, topAnchorY + 0.2, rx * 0.96, rx * 0.24, p.shellDeep);
-    fg.ring(bx, topAnchorY + 0.2, rx * 0.68, rx * 0.16, 0.35, teal.dim, true);
-  }
+  // 4. COMPLETE UPPER HALF-SPHERE OF THE SPHERE (no sphere eye — the police red alarm is the eye!)
   drawSphereHemisphere(fg, bx, topAnchorY, rx, ry, true, teal);
 
-  // Glowing teal optic/core eye on the front curvature of the sphere (matching image_47ffdfb0.png)
-  const eyeY = topAnchorY - ry * 0.34;
-  if (base !== 'N' && base !== 'NE') {
-    const vShift = base === 'S' ? 0 : base === 'SE' ? 2.1 * fSign : base === 'E' ? 4.0 : -4.0;
-    const vW = isSide ? 1.55 : base === 'SE' ? 2.3 : 2.8;
-    const vH = isSide ? 1.15 : 1.25;
-    fg.ellipse(bx + vShift, eyeY, vW + 0.45, vH + 0.35, p.shellDeep);
-    fg.ellipse(bx + vShift, eyeY, vW, vH, teal.mid);
-    fg.ellipse(bx + vShift, eyeY, vW * 0.62, vH * 0.62, teal.core);
-    fg.set(bx + vShift - vW * 0.2, eyeY - 0.3, p.tealCore);
-  } else {
-    // Rear vent slit when facing N / NE / NW
-    const vShift = base === 'N' ? 0 : 1.6 * fSign;
-    fg.ellipse(bx + vShift, eyeY, 2.0, 0.65, p.shellDeep);
-    fg.line(bx + vShift - 1.5, eyeY, bx + vShift + 1.5, eyeY, teal.dim);
-  }
+  // Etched 'RZR' robot code name directly onto the upper armor dome
+  const fSign = flipLookX ? -1 : 1;
+  const etchShiftX =
+    base === 'S' || base === 'N'
+      ? 0
+      : base === 'SE' || base === 'NE'
+      ? 1.15 * fSign
+      : base === 'E'
+      ? 1.75
+      : -1.75;
+  drawEtchedCodeName(
+    fg.grid,
+    fg.sx(bx + etchShiftX),
+    fg.sy(topAnchorY - ry * 0.34),
+    'RZR',
+    hex('#06121a'),
+    [116, 198, 218, 170],
+    0,
+    Boolean(opts.mirrorEtch)
+  );
 
-  // 5. RED ALARM HEAD ON TOP POLE OF THE SPHERE
-  // Dormant deep dark red housing normally; ONLY glows & sweeps like a police siren during Frenzy!
-  const headX = bx;
-  const headY = topAnchorY - ry - 0.85;
-
-  // Metallic siren collar seated on the sphere crown
-  fg.rect(headX - 1.9, headY + 0.6, 3.8, 1.0, p.shellDeep);
-  fg.line(headX - 1.5, headY + 0.6, headX + 1.5, headY + 0.6, p.shellHi);
-
-  if (opts.sirenActive) {
-    const bright = opts.sirenBright ?? 1.0;
-    const sweep = opts.sirenSweep ?? 0;
-    const domeCol = bright > 0.65 ? p.redLit : p.redDeep;
-    const coreCol = bright > 0.65 ? p.redCore : p.redBright;
-    fg.ellipse(headX, headY - 0.45, 1.85, 1.75, domeCol);
-    fg.ellipse(headX + sweep * 0.45, headY - 0.6, 0.95, 1.05, coreCol);
-
-    // Police siren rotating light beams & pulsing halo!
-    const haloAlpha = Math.round(90 + bright * 130);
-    bgFx.ellipse(headX, headY - 0.5, 4.4, 3.6, [239, 68, 68, haloAlpha], true);
-    if (bright > 0.55) {
-      const bDir = sweep >= 0 ? 1 : -1;
-      fx.line(headX, headY - 0.5, headX + bDir * 6.4, headY - 2.4, p.sirenBeamRed);
-      fx.line(headX, headY - 0.5, headX + bDir * 6.8, headY + 0.5, p.sirenBeamRed);
-      fx.line(headX, headY - 0.5, headX + bDir * 4.8, headY - 1.0, p.sirenBeamBright);
-      fx.line(headX, headY - 0.5, headX - bDir * 3.8, headY - 1.4, [239, 68, 68, 120]);
-      fx.ellipse(headX, headY - 0.5, 1.2, 1.1, p.sirenBeamBright, true);
-    }
-  } else {
-    // Dormant unlit police-alarm dome (dark glassy ruby — does NOT glow outside Frenzy!)
-    fg.ellipse(headX, headY - 0.45, 1.8, 1.7, p.sirenDark);
-    fg.ellipse(headX - 0.2, headY - 0.65, 1.25, 1.2, p.sirenGlass);
-    fg.set(headX - 0.5, headY - 1.15, p.sirenRim);
-  }
+  // 5. POLICE RED ALARM BEACON ON TOP POLE OF THE SPHERE
+  const crownY = topAnchorY - ry;
+  drawPoliceAlarmBeacon(
+    fg,
+    fx,
+    bgFx,
+    bx,
+    crownY,
+    Boolean(opts.sirenActive),
+    opts.sirenBright ?? 1.0,
+    opts.sirenSweep ?? 0
+  );
 
   // 6. CURSOR GRAB HOOK OVERHEAD (when carried)
   if (grab) {
-    const handY = Math.max(1.2, headY - 3.8);
-    fg.line(headX, headY - 1.8, headX, handY + 1.8, p.shellMid);
-    fg.rect(headX - 1.1, handY, 2.2, 1.8, p.shellHi);
+    const beaconTopY = crownY - 4.0;
+    const handY = Math.max(0.9, beaconTopY - 2.6);
+    fg.line(bx, beaconTopY, bx, handY + 1.5, p.shellMid);
+    fg.rect(bx - 1.1, handY, 2.2, 1.5, p.shellHi);
   }
 }

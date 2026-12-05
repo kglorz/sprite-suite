@@ -418,3 +418,75 @@ export function extractPaletteColors(sheet: HTMLCanvasElement): string[] {
 
   return Array.from(colorSet).slice(0, 24);
 }
+
+const ETCH_GLYPHS_3X5: Record<string, string[]> = {
+  R: ['110', '101', '110', '101', '101'],
+  Z: ['111', '001', '010', '100', '111'],
+  E: ['111', '100', '110', '100', '111'],
+  '0': ['111', '101', '101', '101', '111'],
+  '3': ['111', '001', '111', '001', '111'],
+  '4': ['101', '101', '111', '001', '001'],
+  '-': ['00', '00', '11', '00', '00'],
+};
+
+/**
+ * Etches a crisp 3x5 micro-font robot code name directly onto opaque armor pixels of a PixelGrid.
+ * Draws a subtle metallic catch-light rim below each stroke and a deep recessed groove for the text.
+ */
+export function drawEtchedCodeName(
+  grid: PixelGrid,
+  cxPx: number,
+  cyPx: number,
+  text: string,
+  grooveCol: ColorRGBA,
+  rimCol: ColorRGBA,
+  curveAmpPx = 0,
+  mirrorX = false
+): void {
+  const chars = text.toUpperCase().split('');
+  const glyphWidths = chars.map((ch) => (ETCH_GLYPHS_3X5[ch]?.[0].length ?? 3));
+  const totalW = glyphWidths.reduce((s, w) => s + w, 0) + Math.max(0, chars.length - 1);
+  const halfW = Math.max(1, totalW / 2);
+
+  const grooveCoords: Array<{ x: number; y: number }> = [];
+  let cursorX = Math.round(cxPx - totalW / 2);
+  const topY = Math.round(cyPx - 2);
+
+  for (let c = 0; c < chars.length; c++) {
+    const ch = chars[c];
+    const rows = ETCH_GLYPHS_3X5[ch];
+    const gw = glyphWidths[c];
+    if (rows) {
+      for (let gy = 0; gy < rows.length; gy++) {
+        for (let gx = 0; gx < gw; gx++) {
+          if (rows[gy][gx] !== '1') continue;
+          const rawX = cursorX + gx;
+          const px = mirrorX ? Math.round(2 * cxPx - rawX) : rawX;
+          const nx = (rawX - cxPx) / halfW;
+          const py = topY + gy + Math.round(curveAmpPx * (nx * nx));
+          grooveCoords.push({ x: px, y: py });
+        }
+      }
+    }
+    cursorX += gw + 1;
+  }
+
+  const isOpaque = (x: number, y: number): boolean => {
+    if (x < 0 || y < 0 || x >= grid.w || y >= grid.h) return false;
+    return grid.data[(y * grid.w + x) * 4 + 3] > 180;
+  };
+
+  // Pass 1: subtle recessed lower bevel catch-light
+  for (const pt of grooveCoords) {
+    if (isOpaque(pt.x, pt.y + 1)) {
+      grid.blend(pt.x, pt.y + 1, rimCol);
+    }
+  }
+  // Pass 2: crisp engraved groove
+  for (const pt of grooveCoords) {
+    if (isOpaque(pt.x, pt.y)) {
+      grid.set(pt.x, pt.y, grooveCol);
+    }
+  }
+}
+

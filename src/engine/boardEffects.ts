@@ -11,12 +11,12 @@ export const BOARD_EFFECT_BLUEPRINT = 64; // 200 / 64 = 3.125 scale (matches 100
 const HEX_BP_DIST = 20.9; // Distance in 64x64 blueprint units from center hex to Ring-1 neighbor center (at 5.3x hex radius draw size)
 
 export type BoardEffectAnchor = 'caster' | 'target';
-export type BoardEffectKind = 'whirlwind' | 'fireball' | 'glacier' | 'shadow_x_slash';
+export type BoardEffectKind = 'whirlwind' | 'sawstorm' | 'fireball' | 'glacier' | 'shadow_x_slash' | 'lightning_arrows';
 
 export interface BoardEffectDef {
   id: string;
   name: string;
-  sourceUnitId: 'barbarian' | 'knight' | 'archer' | 'assassin' | 'mage';
+  sourceUnitId: 'barbarian' | 'knight' | 'archer' | 'assassin' | 'mage' | 'rzr';
   sourceUnitName: string;
   abilityName: string;
   trigger: string;
@@ -300,181 +300,352 @@ export function drawBarbarianWhirlwindBoardEffect(
   return canvas;
 }
 
-const SHADOW_SLASH_PAL = {
-  inkBlack: [10, 8, 16, 252] as ColorRGBA,
-  inkDeep: [24, 10, 42, 245] as ColorRGBA,
-  purpleDeep: [59, 7, 100, 240] as ColorRGBA,
-  purpleDark: [88, 28, 135, 238] as ColorRGBA,
-  purpleMid: [126, 34, 206, 242] as ColorRGBA,
-  purpleBright: [168, 85, 247, 248] as ColorRGBA,
-  purpleGlow: [216, 180, 254, 248] as ColorRGBA,
-  purpleRimFlash: [243, 232, 255, 252] as ColorRGBA,
+const SAWSTORM_PAL = {
+  whiteCore: [255, 255, 255, 250] as ColorRGBA,
+  steelHi: [241, 245, 249, 238] as ColorRGBA,
+  roseHi: [254, 202, 202, 242] as ColorRGBA,
+  redBright: [248, 113, 113, 234] as ColorRGBA,
+  redMid: [239, 68, 68, 220] as ColorRGBA,
+  crimsonMid: [185, 28, 28, 198] as ColorRGBA,
+  crimsonDark: [127, 29, 29, 158] as ColorRGBA,
+  sparkRed: [252, 165, 165, 215] as ColorRGBA,
+  dustLit: [226, 232, 240, 175] as ColorRGBA,
+  dustMid: [148, 163, 184, 130] as ColorRGBA,
 };
 
 /**
- * Draws one sweeping curved crescent slash arm modeled after the dynamic
- * crescent-arc progression (tight curled wind-up -> blazing razor-tipped crescent
- * with shredded outer ribbons -> fragmenting wispy tail decay) in purple & black ink.
+ * Draws one serrated red saw-blade arc in the same swept pixel-art style as Barbarian's whirlwind wave,
+ * featuring crisp repeating sawtooth crests along the outer edge and crimson motion-blur wake.
  */
-function drawCrescentInkSlashArm(
+function drawSweepingSawBladeArm(
+  g: ScaledPixelGrid,
+  cx: number,
+  cy: number,
+  leadAngle: number,
+  sweepRad: number,
+  rMid: number,
+  maxHalfThick: number,
+  teethCount: number,
+  intensity = 1.0
+): void {
+  const steps = 42;
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps; // 0 = trailing wake, 1 = leading tooth tip
+    const a = leadAngle + (1 - u) * sweepRad;
+    const taper = Math.pow(u, 0.68) * Math.sin(Math.min(1, u * 1.12) * Math.PI * 0.68);
+
+    // Sawtooth crest profile carved along the outer cutting rim
+    const toothCycle = (u * teethCount) % 1;
+    const sawToothAmp = u > 0.12 ? (0.85 + maxHalfThick * 0.52) * intensity * Math.min(1, u * 2.2) : 0;
+    const toothLift =
+      toothCycle < 0.72
+        ? (toothCycle / 0.72) * sawToothAmp
+        : ((1 - toothCycle) / 0.28) * sawToothAmp * 0.22;
+
+    const halfSpan = (0.28 + taper * maxHalfThick) * intensity;
+    const rOuter = rMid + halfSpan + toothLift;
+    const rInner = Math.max(4, rMid - halfSpan * 0.78);
+
+    for (let r = rInner; r <= rOuter; r += 0.36) {
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      if (px < 1 || px > 63 || py < 1 || py > 63) continue;
+
+      const radFrac = (r - rInner) / Math.max(0.5, rOuter - rInner);
+      const onToothCrest = toothCycle > 0.45 && toothCycle < 0.78 && radFrac > 0.66;
+      let col: ColorRGBA;
+
+      if ((u > 0.78 && radFrac > 0.74) || (onToothCrest && radFrac > 0.82)) {
+        col = SAWSTORM_PAL.whiteCore;
+      } else if ((u > 0.52 && radFrac > 0.62) || onToothCrest) {
+        col = radFrac > 0.78 ? SAWSTORM_PAL.steelHi : SAWSTORM_PAL.roseHi;
+      } else if (u > 0.32 && radFrac > 0.4) {
+        col = radFrac > 0.64 ? SAWSTORM_PAL.redBright : SAWSTORM_PAL.redMid;
+      } else if (radFrac > 0.2) {
+        col = u > 0.2 ? SAWSTORM_PAL.crimsonMid : SAWSTORM_PAL.crimsonDark;
+      } else {
+        col = SAWSTORM_PAL.crimsonDark;
+      }
+
+      g.blend(px, py, col);
+    }
+  }
+
+  // Razor-sharp red/steel speed streaks shooting off the leading saw teeth
+  for (let k = 0; k < 2; k++) {
+    const offsetA = leadAngle + k * 0.28 + 0.04;
+    const rStart = rMid + maxHalfThick * (0.85 - k * 0.12);
+    const rEnd = Math.min(30.6, rStart + 2.2 - k * 0.4);
+    const x0 = clampBp(cx + Math.cos(offsetA) * rStart);
+    const y0 = clampBp(cy + Math.sin(offsetA) * rStart);
+    const x1 = clampBp(cx + Math.cos(offsetA - 0.16) * rEnd);
+    const y1 = clampBp(cy + Math.sin(offsetA - 0.16) * rEnd);
+    g.line(x0, y0, x1, y1, k === 0 ? SAWSTORM_PAL.whiteCore : SAWSTORM_PAL.roseHi);
+  }
+}
+
+const sawstormCache = new Map<string, HTMLCanvasElement>();
+
+/**
+ * Renders 1 frame (0..11) of RZR's Super: Core Split Sawstorm (6-Hex AoE Multi-Blade Saw Cyclone)
+ * Built in the same sweeping pixel-art style as Barbarian's Whirlwind Cleave, in red with
+ * multiple spinning serrated saw blades instead of a single massive axe wave.
+ */
+export function drawRzrSawstormBoardEffect(
+  rawFrame: number,
+  startDir: Direction8 = 'SE'
+): HTMLCanvasElement {
+  const frame = ((rawFrame % 12) + 12) % 12;
+  const key = `rzr_sawstorm_${startDir}_${frame}`;
+  const cached = sawstormCache.get(key);
+  if (cached) return cached;
+
+  const g = new ScaledPixelGrid(BOARD_EFFECT_SIZE, BOARD_EFFECT_SIZE, BOARD_EFFECT_BLUEPRINT);
+  const cx = 32;
+  const cy = 32;
+
+  const spinIdx0 = SPIN_DIR_ORDER.indexOf(startDir);
+  const stepMap = [0, -1, 1, 2, 3, 4, 5, 6, 7, 0, 0, 0];
+  const effDir = SPIN_DIR_ORDER[(spinIdx0 + stepMap[frame] + 8) % 8];
+  const effRad = (DIRECTION_MAP[effDir].degrees * Math.PI) / 180;
+
+  if (frame === 0) {
+    // Frame 0: Core split charge — red/crimson pressure ring & 6 hex-direction spark ticks
+    g.ring(cx, cy, 11.5, 11.5, 1.1, SAWSTORM_PAL.crimsonMid, true);
+    g.ring(cx, cy, 9.8, 9.8, 0.7, SAWSTORM_PAL.redBright, true);
+    for (let h = 0; h < 6; h++) {
+      const a = (h * Math.PI) / 3;
+      g.line(
+        cx + Math.cos(a) * 13.5,
+        cy + Math.sin(a) * 13.5,
+        cx + Math.cos(a) * 16.5,
+        cy + Math.sin(a) * 16.5,
+        SAWSTORM_PAL.sparkRed
+      );
+    }
+  } else if (frame === 1) {
+    // Frame 1: 3 compact serrated red saw blades igniting outward
+    const baseA = effRad + 0.45;
+    for (let b = 0; b < 3; b++) {
+      drawSweepingSawBladeArm(g, cx, cy, baseA + (b * Math.PI * 2) / 3, 0.85, 15.6, 1.45, 3, 0.78);
+    }
+    for (let h = 0; h < 6; h++) {
+      const a = (h * Math.PI) / 3;
+      g.ellipse(cx + Math.cos(a) * 19.5, cy + Math.sin(a) * 19.5, 1.05, 1.05, SAWSTORM_PAL.roseHi, true);
+    }
+  } else if (frame >= 2 && frame <= 8) {
+    // Frames 2..8: Multi-blade red sawstorm sweeping across all 6 surrounding hexes
+    const leadAngle = effRad - 0.65 - (frame - 2) * 0.24;
+    const sweepProgress = (frame - 2) / 6;
+    const pulse = Math.sin(sweepProgress * Math.PI);
+    const outerR = 22.6 + pulse * 1.4;
+    const outerThick = 2.15 + pulse * 0.65;
+    const outerSweep = 0.88 + pulse * 0.2;
+
+    // 4 outer Ring-1 spinning serrated red saw-blade arcs
+    for (let b = 0; b < 4; b++) {
+      const bladeLead = leadAngle + (b * Math.PI) / 2;
+      drawSweepingSawBladeArm(g, cx, cy, bladeLead, outerSweep, outerR, outerThick, 4, 1.0);
+
+      // Impact bursts where each blade's leading saw edge slices through any of the 6 hex centers
+      for (let h = 0; h < 6; h++) {
+        const hexAngle = (h * Math.PI) / 3;
+        const diff = normalizeAngleDiff(bladeLead, hexAngle);
+        if (Math.abs(diff) < 0.45) {
+          const hx = cx + Math.cos(hexAngle) * 21.5;
+          const hy = cy + Math.sin(hexAngle) * 21.5;
+          g.ellipse(hx, hy, 1.85, 1.85, SAWSTORM_PAL.whiteCore, true);
+          g.ring(hx, hy, 2.95, 2.95, 0.7, SAWSTORM_PAL.roseHi, true);
+        }
+      }
+    }
+
+    // 3 staggered inner red saw-blade arcs bridging RZR's split torso saw out to Ring 1
+    for (let b = 0; b < 3; b++) {
+      const innerLead = -leadAngle * 1.15 + (b * Math.PI * 2) / 3 + 0.35;
+      drawSweepingSawBladeArm(g, cx, cy, innerLead, 0.92, 14.5, 1.45, 3, 0.86);
+    }
+
+    // Flying red spark motes & steel dust flecks around the perimeter
+    for (let m = 0; m < 8; m++) {
+      const ma = leadAngle + 0.3 + m * ((Math.PI * 2) / 8);
+      const mr = 25.4 + ((frame + m) % 3) * 1.3;
+      g.blend(
+        clampBp(cx + Math.cos(ma) * mr),
+        clampBp(cy + Math.sin(ma) * mr),
+        m % 2 === 0 ? SAWSTORM_PAL.sparkRed : SAWSTORM_PAL.dustLit
+      );
+    }
+  } else if (frame === 9) {
+    // Frame 9: Clean follow-through saw-blade taper as hemispheres close back together
+    const leadAngle = effRad - 1.1;
+    for (let b = 0; b < 4; b++) {
+      drawSweepingSawBladeArm(g, cx, cy, leadAngle + (b * Math.PI) / 2, 0.78, 24.0, 1.55, 3, 0.72);
+    }
+    for (let m = 0; m < 8; m++) {
+      const ma = leadAngle + 0.25 + m * 0.78;
+      const mr = 23.8 + (m % 2) * 1.8;
+      g.blend(
+        clampBp(cx + Math.cos(ma) * mr),
+        clampBp(cy + Math.sin(ma) * mr),
+        m % 2 === 0 ? SAWSTORM_PAL.redBright : SAWSTORM_PAL.sparkRed
+      );
+    }
+  } else if (frame === 10) {
+    // Frame 10: Dispersing red saw sparks & metallic dust trails
+    const leadAngle = effRad - 1.1;
+    for (let m = 0; m < 10; m++) {
+      const a = leadAngle + 0.2 + m * 0.62;
+      const r = 22.2 + (m % 3) * 2.1;
+      g.ellipse(
+        clampBp(cx + Math.cos(a) * r),
+        clampBp(cy + Math.sin(a) * r),
+        m % 3 === 0 ? 1.0 : 0.7,
+        m % 3 === 0 ? 1.0 : 0.7,
+        m % 2 === 0 ? SAWSTORM_PAL.sparkRed : SAWSTORM_PAL.dustLit,
+        true
+      );
+    }
+  } else {
+    // Frame 11: Final fading crimson embers & dust motes
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2 + 0.2;
+      const r = 24 + (k % 3) * 2.2;
+      g.blend(
+        clampBp(cx + Math.cos(a) * r),
+        clampBp(cy + Math.sin(a) * r),
+        k % 3 === 0 ? SAWSTORM_PAL.sparkRed : k % 3 === 1 ? SAWSTORM_PAL.crimsonDark : SAWSTORM_PAL.dustMid
+      );
+    }
+  }
+
+  const canvas = g.toCanvas();
+  sawstormCache.set(key, canvas);
+  return canvas;
+}
+
+const SHADOW_SLASH_PAL = {
+  whiteCore: [255, 255, 255, 250] as ColorRGBA,
+  steelHi: [241, 245, 249, 238] as ColorRGBA,
+  lavenderHi: [243, 232, 255, 242] as ColorRGBA,
+  purpleBright: [192, 132, 252, 236] as ColorRGBA,
+  purpleMid: [168, 85, 247, 224] as ColorRGBA,
+  violetMid: [126, 34, 206, 200] as ColorRGBA,
+  violetDark: [88, 28, 135, 160] as ColorRGBA,
+  sparkPurple: [216, 180, 254, 220] as ColorRGBA,
+  dustLit: [226, 232, 240, 175] as ColorRGBA,
+  dustMid: [148, 163, 184, 130] as ColorRGBA,
+};
+
+/**
+ * Draws one sweeping purple slash arm in the exact swept pixel-art style of Barbarian & RZR's
+ * super cleave/saw waves: smooth aerodynamic taper, blazing white/lavender leading edge,
+ * saturated violet/purple wake, and crisp speed streaks shooting off the leading tip.
+ */
+function drawSweepingPurpleSlashArm(
   g: ScaledPixelGrid,
   cx: number,
   cy: number,
   ang: number,
   radius: number,
   spanRad: number,
-  maxThick: number,
-  phase: number, // 0..1 lifecycle along the slash progression
+  maxHalfThick: number,
+  phase: number, // 0..1 lifecycle progression
   curveSign: 1 | -1,
-  seed: number
+  intensity = 1.0
 ): void {
   const ux = Math.cos(ang);
   const uy = Math.sin(ang);
   const px = -uy * curveSign;
   const py = ux * curveSign;
 
-  // Circle center offset so midpoint of arc cuts cleanly through (cx, cy)
+  // Circle center offset so midpoint of the curved arm slices cleanly through (cx, cy)
   const ox = cx - px * radius;
   const oy = cy - py * radius;
   const centerTheta = Math.atan2(py, px);
 
-  // Lifecycle shaping matching the attached reference frames:
-  // 0.00-0.20: tight dark initiation curl
-  // 0.20-0.55: full thick sweeping crescent with shredded outer bristles & hot leading rim
-  // 0.55-1.00: tail fragments into detached jagged ribbons while tip stays razor sharp
   const startU =
     phase < 0.22
-      ? 0.02
-      : phase < 0.55
-      ? (phase - 0.22) * 0.35
-      : Math.min(0.72, 0.12 + (phase - 0.55) * 1.32);
-  const endU = phase < 0.2 ? 0.44 + phase * 2.2 : 1.0;
-  const fadeAlpha = phase > 0.74 ? Math.max(0.28, 1 - (phase - 0.74) * 2.5) : 1.0;
-  const bodyScale = phase < 0.2 ? 0.68 : phase < 0.52 ? 1.0 : Math.max(0.35, 1.0 - (phase - 0.52) * 1.15);
+      ? 0.0
+      : phase < 0.6
+      ? (phase - 0.22) * 0.4
+      : Math.min(0.68, 0.15 + (phase - 0.6) * 1.25);
+  const endU = phase < 0.2 ? 0.45 + phase * 2.5 : 1.0;
+  const alphaFade = phase > 0.72 ? Math.max(0.25, 1 - (phase - 0.72) * 2.4) : 1.0;
 
-  const tint = (col: ColorRGBA, mult = 1): ColorRGBA => [
+  const tint = (col: ColorRGBA): ColorRGBA => [
     col[0],
     col[1],
     col[2],
-    Math.max(12, Math.min(255, Math.round(col[3] * fadeAlpha * mult))),
+    Math.max(16, Math.min(255, Math.round(col[3] * alphaFade))),
   ];
 
-  const steps = 84;
+  const steps = 68;
   for (let i = 0; i <= steps; i++) {
     const rawU = i / steps;
     if (rawU < startU || rawU > endU) continue;
-    const u = (rawU - startU) / Math.max(0.08, endU - startU); // normalized 0 (tail) .. 1 (razor tip)
+    const u = (rawU - startU) / Math.max(0.1, endU - startU); // 0 = trailing tail, 1 = leading blade tip
 
-    // Angle sweep from tail (-span/2) across center (0) to razor leading tip (+span/2)
     const sweepPos = (rawU - 0.5) * spanRad * curveSign;
     const theta = centerTheta + sweepPos;
     const rx = Math.cos(theta);
     const ry = Math.sin(theta);
 
-    // Asymmetric crescent thickness: wisps at tail, bold belly around u=0.58, needle tip at u=1
-    const belly = Math.pow(Math.sin(Math.pow(u, 0.72) * Math.PI), 0.85);
-    const tipSharp = u > 0.84 ? Math.max(0.08, 1 - (u - 0.84) / 0.16) : 1;
-    const flutter = 1 + Math.sin(u * 23.0 + seed * 3.1 + phase * 6.0) * 0.18;
-    const halfW = (0.28 + maxThick * belly * tipSharp * flutter) * bodyScale;
+    // Smooth aerodynamic crescent thickness matching Barbarian's drawSweepingCleaveWave
+    const taper = Math.pow(u, 0.72) * Math.sin(Math.min(1, u * 1.1) * Math.PI * 0.62);
+    const halfSpan = (0.32 + taper * maxHalfThick) * intensity;
+    const rOuter = radius + halfSpan * 0.85; // inner/leading convex side or outer curve
+    const rInner = radius - halfSpan;
 
-    // Shredded breakup in tail or late decay phase
-    const breakNoise = Math.sin(u * 31.0 + seed * 5.0) * Math.cos(u * 17.0 - phase * 9.0);
-    const tailFragmented = (u < 0.34 || phase > 0.58) && breakNoise > (phase > 0.65 ? -0.05 : 0.42);
-    if (tailFragmented && u < 0.68) {
-      // Leave floating jagged ink droplets instead of continuous solid stroke in broken tail
-      if (i % 3 === 0) {
-        const dropR = radius + (breakNoise > 0 ? 1.8 : -1.1) + Math.sin(i * 1.7) * 1.2;
-        const dx = ox + rx * dropR;
-        const dy = oy + ry * dropR;
-        if (dx > 1 && dx < 63 && dy > 1 && dy < 63) {
-          g.ellipse(
-            dx,
-            dy,
-            0.55,
-            0.48,
-            breakNoise > 0.45 ? tint(SHADOW_SLASH_PAL.inkBlack) : tint(SHADOW_SLASH_PAL.purpleMid),
-            true
-          );
-        }
-      }
-      continue;
-    }
+    for (let r = rInner; r <= rOuter; r += 0.36) {
+      const x = ox + rx * r;
+      const y = oy + ry * r;
+      if (x < 1 || x > 63 || y < 1 || y > 63) continue;
 
-    // Main swept crescent blade cross-section (inner radius -> outer radius)
-    for (let rOff = -halfW * 0.78; rOff <= halfW * 1.15; rOff += 0.32) {
-      const rPos = radius + rOff;
-      const x = ox + rx * rPos;
-      const y = oy + ry * rPos;
-      if (x < 0.8 || x > 63.2 || y < 0.8 || y > 63.2) continue;
-
-      const normR = (rOff + halfW * 0.78) / Math.max(0.35, halfW * 1.93); // 0 = inner edge, 1 = outer trailing edge
-      const bristleCut = Math.sin(u * 29.0 + rOff * 3.4 + seed) > 0.58;
-
+      // Normalized cross-section: 0 = trailing outer tail, 1 = hot leading cutting rim
+      const radFrac = 1 - (r - rInner) / Math.max(0.5, rOuter - rInner);
       let col: ColorRGBA;
-      if (normR < 0.16) {
-        // Razor-sharp black ink rim hugging the inner leading curve
-        col = SHADOW_SLASH_PAL.inkBlack;
-      } else if (normR < 0.4 && u > 0.28 && phase >= 0.18 && phase <= 0.72) {
-        // High-contrast luminous leading core (lavender-white flash -> bright neon purple)
-        col =
-          normR < 0.29 && u > 0.48 && phase >= 0.25 && phase <= 0.58
-            ? SHADOW_SLASH_PAL.purpleRimFlash
-            : SHADOW_SLASH_PAL.purpleGlow;
-      } else if (normR < 0.64) {
-        col = u > 0.35 ? SHADOW_SLASH_PAL.purpleBright : SHADOW_SLASH_PAL.purpleMid;
-      } else if (normR < 0.84) {
-        col = bristleCut ? SHADOW_SLASH_PAL.inkDeep : SHADOW_SLASH_PAL.purpleDark;
-      } else {
-        // Shredded outer ink border
-        col = bristleCut ? SHADOW_SLASH_PAL.purpleDeep : SHADOW_SLASH_PAL.inkBlack;
-      }
-      g.blend(x, y, tint(col));
-    }
 
-    // Feathered secondary shredded ink ribbons peeling off the outer back edge (signature look of reference sheet)
-    if (u > 0.16 && u < 0.82 && phase >= 0.18 && phase <= 0.82) {
-      const featherWave = Math.sin(u * 19.0 + seed * 2.4 + phase * 4.5);
-      if (featherWave > 0.15) {
-        const ribR = radius + halfW * 1.25 + (1 - u) * 2.1 + featherWave * 1.1;
-        const fx = ox + rx * ribR;
-        const fy = oy + ry * ribR;
-        if (fx > 1 && fx < 63 && fy > 1 && fy < 63) {
-          g.blend(
-            fx,
-            fy,
-            tint(featherWave > 0.62 ? SHADOW_SLASH_PAL.inkBlack : SHADOW_SLASH_PAL.purpleMid)
-          );
-          if (featherWave > 0.45 && i % 2 === 0) {
-            const outerFx = ox + rx * (ribR + 1.15);
-            const outerFy = oy + ry * (ribR + 1.15);
-            if (outerFx > 1 && outerFx < 63 && outerFy > 1 && outerFy < 63) {
-              g.blend(outerFx, outerFy, tint(SHADOW_SLASH_PAL.inkDeep, 0.9));
-            }
-          }
-        }
+      if (u > 0.72 && radFrac > 0.76) {
+        col = SHADOW_SLASH_PAL.whiteCore;
+      } else if (u > 0.5 && radFrac > 0.6) {
+        col = radFrac > 0.82 ? SHADOW_SLASH_PAL.steelHi : SHADOW_SLASH_PAL.lavenderHi;
+      } else if (u > 0.32 && radFrac > 0.4) {
+        col = radFrac > 0.66 ? SHADOW_SLASH_PAL.purpleBright : SHADOW_SLASH_PAL.purpleMid;
+      } else if (radFrac > 0.2) {
+        col = u > 0.2 ? SHADOW_SLASH_PAL.violetMid : SHADOW_SLASH_PAL.violetDark;
+      } else {
+        col = SHADOW_SLASH_PAL.violetDark;
       }
+
+      g.blend(x, y, tint(col));
     }
   }
 
-  // Sharp flying ink droplets & wisps flung behind the tail & off the leading razor tip
-  if (phase >= 0.15 && phase <= 0.9) {
-    for (let k = 0; k < 5; k++) {
-      const dRaw = Math.max(0.02, startU - 0.04 + k * 0.085);
-      const sweepPos = (dRaw - 0.5) * spanRad * curveSign;
+  // Razor-sharp purple/white speed streaks shooting off the leading edge (same style as Barbarian & RZR)
+  if (phase >= 0.16 && phase <= 0.82) {
+    const streakCount = intensity > 0.8 ? 3 : 2;
+    for (let k = 0; k < streakCount; k++) {
+      const uPos = endU - 0.08 - k * 0.12;
+      const sweepPos = (uPos - 0.5) * spanRad * curveSign;
       const th = centerTheta + sweepPos;
-      const dist = radius + (k % 2 === 0 ? 2.6 : -1.5) + phase * 2.2;
-      const sx = ox + Math.cos(th) * dist;
-      const sy = oy + Math.sin(th) * dist;
-      if (sx > 1 && sx < 63 && sy > 1 && sy < 63) {
-        g.ellipse(
-          sx,
-          sy,
-          0.65,
-          0.52,
-          k % 2 === 0 ? tint(SHADOW_SLASH_PAL.inkBlack) : tint(SHADOW_SLASH_PAL.purpleBright),
-          true
-        );
-      }
+      const rStart = radius - maxHalfThick * (0.65 - k * 0.1);
+      const rEnd = rStart - (2.4 - k * 0.4);
+      const tanSign = curveSign;
+      const tx = -Math.sin(th) * tanSign;
+      const ty = Math.cos(th) * tanSign;
+
+      const x0 = clampBp(ox + Math.cos(th) * rStart);
+      const y0 = clampBp(oy + Math.sin(th) * rStart);
+      const x1 = clampBp(ox + Math.cos(th) * rEnd - tx * 1.4);
+      const y1 = clampBp(oy + Math.sin(th) * rEnd - ty * 1.4);
+      g.line(
+        x0,
+        y0,
+        x1,
+        y1,
+        tint(k === 0 ? SHADOW_SLASH_PAL.whiteCore : k === 1 ? SHADOW_SLASH_PAL.lavenderHi : SHADOW_SLASH_PAL.purpleBright)
+      );
     }
   }
 }
@@ -482,16 +653,16 @@ function drawCrescentInkSlashArm(
 const shadowSlashCache = new Map<string, HTMLCanvasElement>();
 
 /**
- * Renders 1 frame (0..11) of the Shadow Assassin's Super: Huge Purple Ink Crescent X-Slash.
- * Inspired by sweeping crescent-arc slash kinematics with jagged feathered outer ribbons,
- * bright luminous inner leading rims, and fragmenting dry-brush ink decay in purple & black.
+ * Renders 1 frame (0..11) of the Shadow Assassin's Super: Huge Purple X-Slash Wave.
+ * Built in the exact swept pixel-art style of Barbarian's Whirlwind and RZR's Sawstorm,
+ * keeping the single-target intersecting X form and vibrant purple/lavender/white palette.
  */
 export function drawAssassinShadowSlashBoardEffect(
   rawFrame: number,
   dir: Direction8 = 'SE'
 ): HTMLCanvasElement {
   const frame = ((rawFrame % 12) + 12) % 12;
-  const key = `shadow_crescent_x_slash_v3_${dir}_${frame}`;
+  const key = `shadow_x_wave_v4_${dir}_${frame}`;
   const cached = shadowSlashCache.get(key);
   if (cached) return cached;
 
@@ -499,40 +670,96 @@ export function drawAssassinShadowSlashBoardEffect(
   const cx = 32;
   const cy = 32;
   const dirRad = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
-  // Two crisp intersecting diagonal crescent arcs crossing through (cx, cy)
+  // Two crisp intersecting diagonal slash arcs forming the X through (cx, cy)
   const ang1 = dirRad + 0.72;
   const ang2 = dirRad - 0.72;
 
   if (frame === 4) {
-    // Faint dark ink curl preview right before resurface
-    drawCrescentInkSlashArm(g, cx, cy, ang1, 18.0, 1.05, 1.1, 0.06, 1, 1.1);
+    // Wind-up coil ring & spark ticks on target hex (mirrors Barbarian/RZR initiation style)
+    g.ring(cx, cy, 9.8, 9.8, 0.95, SHADOW_SLASH_PAL.violetMid, true);
+    g.ring(cx, cy, 8.2, 8.2, 0.65, SHADOW_SLASH_PAL.purpleBright, true);
+    for (let k = 0; k < 4; k++) {
+      const a = dirRad + 0.72 + (k * Math.PI) / 2;
+      g.line(
+        cx + Math.cos(a) * 11.2,
+        cy + Math.sin(a) * 11.2,
+        cx + Math.cos(a) * 14.5,
+        cy + Math.sin(a) * 14.5,
+        SHADOW_SLASH_PAL.sparkPurple
+      );
+    }
   } else if (frame === 5) {
-    // Frame 5: Tight curled dark ink initiation streak
-    drawCrescentInkSlashArm(g, cx, cy, ang1, 18.0, 1.55, 1.65, 0.1, 1, 1.1);
+    // Frame 5: First purple slash ignites diagonally
+    drawSweepingPurpleSlashArm(g, cx, cy, ang1, 34.0, 0.95, 2.1, 0.14, 1, 0.85);
+    g.ellipse(cx, cy, 1.3, 1.3, SHADOW_SLASH_PAL.lavenderHi, true);
   } else if (frame === 6) {
-    // Frame 6: Beat 1 — FIRST HUGE SWEPT PURPLE CRESCENT SLASH + tight wind-up of Beat 2
-    drawCrescentInkSlashArm(g, cx, cy, ang1, 20.5, 1.92, 3.05, 0.34, 1, 1.1);
-    drawCrescentInkSlashArm(g, cx, cy, ang2, 18.2, 1.55, 1.6, 0.12, -1, 2.7);
+    // Frame 6: Beat 1 — First huge swept purple X arm + Beat 2 ignition
+    drawSweepingPurpleSlashArm(g, cx, cy, ang1, 35.0, 1.24, 3.2, 0.36, 1, 1.0);
+    drawSweepingPurpleSlashArm(g, cx, cy, ang2, 34.0, 0.95, 1.9, 0.14, -1, 0.85);
+    g.ellipse(cx, cy, 2.2, 2.2, SHADOW_SLASH_PAL.whiteCore, true);
+    g.ring(cx, cy, 3.4, 3.4, 0.8, SHADOW_SLASH_PAL.lavenderHi, true);
   } else if (frame === 7) {
-    // Frame 7: Beat 2 — SECOND HUGE SWEPT CRESCENT COUNTER-CUTS to form the blazing crescent X
-    drawCrescentInkSlashArm(g, cx, cy, ang1, 21.0, 1.96, 2.85, 0.5, 1, 1.1);
-    drawCrescentInkSlashArm(g, cx, cy, ang2, 20.8, 1.96, 3.15, 0.36, -1, 2.7);
+    // Frame 7: Beat 2 — Counter-slash completes the blazing purple X wave + impact burst!
+    drawSweepingPurpleSlashArm(g, cx, cy, ang1, 35.5, 1.28, 3.0, 0.5, 1, 0.95);
+    drawSweepingPurpleSlashArm(g, cx, cy, ang2, 35.5, 1.28, 3.3, 0.38, -1, 1.0);
+    g.ellipse(cx, cy, 2.6, 2.6, SHADOW_SLASH_PAL.whiteCore, true);
+    g.ring(cx, cy, 4.2, 4.2, 0.9, SHADOW_SLASH_PAL.lavenderHi, true);
+    g.ring(cx, cy, 5.8, 5.8, 0.65, SHADOW_SLASH_PAL.purpleBright, true);
   } else if (frame === 8) {
-    // Frame 8: Full Peak Crescent X-Slash Lock — razor glow rims & feathered purple/black ink plumes
-    drawCrescentInkSlashArm(g, cx, cy, ang1, 21.2, 1.92, 2.55, 0.64, 1, 1.1);
-    drawCrescentInkSlashArm(g, cx, cy, ang2, 21.2, 1.94, 2.75, 0.54, -1, 2.7);
+    // Frame 8: Peak X-Slash Wave Hold with perimeter spark motes
+    drawSweepingPurpleSlashArm(g, cx, cy, ang1, 36.0, 1.26, 2.7, 0.64, 1, 0.92);
+    drawSweepingPurpleSlashArm(g, cx, cy, ang2, 36.0, 1.26, 2.9, 0.56, -1, 0.95);
+    g.ellipse(cx, cy, 1.9, 1.9, SHADOW_SLASH_PAL.whiteCore, true);
+    g.ring(cx, cy, 3.5, 3.5, 0.75, SHADOW_SLASH_PAL.purpleBright, true);
+    for (let m = 0; m < 6; m++) {
+      const ma = dirRad + m * (Math.PI / 3) + 0.3;
+      const mr = 21.5 + (m % 2) * 2.2;
+      g.blend(
+        clampBp(cx + Math.cos(ma) * mr),
+        clampBp(cy + Math.sin(ma) * mr),
+        m % 2 === 0 ? SHADOW_SLASH_PAL.sparkPurple : SHADOW_SLASH_PAL.dustLit
+      );
+    }
   } else if (frame === 9) {
-    // Frame 9: Crescent X arms fragment into shredding wispy ribbons & flying droplets
-    drawCrescentInkSlashArm(g, cx, cy, ang1, 21.4, 1.86, 2.0, 0.78, 1, 1.1);
-    drawCrescentInkSlashArm(g, cx, cy, ang2, 21.4, 1.88, 2.15, 0.7, -1, 2.7);
+    // Frame 9: Clean follow-through purple X blade taper
+    drawSweepingPurpleSlashArm(g, cx, cy, ang1, 36.5, 1.22, 2.0, 0.78, 1, 0.75);
+    drawSweepingPurpleSlashArm(g, cx, cy, ang2, 36.5, 1.22, 2.1, 0.72, -1, 0.78);
+    for (let m = 0; m < 8; m++) {
+      const ma = dirRad + m * (Math.PI / 4) + 0.2;
+      const mr = 18.5 + (m % 3) * 2.4;
+      g.blend(
+        clampBp(cx + Math.cos(ma) * mr),
+        clampBp(cy + Math.sin(ma) * mr),
+        m % 2 === 0 ? SHADOW_SLASH_PAL.purpleBright : SHADOW_SLASH_PAL.sparkPurple
+      );
+    }
   } else if (frame === 10) {
-    // Frame 10: Thin dissipating dark purple & black crescent tip traces
-    drawCrescentInkSlashArm(g, cx, cy, ang1, 21.5, 1.78, 1.45, 0.9, 1, 1.1);
-    drawCrescentInkSlashArm(g, cx, cy, ang2, 21.5, 1.8, 1.55, 0.84, -1, 2.7);
+    // Frame 10: Dispersing purple sparks & metallic dust motes along the X diagonals
+    for (let m = 0; m < 10; m++) {
+      const armA = m % 2 === 0 ? ang1 : ang2;
+      const sign = m < 5 ? 1 : -1;
+      const a = armA + (m - 4.5) * 0.14;
+      const r = 10 + (m % 5) * 3.1;
+      g.ellipse(
+        clampBp(cx + Math.cos(a) * r * sign),
+        clampBp(cy + Math.sin(a) * r * sign),
+        m % 3 === 0 ? 1.0 : 0.7,
+        m % 3 === 0 ? 1.0 : 0.7,
+        m % 2 === 0 ? SHADOW_SLASH_PAL.sparkPurple : SHADOW_SLASH_PAL.dustLit,
+        true
+      );
+    }
   } else if (frame === 11) {
-    // Frame 11: Final disappearing crescent ink wisps & specks
-    drawCrescentInkSlashArm(g, cx, cy, ang1, 21.6, 1.65, 1.0, 0.96, 1, 1.1);
-    drawCrescentInkSlashArm(g, cx, cy, ang2, 21.6, 1.65, 1.0, 0.94, -1, 2.7);
+    // Frame 11: Final fading violet embers & dust motes
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2 + 0.25;
+      const r = 16 + (k % 3) * 3.0;
+      g.blend(
+        clampBp(cx + Math.cos(a) * r),
+        clampBp(cy + Math.sin(a) * r),
+        k % 3 === 0 ? SHADOW_SLASH_PAL.sparkPurple : k % 3 === 1 ? SHADOW_SLASH_PAL.violetDark : SHADOW_SLASH_PAL.dustMid
+      );
+    }
   }
 
   const canvas = g.toCanvas();
@@ -1358,6 +1585,411 @@ export function drawGlacierImpactBoardEffect(
   return canvas;
 }
 
+const LIGHTNING_ARROW_PAL = {
+  outline: [22, 25, 34, 240] as ColorRGBA,
+  whiteCore: [255, 255, 255, 252] as ColorRGBA,
+  goldCore: [254, 249, 195, 248] as ColorRGBA,
+  goldBright: [253, 224, 71, 245] as ColorRGBA,
+  goldMid: [250, 204, 21, 232] as ColorRGBA,
+  amberMid: [245, 158, 11, 205] as ColorRGBA,
+  amberDeep: [217, 119, 6, 155] as ColorRGBA,
+  featherHi: [255, 251, 235, 245] as ColorRGBA,
+  featherGold: [253, 230, 138, 225] as ColorRGBA,
+};
+
+function drawLightningSegment(
+  g: ScaledPixelGrid,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  col: ColorRGBA,
+  thick = 0.65
+): void {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.2) return;
+  const steps = Math.max(2, Math.ceil(dist * 2.4));
+  const px = -dy / dist;
+  const py = dx / dist;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const cx = x0 + dx * t;
+    const cy = y0 + dy * t;
+    if (cx < 0.8 || cx > 63.2 || cy < 0.8 || cy > 63.2) continue;
+    g.blend(cx, cy, col);
+    if (thick > 0.5) {
+      g.blend(clampBp(cx + px * thick * 0.6), clampBp(cy + py * thick * 0.6), col);
+      g.blend(clampBp(cx - px * thick * 0.6), clampBp(cy - py * thick * 0.6), col);
+    }
+  }
+}
+
+function drawLightningBoltTrail(
+  g: ScaledPixelGrid,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  frame: number,
+  seed: number,
+  intensity = 1.0,
+  drawBranches = true
+): void {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1.2) return;
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const px = -uy;
+  const py = ux;
+
+  const segs = Math.max(4, Math.min(13, Math.round(dist / 2.4)));
+  const pts: Array<{ x: number; y: number }> = [];
+  for (let s = 0; s <= segs; s++) {
+    const t = s / segs;
+    const env = Math.sin(t * Math.PI);
+    const jitter =
+      s === 0 || s === segs
+        ? 0
+        : Math.sin(s * 5.7 + frame * 3.9 + seed * 2.3) * 0.92 * env +
+          Math.cos(s * 9.3 - frame * 2.7 + seed) * 0.42 * env;
+    pts.push({
+      x: clampBp(x0 + dx * t + px * jitter),
+      y: clampBp(y0 + dy * t + py * jitter),
+    });
+  }
+
+  const tint = (c: ColorRGBA): ColorRGBA => [
+    c[0],
+    c[1],
+    c[2],
+    Math.max(18, Math.min(255, Math.round(c[3] * intensity))),
+  ];
+
+  // Outer warm golden-amber lightning glow
+  for (let s = 0; s < pts.length - 1; s++) {
+    drawLightningSegment(g, pts[s].x, pts[s].y, pts[s + 1].x, pts[s + 1].y, tint(LIGHTNING_ARROW_PAL.amberMid), 0.45);
+  }
+  // Mid bright yellow bolt
+  for (let s = 0; s < pts.length - 1; s++) {
+    drawLightningSegment(g, pts[s].x, pts[s].y, pts[s + 1].x, pts[s + 1].y, tint(LIGHTNING_ARROW_PAL.goldBright), 0.2);
+  }
+  // Razor-sharp electric white inner filament
+  for (let s = 0; s < pts.length - 1; s++) {
+    g.line(pts[s].x, pts[s].y, pts[s + 1].x, pts[s + 1].y, tint(LIGHTNING_ARROW_PAL.whiteCore));
+  }
+
+  // Forking lightning sub-arcs snapping off vertices
+  if (drawBranches && intensity > 0.45) {
+    for (let s = 1; s < pts.length - 1; s += 2) {
+      const side = ((s + frame + Math.round(seed)) % 2 === 0 ? 1 : -1);
+      const bLen = 1.6 + ((s + frame) % 3) * 0.65;
+      const bx = clampBp(pts[s].x + (ux * 0.65 + px * side * 0.9) * bLen);
+      const by = clampBp(pts[s].y + (uy * 0.65 + py * side * 0.9) * bLen);
+      const midBx = clampBp((pts[s].x + bx) * 0.5 + px * side * -0.45);
+      const midBy = clampBp((pts[s].y + by) * 0.5 + py * side * -0.45);
+      g.line(pts[s].x, pts[s].y, midBx, midBy, tint(LIGHTNING_ARROW_PAL.goldBright));
+      g.line(midBx, midBy, bx, by, tint(LIGHTNING_ARROW_PAL.whiteCore));
+    }
+  }
+}
+
+/**
+ * Draws a sleek golden lightning arrow slightly larger than Archer's normal arrow,
+ * with a razor-sharp electric gold broadhead, glowing golden shaft, and luminous fletching.
+ */
+function drawGoldenLightningArrow(
+  g: ScaledPixelGrid,
+  cx: number,
+  cy: number,
+  ang: number,
+  len = 6.9,
+  alphaScale = 1.0
+): void {
+  const ux = Math.cos(ang);
+  const uy = Math.sin(ang);
+  const px = -uy;
+  const py = ux;
+  const nockX = cx - ux * (len * 0.52);
+  const nockY = cy - uy * (len * 0.52);
+  const tipX = cx + ux * (len * 0.48);
+  const tipY = cy + uy * (len * 0.48);
+
+  const tint = (c: ColorRGBA): ColorRGBA => [
+    c[0],
+    c[1],
+    c[2],
+    Math.max(20, Math.min(255, Math.round(c[3] * alphaScale))),
+  ];
+
+  const headBaseX = tipX - ux * 2.05;
+  const headBaseY = tipY - uy * 2.05;
+
+  // Subtle bright tip glint
+  g.ellipse(
+    clampBp(tipX - ux * 0.7),
+    clampBp(tipY - uy * 0.7),
+    1.15,
+    1.15,
+    tint([253, 224, 71, 95]),
+    true
+  );
+
+  // Crisp dark rim behind broadhead for razor silhouette contrast
+  g.line(
+    clampBp(headBaseX + px * 1.35),
+    clampBp(headBaseY + py * 1.35),
+    clampBp(tipX + ux * 0.3),
+    clampBp(tipY + uy * 0.3),
+    tint(LIGHTNING_ARROW_PAL.outline)
+  );
+  g.line(
+    clampBp(headBaseX - px * 1.35),
+    clampBp(headBaseY - py * 1.35),
+    clampBp(tipX + ux * 0.3),
+    clampBp(tipY + uy * 0.3),
+    tint(LIGHTNING_ARROW_PAL.outline)
+  );
+
+  // Sleek electrified golden shaft
+  const shaftSteps = 16;
+  for (let i = 0; i <= shaftSteps; i++) {
+    const t = i / shaftSteps;
+    const sx = nockX + (headBaseX - nockX) * t;
+    const sy = nockY + (headBaseY - nockY) * t;
+    g.blend(clampBp(sx + px * 0.32), clampBp(sy + py * 0.32), tint(LIGHTNING_ARROW_PAL.amberMid));
+    g.blend(clampBp(sx - px * 0.32), clampBp(sy - py * 0.32), tint(LIGHTNING_ARROW_PAL.goldBright));
+    g.set(clampBp(sx), clampBp(sy), tint(t > 0.65 ? LIGHTNING_ARROW_PAL.whiteCore : LIGHTNING_ARROW_PAL.goldCore));
+  }
+
+  // Sharp golden-white lightning broadhead (slightly larger than normal arrow)
+  for (let w = 0.95; w >= 0.25; w -= 0.35) {
+    const fillCol = w > 0.65 ? LIGHTNING_ARROW_PAL.goldBright : LIGHTNING_ARROW_PAL.whiteCore;
+    g.line(clampBp(headBaseX + px * w), clampBp(headBaseY + py * w), clampBp(tipX), clampBp(tipY), tint(fillCol));
+    g.line(clampBp(headBaseX - px * w), clampBp(headBaseY - py * w), clampBp(tipX), clampBp(tipY), tint(fillCol));
+  }
+  g.line(clampBp(headBaseX), clampBp(headBaseY), clampBp(tipX), clampBp(tipY), tint(LIGHTNING_ARROW_PAL.whiteCore));
+
+  // Sleek luminous golden-cream fletching feathers at the nock
+  const fletchW = 1.2;
+  g.line(
+    clampBp(nockX),
+    clampBp(nockY),
+    clampBp(nockX - ux * 1.1 + px * fletchW),
+    clampBp(nockY - uy * 1.1 + py * fletchW),
+    tint(LIGHTNING_ARROW_PAL.featherHi)
+  );
+  g.line(
+    clampBp(nockX),
+    clampBp(nockY),
+    clampBp(nockX - ux * 1.1 - px * fletchW),
+    clampBp(nockY - uy * 1.1 - py * fletchW),
+    tint(LIGHTNING_ARROW_PAL.featherHi)
+  );
+  g.line(
+    clampBp(nockX + ux * 0.85),
+    clampBp(nockY + uy * 0.85),
+    clampBp(nockX - ux * 0.2 + px * (fletchW * 0.8)),
+    clampBp(nockY - uy * 0.2 + py * (fletchW * 0.8)),
+    tint(LIGHTNING_ARROW_PAL.featherGold)
+  );
+  g.line(
+    clampBp(nockX + ux * 0.85),
+    clampBp(nockY + uy * 0.85),
+    clampBp(nockX - ux * 0.2 - px * (fletchW * 0.8)),
+    clampBp(nockY - uy * 0.2 - py * (fletchW * 0.8)),
+    tint(LIGHTNING_ARROW_PAL.featherGold)
+  );
+}
+
+const lightningArrowCache = new Map<string, HTMLCanvasElement>();
+
+/**
+ * Renders 1 frame (0..11) of Archer's Super: Golden Lightning Arrows Board Effect.
+ * Canvas center (32, 32) is positioned ~1.6 hexes ahead of the Archer along `dir`,
+ * so the bow origin sits cleanly inside the canvas at r = 23.5 behind center while slightly-larger
+ * golden lightning arrows & crackling golden lightning trails streak across target hexes.
+ */
+export function drawArcherLightningArrowsBoardEffect(
+  rawFrame: number,
+  dir: Direction8 = 'SE',
+  spreadTier: 1 | 3 = 1
+): HTMLCanvasElement {
+  const frame = ((rawFrame % 12) + 12) % 12;
+  const key = `archer_lightning_v2_${spreadTier}_${dir}_${frame}`;
+  const cached = lightningArrowCache.get(key);
+  if (cached) return cached;
+
+  const g = new ScaledPixelGrid(BOARD_EFFECT_SIZE, BOARD_EFFECT_SIZE, BOARD_EFFECT_BLUEPRINT);
+  const cx = 32;
+  const cy = 32;
+  const dirRad = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
+  const ux = Math.cos(dirRad);
+  const uy = Math.sin(dirRad);
+  const px = -uy;
+  const py = ux;
+
+  // Bow launch point inside the 64x64 blueprint (23.5 bp units behind canvas center)
+  const bowX = cx - ux * 23.5;
+  const bowY = cy - uy * 23.5 - 1.3;
+  const offsets = spreadTier === 3 ? [-0.26, -0.13, 0, 0.13, 0.26] : [-0.16, 0, 0.16];
+
+  if (frame <= 2) {
+    // Frames 0..2: Subtle golden static charge sparks gathering at bow
+    if (frame >= 1) {
+      for (let k = 0; k < 4; k++) {
+        const a = dirRad + (k - 1.5) * 0.9 + frame * 0.4;
+        const r = 1.8 + (frame % 2) * 1.0;
+        g.set(clampBp(bowX + Math.cos(a) * r), clampBp(bowY + Math.sin(a) * r), LIGHTNING_ARROW_PAL.goldBright);
+      }
+    }
+  } else if (frame >= 3 && frame <= 5) {
+    // Frames 3..5: Bow crackles with golden lightning charge arcs + faint static aim filaments
+    const chargeIntensity = frame === 3 ? 0.55 : frame === 4 ? 0.78 : 1.0;
+    const arcRadius = frame === 5 ? 3.8 : 3.0;
+    for (let s = 0; s < 3; s++) {
+      const a0 = dirRad - 0.8 + s * 0.8 + frame * 0.25;
+      const a1 = a0 + 0.65;
+      drawLightningBoltTrail(
+        g,
+        bowX + Math.cos(a0) * 1.4,
+        bowY + Math.sin(a0) * 1.4,
+        bowX + Math.cos(a1) * arcRadius,
+        bowY + Math.sin(a1) * arcRadius,
+        frame,
+        s * 1.9,
+        chargeIntensity,
+        false
+      );
+    }
+    if (frame >= 4) {
+      const previewReach = frame === 4 ? 15 : 26;
+      for (let idx = 0; idx < offsets.length; idx++) {
+        const a = dirRad + offsets[idx];
+        drawLightningBoltTrail(
+          g,
+          bowX + Math.cos(a) * 2.2,
+          bowY + Math.sin(a) * 2.2,
+          bowX + Math.cos(a) * previewReach,
+          bowY + Math.sin(a) * previewReach,
+          frame,
+          idx + 4,
+          frame === 4 ? 0.25 : 0.4,
+          false
+        );
+      }
+    }
+    g.ellipse(clampBp(bowX), clampBp(bowY), 1.1, 1.1, LIGHTNING_ARROW_PAL.whiteCore, true);
+  } else if (frame >= 6 && frame <= 9) {
+    // Frames 6..9: Golden Lightning Arrows streak across the board leaving crackling lightning trails!
+    const travelDist = frame === 6 ? 14.5 : frame === 7 ? 28.0 : frame === 8 ? 41.5 : 49.5;
+    const trailBackStart = frame === 6 ? 1.0 : frame === 7 ? 2.5 : frame === 8 ? 7.5 : 15.0;
+    const trailIntensity = frame === 9 ? 0.82 : 1.0;
+    const arrowAlpha = frame === 9 ? 0.75 : 1.0;
+
+    // Electric spark cross at bow launch on frame 6
+    if (frame === 6) {
+      g.line(clampBp(bowX - px * 2.5), clampBp(bowY - py * 2.5), clampBp(bowX + px * 2.5), clampBp(bowY + py * 2.5), LIGHTNING_ARROW_PAL.goldBright);
+      g.ellipse(clampBp(bowX), clampBp(bowY), 1.3, 1.3, LIGHTNING_ARROW_PAL.whiteCore, true);
+    }
+
+    for (let idx = 0; idx < offsets.length; idx++) {
+      const a = dirRad + offsets[idx];
+      const aux = Math.cos(a);
+      const auy = Math.sin(a);
+      const arrowX = bowX + aux * travelDist;
+      const arrowY = bowY + auy * travelDist;
+      const nockX = arrowX - aux * 3.5;
+      const nockY = arrowY - auy * 3.5;
+      const tailX = bowX + aux * trailBackStart;
+      const tailY = bowY + auy * trailBackStart;
+
+      // 1. Jagged golden lightning trail snapping behind each arrow
+      drawLightningBoltTrail(g, tailX, tailY, nockX, nockY, frame, idx * 2.7 + 1.3, trailIntensity, true);
+
+      // 2. Slightly bigger than normal golden lightning arrow riding the tip
+      if (arrowX > 1.5 && arrowX < 62.5 && arrowY > 1.5 && arrowY < 62.5) {
+        drawGoldenLightningArrow(g, arrowX, arrowY, a, 6.9, arrowAlpha);
+      }
+
+      // 3. Sharp diagonal lightning spark ticks along pierced hex zones (frames 7..8)
+      if (frame === 7 || frame === 8) {
+        const hitDist = frame === 7 ? 20.5 : 34.5;
+        const hx = clampBp(bowX + aux * hitDist);
+        const hy = clampBp(bowY + auy * hitDist);
+        g.line(clampBp(hx - px * 1.8 - aux * 0.8), clampBp(hy - py * 1.8 - auy * 0.8), clampBp(hx + px * 1.8 + aux * 0.8), clampBp(hy + py * 1.8 + auy * 0.8), LIGHTNING_ARROW_PAL.goldBright);
+        g.line(clampBp(hx + px * 1.6 - aux * 0.8), clampBp(hy + py * 1.6 - auy * 0.8), clampBp(hx - px * 1.6 + aux * 0.8), clampBp(hy - py * 1.6 + auy * 0.8), LIGHTNING_ARROW_PAL.whiteCore);
+      }
+    }
+  } else {
+    // Frames 10..11: Residual crackling golden lightning trails & static sparks fading out
+    const fade = frame === 10 ? 0.58 : 0.28;
+    const startD = frame === 10 ? 15 : 24;
+    const endD = frame === 10 ? 47 : 48;
+    for (let idx = 0; idx < offsets.length; idx++) {
+      const a = dirRad + offsets[idx];
+      const aux = Math.cos(a);
+      const auy = Math.sin(a);
+      drawLightningBoltTrail(
+        g,
+        bowX + aux * startD,
+        bowY + auy * startD,
+        bowX + aux * endD,
+        bowY + auy * endD,
+        frame,
+        idx * 3.1,
+        fade,
+        frame === 10
+      );
+      if (frame === 10) {
+        const sx = clampBp(bowX + aux * (24 + idx * 4));
+        const sy = clampBp(bowY + auy * (24 + idx * 4));
+        g.ellipse(sx, sy, 0.8, 0.8, LIGHTNING_ARROW_PAL.goldCore, true);
+      }
+    }
+  }
+
+  const canvas = g.toCanvas();
+  lightningArrowCache.set(key, canvas);
+  return canvas;
+}
+
+export function getLightningVolleyHexes(
+  casterHex: HexCoord,
+  dir: Direction8,
+  spreadTier: 1 | 3 = 1,
+  allHexes?: HexCoord[]
+): HexCoord[] {
+  const dirRad = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
+  const ptCaster = hexToPixel(casterHex, 1);
+  const coneHalf = spreadTier === 3 ? 0.58 : 0.34;
+  const pool =
+    allHexes ??
+    (() => {
+      const list: HexCoord[] = [];
+      for (let q = -2; q <= 2; q++) {
+        for (let r = -2; r <= 2; r++) {
+          if (Math.abs(q + r) <= 2) list.push({ q, r });
+        }
+      }
+      return list;
+    })();
+
+  return pool.filter((h) => {
+    if (h.q === casterHex.q && h.r === casterHex.r) return false;
+    const dxH = h.q - casterHex.q;
+    const dyH = h.r - casterHex.r;
+    const dist = (Math.abs(dxH) + Math.abs(dxH + dyH) + Math.abs(dyH)) / 2;
+    if (dist <= 1) return false;
+    const ptH = hexToPixel(h, 1);
+    const ang = Math.atan2(ptH.y - ptCaster.y, ptH.x - ptCaster.x);
+    return Math.abs(normalizeAngleDiff(ang, dirRad)) <= coneHalf;
+  });
+}
+
 export const BOARD_EFFECTS: BoardEffectDef[] = [
   {
     id: 'whirlwind_cleave',
@@ -1399,6 +2031,46 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
     ],
     getAffectedHexes: () => HEX_DIRECTIONS.map((d) => ({ q: d.q, r: d.r })),
     drawFn: (frame, dir = 'SE') => drawBarbarianWhirlwindBoardEffect(frame, dir),
+  },
+  {
+    id: 'core_split_saw',
+    name: 'Core Split Sawstorm',
+    sourceUnitId: 'rzr',
+    sourceUnitName: 'RZR',
+    abilityName: 'Core Split Saw (Super)',
+    trigger: '50 Mana Super Activation',
+    anchorMode: 'caster',
+    effectKind: 'sawstorm',
+    hexCount: 6,
+    hexRadiusPattern: 'Ring 1 (6 Adjacent Hexes)',
+    damageText: '165 AoE Sawstorm',
+    framesPerAnim: 12,
+    cellW: BOARD_EFFECT_SIZE,
+    cellH: BOARD_EFFECT_SIZE,
+    summary:
+      'Multi-blade red sawstorm cyclone radiating across all 6 adjacent hexes as RZR splits its chassis open and unleashes rapid rotating serrated saw blades.',
+    designSpecs: [
+      '200×200 native pixel art canvas (64×64 blueprint at 3.125× scale matching unit sprites)',
+      '12-frame sequence synced 1:1 with RZR Core Split Saw super frames',
+      '4 outer Ring-1 serrated red saw-blade arcs + 3 counter-spinning inner saw blades',
+      'White-hot steel sawtooth crests with crimson motion trails and hex-center spark bursts',
+    ],
+    frameLabels: [
+      'Core Charge',
+      'Blades Ignite',
+      'Sawstorm 1',
+      'Sawstorm 2',
+      'Sawstorm 3',
+      'Sawstorm 4',
+      'Sawstorm 5',
+      'Sawstorm 6',
+      'Sawstorm 7',
+      'Decelerate',
+      'Sparks',
+      'Embers',
+    ],
+    getAffectedHexes: () => HEX_DIRECTIONS.map((d) => ({ q: d.q, r: d.r })),
+    drawFn: (frame, dir = 'SE') => drawRzrSawstormBoardEffect(frame, dir),
   },
   {
     id: 'fireball_cascade_t1',
@@ -1581,12 +2253,12 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
     cellW: BOARD_EFFECT_SIZE,
     cellH: BOARD_EFFECT_SIZE,
     summary:
-      'Huge single-target sweeping crescent X-slash in deep purple and black ink centered on the target hex: two opposing curved crescent arcs whip across with luminous lavender leading rims, jagged feathered outer ink ribbons, and fragmenting droplet decay.',
+      'Huge single-target sweeping purple X-slash centered on the target hex in the same swept blade style as Barbarian and RZR: two intersecting curved purple waves with blazing white/lavender leading edges, crisp speed streaks, center impact burst, and purple spark dissipation.',
     designSpecs: [
-      '200×200 native pixel art centered on the single target hex (no wide AoE cleave)',
-      'Curved crescent blades with bright purple-white leading inner rims tapering to razor tips',
-      'Jagged feathered secondary ink ribbons peeling off the outer trailing edge',
-      'Tail-first dry-brush breakup into detached ink wisps and flying droplets across frames 9–11',
+      '200×200 native pixel art centered on the single target hex in crisp purple swept-wave style',
+      'Matching Barbarian & RZR wave gradients: violet wake -> bright purple body -> lavender/white leading rim',
+      'Sharp purple & white speed streaks shooting off the leading X-slash tips with center flash rings',
+      'Clean blade taper and dispersing purple spark motes across frames 9–11',
     ],
     frameLabels: [
       'Dive Prep',
@@ -1604,6 +2276,121 @@ export const BOARD_EFFECTS: BoardEffectDef[] = [
     ],
     getAffectedHexes: () => [{ q: 0, r: 0 }],
     drawFn: (frame, dir = 'SE') => drawAssassinShadowSlashBoardEffect(frame, dir),
+  },
+  {
+    id: 'archer_lightning_volley',
+    name: 'Lightning Arrow Volley (Super)',
+    sourceUnitId: 'archer',
+    sourceUnitName: 'Elven Archer',
+    abilityName: 'Golden Lightning Volley (Super)',
+    trigger: '55 Mana Super Activation',
+    anchorMode: 'target',
+    effectKind: 'lightning_arrows',
+    spreadTier: 1,
+    hexCount: 3,
+    hexRadiusPattern: '3-Hex Forward Piercing Line',
+    damageText: '105×3 Lightning Pierce',
+    framesPerAnim: 12,
+    cellW: BOARD_EFFECT_SIZE,
+    cellH: BOARD_EFFECT_SIZE,
+    summary:
+      'Elven Archer charges her bow with crackling electricity and unleashes three slightly-oversized golden lightning arrows across the target corridor, carving jagged golden-white lightning trails and piercing every enemy in their path.',
+    designSpecs: [
+      '200×200 native pixel art board effect anchored along the Archer firing corridor',
+      'Slightly larger pixel-art golden arrows with blazing white-gold broadheads and luminous fletching',
+      'Dynamic jagged golden-white lightning trails with forking side arcs crackling behind every arrow',
+      'Electric impact star-bursts trigger across pierced hexes before trails crackle and fade (frames 10–11)',
+    ],
+    frameLabels: [
+      'Reach Quiver',
+      'Spark Nock',
+      'Static Draw',
+      'Charge Bow',
+      'Arc Aim',
+      'Lock Lanes',
+      'Lightning Volley!',
+      'Trail Surge',
+      'Deep Pierce',
+      'Trail Peak',
+      'Static Crackle',
+      'Fade Sparks',
+    ],
+    getAffectedHexes: (dir) => {
+      const dirRad = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
+      let caster = { q: -2, r: 0 };
+      let bestDiff = Infinity;
+      for (let q = -2; q <= 2; q++) {
+        for (let r = -2; r <= 2; r++) {
+          const dist = (Math.abs(q) + Math.abs(q + r) + Math.abs(r)) / 2;
+          if (dist !== 2) continue;
+          const pt = hexToPixel({ q, r }, 1);
+          const diff = Math.abs(normalizeAngleDiff(Math.atan2(-pt.y, -pt.x), dirRad));
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            caster = { q, r };
+          }
+        }
+      }
+      return getLightningVolleyHexes(caster, dir, 1);
+    },
+    drawFn: (frame, dir = 'SE') => drawArcherLightningArrowsBoardEffect(frame, dir, 1),
+  },
+  {
+    id: 'archer_lightning_volley_t3',
+    name: 'Lightning Arrow Storm (Tier 3)',
+    sourceUnitId: 'archer',
+    sourceUnitName: 'Elven Archer',
+    abilityName: 'Golden Lightning Volley (Tier 3)',
+    trigger: '55 Mana Super (Tier 3)',
+    anchorMode: 'target',
+    effectKind: 'lightning_arrows',
+    spreadTier: 3,
+    hexCount: 5,
+    hexRadiusPattern: '5-Arrow Wide Lightning Cone',
+    damageText: '145×5 Lightning Storm',
+    framesPerAnim: 12,
+    cellW: BOARD_EFFECT_SIZE,
+    cellH: BOARD_EFFECT_SIZE,
+    summary:
+      'Tier 3 Golden Lightning Volley expands the board effect to five blazing golden lightning arrows sweeping across a wider forward cone with heavy branching lightning trails.',
+    designSpecs: [
+      'Expands from 3 to 5 slightly-oversized golden lightning arrows across a wider piercing cone',
+      'Layered jagged golden-white lightning bolts and branching static arcs trail every arrow',
+      'Electric impact bursts light up all hit target hexes simultaneously across frames 7–8',
+    ],
+    frameLabels: [
+      'Reach Quiver',
+      'Spark Nock',
+      'Static Draw',
+      'Charge Bow',
+      '5-Arc Aim',
+      'Lock Cone',
+      'Storm Volley!',
+      'Wide Surge',
+      'Storm Pierce',
+      'Trail Peak',
+      'Static Crackle',
+      'Fade Sparks',
+    ],
+    getAffectedHexes: (dir) => {
+      const dirRad = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
+      let caster = { q: -2, r: 0 };
+      let bestDiff = Infinity;
+      for (let q = -2; q <= 2; q++) {
+        for (let r = -2; r <= 2; r++) {
+          const dist = (Math.abs(q) + Math.abs(q + r) + Math.abs(r)) / 2;
+          if (dist !== 2) continue;
+          const pt = hexToPixel({ q, r }, 1);
+          const diff = Math.abs(normalizeAngleDiff(Math.atan2(-pt.y, -pt.x), dirRad));
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            caster = { q, r };
+          }
+        }
+      }
+      return getLightningVolleyHexes(caster, dir, 3);
+    },
+    drawFn: (frame, dir = 'SE') => drawArcherLightningArrowsBoardEffect(frame, dir, 3),
   },
 ];
 

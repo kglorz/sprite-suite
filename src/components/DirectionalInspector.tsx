@@ -105,8 +105,10 @@ export const DirectionalInspector: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const e403HasShield = unit.id === 'e403' && barrierOverlay === 'active';
+
   const currentCanvas = useMemo(() => {
-    const base = unit.drawFn(direction, animState, safeFrame);
+    const base = unit.drawFn(direction, animState, safeFrame, e403HasShield ? { hasShield: true } : undefined);
     if (barrierOverlay === 'none') return base;
 
     const composite = document.createElement('canvas');
@@ -135,19 +137,19 @@ export const DirectionalInspector: React.FC = () => {
       }
     }
     return composite;
-  }, [unit, direction, animState, safeFrame, barrierOverlay]);
+  }, [unit, direction, animState, safeFrame, barrierOverlay, e403HasShield]);
 
   const animFrames = useMemo(
     () =>
       Array.from({ length: animFrameCount }, (_, f) =>
-        unit.drawFn(direction, animState, f)
+        unit.drawFn(direction, animState, f, e403HasShield ? { hasShield: true } : undefined)
       ),
-    [unit, direction, animState, animFrameCount]
+    [unit, direction, animState, animFrameCount, e403HasShield]
   );
 
   const fullSheet = useMemo(
-    () => make8DirectionSheet(unit, animState),
-    [unit, animState]
+    () => make8DirectionSheet(unit, animState, e403HasShield ? { hasShield: true } : undefined),
+    [unit, animState, e403HasShield]
   );
 
   const palette = useMemo(() => extractPaletteColors(fullSheet), [fullSheet]);

@@ -32,12 +32,14 @@ import { drawArcherDirectional } from './archerSprites';
 import { drawMageDirectional } from './mageSprites';
 import { drawE403Directional } from './e403Sprites';
 import { drawRzrDirectional } from './rzrSprites';
+import { drawExeDirectional } from './exeSprites';
 
 export {
   drawArcherDirectional,
   drawAssassinDirectional,
   drawBarbarianDirectional,
   drawE403Directional,
+  drawExeDirectional,
   drawMageDirectional,
   drawRzrDirectional,
   drawBarrierBreakCanvas,
@@ -274,7 +276,12 @@ export interface UnitDef {
   superDesc: string;
   superFrameLabels?: string[];
   designSpecs: string[];
-  drawFn: (dir: Direction8, state: AnimState, frame: number) => HTMLCanvasElement;
+  drawFn: (
+    dir: Direction8,
+    state: AnimState,
+    frame: number,
+    options?: { hasShield?: boolean }
+  ) => HTMLCanvasElement;
 }
 
 export function getUnitAnimFrameCount(unit: UnitDef, state: AnimState): number {
@@ -2070,21 +2077,21 @@ export const BATTLER_UNITS: UnitDef[] = [
       'Blur Reset',
     ],
     frontalReductionPct: 0,
-    superName: 'Tri-Piercing Volley',
+    superName: 'Golden Lightning Volley',
     superDesc:
-      'Reaches and nocks three cream-feathered arrows (frames 1–4), locks charged aim (frames 5–6), fires a narrow piercing tri-fan (frames 7–9), and lowers her bow cleanly (frames 10–12).',
+      'Charges her bow with electricity (frames 1–6) and unleashes a board-scale volley of slightly-oversized golden lightning arrows leaving crackling lightning trails across enemy lanes (frames 7–12).',
     superFrameLabels: [
       'Reach Quiver',
-      'Nock Three',
-      'Draw Fan',
-      'Full Draw',
-      'Hold Aim',
+      'Spark Nock',
+      'Static Draw',
+      'Charge Bow',
+      'Arc Aim',
       'Lock Target',
-      'Tri-Fan Fire!',
-      'Piercing Streaks',
-      'Recoil Hold',
+      'Lightning Volley!',
+      'Trail Surge',
+      'Deep Pierce',
       'Lower Bow',
-      'Settle Poise',
+      'Static Crackle',
       'Ready Stance',
     ],
     designSpecs: [
@@ -2170,7 +2177,7 @@ export const BATTLER_UNITS: UnitDef[] = [
   {
     id: 'e403',
     name: 'E-403',
-    title: 'Armored Pill-Bug · Shellframe Vanguard',
+    title: 'Petal-Shell Knight · Armored Core Vanguard',
     faction: 'Machines',
     conceptImageUrl: '/assets/aistudio/image_47ffdfb0.png',
     role: 'Vanguard',
@@ -2186,56 +2193,56 @@ export const BATTLER_UNITS: UnitDef[] = [
     attackSpeed: 0.85,
     attackRange: 1,
     armor: 46,
-    attackName: 'Shell Body Bump',
+    attackName: 'Petal Poke / Rolling Bump',
     attackDesc:
-      'Rocks back onto its stubby rear legs, rams its whole domed pill-bug shell forward into the opponent, and rocks back into guard.',
+      'Stands open and extends one thick padded front petal to poke the opponent; while shielded, stays sealed in Defense Mode and rolls forward to bump the opponent.',
     attackFrameLabels: [
-      'Rock Back 1',
-      'Rock Back 2',
-      'Surge Forward',
-      'Shell Ram!',
-      'Impact Crush',
-      'Rock Recoil',
-      'Rebound',
-      'Planted Guard',
+      'Cock Petal / Roll Back',
+      'Wind-Up',
+      'Thrust / Roll Forward',
+      'Petal Poke / Bump!',
+      'Impact Follow',
+      'Retract / Rebound',
+      'Settle Stance',
+      'Ready Guard',
     ],
     passiveName: 'Provocation',
     passiveDesc:
-      'Absorbs hits with sparks bouncing off its domed shell (frames 1–4), vents steam from the plate seams (frame 5), emits a red alarm pulse ring along the ground (frames 6–7), and returns to guard (frame 8).',
+      'Braces on its back petal-legs and raises both front two petal-legs high to taunt the enemy (frames 1–4), flares narrow bright teal eye-lights, vents seam steam (frame 5), emits a red alarm pulse ring along the ground (frames 6–7), and snaps shut into Defense formation (frame 8).',
     passiveFrameLabels: [
-      'Spark Bounce 1',
-      'Spark Bounce 2',
-      'Spark Bounce 3',
-      'Spark Bounce 4',
+      'Brace Back',
+      'Raise Front Legs!',
+      'Taunt Wave',
+      'Taunt Shake',
       'Seam Steam',
       'Red Alarm Ring',
       'Pulse Expand',
-      'Back to Guard',
+      'Defense Lock',
     ],
     frontalReductionPct: 0,
     superName: 'Aegis Barrier',
     superDesc:
-      'Curls tight into an armored ball, flares its overlapping plates slightly open as the shell glows bright teal, and holds a shimmering protective barrier over its whole body.',
+      'Closes into solid Defense formation with a T-shaped visor hole while the shell glows teal and the eye-lights shine brighter, locks a shimmering protective barrier bubble overhead, then holds Defense Mode while shielded.',
     superFrameLabels: [
-      'Tuck Start',
-      'Curl Tight',
-      'Ball Lock',
-      'Plates Flare',
-      'Teal Core Peak',
-      'Emit Field',
+      'Draw Petals',
+      'Defense Lock',
+      'Teal Glow Rise',
+      'Shell Glow',
+      'Core & Eyes Peak',
+      'Field Charge',
       'Barrier Lock',
       'Shimmer Hold',
       'Barrier Pulse',
       'Field Hold',
-      'Plates Settle',
-      'Barrier Ready',
+      'Slight Open',
+      'Guard Barrier',
     ],
     designSpecs: [
-      'Wide, low, chunky pill-bug / armadillo machine whose overlapping quilted shell IS the shield',
-      'Dark slate-teal armored plates with bright glowing teal lines pulsing in every overlapping seam',
-      'Tiny head with one wide glowing teal visor slit tucked low under the front rim of the shell',
-      'Stubby thick legs tucked cleanly underneath — no separate shield and no held weapon',
-      'Heavy thud hop with shell-plate jiggle and dust puffs on landing',
+      'Chunky orb-bodied machine built from 6 thick, curved, padded armor petals hinged around a hollow #16142A void core',
+      'Front two petal-legs feature inner visor-notch cutouts that lock edge-to-edge to form the T-shaped visor hole',
+      'When unshielded, pokes enemies with one front padded petal; while shielded, stays sealed in Defense Mode and rolls to bump opponents',
+      'Single continuous dark #0a131a horizontal seam line across the closed armored ball with high-visibility etched E-403 nameplate',
+      'Provocation raises both front two petal-legs upward to taunt enemies; snaps shut mid-air on hops and lands with a dust puff',
     ],
     drawFn: drawE403Directional,
   },
@@ -2260,7 +2267,7 @@ export const BATTLER_UNITS: UnitDef[] = [
     armor: 30,
     attackName: 'Torso Saw Slash',
     attackDesc:
-      'Spins up the horizontal circular sawblade inside its middle torso and darts forward to cleave foes with a glowing teal saw arc.',
+      'Spins up the horizontal circular sawblade inside its middle torso and darts forward to cleave foes with a glowing red saw arc.',
     attackFrameLabels: [
       'Pull Back',
       'Rev Sawblade',
@@ -2303,13 +2310,81 @@ export const BATTLER_UNITS: UnitDef[] = [
       'Hover Ready',
     ],
     designSpecs: [
-      'Pure floating sphere droid in dark slate-teal armor hovering on a bright teal plasma thruster plume',
-      'Red police-alarm beacon mounted on the top pole—dormant dark ruby normally, glowing and sweeping siren beams ONLY when Frenzy is active',
-      'Horizontal circular sawblade seated inside its middle equator that stays idle at rest and spins up during attacks',
-      'Super splits the upper and lower hemispheres apart vertically while expanding the central sawblade wide outward at peak RPM',
-      'Thruster-boosted hover surge during movement hops with clean spherical silhouette',
+      'Pure floating sphere droid in dark slate-teal armor levitating on a subtle elongated teal hover light',
+      'Police-style red alarm beacon mounted on the top crown—dormant dark ruby normally, glowing and sweeping siren beams ONLY when Frenzy is active',
+      'Horizontal circular sawblade seated inside its middle equator that stays idle at rest and spins up with a glowing red edge during attacks',
+      'Super splits the upper and lower hemispheres apart vertically while expanding the central sawblade and unleashing a multi-blade red sawstorm across Ring 1',
+      'Smooth elevated levitation glide when moving between hexes with no ground hop or dust impact',
     ],
     drawFn: drawRzrDirectional,
+  },
+  {
+    id: 'exe',
+    name: '.exe',
+    title: 'Techno-Cloak Phantom · Cyber Assassin',
+    faction: 'Machines',
+    conceptImageUrl: '/assets/aistudio/image_47ffdfb0.png',
+    role: 'Assassin',
+    traits: ['Machines', 'Phantom'],
+    cost: 3,
+    cellW: SPRITE_SIZE,
+    cellH: SPRITE_SIZE,
+    framesPerAnim: 8,
+    animFrameCounts: { super: 8 },
+    maxHp: 620,
+    maxMana: 50,
+    attackDmg: 76,
+    attackSpeed: 1.28,
+    attackRange: 1,
+    armor: 20,
+    attackName: 'Cloak-Blade Sweep',
+    attackDesc:
+      'Swings its bladed cybernetic cloak back like a pendulum, whips forward in a wide dagger-tip slashing arc, and snaps back for a second quick reverse cut.',
+    attackFrameLabels: [
+      'Pendulum Draw',
+      'Coil Back',
+      'Forward Whip Slash!',
+      'Dagger Edge Flash',
+      'Reverse Back-Slash!',
+      'Slice Follow',
+      'Cloak Recoil',
+      'Hover Ready',
+    ],
+    passiveName: 'Vanish',
+    passiveDesc:
+      'Wraps its cybernetic cloak closed as tiles flicker out one by one into an opaque dithered scanline ghost with only the teal eye slit and glinting dagger-tips visible.',
+    passiveFrameLabels: [
+      'Wrap & Flicker',
+      'Dagger Glint 1',
+      'Tiles Drop Out',
+      'Scanline Ghost',
+      'Stealth Hold',
+      'Dagger Glint 2',
+      'Tiles Reboot',
+      'Cloak Open',
+    ],
+    frontalReductionPct: 0,
+    superName: 'Portal Ambush',
+    superDesc:
+      'Opens a small glowing teal floor portal underneath and sinks inside (frames 1–3), opens a destination portal on empty ground behind an enemy (frame 4), pops up blade-tips first (frames 5–6), leaps out bursting open to slash (frame 7), and lands cleanly (frame 8).',
+    superFrameLabels: [
+      'Open Entry Portal',
+      'Wrap & Sink',
+      'Submerge Close',
+      'Open Exit Portal',
+      'Tips & Head Pop',
+      'Half-Emerge',
+      'Leap Burst Slash!',
+      'Portal Close & Land',
+    ],
+    designSpecs: [
+      'Small angular faceless gunmetal head plate with one glowing teal slit eye and etched .EXE code name',
+      'Thin dark chassis hovering above ground with no legs; glides via horizontal glitch-smear',
+      'Flowing gunmetal techno cloak split into flickering cybernetic tiles, missing panels & loose pixel fragments',
+      'Cloak hem & trailing tips sharpened into glowing teal dagger blades (cloak itself is the weapon)',
+      'Strictly 100% opaque pixel art using checkerboard dithering and horizontal scanline gaps instead of alpha translucency',
+    ],
+    drawFn: drawExeDirectional,
   },
 ];
 
@@ -2318,7 +2393,8 @@ export const BATTLER_UNITS: UnitDef[] = [
  */
 export function make8DirectionSheet(
   unit: UnitDef,
-  state: AnimState = 'idle'
+  state: AnimState = 'idle',
+  options?: { hasShield?: boolean }
 ): HTMLCanvasElement {
   const directions: Direction8[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   const cellW = unit.cellW;
@@ -2332,7 +2408,7 @@ export function make8DirectionSheet(
     ctx.imageSmoothingEnabled = false;
     directions.forEach((dir, row) => {
       for (let frame = 0; frame < cols; frame++) {
-        const frameCanvas = unit.drawFn(dir, state, frame);
+        const frameCanvas = unit.drawFn(dir, state, frame, options);
         ctx.drawImage(frameCanvas, frame * cellW, row * cellH);
       }
     });
