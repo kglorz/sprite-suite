@@ -1,9 +1,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Download, Trash2, Upload, X } from 'lucide-react';
+import { Download, Trash2, Upload } from 'lucide-react';
 import { CLASS_DEFS, TIER_BONUSES, UNIT_CLASS_IDS } from '../engine/classes';
 import { BATTLEFIELD_CONFIG, GRID_COLS, GRID_ROWS } from '../engine/hex';
 import { BalanceStats, Difficulty, GameSettings } from '../engine/types';
 import {
+  ApprovedCloseButton,
   ApprovedSynergyIcon,
   ApprovedUiIcon,
   FactionEmblemIcon,
@@ -68,9 +69,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           >
             Settings &amp; Save Data
           </h2>
-          <button onClick={onClose} className="btn-icon" aria-label="Close Settings">
-            <X className="w-4 h-4" />
-          </button>
+          <ApprovedCloseButton onClick={onClose} label="Close Settings" />
         </div>
 
         {/* Difficulty */}
@@ -91,12 +90,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   key={d}
                   onClick={() => onUpdateSettings({ difficulty: d })}
                   aria-pressed={active}
-                  className="px-3 py-2 text-xs font-semibold rounded-[var(--radius-sm)] border capitalize transition-colors cursor-pointer"
-                  style={{
-                    backgroundColor: active ? 'var(--player-soft)' : 'var(--bg-subpanel)',
-                    borderColor: active ? 'var(--player-bright)' : 'var(--border-subtle)',
-                    color: active ? 'var(--player-bright)' : 'var(--text-secondary)',
-                  }}
+                  className={`${active ? 'btn-primary' : 'btn-secondary'} px-3 py-2 text-xs capitalize`}
                 >
                   {d}
                 </button>
@@ -122,12 +116,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   key={spd}
                   onClick={() => onUpdateSettings({ animationSpeed: spd })}
                   aria-pressed={active}
-                  className="px-3 py-1.5 text-xs font-mono font-semibold rounded-[var(--radius-sm)] border transition-colors cursor-pointer"
-                  style={{
-                    backgroundColor: active ? 'var(--player-soft)' : 'var(--bg-subpanel)',
-                    borderColor: active ? 'var(--player-bright)' : 'var(--border-subtle)',
-                    color: active ? 'var(--player-bright)' : 'var(--text-secondary)',
-                  }}
+                  className={`${active ? 'btn-primary' : 'btn-secondary'} px-3 py-1.5 text-xs`}
                 >
                   {spd}x
                 </button>
@@ -214,7 +203,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   setConfirmReset(false);
                   onResetSave();
                 }}
-                className="px-3 py-1.5 text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white rounded-[var(--radius-sm)] transition-colors ml-auto cursor-pointer"
+                className="btn-danger px-3 py-1.5 text-xs ml-auto"
               >
                 Confirm Reset
               </button>
@@ -280,9 +269,7 @@ export const BalanceReportModal: React.FC<BalanceReportModalProps> = ({
               completed Years
             </p>
           </div>
-          <button onClick={onClose} className="btn-icon" aria-label="Close Balance Report">
-            <X className="w-4 h-4" />
-          </button>
+          <ApprovedCloseButton onClick={onClose} label="Close Balance Report" />
         </div>
 
         <div className="war-subpanel overflow-x-auto">
@@ -423,9 +410,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
           >
             How to Play &amp; Shortcuts
           </h2>
-          <button onClick={onClose} className="btn-icon" aria-label="Close Help">
-            <X className="w-4 h-4" />
-          </button>
+          <ApprovedCloseButton onClick={onClose} label="Close Help" />
         </div>
 
         <div className="space-y-3 text-xs text-[var(--text-secondary)] leading-relaxed">
@@ -624,7 +609,7 @@ const TUTORIAL_STEPS = [
   {
     title: '2 / 6 · Bench & Placement',
     target: 'left-bench',
-    body: 'Drag any class from the left Bench onto a hex, or click a class in the Bench and click an empty hex. Drag placed units to reposition them, or drag them back to the Bench (or right-click) to discard/recall.',
+    body: 'Drag any class from the centered Tarot Bench onto a hex, or click a class in the Bench and click an empty hex. Drag placed units to reposition them, or drag them back to the Bench (or right-click) to recall.',
   },
   {
     title: '3 / 6 · Army Size vs. Valor',
@@ -634,7 +619,7 @@ const TUTORIAL_STEPS = [
   {
     title: '4 / 6 · 100% Free Overhauls',
     target: 'right-inspector',
-    body: 'Select any unit to inspect stats or upgrade its Tier. Recalling an upgraded unit refunds 100% of its Valor immediately so you can pivot between Years whenever the AI adapts.',
+    body: 'Click any deployed unit on the battlefield to enable Upgrade on the right Tarot deck, or click Recall (or right-click) to refund 100% of its Valor immediately whenever the AI adapts.',
   },
   {
     title: '5 / 6 · Adaptive GA & Dual-PSO AI',
@@ -753,7 +738,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
           </span>
           <button
             onClick={onSkip}
-            className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="btn-secondary px-2 py-0.5 text-[11px]"
           >
             Skip
           </button>

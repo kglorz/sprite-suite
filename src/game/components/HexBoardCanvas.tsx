@@ -56,6 +56,11 @@ import {
   getSpriteSuiteUnitDef,
   isSpriteSuiteFloatingUnit,
 } from '../../engine/hexArenaBoard';
+import {
+  ISLAND_EXTRA_NATIVE_H,
+  drawFloatingIslandVoidEffects,
+  makeFloatingIslandCanvas,
+} from '../../engine/floatingIslandArt';
 import { drawStandaloneMachineUfo } from '../../engine/machineUfo';
 import { SPRITE_SIZE } from '../../engine/pixel';
 import { drawRzrBodyMask } from '../../engine/rzrSprites';
@@ -386,7 +391,7 @@ function drawArenaTargetIndicator(
     ctx.fill();
     ctx.stroke();
 
-    ctx.font = '700 9px "JetBrains Mono", monospace';
+    ctx.font = '700 8px "Press Start 2P", "Pixelify Sans", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#E9D5FF';
@@ -454,7 +459,7 @@ function drawArenaTargetIndicator(
   }
 
   ctx.shadowBlur = 0;
-  ctx.font = '700 9px "JetBrains Mono", monospace';
+  ctx.font = '700 8px "Press Start 2P", "Pixelify Sans", monospace';
   const labelW = ctx.measureText(badgeText).width + 10;
   const labelH = 14;
   const lx = p2.x - labelW / 2;
@@ -575,7 +580,7 @@ function drawArenaVisualEffect(
         const rise = easeOutCubic(Math.min(1, ageF / 8)) * 24;
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - ageF / 9);
-        ctx.font = clone.critical ? 'bold 13px "JetBrains Mono", monospace' : 'bold 11px "JetBrains Mono", monospace';
+        ctx.font = clone.critical ? '700 12px "Press Start 2P", "Pixelify Sans", monospace' : '700 10px "Press Start 2P", "Pixelify Sans", monospace';
         ctx.textAlign = 'center';
         const txt = clone.critical ? `${damage}!` : String(damage);
         ctx.fillStyle = '#000000';
@@ -1020,7 +1025,7 @@ function drawArenaVisualEffect(
     const yPos = pos.y - 24 - rise + jitter.dy;
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - progress * 0.85);
-    ctx.font = eff.isCrit ? 'bold 13px "JetBrains Mono", monospace' : 'bold 11px "JetBrains Mono", monospace';
+    ctx.font = eff.isCrit ? '700 12px "Press Start 2P", "Pixelify Sans", monospace' : '700 10px "Press Start 2P", "Pixelify Sans", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#000000';
@@ -1119,6 +1124,10 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
   } | null>(null);
 
   const arenaAssets = useMemo(() => getArenaAssets(), []);
+  const floatingIslandCanvas = useMemo(
+    () => makeFloatingIslandCanvas(arenaAssets.outerTerrainByLayout.castle_west),
+    [arenaAssets]
+  );
   const barrierAssets = useMemo(() => getBarrierAssets(), []);
   const ambienceRef = useRef(createArenaAmbienceState('castle_west'));
   const portalIdleRef = useRef<PortalIdleState>({
@@ -1214,9 +1223,10 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  const fitScale = Math.min(size.width / ARENA_CANVAS_W, size.height / ARENA_CANVAS_H);
+  const displayCanvasH = ARENA_CANVAS_H + ISLAND_EXTRA_NATIVE_H * ARENA_SCALE;
+  const fitScale = Math.min(size.width / ARENA_CANVAS_W, size.height / displayCanvasH);
   const fitW = Math.max(1, Math.floor(ARENA_CANVAS_W * fitScale));
-  const fitH = Math.max(1, Math.floor(ARENA_CANVAS_H * fitScale));
+  const fitH = Math.max(1, Math.floor(displayCanvasH * fitScale));
 
   const clientToCanvasCoords = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -1224,7 +1234,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     const rect = canvas.getBoundingClientRect();
     return {
       px: ((clientX - rect.left) / Math.max(1, rect.width)) * ARENA_CANVAS_W,
-      py: ((clientY - rect.top) / Math.max(1, rect.height)) * ARENA_CANVAS_H,
+      py: ((clientY - rect.top) / Math.max(1, rect.height)) * displayCanvasH,
     };
   };
 
@@ -1729,14 +1739,14 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx) {
-        if (canvas.width !== ARENA_CANVAS_W || canvas.height !== ARENA_CANVAS_H) {
+        if (canvas.width !== ARENA_CANVAS_W || canvas.height !== displayCanvasH) {
           canvas.width = ARENA_CANVAS_W;
-          canvas.height = ARENA_CANVAS_H;
+          canvas.height = displayCanvasH;
         }
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.imageSmoothingEnabled = false;
-        ctx.fillStyle = '#0D0E14';
-        ctx.fillRect(0, 0, ARENA_CANVAS_W, ARENA_CANVAS_H);
+        ctx.clearRect(0, 0, ARENA_CANVAS_W, displayCanvasH);
+        drawFloatingIslandVoidEffects(ctx, now, ARENA_CANVAS_W, displayCanvasH, reduced);
 
         // Determine Gatehouse & Time Portal states seamlessly per phase
         let portalMode: PortalAnimMode = 'dormant';
@@ -1783,13 +1793,13 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           }
         }
 
-        // 0. Unified Battlefield Outer Terrain + Wreck Lights + Back Keep & Crash Perimeter
+        // 0. Unified 3D Floating Island Outer Terrain + Wreck Lights + Back Keep & Crash Perimeter
         ctx.drawImage(
-          arenaAssets.outerTerrainByLayout.castle_west,
+          floatingIslandCanvas,
           0,
           0,
           ARENA_CANVAS_W,
-          ARENA_CANVAS_H
+          displayCanvasH
         );
         drawOuterWreckFlickerLights(ctx, now, ARENA_SCALE, 'castle_west');
         drawArenaKeepLayer(ctx, arenaAssets, 'castle_west', 'back', now, gateMode, gateFrameIdx);
@@ -2093,7 +2103,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
 
           if (st.settings.showCoordinates) {
             ctx.fillStyle = 'rgba(226, 232, 240, 0.75)';
-            ctx.font = '600 9px "JetBrains Mono", monospace';
+            ctx.font = '600 8px "Press Start 2P", "Pixelify Sans", monospace';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'bottom';
             ctx.fillText(`${h.q},${h.r}`, center.x, center.y + ARENA_HEX_RADIUS * 0.76);
@@ -2540,7 +2550,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
                 visualX: gPt.x,
                 visualY: gPt.y - 2,
                 glideLiftY: 0,
-                facing: 'SE',
+                facing: getActiveBenchDragClass() || st.dragBenchActive ? 'S' : 'SE',
                 animState: 'float',
                 animFrame: reduced ? 0 : Math.floor(now / 120) % 8,
                 alive: true,
@@ -3121,7 +3131,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         if (isBattleView && st.battleSnapshot?.isSuddenDeath) {
           const sdLabel = 'TIME UP · SUDDEN DEATH HP DRAIN';
           ctx.save();
-          ctx.font = '700 12px "JetBrains Mono", monospace';
+          ctx.font = '700 11px "Press Start 2P", "Pixelify Sans", monospace';
           const w = ctx.measureText(sdLabel).width + 20;
           const bx = (ARENA_CANVAS_W - w) / 2;
           const by = 18;
@@ -3152,7 +3162,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     const hex = getHexFromPointer(e.clientX, e.clientY);
     setHoveredHex(hex);
 
-    if (!hex) {
+    if (!hex || draggingUnitId || dragBenchActive || getActiveBenchDragClass()) {
       onHoverUnit(null);
       return;
     }
@@ -3263,6 +3273,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
 
     const existing = playerFormation.find((u) => u.q === hex.q && u.r === hex.r);
     if (existing) {
+      onHoverUnit(null);
       onSelectUnit(existing.id);
       setDraggingUnitId(existing.id);
       const unitPt = gameAxialToArenaPixel(existing.q, existing.r, 'castle_west');
@@ -3350,7 +3361,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       meta.moved = moved;
       const coords = dragCallbacksRef.current.clientToCanvasCoords(ev.clientX, ev.clientY);
       meta.canvasX = Math.max(0, Math.min(ARENA_CANVAS_W, coords.px));
-      meta.canvasY = Math.max(0, Math.min(ARENA_CANVAS_H, coords.py));
+      meta.canvasY = Math.max(0, Math.min(displayCanvasH, coords.py));
       if (!moved) return;
 
       const overBench = isPointOverBench(ev.clientX, ev.clientY);
@@ -3420,6 +3431,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     if (e.dataTransfer) {
       e.dataTransfer.dropEffect = 'copy';
     }
+    onHoverUnit(null);
     setDragBenchActive(true);
   };
 
@@ -3429,6 +3441,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     if (e.dataTransfer) {
       e.dataTransfer.dropEffect = 'copy';
     }
+    onHoverUnit(null);
     setDragBenchActive(true);
     const hex = getHexFromPointer(e.clientX, e.clientY);
     setHoveredHex(hex);
@@ -3477,7 +3490,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     <div
       ref={containerRef}
       data-tutorial-target="board-canvas"
-      className="relative w-full h-full min-h-[260px] flex items-center justify-center bg-[#0D0E14] select-none overflow-hidden"
+      className="relative w-full h-full min-h-[260px] flex items-center justify-center bg-transparent select-none overflow-hidden"
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -3486,7 +3499,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       <canvas
         ref={canvasRef}
         width={ARENA_CANVAS_W}
-        height={ARENA_CANVAS_H}
+        height={displayCanvasH}
         style={{ width: fitW, height: fitH, imageRendering: 'pixelated' }}
         className={`block pixelated ${
           phase === 'PLAN' && (draggingUnitId || armedBenchClass) ? 'cursor-crosshair' : 'cursor-pointer'

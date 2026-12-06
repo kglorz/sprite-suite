@@ -247,19 +247,14 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
           <div
             role="group"
             aria-label="Playback speed"
-            className="inline-flex bg-slate-950 border border-[var(--border-subtle)] rounded-[var(--radius-sm)] p-0.5"
+            className="mm-seg-group inline-flex p-0.5 gap-0.5"
           >
             {([1, 2, 4] as const).map((s) => (
               <button
                 key={s}
                 onClick={() => onChangeSpeed(s)}
                 aria-pressed={speed === s}
-                className="px-2.5 py-1 text-xs font-mono rounded-[4px] transition-colors whitespace-nowrap cursor-pointer"
-                style={{
-                  backgroundColor: speed === s ? 'var(--player-soft)' : 'transparent',
-                  color: speed === s ? 'var(--player-bright)' : 'var(--text-muted)',
-                  fontWeight: speed === s ? 700 : 500,
-                }}
+                className="mm-seg-btn px-2.5 py-1 text-xs whitespace-nowrap"
               >
                 {s}x
               </button>
@@ -305,7 +300,7 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
             value={seedInput}
             onChange={(e) => setSeedInput(e.target.value.replace(/[^0-9]/g, ''))}
             aria-label="Deterministic battle seed"
-            className="w-24 bg-slate-950 border border-[var(--border-strong)] rounded-[4px] px-2 py-0.5 font-mono text-xs text-[var(--text-primary)] tabular-nums"
+            className="w-24 bg-[#1B1830] border-2 border-[#3B3360] px-2 py-0.5 font-mono text-xs text-[var(--text-primary)] tabular-nums"
           />
           <button
             onClick={() => {
@@ -528,7 +523,7 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
           </button>
 
           {logOpen && (
-            <div className="flex items-center gap-1">
+            <div className="mm-seg-group flex items-center gap-0.5 p-0.5">
               {(
                 [
                   { id: 'all', label: 'All' },
@@ -541,21 +536,7 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
                   key={f.id}
                   onClick={() => setLogFilter(f.id)}
                   aria-pressed={logFilter === f.id}
-                  className="px-1.5 py-0.5 text-[10px] font-mono rounded-[3px] cursor-pointer transition-colors"
-                  style={{
-                    backgroundColor:
-                      logFilter === f.id
-                        ? f.id === 'super'
-                          ? 'var(--gold-soft)'
-                          : 'var(--player-soft)'
-                        : 'transparent',
-                    color:
-                      logFilter === f.id
-                        ? f.id === 'super'
-                          ? 'var(--gold)'
-                          : 'var(--player-bright)'
-                        : 'var(--text-muted)',
-                  }}
+                  className="mm-seg-btn px-1.5 py-0.5 text-[10px]"
                 >
                   {f.label}
                 </button>

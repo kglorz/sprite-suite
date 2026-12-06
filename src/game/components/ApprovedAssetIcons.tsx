@@ -11,6 +11,12 @@ import {
   UI_HIM_SHEET_W,
   type HimLogoVariantId,
 } from '../../engine/gameUiHimLogo';
+import {
+  GAME_UI_BUTTONS,
+  UI_BTN_SHEET_H,
+  UI_BTN_SHEET_W,
+  makeGameUiButtonSheet,
+} from '../../engine/gameUiButtons';
 import { GAME_UI_ICONS, UI_ICON_SHEET_H, UI_ICON_SHEET_W } from '../../engine/gameUiIcons';
 import {
   GAME_UI_SPLIT_LOGO_VARIANTS,
@@ -362,6 +368,83 @@ export function HimEyeAnimation({ size = 32, active = true }: { size?: number; a
       aria-label="H.I.M. processing"
       className="him-eye-animation inline-block shrink-0"
       style={style}
+    />
+  );
+}
+
+let cachedButtonSheetUrl: string | null = null;
+function getFallbackButtonSheetUrl(): string | null {
+  if (cachedButtonSheetUrl) return cachedButtonSheetUrl;
+  if (typeof document === 'undefined') return null;
+  cachedButtonSheetUrl = makeGameUiButtonSheet('transparent').toDataURL('image/png');
+  return cachedButtonSheetUrl;
+}
+
+interface ApprovedCloseButtonProps {
+  onClick: () => void;
+  label?: string;
+  size?: number;
+  className?: string;
+}
+
+export function ApprovedCloseButton({
+  onClick,
+  label = 'Close',
+  size = 28,
+  className = '',
+}: ApprovedCloseButtonProps) {
+  const asset = assetManager.resolver.resolveUi('buttons');
+  useAssetRevision(asset);
+  const [hovered, setHovered] = useState(false);
+  const [pressed, setPressed] = useState(false);
+
+  const stateId = pressed ? 'btn_close_pressed' : hovered ? 'btn_close_hover' : 'btn_close_normal';
+  const frame = GAME_UI_BUTTONS.find((item) => item.id === stateId);
+  const sheetUrl = asset?.url || getFallbackButtonSheetUrl();
+  const sheetW = asset?.staticMetadata?.width ?? UI_BTN_SHEET_W;
+  const sheetH = asset?.staticMetadata?.height ?? UI_BTN_SHEET_H;
+
+  if (!sheetUrl || !frame) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={label}
+        title={label}
+        className={`btn-close ${className}`}
+        style={{ width: size, height: size }}
+      >
+        ×
+      </button>
+    );
+  }
+
+  const scale = size / frame.width;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => {
+        setHovered(false);
+        setPressed(false);
+      }}
+      onPointerDown={() => setPressed(true)}
+      onPointerUp={() => setPressed(false)}
+      onPointerCancel={() => setPressed(false)}
+      onBlur={() => setPressed(false)}
+      className={`btn-close-sprite inline-block shrink-0 cursor-pointer border-0 bg-transparent p-0 ${className}`}
+      style={{
+        width: size,
+        height: size,
+        backgroundImage: `url("${sheetUrl}")`,
+        backgroundPosition: `${-frame.sheetX * scale}px ${-frame.sheetY * scale}px`,
+        backgroundSize: `${sheetW * scale}px ${sheetH * scale}px`,
+        backgroundRepeat: 'no-repeat',
+        imageRendering: 'pixelated',
+      }}
     />
   );
 }

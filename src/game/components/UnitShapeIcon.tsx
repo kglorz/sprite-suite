@@ -136,7 +136,7 @@ export const UnitShapeIcon: React.FC<UnitShapeIconProps> = ({
         fill="#FFFFFF"
         fontSize={size * 0.31}
         fontWeight={700}
-        fontFamily="Rajdhani, sans-serif"
+        fontFamily='"Press Start 2P", "Pixelify Sans", "Silkscreen", monospace'
       >
         {def.initial}
       </text>

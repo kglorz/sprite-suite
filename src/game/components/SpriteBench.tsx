@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { BATTLER_UNITS } from '../../engine/directionalSprites';
 import {
   UI_BENCH_H,
@@ -9,7 +10,7 @@ import {
 } from '../../engine/gameUiBench';
 import { makeGameUiDiscardFrame } from '../../engine/gameUiDiscard';
 import { CLASS_DEFS } from '../engine/classes';
-import { setActiveBenchDragClass } from '../engine/economy';
+import { getActiveBenchDragClass, setActiveBenchDragClass } from '../engine/economy';
 import type { UnitClassId } from '../engine/types';
 import type { HoverUnitInfo } from './HexBoardCanvas';
 
@@ -22,11 +23,17 @@ export const SPRITE_BENCH_ORDER: readonly UnitClassId[] = [
 ];
 
 const BENCH_SCALE = 3;
-const BENCH_HEADROOM = 26;
+const BENCH_HEADROOM = 20;
 const BENCH_NATIVE_W = UI_BENCH_W;
 const BENCH_NATIVE_H = UI_BENCH_H + BENCH_HEADROOM;
 const BENCH_CANVAS_W = BENCH_NATIVE_W * BENCH_SCALE;
 const BENCH_CANVAS_H = BENCH_NATIVE_H * BENCH_SCALE;
+
+interface BenchDragCursorState {
+  cls: UnitClassId;
+  x: number;
+  y: number;
+}
 
 interface SpriteBenchProps {
   spaceLeft: number;
@@ -46,10 +53,21 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
   onHoverBench,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dragCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [hoveredClass, setHoveredClass] = useState<UnitClassId | null>(null);
   const [animFrame, setAnimFrame] = useState(0);
+  const [floatFrame, setFloatFrame] = useState(0);
+  const [dragCursor, setDragCursor] = useState<BenchDragCursorState | null>(null);
   const [absorbStep, setAbsorbStep] = useState<'refund' | 'closing' | null>(null);
   const prevDragOverRef = useRef(false);
+
+  const blankDragImg = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 1;
+    c.height = 1;
+    return c;
+  }, []);
 
   const activeStrip = useMemo(() => makeGameUiBenchStrip('active', 'transparent', 'humanity'), []);
   const activeSlots = useMemo(() => getBenchSlots('humanity', 'active'), []);
@@ -98,6 +116,70 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
+  // Track cursor coordinates & animate 8-frame South float pose while dragging from bench
+  useEffect(() => {
+    if (!dragCursor) return;
+
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let frameTimer: number | null = null;
+    if (!reduced) {
+      frameTimer = window.setInterval(() => {
+        setFloatFrame((f) => (f + 1) % 8);
+      }, 95);
+    } else {
+      setFloatFrame(0);
+    }
+
+    const handleWindowDragOver = (ev: DragEvent) => {
+      ev.preventDefault();
+      if (ev.clientX > 0 || ev.clientY > 0) {
+        setDragCursor((prev) =>
+          prev ? { ...prev, x: ev.clientX, y: ev.clientY } : prev
+        );
+      }
+    };
+
+    const handleDragFinish = () => {
+      setDragCursor(null);
+      setActiveBenchDragClass(null);
+      onHoverBench(null);
+    };
+
+    window.addEventListener('dragover', handleWindowDragOver, true);
+    window.addEventListener('drop', handleDragFinish, true);
+    window.addEventListener('dragend', handleDragFinish, true);
+    return () => {
+      if (frameTimer !== null) window.clearInterval(frameTimer);
+      window.removeEventListener('dragover', handleWindowDragOver, true);
+      window.removeEventListener('drop', handleDragFinish, true);
+      window.removeEventListener('dragend', handleDragFinish, true);
+    };
+  }, [dragCursor !== null, onHoverBench]);
+
+  // Render current South float frame into floating drag canvas
+  useEffect(() => {
+    if (!dragCursor) return;
+    const canvas = dragCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const unitDef = BATTLER_UNITS.find((u) => u.id === dragCursor.cls);
+    if (!unitDef) return;
+    const sprite = unitDef.drawFn('S', 'float', floatFrame);
+    if (canvas.width !== sprite.width || canvas.height !== sprite.height) {
+      canvas.width = sprite.width;
+      canvas.height = sprite.height;
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sprite, 0, 0);
+  }, [dragCursor, floatFrame]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -123,7 +205,7 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
 
       const fits = spaceLeft >= def.space;
       const isArmed = armedBenchClass === cls;
-      const isHovered = hoveredClass === cls && !isDraggingBoardUnit;
+      const isHovered = hoveredClass === cls && !isDraggingBoardUnit && !dragCursor;
 
       if (!fits && dimSlot) {
         ctx.drawImage(
@@ -164,7 +246,11 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
       const drawY = Math.round(standingLineY - unitDrawSize * 0.77 - liftPx);
 
       ctx.save();
-      if (!fits) ctx.globalAlpha = 0.55;
+      if (dragCursor?.cls === cls) {
+        ctx.globalAlpha = 0.38;
+      } else if (!fits) {
+        ctx.globalAlpha = 0.55;
+      }
       ctx.drawImage(sprite, drawX, drawY, unitDrawSize, unitDrawSize);
       ctx.restore();
     });
@@ -200,6 +286,7 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
     isDraggingBoardUnit,
     boardDragOverBench,
     absorbStep,
+    dragCursor,
   ]);
 
   return (
@@ -237,26 +324,39 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
               draggable={!isDraggingBoardUnit}
               onDragStart={(event) => {
                 setActiveBenchDragClass(cls);
+                setHoveredClass(null);
+                onHoverBench(null);
+                setFloatFrame(0);
+                setDragCursor({ cls, x: event.clientX, y: event.clientY });
                 event.dataTransfer.effectAllowed = 'copy';
                 try {
                   event.dataTransfer.setData('text/plain', cls);
                   event.dataTransfer.setData('application/epoch-class', cls);
-                  const unitDef = BATTLER_UNITS.find((u) => u.id === cls);
-                  if (unitDef) {
-                    const dragSprite = unitDef.drawFn('SE', 'idle', 0);
-                    event.dataTransfer.setDragImage(
-                      dragSprite,
-                      Math.round(dragSprite.width / 2),
-                      Math.round(dragSprite.height * 0.65)
-                    );
+                  if (blankDragImg) {
+                    event.dataTransfer.setDragImage(blankDragImg, 0, 0);
                   }
                 } catch {
                   // HexBoardCanvas falls back to activeBenchDragClass when browser blocks payloads.
                 }
               }}
-              onDragEnd={() => setActiveBenchDragClass(null)}
+              onDrag={(event) => {
+                if (event.clientX > 0 || event.clientY > 0) {
+                  setDragCursor((prev) =>
+                    prev ? { ...prev, x: event.clientX, y: event.clientY } : prev
+                  );
+                }
+              }}
+              onDragEnd={() => {
+                setDragCursor(null);
+                setActiveBenchDragClass(null);
+                onHoverBench(null);
+              }}
               onClick={() => onArmBenchClass(armed ? null : cls)}
               onMouseEnter={(event) => {
+                if (dragCursor || isDraggingBoardUnit || getActiveBenchDragClass()) {
+                  onHoverBench(null);
+                  return;
+                }
                 setHoveredClass(cls);
                 onHoverBench({
                   team: 'player',
@@ -269,6 +369,10 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
                 });
               }}
               onMouseMove={(event) => {
+                if (dragCursor || isDraggingBoardUnit || getActiveBenchDragClass()) {
+                  onHoverBench(null);
+                  return;
+                }
                 onHoverBench({
                   team: 'player',
                   classId: cls,
@@ -283,12 +387,37 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
                 setHoveredClass((prev) => (prev === cls ? null : prev));
                 onHoverBench(null);
               }}
-              onFocus={() => setHoveredClass(cls)}
+              onFocus={() => {
+                if (!dragCursor && !isDraggingBoardUnit) setHoveredClass(cls);
+              }}
               onBlur={() => setHoveredClass((prev) => (prev === cls ? null : prev))}
             />
           );
         })}
       </div>
+
+      {dragCursor &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <canvas
+            ref={dragCanvasRef}
+            width={100}
+            height={100}
+            aria-hidden="true"
+            className="fixed pointer-events-none select-none"
+            style={{
+              left: dragCursor.x,
+              top: dragCursor.y,
+              width: 96,
+              height: 96,
+              transform: 'translate(-50%, -64%)',
+              imageRendering: 'pixelated',
+              zIndex: 9999,
+              filter: 'drop-shadow(0 8px 10px rgba(4, 3, 12, 0.72))',
+            }}
+          />,
+          document.body
+        )}
 
       <div className="sprite-bench-labels" aria-hidden="true">
         {SPRITE_BENCH_ORDER.map((cls, idx) => {
@@ -310,8 +439,9 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
               data-fits={fits}
               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
             >
-              <strong>{def.playerName}</strong>
-              <small>{def.space} SP</small>
+              <span className="sprite-bench-tag">
+                <strong>{def.playerName}</strong>
+              </span>
             </div>
           );
         })}

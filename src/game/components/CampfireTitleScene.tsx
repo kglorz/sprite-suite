@@ -119,8 +119,6 @@ interface CampUnitSpec {
   calmAltFrames?: HTMLCanvasElement[];
   noRoastFrames: HTMLCanvasElement[];
   noRoastAltFrames?: HTMLCanvasElement[];
-  waveFrames: HTMLCanvasElement[];
-  waveAltFrames?: HTMLCanvasElement[];
   frightenedFrames: HTMLCanvasElement[];
   frightenedAltFrames?: HTMLCanvasElement[];
 }
@@ -163,6 +161,7 @@ type RobotScoutKind = 'e403' | 'rzr' | 'strider' | 'exe' | 'z4p';
 
 interface RobotScoutUnit {
   kind: RobotScoutKind;
+  side: -1 | 1;
   yOffset: number;
   xStagger: number;
   scale: number;
@@ -171,7 +170,6 @@ interface RobotScoutUnit {
 
 interface RobotApproachEvent {
   startTime: number;
-  side: -1 | 1;
   approachDur: number;
   hesitateDur: number;
   waryHoldDur: number;
@@ -680,10 +678,6 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
           isMage && roast
             ? render8Frames(id, dir, { roastMarshmallow: false, hideSittingBroom: true, sitReaction: 'calm' })
             : undefined,
-        waveFrames: render8Frames(id, dir, { roastMarshmallow: false, sitReaction: 'wave' }),
-        waveAltFrames: isMage
-          ? render8Frames(id, dir, { roastMarshmallow: false, hideSittingBroom: true, sitReaction: 'wave' })
-          : undefined,
         frightenedFrames: render8Frames(id, dir, { roastMarshmallow: false, sitReaction: 'frightened' }),
         frightenedAltFrames: isMage
           ? render8Frames(id, dir, {
@@ -797,7 +791,7 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
           x > ledgeEnd
             ? Math.max(0, (groundY - ledgeY) - (x - ledgeEnd) * 0.82)
             : 0;
-        const rightShoulder = Math.max(0, 52 - Math.abs(x - (ledgeEnd + 66)) * 0.68);
+        const rightShoulder = Math.max(0, 68 - Math.abs(x - (ledgeEnd + 62)) * 0.7);
         const farLeft = Math.max(0, 44 - Math.abs(x - 24) * 0.45);
         const ridgeHeight = Math.max(mainPeak, leftShoulder, rightDrop, rightShoulder, farLeft);
         return Math.round(groundY - ridgeHeight + (dPeak < 3 ? 0 : cragNoise));
@@ -1138,6 +1132,11 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
       return sprite;
     };
 
+    const visitorMaskCanvas = document.createElement('canvas');
+    visitorMaskCanvas.width = 100;
+    visitorMaskCanvas.height = 100;
+    const visitorMaskCtx = visitorMaskCanvas.getContext('2d');
+
     // Occasional sky portal + flying saucer event state
     const spawnSkyUfoEvent = (atTime: number): SkyPortalUfoEvent => {
       const spawnLeft = Math.random() < 0.72;
@@ -1173,15 +1172,19 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
 
     // Rare Easter egg: Robots slowly try to approach the campsite but keep distance because they are wary of the party
     const ROBOT_KINDS: RobotScoutKind[] = ['e403', 'strider', 'rzr', 'z4p', 'exe'];
+    let nextRobotSide: -1 | 1 = -1;
     const spawnRobotEvent = (atTime: number): RobotApproachEvent => {
       const pair = Math.random() < 0.34;
       const firstKind = ROBOT_KINDS[Math.floor(Math.random() * ROBOT_KINDS.length)];
       const secondPool = ROBOT_KINDS.filter((k) => k !== firstKind);
       const secondKind = secondPool[Math.floor(Math.random() * secondPool.length)];
-      const baseY = -20 + Math.random() * 24;
+      const baseY = -24 + Math.random() * 16;
+      const side = nextRobotSide;
+      nextRobotSide = side === -1 ? 1 : -1;
       const scouts: RobotScoutUnit[] = [
         {
           kind: firstKind,
+          side,
           yOffset: baseY,
           xStagger: 0,
           scale: 0.88,
@@ -1189,17 +1192,18 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
         },
       ];
       if (pair) {
+        // Never allow two robots on the same side at once — pair always flanks from opposite side
         scouts.push({
           kind: secondKind,
-          yOffset: baseY + (Math.random() < 0.5 ? -18 : 20),
-          xStagger: 22 + Math.random() * 14,
-          scale: 0.82,
+          side: side === -1 ? 1 : -1,
+          yOffset: -24 + Math.random() * 16,
+          xStagger: 6 + Math.random() * 10,
+          scale: 0.84,
           hesitateAt: 0.56 + Math.random() * 0.12,
         });
       }
       return {
         startTime: atTime,
-        side: Math.random() < 0.52 ? -1 : 1,
         approachDur: 4.6 + Math.random() * 1.4,
         hesitateDur: 0.85,
         waryHoldDur: 2.8 + Math.random() * 1.4,
@@ -1237,17 +1241,20 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
     };
 
     const triggerUnitHover = (hitId: CampUnitId | null) => {
+      const prevHovered = hoveredUnitId;
       hoveredUnitId = hitId;
       canvas.style.cursor = hitId ? 'pointer' : '';
-      if (!hitId || reducedMotion) return;
+      if (!hitId || reducedMotion || hitId === prevHovered) return;
 
       const rt = unitRuntime[hitId];
-      if (!rt.hasMarshmallow) return;
+      if (currentElapsed < rt.frightenedUntil) return;
 
-      // Frightened! Accidentally fling the crooked marshmallow stick away, wasting the marshmallow
-      rt.hasMarshmallow = false;
+      // Startled stagger on hover (and accidentally fling away marshmallow stick if holding one)
       rt.frightStart = currentElapsed;
       rt.frightenedUntil = currentElapsed + 0.94;
+      if (!rt.hasMarshmallow) return;
+
+      rt.hasMarshmallow = false;
 
       const layout = getUnitAnchors(logicalW, logicalH);
       const anchor = layout.anchors[hitId];
@@ -1434,10 +1441,20 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
     const HIM_GLOW: ColorRGBA = [255, 110, 122, 255];
     const HIM_PUPIL: ColorRGBA = [255, 214, 220, 255];
     const HIM_SPEC: ColorRGBA = [255, 242, 245, 255];
-    const HIM_SOCKET: ColorRGBA = [46, 32, 48, 255];
+    const HIM_SOCKET: ColorRGBA = [26, 6, 14, 255];
+    const VOID_CORE: ColorRGBA = [6, 5, 11, 255];
+    const VOID_CRATER: ColorRGBA = [11, 10, 19, 255];
+    const VOID_RIM: ColorRGBA = [22, 18, 34, 255];
 
-    const renderMoonSphere = (rotLon: number, eyeOpen: number, eyeGlance: number) => {
-      const key = `${rotLon.toFixed(3)}_${eyeOpen.toFixed(2)}_${eyeGlance.toFixed(2)}`;
+    const mixColor = (a: ColorRGBA, b: ColorRGBA, tMix: number): ColorRGBA => [
+      Math.round(a[0] + (b[0] - a[0]) * tMix),
+      Math.round(a[1] + (b[1] - a[1]) * tMix),
+      Math.round(a[2] + (b[2] - a[2]) * tMix),
+      255,
+    ];
+
+    const renderMoonSphere = (rotLon: number, darkMorph: number, eyeOpen: number, eyeAnger: number) => {
+      const key = `${rotLon.toFixed(3)}_${darkMorph.toFixed(2)}_${eyeOpen.toFixed(2)}_${eyeAnger.toFixed(2)}`;
       if (key === lastMoonKey) return;
       lastMoonKey = key;
 
@@ -1454,7 +1471,7 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
           if (r2 > 1.0) continue;
 
           const dz = Math.sqrt(Math.max(0, 1.0 - r2));
-          // Rotate sphere so positive rotLon turns the dark right side into view
+          // Rotate sphere so rotLon turning 0 -> Math.PI brings the hidden far hemisphere straight toward the viewer
           const sx = dx * cosR + dz * sinR;
           const sz = -dx * sinR + dz * cosR;
           const sy = dy;
@@ -1468,59 +1485,93 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
             r2 > 0.87 || illu < 0.48 ? PAL.moonEdge : illu > 0.72 ? PAL.moonHi : PAL.moonMid;
 
           // Subtle rotating lunar craters
+          let isCrater = false;
           for (const cr of LUNAR_CRATERS) {
             const dLon = (lon - cr.lon) / cr.rxScale;
             const dLat = lat - cr.lat;
             const d = Math.hypot(dLon, dLat);
             if (d < cr.r) {
               col = lon > 0.75 ? [142, 132, 102, 255] : PAL.moonCrater;
+              isCrater = true;
               break;
             }
           }
 
-          // Hidden H.I.M. eyes etched onto the far hemisphere (only partially revealed as the Moon rotates!)
-          if (eyeOpen > 0.02 && lon > 1.15) {
-            const eyes = [
-              { lon: 1.48, lat: -0.07 },
-              { lon: 1.88, lat: -0.05 },
-            ];
-            for (const eye of eyes) {
-              const eRx = 0.175;
-              const eRy = 0.068 * eyeOpen;
-              const uLon = (lon - eye.lon) / eRx;
-              const aLon = Math.abs(uLon);
-              if (aLon > 1.32) continue;
+          // Smoothly morph the rotating moon surface into void-black obsidian
+          if (darkMorph > 0.01) {
+            const darkTarget: ColorRGBA =
+              r2 > 0.86
+                ? eyeOpen > 0.25
+                  ? mixColor(VOID_RIM, HIM_SOCKET, Math.min(0.65, eyeOpen * 0.65))
+                  : VOID_RIM
+                : isCrater
+                ? VOID_CRATER
+                : VOID_CORE;
+            col = mixColor(col, darkTarget, darkMorph);
+          }
 
-              const maxSocketLat = (0.088 + 0.02 * eyeOpen) * Math.max(0.08, 1 - (uLon * uLon) / 1.72);
-              const dLatAbs = Math.abs(lat - eye.lat);
-              if (dLatAbs <= maxSocketLat) {
-                col = HIM_SOCKET;
+          // H.I.M.'s SINGLE giant menacing crimson eye on the exact far pole (sz < 0), staring directly at the player
+          if (eyeOpen > 0.02 && sz < -0.05) {
+            const backLon = Math.atan2(-sx, -sz);
+            const eyeRx = 0.68;
+            const eyeRy = 0.42 * eyeOpen;
+            const eyeLat = -0.12;
+            const u = backLon / eyeRx;
+            const aU = Math.abs(u);
+
+            if (aU <= 1.24) {
+              const v = lat - eyeLat;
+              const arch = Math.max(0, 1 - u * u);
+              // Angry expression conveyed purely through the eye's own upper-lid scowl dip and tense lower lid
+              const upperScowl = eyeAnger * 0.68 * Math.max(0, 1 - aU * 1.55);
+              const upperOpen = Math.max(0.06, arch * (1 - eyeAnger * 0.08) - upperScowl);
+              const lowerOpen = arch * (1 - eyeAnger * 0.28);
+              const topEdge = -eyeRy * upperOpen;
+              const botEdge = eyeRy * lowerOpen;
+
+              const pad = 0.045;
+              if (aU > 0.98) {
+                if (v >= topEdge - pad * 0.45 && v <= botEdge + pad * 0.45) {
+                  col = HIM_SOCKET;
+                }
+              } else if (v >= topEdge - pad && v <= botEdge + pad) {
+                if (v < topEdge || v > botEdge) {
+                  col = HIM_SOCKET;
+                } else {
+                  const edgeDist = Math.min(v - topEdge, botEdge - v);
+                  const openSpan = Math.max(0.02, botEdge - topEdge);
+                  const midV = (topEdge + botEdge) * 0.5;
+                  const pU = Math.abs(backLon); // dead-center staring straight at the player
+                  const pV = Math.abs(v - midV);
+                  const slitHalfH = openSpan * 0.41;
+                  const tSlit = pV / Math.max(0.01, slitHalfH);
+                  const slitBaseW = 0.066 - eyeAnger * 0.024;
+                  const slitHalfW = tSlit > 0.72 ? slitBaseW * 0.52 : slitBaseW;
+
+                  if (eyeOpen < 0.28) {
+                    col = edgeDist < 0.03 ? HIM_DARK : HIM_MID;
+                  } else if (pU <= slitHalfW && pV <= slitHalfH) {
+                    col = pV < 0.036 && backLon <= 0 ? HIM_SPEC : HIM_PUPIL;
+                  } else if (pU <= slitHalfW + 0.048 && pV <= slitHalfH + 0.03) {
+                    col = eyeAnger > 0.5 && pU <= slitHalfW + 0.024 ? HIM_PUPIL : HIM_GLOW;
+                  } else if (edgeDist < 0.042) {
+                    col = HIM_DARK;
+                  } else if (edgeDist < 0.088) {
+                    col = HIM_MID;
+                  } else {
+                    col = eyeAnger > 0.45 && edgeDist > 0.14 ? HIM_GLOW : HIM_RED;
+                  }
+
+                  // Crisp specular glint inside the giant crimson iris
+                  if (eyeOpen >= 0.48) {
+                    const specU = backLon - -0.22;
+                    const specV = v - (midV - openSpan * 0.19);
+                    if (Math.abs(specU) <= 0.045 && Math.abs(specV) <= 0.042) {
+                      col = HIM_SPEC;
+                    }
+                  }
+                }
               }
-              if (aLon >= 1.0) continue;
-
-              const maxEyeLat = eRy * (1 - uLon * uLon);
-              if (dLatAbs > maxEyeLat) continue;
-
-              const edge = maxEyeLat - dLatAbs;
-              const pLon = Math.abs(lon - (eye.lon + eyeGlance * 0.04));
-              const pLat = Math.abs(lat - eye.lat);
-              const slitH = Math.max(0.014, eRy * 0.76);
-              const slitW = pLat / slitH > 0.72 ? 0.014 : 0.028;
-
-              if (eyeOpen < 0.35) {
-                col = edge < 0.015 ? HIM_DARK : HIM_MID;
-              } else if (pLon <= slitW && pLat <= slitH) {
-                col = pLat < 0.016 && lon <= eye.lon + eyeGlance * 0.04 ? HIM_SPEC : HIM_PUPIL;
-              } else if (pLon <= slitW + 0.024 && pLat <= slitH + 0.014) {
-                col = HIM_GLOW;
-              } else if (edge < 0.016) {
-                col = HIM_DARK;
-              } else if (edge < 0.03) {
-                col = HIM_MID;
-              } else {
-                col = HIM_RED;
-              }
-              break;
             }
           }
 
@@ -1532,10 +1583,10 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
       moonCtx.putImageData(moonImg, 0, 0);
     };
 
-    // Very rare H.I.M. Moon rotation easter egg schedule
+    // Very rare H.I.M. Moon eclipse-turn easter egg schedule
     let activeMoonEggStart: number | null = null;
-    const MOON_EGG_DUR = 9.2;
-    let nextMoonEggRoll = Math.random() < 0.035 ? 10.5 : 28.0 + Math.random() * 14.0;
+    const MOON_EGG_DUR = 11.6;
+    let nextMoonEggRoll = Math.random() < 0.06 ? 12.0 : 28.0 + Math.random() * 14.0;
 
     const drawFrame = (now: number) => {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -1579,19 +1630,19 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
         }
       }
 
-      // 2b. Eerie slowly pulsating moon glow + rotating Full Moon sphere (very rare H.I.M. eyes easter egg!)
+      // 2b. Eerie slowly pulsating moon glow + turning black-morphing Full Moon with H.I.M.'s single crimson eye
       const moonX = focalX + Math.round(w * 0.07);
       const moonY = Math.round(h * 0.21);
       const mx3 = moonX * SCENE_SCALE;
       const my3 = moonY * SCENE_SCALE;
 
       let rotLon = 0;
+      let darkMorph = 0;
       let eyeOpen = 0;
-      let eyeGlance = 0;
+      let eyeAnger = 0;
       if (!reducedMotion) {
         if (activeMoonEggStart === null && elapsed >= nextMoonEggRoll) {
-          // ~10% rare roll whenever checked (and ~3.5% early opening sighting already scheduled if rolled)
-          if (elapsed < 12.5 || Math.random() < 0.1) {
+          if (elapsed < 14.0 || Math.random() < 0.14) {
             activeMoonEggStart = elapsed;
           } else {
             nextMoonEggRoll = elapsed + 28.0 + Math.random() * 14.0;
@@ -1608,26 +1659,33 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
               const s = Math.max(0, Math.min(1, (x - a) / Math.max(0.0001, b - a)));
               return s * s * (3 - 2 * s);
             };
-            const turn = smooth(0.0, 0.28, p) * (1 - smooth(0.72, 1.0, p));
-            rotLon = turn * 0.66;
-            eyeOpen = smooth(0.18, 0.34, p) * (1 - smooth(0.66, 0.82, p));
-            eyeGlance = Math.sin(((p - 0.3) / 0.4) * Math.PI * 1.4) * 0.85;
+            // Slowly turn 180° while morphing to void-black, hold, then turn back while restoring the moon
+            const turn = smooth(0.0, 0.28, p) * (1 - smooth(0.74, 1.0, p));
+            rotLon = turn * Math.PI;
+            darkMorph = smooth(0.02, 0.26, p) * (1 - smooth(0.74, 0.98, p));
+            // Giant crimson eye opens staring straight at the player, then narrows angrily before shutting
+            eyeOpen = smooth(0.24, 0.38, p) * (1 - smooth(0.68, 0.78, p));
+            eyeAnger = smooth(0.46, 0.56, p) * (1 - smooth(0.67, 0.75, p));
           }
         }
       }
 
-      // Slow eerie lunar glow breathing cycle (~8.7s period) + haunted crimson tint during rare H.I.M. peek
+      // Slow eerie lunar glow breathing cycle (~8.7s period) + ominous eclipse crimson aura during H.I.M. gaze
       const moonPulse = reducedMotion
         ? 0.5
         : 0.5 + 0.42 * Math.sin(t * 0.72) + 0.08 * Math.sin(t * 1.65 + 0.8);
       const moonGlowR = (MOON_R + 28 + moonPulse * 11) * SCENE_SCALE;
       const moonGlow = ctx.createRadialGradient(mx3, my3, MOON_R * SCENE_SCALE * 0.72, mx3, my3, moonGlowR);
-      if (eyeOpen > 0.05) {
-        const crimsonMix = (0.14 * eyeOpen).toFixed(2);
-        moonGlow.addColorStop(0, `rgba(246, 224, 178, ${(0.28 + moonPulse * 0.1).toFixed(2)})`);
-        moonGlow.addColorStop(0.32, `rgba(216, 44, 62, ${crimsonMix})`);
-        moonGlow.addColorStop(0.68, `rgba(148, 178, 224, ${(0.09 + moonPulse * 0.05).toFixed(2)})`);
-        moonGlow.addColorStop(1, 'rgba(148, 178, 224, 0)');
+      if (darkMorph > 0.03 || eyeOpen > 0.03) {
+        const paleFade = Math.max(0, 1 - darkMorph);
+        const crimsonGlow = (0.14 * eyeOpen + 0.14 * eyeAnger).toFixed(2);
+        moonGlow.addColorStop(
+          0,
+          `rgba(${Math.round(248 * paleFade + 150 * (1 - paleFade))}, ${Math.round(238 * paleFade + 18 * (1 - paleFade))}, ${Math.round(192 * paleFade + 34 * (1 - paleFade))}, ${(0.24 * paleFade + 0.22 * eyeOpen).toFixed(2)})`
+        );
+        moonGlow.addColorStop(0.35, `rgba(216, 30, 50, ${crimsonGlow})`);
+        moonGlow.addColorStop(0.7, `rgba(120, 44, 72, ${(0.08 * darkMorph + 0.08 * eyeAnger).toFixed(2)})`);
+        moonGlow.addColorStop(1, 'rgba(120, 44, 72, 0)');
       } else {
         moonGlow.addColorStop(0, `rgba(248, 238, 192, ${(0.24 + moonPulse * 0.12).toFixed(2)})`);
         moonGlow.addColorStop(0.36, `rgba(212, 206, 176, ${(0.12 + moonPulse * 0.07).toFixed(2)})`);
@@ -1640,7 +1698,7 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
       ctx.arc(mx3, my3, moonGlowR, 0, Math.PI * 2);
       ctx.fill();
 
-      renderMoonSphere(rotLon, eyeOpen, eyeGlance);
+      renderMoonSphere(rotLon, darkMorph, eyeOpen, eyeAnger);
       ctx.drawImage(
         moonCanvas,
         (moonX - MOON_SIZE / 2) * SCENE_SCALE,
@@ -1734,6 +1792,7 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
               let uy = pY;
               let uScaleFactor = 1;
               let tiltStep: -2 | -1 | 0 | 1 | 2 = 0;
+              let beamAlpha = 1;
 
               if (age < tPortalOpen + tEmerge) {
                 const em = (age - tPortalOpen * 0.68) / (tPortalOpen * 0.32 + tEmerge);
@@ -1741,12 +1800,14 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
                 uScaleFactor = 0.18 + 0.82 * ease;
                 ux = pX;
                 uy = pY + Math.sin(ease * Math.PI) * -4;
+                beamAlpha = Math.max(0, (ease - 0.45) / 0.55) * 0.9;
               } else if (age < tRoamEnd) {
                 const pos = roamPos(age - (tPortalOpen + tEmerge));
                 ux = pos.x;
                 uy = pos.y;
                 tiltStep =
                   pos.tiltVx > 3.5 ? 2 : pos.tiltVx > 1.1 ? 1 : pos.tiltVx < -3.5 ? -2 : pos.tiltVx < -1.1 ? -1 : 0;
+                beamAlpha = 0.88 + 0.12 * Math.sin(t * 4.2);
               } else {
                 const endRoam = roamPos(ev.roamDuration);
                 const exAge = age - tRoamEnd;
@@ -1763,6 +1824,7 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
                     ux = endRoam.x + Math.sin(t * 28) * 1.2;
                     uy = endRoam.y;
                     tiltStep = epX >= ux ? 1 : -1;
+                    beamAlpha = Math.max(0, 1 - charge * 1.5);
                     const portalOpen = Math.max(0, (charge - 0.18) / 0.82);
 
                     ctx.save();
@@ -1783,11 +1845,13 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
                     uy = endRoam.y + (epY - endRoam.y) * easeDive;
                     tiltStep = epX >= endRoam.x ? 2 : -2;
                     uScaleFactor = Math.max(0.14, 1 - dive * 0.86);
+                    beamAlpha = 0;
                     drawSkyPortal(epX, epY, 1, t, 0.6, exitFace);
                   } else {
                     // Exit portal snaps shut cleanly
                     const shut = 1 - (exP - 0.84) / 0.16;
                     uScaleFactor = 0;
+                    beamAlpha = 0;
                     drawSkyPortal(epX, epY, Math.max(0, shut), t, 0.4, exitFace);
                   }
                 } else {
@@ -1801,6 +1865,7 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
                   uy = endRoam.y - accel * 86;
                   tiltStep = dirSign > 0 ? 2 : -2;
                   uScaleFactor = Math.max(0.55, 1 - zoom * 0.35);
+                  beamAlpha = Math.max(0, 1 - exP / 0.2);
 
                   if (zoom > 0) {
                     // Translucent hazy afterimages & blur streaks trailing behind the zooming saucer
@@ -1838,12 +1903,39 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
                 const dw = Math.round(ufoDrawBase * uScaleFactor);
                 const dh = Math.round(ufoDrawBase * uScaleFactor);
                 const sprite = ufoSprites[tiltStep + 2][ufoFrame];
-                // Subtle cyan sky glow around saucer
                 ctx.save();
-                ctx.fillStyle = 'rgba(45, 212, 191, 0.16)';
-                ctx.beginPath();
-                ctx.ellipse(ux, uy + dh * 0.06, dw * 0.34, dh * 0.16, 0, 0, Math.PI * 2);
-                ctx.fill();
+                if (beamAlpha > 0.04) {
+                  // Soft feathered cyan tractor beam cone trailing down from the saucer emitter
+                  const beamTopY = uy + dh * 0.05;
+                  const beamBotY = beamTopY + dh * 1.05;
+                  const beamSwingX = ux - tiltStep * dh * 0.07;
+
+                  const outerGrad = ctx.createLinearGradient(ux, beamTopY, beamSwingX, beamBotY);
+                  outerGrad.addColorStop(0, `rgba(94, 234, 212, ${(0.22 * beamAlpha).toFixed(2)})`);
+                  outerGrad.addColorStop(0.55, `rgba(45, 212, 191, ${(0.1 * beamAlpha).toFixed(2)})`);
+                  outerGrad.addColorStop(1, 'rgba(45, 212, 191, 0)');
+                  ctx.fillStyle = outerGrad;
+                  ctx.beginPath();
+                  ctx.moveTo(ux - dw * 0.11, beamTopY);
+                  ctx.lineTo(ux + dw * 0.11, beamTopY);
+                  ctx.lineTo(beamSwingX + dw * 0.42, beamBotY);
+                  ctx.lineTo(beamSwingX - dw * 0.42, beamBotY);
+                  ctx.closePath();
+                  ctx.fill();
+
+                  const innerGrad = ctx.createLinearGradient(ux, beamTopY, beamSwingX, beamBotY * 0.96 + beamTopY * 0.04);
+                  innerGrad.addColorStop(0, `rgba(204, 251, 241, ${(0.28 * beamAlpha).toFixed(2)})`);
+                  innerGrad.addColorStop(0.5, `rgba(94, 234, 212, ${(0.13 * beamAlpha).toFixed(2)})`);
+                  innerGrad.addColorStop(1, 'rgba(45, 212, 191, 0)');
+                  ctx.fillStyle = innerGrad;
+                  ctx.beginPath();
+                  ctx.moveTo(ux - dw * 0.055, beamTopY);
+                  ctx.lineTo(ux + dw * 0.055, beamTopY);
+                  ctx.lineTo(beamSwingX + dw * 0.22, beamBotY * 0.96 + beamTopY * 0.04);
+                  ctx.lineTo(beamSwingX - dw * 0.22, beamBotY * 0.96 + beamTopY * 0.04);
+                  ctx.closePath();
+                  ctx.fill();
+                }
                 ctx.drawImage(sprite, Math.round(ux - dw * 0.5), Math.round(uy - dh * 0.5), dw, dh);
                 ctx.restore();
               }
@@ -1979,10 +2071,10 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
       ctx.fill();
       ctx.restore();
 
-      // Determine Mage broom flight schedule (rests on log, periodically lifts off to fly around, then settles back)
-      const broomCycleSec = 15.0;
-      const broomFlightSec = 6.2;
-      const broomClock = (elapsed + 12.2) % broomCycleSec;
+      // Determine Mage broom flight schedule (rests peacefully on log most of the time, rarely lifts off to explore)
+      const broomCycleSec = 56.0;
+      const broomFlightSec = 8.4;
+      const broomClock = (elapsed + 26.0) % broomCycleSec;
       const broomFlying = !reducedMotion && broomClock < broomFlightSec;
 
       // 6b. Update Easter-Egg Ground Visitors (Lex the Goblin & rare wary Machines scouts)
@@ -1993,6 +2085,7 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
         scale: number;
         alpha: number;
         sprite: HTMLCanvasElement;
+        halfInDarkSide?: -1 | 1;
       }
       const visitorItems: GroundVisitorDrawItem[] = [];
 
@@ -2017,9 +2110,13 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
             activeLexEvent = null;
             nextLexRoll = elapsed + 28.0 + Math.random() * 18.0;
           } else {
-            const startX = fx3 + ev.side * Math.round(202 * spread);
-            const nearX = fx3 + ev.side * Math.round(98 * spread);
-            const fleeX = fx3 + ev.side * Math.round(224 * spread);
+            // Keep small Lex out near the dark clearing rim, well away from the seated campfire heroes
+            const startX = fx3 + ev.side * Math.round(272 * spread);
+            const nearX = Math.max(
+              28,
+              Math.min(w * SCENE_SCALE - 28, fx3 + ev.side * Math.round(206 * spread))
+            );
+            const fleeX = fx3 + ev.side * Math.round(296 * spread);
             const vy = fy3 + ev.yOffset;
             const inwardDir: Direction8 = ev.side === -1 ? 'E' : 'W';
             const fleeDir: Direction8 = ev.side === -1 ? 'NW' : 'NE';
@@ -2052,7 +2149,7 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
               lx = startX + (nearX - startX) * clamped;
               ly = vy + Math.sin(clamped * Math.PI * 2) * 3;
               dir = inwardDir;
-              alpha = Math.min(1, clamped * 3.2);
+              alpha = Math.min(0.92, clamped * 3.0);
             } else if (age < tScareEnd) {
               const sP = (age - tSneakEnd) / ev.scareDur;
               lx = nearX + Math.sin(sP * Math.PI * 8) * 1.8;
@@ -2060,6 +2157,7 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
               dir = inwardDir;
               animState = 'hit';
               frameIdx = Math.min(7, Math.floor(sP * 8));
+              alpha = 0.92;
             } else {
               const fP = Math.min(1, (age - tScareEnd) / ev.fleeDur);
               const accel = fP * (0.65 + 0.35 * fP);
@@ -2068,7 +2166,7 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
               dir = fleeDir;
               animState = 'super';
               frameIdx = Math.floor((age - tScareEnd) * 16) % 12;
-              alpha = Math.max(0, 1 - Math.max(0, (fP - 0.52) / 0.48));
+              alpha = Math.max(0, 0.92 * (1 - Math.max(0, (fP - 0.52) / 0.48)));
             }
 
             if (alpha > 0.03) {
@@ -2076,7 +2174,7 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
                 layer: 'mid',
                 x: lx,
                 y: ly,
-                scale: 1.05,
+                scale: 0.62,
                 alpha,
                 sprite: getVisitorSprite('lex', dir, animState, frameIdx),
               });
@@ -2104,14 +2202,17 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
             activeRobotEvent = null;
             nextRobotRoll = elapsed + 38.0 + Math.random() * 22.0;
           } else {
-            const inwardDir: Direction8 = ev.side === -1 ? 'SE' : 'SW';
-            const outwardDir: Direction8 = ev.side === -1 ? 'NW' : 'NE';
-
             for (const sc of ev.scouts) {
-              const startX = fx3 + ev.side * Math.round((242 + sc.xStagger) * spread);
-              // Stop well outside the hero ring (~174-205 from fire) because they are wary of the party
-              const waryStopX = fx3 + ev.side * Math.round((176 + sc.xStagger * 0.7) * spread);
-              const endX = fx3 + ev.side * Math.round((252 + sc.xStagger) * spread);
+              const inwardDir: Direction8 = sc.side === -1 ? 'SE' : 'SW';
+              const outwardDir: Direction8 = sc.side === -1 ? 'NW' : 'NE';
+              const startDist = sc.side === -1 ? 286 : 314;
+              const stopDist = sc.side === -1 ? 218 : 254;
+              const startX = fx3 + sc.side * Math.round((startDist + sc.xStagger * 0.65) * spread);
+              // Stop back in the dark perimeter (clearing the left title scrim when on the left) so only their fire-facing half peeks out
+              const rawStopX = fx3 + sc.side * Math.round((stopDist + sc.xStagger * 0.45) * spread);
+              const minX = sc.side === -1 && isDesktop ? Math.round(w * SCENE_SCALE * 0.39) : 28;
+              const waryStopX = Math.max(minX, Math.min(w * SCENE_SCALE - 28, rawStopX));
+              const endX = fx3 + sc.side * Math.round((startDist + 10 + sc.xStagger * 0.65) * spread);
               const baseY = fy3 + sc.yOffset;
 
               let rx = startX;
@@ -2119,7 +2220,7 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
               let dir: Direction8 = inwardDir;
               let animState: AnimState = 'move';
               let frameIdx = 0;
-              let alpha = 1;
+              let alpha = 0.88;
 
               if (age < tAppEnd) {
                 const hStart = sc.hesitateAt * ev.approachDur;
@@ -2143,18 +2244,18 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
                 rx = startX + (waryStopX - startX) * easeOut;
                 ry = baseY + Math.sin(easeOut * Math.PI) * 2;
                 dir = inwardDir;
-                alpha = Math.min(0.94, easeOut * 2.4);
+                alpha = Math.min(0.88, easeOut * 2.2);
               } else if (age < tHoldEnd) {
-                // Hold at wary distance, watching the party warily from the edge of the trees
+                // Hold half-hidden in the dark treeline, watching the party menacingly
                 const holdP = (age - tAppEnd) / ev.waryHoldDur;
-                rx = waryStopX + ev.side * Math.sin(holdP * Math.PI) * 4;
+                rx = waryStopX + sc.side * Math.sin(holdP * Math.PI) * 3;
                 ry = baseY;
-                dir = holdP > 0.65 && holdP < 0.88 ? (ev.side === -1 ? 'E' : 'W') : inwardDir;
+                dir = holdP > 0.65 && holdP < 0.88 ? (sc.side === -1 ? 'E' : 'W') : inwardDir;
                 animState = 'idle';
                 frameIdx = Math.floor(age * 4.8) % 8;
-                alpha = 0.94;
+                alpha = 0.88;
               } else {
-                // Wary retreat back into the darkness
+                // Slip back deeper into the darkness
                 const retP = Math.min(1, (age - tHoldEnd) / ev.retreatDur);
                 const easeIn = retP * retP;
                 rx = waryStopX + (endX - waryStopX) * easeIn;
@@ -2162,17 +2263,18 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
                 dir = outwardDir;
                 animState = 'move';
                 frameIdx = Math.floor(age * 5.2) % 8;
-                alpha = Math.max(0, 0.94 * (1 - Math.max(0, (retP - 0.45) / 0.55)));
+                alpha = Math.max(0, 0.88 * (1 - Math.max(0, (retP - 0.4) / 0.6)));
               }
 
               if (alpha > 0.03) {
                 visitorItems.push({
-                  layer: baseY <= fy3 - 4 ? 'back' : 'mid',
+                  layer: 'back',
                   x: rx,
                   y: ry,
                   scale: sc.scale,
                   alpha,
                   sprite: getVisitorSprite(sc.kind, dir, animState, frameIdx),
+                  halfInDarkSide: sc.side,
                 });
               }
             }
@@ -2185,10 +2287,40 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
           if (v.layer !== layer) continue;
           const drawSize = Math.round(UNIT_DRAW_SIZE * v.scale);
           const vScale = drawSize / 100;
+          let drawSource: HTMLCanvasElement = v.sprite;
+
+          if (v.halfInDarkSide !== undefined && visitorMaskCtx) {
+            visitorMaskCtx.globalCompositeOperation = 'source-over';
+            visitorMaskCtx.clearRect(0, 0, 100, 100);
+            visitorMaskCtx.drawImage(v.sprite, 0, 0, 100, 100);
+            visitorMaskCtx.globalCompositeOperation = 'source-atop';
+
+            // Shroud the forest-facing half in deep night shadow while leaving the fire-facing edge peeking out
+            const hGrad =
+              v.halfInDarkSide === 1
+                ? visitorMaskCtx.createLinearGradient(24, 0, 74, 0)
+                : visitorMaskCtx.createLinearGradient(76, 0, 26, 0);
+            hGrad.addColorStop(0, v.halfInDarkSide === -1 ? 'rgba(3, 6, 9, 0.14)' : 'rgba(3, 6, 9, 0.24)');
+            hGrad.addColorStop(0.45, v.halfInDarkSide === -1 ? 'rgba(3, 6, 9, 0.6)' : 'rgba(3, 6, 9, 0.68)');
+            hGrad.addColorStop(0.75, 'rgba(3, 6, 9, 0.93)');
+            hGrad.addColorStop(1, 'rgba(3, 6, 9, 0.99)');
+            visitorMaskCtx.fillStyle = hGrad;
+            visitorMaskCtx.fillRect(0, 0, 100, 100);
+
+            const vGrad = visitorMaskCtx.createLinearGradient(0, 48, 0, 96);
+            vGrad.addColorStop(0, 'rgba(3, 6, 9, 0)');
+            vGrad.addColorStop(1, 'rgba(3, 6, 9, 0.62)');
+            visitorMaskCtx.fillStyle = vGrad;
+            visitorMaskCtx.fillRect(0, 48, 100, 52);
+
+            visitorMaskCtx.globalCompositeOperation = 'source-over';
+            drawSource = visitorMaskCanvas;
+          }
+
           ctx.save();
           ctx.globalAlpha = v.alpha;
           ctx.drawImage(
-            v.sprite,
+            drawSource,
             Math.round(v.x - 50 * vScale),
             Math.round(v.y - 85 * vScale),
             drawSize,
@@ -2204,16 +2336,12 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
         const a = anchors[spec.id];
         const rt = unitRuntime[spec.id];
         const isFrightened = !reducedMotion && elapsed < rt.frightenedUntil;
-        const isWaving = !reducedMotion && !isFrightened && hoveredUnitId === spec.id;
 
         let sheet: HTMLCanvasElement[];
         let frameIdx: number;
         if (isFrightened) {
           sheet = useAlt && spec.frightenedAltFrames ? spec.frightenedAltFrames : spec.frightenedFrames;
           frameIdx = Math.min(sheet.length - 1, Math.floor((elapsed - rt.frightStart) * 9.5));
-        } else if (isWaving) {
-          sheet = useAlt && spec.waveAltFrames ? spec.waveAltFrames : spec.waveFrames;
-          frameIdx = Math.floor(t * 9) % sheet.length;
         } else if (!rt.hasMarshmallow && spec.noRoastFrames.length > 0) {
           sheet = useAlt && spec.noRoastAltFrames ? spec.noRoastAltFrames : spec.noRoastFrames;
           frameIdx = (Math.floor(t * 6) + spec.frameOffset) % sheet.length;
@@ -2337,7 +2465,7 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
         ctx.restore();
       }
 
-      // 9c. Mage's flying broom wand soaring gracefully around clearing & settling back on her log
+      // 9c. Mage's flying broom wand soaring out to explore the sky & forest away from camp without covering the elf
       if (broomFlying) {
         const u = broomClock / broomFlightSec;
         const smooth = (a: number, b: number, x: number) => {
@@ -2346,18 +2474,53 @@ export const CampfireTitleScene: React.FC<CampfireTitleSceneProps> = ({
         };
         const restX = mageAnchorX + ((22.0 / 32) * 100 - 50) * uScale;
         const restY = mageAnchorY + ((22.4 / 32) * 100 - 84) * uScale;
+        const wp: Array<[number, number]> = [
+          [restX, restY],
+          [Math.min(w * SCENE_SCALE - 42, restX + Math.round(76 * spread)), restY - 102],
+          [Math.min(w * SCENE_SCALE - 48, restX + Math.round(108 * spread)), Math.max(76, fy3 - 270)],
+          [Math.max(46, fx3 - Math.round(308 * spread)), Math.max(62, fy3 - 308)],
+          [Math.max(42, fx3 - Math.round(284 * spread)), fy3 - 148],
+          [fx3 - Math.round(36 * spread), Math.max(74, fy3 - 272)],
+          [Math.min(w * SCENE_SCALE - 46, restX + Math.round(52 * spread)), Math.max(92, fy3 - 210)],
+          [Math.min(w * SCENE_SCALE - 38, restX + Math.round(38 * spread)), restY - 56],
+          [restX, restY],
+        ];
         const posAt = (p: number): [number, number] => {
-          const env = smooth(0, 0.18, p) * (1 - smooth(0.8, 1.0, p));
-          const arcX = -76 * Math.sin(p * Math.PI * 1.15) + 46 * Math.sin(p * Math.PI * 2.3);
-          const arcY = -92 * Math.sin(p * Math.PI) - 22 * Math.sin(p * Math.PI * 3.0);
-          return [restX + arcX * env, restY + arcY * env];
+          const clamped = Math.max(0, Math.min(1, p));
+          const segCount = wp.length - 1;
+          const scaled = clamped * segCount;
+          const idx = Math.min(segCount - 1, Math.floor(scaled));
+          const f = scaled - idx;
+          const p0 = wp[Math.max(0, idx - 1)];
+          const p1 = wp[idx];
+          const p2 = wp[Math.min(segCount, idx + 1)];
+          const p3 = wp[Math.min(segCount, idx + 2)];
+          const f2 = f * f;
+          const f3 = f2 * f;
+          const x =
+            0.5 *
+            (2 * p1[0] +
+              (-p0[0] + p2[0]) * f +
+              (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * f2 +
+              (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * f3);
+          const y =
+            0.5 *
+            (2 * p1[1] +
+              (-p0[1] + p2[1]) * f +
+              (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * f2 +
+              (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * f3);
+          const wanderEnv = smooth(0.06, 0.2, clamped) * (1 - smooth(0.82, 0.96, clamped));
+          return [
+            x + Math.sin(clamped * Math.PI * 6) * 5 * wanderEnv,
+            y + Math.sin(clamped * Math.PI * 10) * 3.5 * wanderEnv,
+          ];
         };
         const [bx, by] = posAt(u);
-        const [nx, ny] = posAt(Math.min(1, u + 0.015));
-        const [px, py] = posAt(Math.max(0, u - 0.015));
+        const [nx, ny] = posAt(Math.min(1, u + 0.012));
+        const [px, py] = posAt(Math.max(0, u - 0.012));
         const restAngle = Math.atan2(-0.98, -0.2);
         const velAngle = Math.hypot(nx - px, ny - py) > 0.5 ? Math.atan2(ny - py, nx - px) : restAngle;
-        const orientMix = smooth(0.03, 0.16, u) * (1 - smooth(0.84, 0.97, u));
+        const orientMix = smooth(0.02, 0.12, u) * (1 - smooth(0.88, 0.98, u));
         let diff = velAngle - restAngle;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;

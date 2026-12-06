@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BattlePanel } from './components/BattlePanel';
 import { canReplayBattle, getPlaybackEndIndex, getPlaybackSnapshot } from './components/battlePlayback';
 import { EpochSummaryScreen } from './components/EpochSummaryScreen';
+import {
+  FloatingBattleDock,
+  FloatingBattleTelemetry,
+  FloatingCornerActions,
+} from './components/FloatingBattleControls';
 import { HexBoardCanvas, HoverUnitInfo } from './components/HexBoardCanvas';
 import {
   BalanceReportModal,
@@ -10,16 +14,11 @@ import {
   TutorialOverlay,
 } from './components/Modals';
 import { OptimizationPanel } from './components/OptimizationPanel';
-import {
-  ArmyPrepActions, ArmyPrepHud, LeftBenchPanel,
-  PrepBoardHead, RightInspectorPanel,
-} from './components/PlanningPanel';
 import { ResultPanel } from './components/ResultPanel';
+import { ArmyPresetId, TarotPrepFooter } from './components/TarotPrepFooter';
 import { TitleScreen } from './components/TitleScreen';
-import { TopHud } from './components/TopHud';
 import { UnitTooltip } from './components/UnitTooltip';
 import { preloadScreenAssets } from './components/unitSprites';
-import { formatUnitShortName, predictFirstTarget } from './components/targetingPreview';
 import { runGAInWorker, runPSOInWorker } from './engine/aiWorkerClient';
 import {
   CLASS_DEFS,
@@ -39,7 +38,7 @@ import {
   validateFormation,
 } from './engine/economy';
 import { buildBattleExplanation } from './engine/explainer';
-import { BATTLEFIELD_CONFIG, isHexInTeamZone } from './engine/hex';
+import { BATTLEFIELD_CONFIG, isHexInTeamZone, offsetToAxial } from './engine/hex';
 import {
   clearSavedCampaign,
   createInitialCampaignState,
@@ -61,7 +60,6 @@ import {
   GAProgress,
   GameSettings,
   PSOProgress,
-  PSOWeights,
   PlacedUnit,
   Tier,
   UnitClassId,
@@ -92,11 +90,9 @@ export function GameApp(_props: GameAppProps = {}) {
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [armedBenchClass, setArmedBenchClass] = useState<UnitClassId | null>(null);
   const [showLastAiOverlay, setShowLastAiOverlay] = useState(true);
-  // Pure UI layout & hover state
+  // Pure UI hover & feedback state
   const [hoverInfo, setHoverInfo] = useState<HoverUnitInfo | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [leftBenchCollapsed, setLeftBenchCollapsed] = useState(false);
-  const [rightInspectorCollapsed, setRightInspectorCollapsed] = useState(false);
 
   // Worker Progress
   const [gaProgress, setGaProgress] = useState<GAProgress | null>(null);
@@ -208,7 +204,6 @@ export function GameApp(_props: GameAppProps = {}) {
 
   const spaceCap = getSpaceCapForYear(campaign.year);
   const usedSpace = getUsedSpace(campaign.playerFormation);
-  const spaceLeft = spaceCap - usedSpace;
   const investedValor = getInvestedValor(campaign.playerFormation);
   const availableValor = campaign.playerValorEarned - investedValor;
 
@@ -236,53 +231,6 @@ export function GameApp(_props: GameAppProps = {}) {
     () => campaign.playerFormation.find((u) => u.id === selectedUnitId) ?? null,
     [campaign.playerFormation, selectedUnitId]
   );
-
-  const selectedAiUnit = useMemo(() => {
-    if (!selectedUnitId || selectedPlacedUnit) return null;
-    if (campaign.phase === 'PLAN' && showLastAiOverlay) {
-      return campaign.lastKnownAiFormation.find((u) => u.id === selectedUnitId) ?? null;
-    }
-    if (campaign.phase === 'PSO_TUNING') {
-      return campaign.aiFormation.find((u) => u.id === selectedUnitId) ?? null;
-    }
-    return null;
-  }, [
-    selectedUnitId,
-    selectedPlacedUnit,
-    campaign.phase,
-    showLastAiOverlay,
-    campaign.lastKnownAiFormation,
-    campaign.aiFormation,
-  ]);
-
-  const planFirstTargetInfo = useMemo(() => {
-    if (!selectedUnitId || campaign.phase !== 'PLAN' || !showLastAiOverlay) return null;
-    if (campaign.lastKnownAiFormation.length === 0 || campaign.playerFormation.length === 0) {
-      return null;
-    }
-    const pred = predictFirstTarget(
-      selectedUnitId,
-      campaign.playerFormation,
-      campaign.lastKnownAiFormation,
-      campaign.playerWeights,
-      campaign.aiWeights
-    );
-    if (!pred) return null;
-    return {
-      targetName: formatUnitShortName(pred.targetClassId, pred.targetTeam, pred.targetTier),
-      targetTeam: pred.targetTeam,
-      targetCoords: `(${pred.targetQ},${pred.targetR})`,
-      hasBlink: Boolean(pred.blinkTo),
-    };
-  }, [
-    selectedUnitId,
-    campaign.phase,
-    showLastAiOverlay,
-    campaign.playerFormation,
-    campaign.lastKnownAiFormation,
-    campaign.playerWeights,
-    campaign.aiWeights,
-  ]);
 
   // Planning mutation helper with Undo/Redo support
   const applyFormationChange = useCallback((nextFormation: PlacedUnit[]) => {
@@ -428,20 +376,69 @@ export function GameApp(_props: GameAppProps = {}) {
     setSelectedUnitId(null);
   }, [campaign.phase, applyFormationChange]);
 
-  const handleChangeManualWeight = useCallback(
-    (cls: UnitClassId, key: keyof PSOWeights, value: number) => {
-      setCampaign((prev) => ({
-        ...prev,
-        playerWeights: {
-          ...prev.playerWeights,
-          [cls]: {
-            ...prev.playerWeights[cls],
-            [key]: value,
-          },
-        },
-      }));
+  const handleSelectPreset = useCallback(
+    (preset: ArmyPresetId) => {
+      if (campaign.phase !== 'PLAN') return;
+      if (preset === 'auto') {
+        handleAutoFill();
+        return;
+      }
+      if (preset === 'last_year') {
+        handleCopyLastYear();
+        return;
+      }
+
+      const slots: Array<{ col: number; row: number; classId: UnitClassId }> =
+        preset === 'vanguard'
+          ? [
+              { col: 2, row: 3, classId: 'knight' },
+              { col: 2, row: 1, classId: 'barbarian' },
+              { col: 0, row: 3, classId: 'archer' },
+              { col: 2, row: 5, classId: 'knight' },
+              { col: 1, row: 2, classId: 'barbarian' },
+              { col: 0, row: 5, classId: 'mage' },
+              { col: 1, row: 4, classId: 'knight' },
+            ]
+          : [
+              { col: 2, row: 3, classId: 'knight' },
+              { col: 0, row: 2, classId: 'mage' },
+              { col: 0, row: 4, classId: 'archer' },
+              { col: 2, row: 1, classId: 'knight' },
+              { col: 0, row: 1, classId: 'mage' },
+              { col: 0, row: 5, classId: 'archer' },
+              { col: 1, row: 3, classId: 'barbarian' },
+            ];
+
+      const formation: PlacedUnit[] = slots.slice(0, spaceCap).map((slot) => {
+        const { q, r } = offsetToAxial(slot.col, slot.row);
+        return {
+          id: nextUnitId('p'),
+          classId: slot.classId,
+          tier: 1,
+          q,
+          r,
+        };
+      });
+
+      applyFormationChange(formation);
+      setSelectedUnitId(null);
+      setArmedBenchClass(null);
+      playPlaceSound(settings.soundEnabled);
+      showToast(
+        preset === 'vanguard'
+          ? 'Applied Iron Vanguard preset.'
+          : 'Applied Arcane Volley preset.'
+      );
     },
-    []
+    [
+      campaign.phase,
+      spaceCap,
+      applyFormationChange,
+      handleAutoFill,
+      handleCopyLastYear,
+      settings.soundEnabled,
+      showToast,
+    ]
   );
 
   // Finalize battle into RESULT phase
@@ -1191,125 +1188,106 @@ export function GameApp(_props: GameAppProps = {}) {
       )}
 
       {campaign.screen === 'GAME' && (
-        <div className={`h-full min-h-0 flex flex-col text-[var(--text-primary)] overflow-hidden ${isPlanning ? 'army-prep' : 'war-room-bg'}`}>
-          {isPlanning ? (
-            <ArmyPrepHud
+        <div
+          className={`h-full min-h-0 flex flex-col relative overflow-hidden text-[var(--text-primary)] ${
+            isPlanning ? 'army-prep' : 'war-room-bg'
+          }`}
+        >
+          <main
+            className={`game-stage flex-1 min-h-0 flex flex-col relative overflow-hidden ${
+              isPlanning ? 'game-stage-prep' : 'game-stage-battle'
+            }`}
+          >
+            {/* Unobtrusive Floating Corner Actions (replaces Header) */}
+            <FloatingCornerActions
+              phase={campaign.phase}
               epoch={campaign.epoch}
               year={campaign.year}
-              usedSpace={usedSpace}
-              spaceCap={spaceCap}
-              availableValor={availableValor}
+              playerWins={campaign.playerWins}
+              aiWins={campaign.aiWins}
+              effectiveDifficulty={effectiveDifficulty}
+              lastAiCount={campaign.lastKnownAiFormation.length}
+              showLastAiOverlay={showLastAiOverlay}
+              aiEvolutionSummary={aiEvolutionSummary}
+              settings={settings}
+              onToggleLastAiOverlay={() => setShowLastAiOverlay((visible) => !visible)}
+              onToggleSetting={(key) => updateSettings({ [key]: !settings[key] })}
               {...navigationActions}
             />
-          ) : (
-            <TopHud campaign={campaign} effectiveDifficulty={effectiveDifficulty} {...navigationActions} />
-          )}
 
-          <main className={`game-main flex-1 min-h-0 ${isPlanning ? 'prep-workspace' : 'game-main-battle p-3 gap-3'}`}>
-            {/* Central Hex Battlefield Canvas */}
-            <section className={`game-board min-w-0 relative overflow-hidden ${isPlanning ? 'prep-board' : 'min-h-[320px] war-panel'}`}>
-              {isPlanning ? (
-                <PrepBoardHead
-                  lastAiCount={campaign.lastKnownAiFormation.length}
-                  showLastAiOverlay={showLastAiOverlay}
-                  aiEvolutionSummary={aiEvolutionSummary}
-                  settings={settings}
-                  onToggleLastAiOverlay={() => setShowLastAiOverlay((visible) => !visible)}
-                  onToggleSetting={(key) => updateSettings({ [key]: !settings[key] })}
-                />
-              ) : (
-                <div className="board-topbar absolute z-10 inset-x-0 top-0 flex items-center justify-between px-3 py-1.5 pointer-events-none">
-                  <span>{campaign.phase === 'BATTLE' ? 'LIVE BATTLE' : campaign.phase === 'RESULT' ? 'YEAR COMPLETE' : 'H.I.M. ANALYSIS'} <span className="text-[var(--text-muted)]">·</span> THE ASHEN CLEARING</span>
-                  <span>FIELD 0{campaign.year} <span className="text-[var(--text-muted)]">·</span> EPOCH {String(campaign.epoch).padStart(2, '0')}</span>
-                </div>
-              )}
-              <div className={isPlanning ? 'prep-board-surface' : 'h-full'}>
-                <HexBoardCanvas
-                  phase={campaign.phase}
-                  playerFormation={campaign.playerFormation}
-                  aiFormation={campaign.aiFormation}
-                  lastKnownAiFormation={campaign.lastKnownAiFormation}
-                  showLastAiOverlay={showLastAiOverlay}
-                  battleSnapshot={currentBattleSnapshot}
-                  selectedUnitId={selectedUnitId}
-                  armedBenchClass={armedBenchClass}
-                  warningUnitIds={warningUnitIds}
-                  settings={settings}
-                  playerWeights={campaign.playerWeights}
-                  aiWeights={campaign.aiWeights}
-                  onPlaceNewUnit={handlePlaceNewUnit}
-                  onMoveUnit={handleMoveUnit}
-                  onSelectUnit={setSelectedUnitId}
-                  onRecallUnit={handleRecallUnit}
-                  onHoverUnit={setHoverInfo}
-                  onDragUnitStateChange={setBoardDragState}
-                />
-              </div>
-              {!isPlanning && (
-                <div className="board-bottombar absolute z-10 inset-x-0 bottom-0 flex items-center justify-between px-3 py-1.5 pointer-events-none">
-                  <span><i className="board-status-dot" /> YOUR DEPLOYMENT ZONE</span>
-                  <span>{campaign.playerFormation.length} UNITS DEPLOYED <span className="text-[var(--text-muted)]">·</span> {spaceLeft} SPACE LEFT</span>
-                </div>
-              )}
+            {/* Floating Top Telemetry during Live Battle */}
+            {campaign.phase === 'BATTLE' && (
+              <FloatingBattleTelemetry
+                snapshot={currentBattleSnapshot}
+                isOverclock={campaign.year === 5}
+              />
+            )}
+
+            {/* Enlarged Floating-Island Hex Battlefield */}
+            <section
+              className={`game-board-stage flex-1 min-h-0 w-full relative overflow-hidden ${
+                campaign.phase === 'BATTLE' ? 'pt-11' : 'pt-1'
+              }`}
+            >
+              <HexBoardCanvas
+                phase={campaign.phase}
+                playerFormation={campaign.playerFormation}
+                aiFormation={campaign.aiFormation}
+                lastKnownAiFormation={campaign.lastKnownAiFormation}
+                showLastAiOverlay={showLastAiOverlay}
+                battleSnapshot={currentBattleSnapshot}
+                selectedUnitId={selectedUnitId}
+                armedBenchClass={armedBenchClass}
+                warningUnitIds={warningUnitIds}
+                settings={settings}
+                playerWeights={campaign.playerWeights}
+                aiWeights={campaign.aiWeights}
+                onPlaceNewUnit={handlePlaceNewUnit}
+                onMoveUnit={handleMoveUnit}
+                onSelectUnit={setSelectedUnitId}
+                onRecallUnit={handleRecallUnit}
+                onHoverUnit={setHoverInfo}
+                onDragUnitStateChange={setBoardDragState}
+              />
             </section>
 
+            {/* Centered Tarot Table Footer during Army Prep */}
             {isPlanning && (
-              <LeftBenchPanel
-                spaceLeft={spaceLeft}
+              <TarotPrepFooter
+                spaceCap={spaceCap}
+                usedSpace={usedSpace}
+                availableValor={availableValor}
                 armedBenchClass={armedBenchClass}
-                collapsed={leftBenchCollapsed}
+                selectedUnit={selectedPlacedUnit}
                 isDraggingBoardUnit={Boolean(boardDragState)}
                 boardDragOverBench={Boolean(boardDragState?.overBench)}
-                onToggleCollapse={() => setLeftBenchCollapsed((collapsed) => !collapsed)}
+                canUndo={undoStack.length > 0}
+                canRedo={redoStack.length > 0}
+                hasLastYearFormation={campaign.lastYearPlayerFormation.length > 0}
+                hasUnits={campaign.playerFormation.length > 0}
+                validationIssues={validationIssues}
                 onArmBenchClass={setArmedBenchClass}
                 onHoverBench={setHoverInfo}
-              />
-            )}
-
-            {/* Right Context Panel per Phase */}
-            {isPlanning && (
-              <RightInspectorPanel
-                selectedUnit={selectedPlacedUnit}
-                selectedAiUnit={selectedAiUnit}
-                firstTargetInfo={planFirstTargetInfo}
-                availableValor={availableValor}
-                autoTunePlayer={settings.autoTunePlayer}
-                playerWeights={campaign.playerWeights}
-                isYear5Overclock={campaign.year === 5}
-                collapsed={rightInspectorCollapsed}
-                onToggleCollapse={() => setRightInspectorCollapsed((v) => !v)}
+                onUndo={handleUndo}
+                onRedo={handleRedo}
+                onSelectPreset={handleSelectPreset}
+                onClearBoard={handleClearBoard}
                 onUpgradeUnit={handleUpgradeUnit}
                 onRecallUnit={handleRecallUnit}
-                onToggleAutoTune={(val) => updateSettings({ autoTunePlayer: val })}
-                onChangeManualWeight={handleChangeManualWeight}
+                onReady={handleStartYearPipeline}
               />
             )}
 
-            {(campaign.phase === 'AI_PREPARING' || campaign.phase === 'PSO_TUNING') && (
-              <OptimizationPanel
-                phase={campaign.phase}
-                epoch={campaign.epoch}
-                year={campaign.year}
-                gaProgress={gaProgress}
-                psoProgress={psoProgress}
-              />
-            )}
-
+            {/* Compact Floating Playback Dock during Battle */}
             {campaign.phase === 'BATTLE' && (
-              <BattlePanel
+              <FloatingBattleDock
                 snapshot={currentBattleSnapshot}
                 totalTicks={activeBattle?.snapshots?.length ?? 0}
                 currentTickIndex={Math.min(tickIndex, (activeBattle?.snapshots?.length ?? 1) - 1)}
                 isPlaying={isPlaying}
                 speed={battleSpeed}
-                seed={campaign.battleSeed}
-                isOverclock={campaign.year === 5}
                 isReplayMode={isReplayMode}
-                followedUnitId={selectedUnitId}
                 logs={activeBattle?.logs ?? []}
-                colorBlindMode={settings.colorBlindMode}
-                playerWeights={campaign.playerWeights}
-                aiWeights={campaign.aiWeights}
                 onTogglePlay={() => setIsPlaying((p) => !p)}
                 onChangeSpeed={setBattleSpeed}
                 onStepTick={() => {
@@ -1338,6 +1316,20 @@ export function GameApp(_props: GameAppProps = {}) {
               />
             )}
 
+            {/* Floating Optimization Overlay during AI GA / Dual-PSO */}
+            {(campaign.phase === 'AI_PREPARING' || campaign.phase === 'PSO_TUNING') && (
+              <div className="floating-opt-overlay">
+                <OptimizationPanel
+                  phase={campaign.phase}
+                  epoch={campaign.epoch}
+                  year={campaign.year}
+                  gaProgress={gaProgress}
+                  psoProgress={psoProgress}
+                />
+              </div>
+            )}
+
+            {/* Floating Result Overlay */}
             {campaign.phase === 'RESULT' && campaign.lastBattleResult && (
               <ResultPanel
                 epoch={campaign.epoch}
@@ -1357,28 +1349,6 @@ export function GameApp(_props: GameAppProps = {}) {
               />
             )}
           </main>
-          {isPlanning ? (
-            <ArmyPrepActions
-              canUndo={undoStack.length > 0}
-              canRedo={redoStack.length > 0}
-              hasLastYearFormation={campaign.lastYearPlayerFormation.length > 0}
-              hasUnits={campaign.playerFormation.length > 0}
-              spaceLeft={spaceLeft}
-              validationIssues={validationIssues}
-              onUndo={handleUndo}
-              onRedo={handleRedo}
-              onCopyLastYear={handleCopyLastYear}
-              onAutoFill={handleAutoFill}
-              onClearBoard={handleClearBoard}
-              onReady={handleStartYearPipeline}
-            />
-          ) : (
-            <footer className="game-footer flex items-center justify-between gap-4 px-4 py-1.5 text-[9px] font-mono uppercase tracking-wider">
-              <button className="btn-ghost px-1 py-0.5" onClick={navigationActions.onGoTitle}>Esc&nbsp;&nbsp; Main menu</button>
-              <span className="hidden sm:block">{campaign.phase === 'BATTLE' ? 'Space pause · 1× / 2× / 4× playback' : 'H.I.M. is learning from every year'}</span>
-              <span className="text-[var(--text-muted)]">MAGIC&amp;MACHINES <span className="text-[var(--gold)]">·</span> DEV BUILD</span>
-            </footer>
-          )}
         </div>
       )}
 
