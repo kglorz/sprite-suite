@@ -46,6 +46,71 @@ import {
   buildGameUiIconMetadata,
   makeGameUiIconSheet,
 } from './engine/gameUiIcons';
+import {
+  UI_SYN_SHEET_H,
+  UI_SYN_SHEET_W,
+  buildGameUiSynergyMetadata,
+  getSynergyIcons,
+  makeGameUiSynergySheet,
+} from './engine/gameUiSynergy';
+import {
+  UI_FAC_SHEET_H,
+  UI_FAC_SHEET_W,
+  buildFactionEmblemMetadata,
+  getFactionEmblemVariants,
+  makeFactionEmblemSheet,
+} from './engine/gameUiFactions';
+import {
+  UI_BENCH_H,
+  UI_BENCH_W,
+  buildGameUiBenchMetadata,
+  getBenchSlots,
+  makeGameUiBenchSheet,
+  makeGameUiBenchStrip,
+} from './engine/gameUiBench';
+import {
+  UI_DISCARD_SHEET_H,
+  UI_DISCARD_SHEET_W,
+  buildGameUiDiscardMetadata,
+  getDiscardStates,
+  makeGameUiDiscardOverlay,
+  makeGameUiDiscardSheet,
+} from './engine/gameUiDiscard';
+import {
+  GAME_UI_TOOLTIP_PIECES,
+  UI_TOOLTIP_SHEET_H,
+  UI_TOOLTIP_SHEET_W,
+  buildGameUiTooltipMetadata,
+  makeGameUiTooltipSheet,
+} from './engine/gameUiTooltip';
+import {
+  GAME_UI_TITLE_LOGO_PARTS,
+  UI_LOGO_H,
+  UI_LOGO_W,
+  buildGameUiTitleLogoMetadata,
+  makeGameUiTitleLogo,
+} from './engine/gameUiTitleLogo';
+import {
+  GAME_UI_SPLIT_LOGO_VARIANTS,
+  UI_SPLIT_SHEET_H,
+  UI_SPLIT_SHEET_W,
+  buildGameUiSplitLogoMetadata,
+  makeGameUiSplitLogoSheet,
+} from './engine/gameUiSplitLogo';
+import {
+  GAME_UI_HIM_LOGO_VARIANTS,
+  UI_HIM_SHEET_H,
+  UI_HIM_SHEET_W,
+  buildGameUiHimLogoMetadata,
+  makeGameUiHimLogoSheet,
+} from './engine/gameUiHimLogo';
+import {
+  GAME_UI_BANNERS,
+  UI_BANNER_SHEET_H,
+  UI_BANNER_SHEET_W,
+  buildGameUiBannersMetadata,
+  makeGameUiBannersSheet,
+} from './engine/gameUiBanners';
 import { ExportFormat, canvasToPngBlob, canvasToSvgBlob } from './engine/svgExport';
 
 type ActiveTab = 'units' | 'skills' | 'effects' | 'projectiles' | 'ui' | 'arena';
@@ -398,6 +463,534 @@ export default function App() {
             framesPerAnim: GAME_UI_ICONS.length,
             cellW: UI_ICON_SHEET_W,
             cellH: UI_ICON_SHEET_H,
+          });
+        }
+
+        const uiSynFolder = uiFolder.folder('synergy_emblems');
+        if (uiSynFolder) {
+          for (const fac of ['humanity', 'machines'] as const) {
+            const facFolder = uiSynFolder.folder(fac);
+            if (!facFolder) continue;
+            for (const tf of ['all', 'inactive', 'lv1', 'lv2'] as const) {
+              const sb = makeGameUiSynergySheet('black', tf, fac);
+              const st = makeGameUiSynergySheet('transparent', tf, fac);
+              const tag = `${fac}_${tf === 'all' ? '5x3_all' : `5x1_${tf}`}`;
+              if (isSvg) {
+                facFolder.file(`ui_synergy_${tag}_black.svg`, canvasToSvgBlob(sb, 1));
+                facFolder.file(`ui_synergy_${tag}_transparent.svg`, canvasToSvgBlob(st, 1));
+              } else {
+                const [b1, b4, t1, t4] = await Promise.all([
+                  canvasToPngBlob(sb, 1),
+                  canvasToPngBlob(sb, 4),
+                  canvasToPngBlob(st, 1),
+                  canvasToPngBlob(st, 4),
+                ]);
+                if (b1) facFolder.file(`ui_synergy_${tag}_black_1x.png`, b1);
+                if (b4) facFolder.file(`ui_synergy_${tag}_black_4x.png`, b4);
+                if (t1) facFolder.file(`ui_synergy_${tag}_transparent_1x.png`, t1);
+                if (t4) facFolder.file(`ui_synergy_${tag}_transparent_4x.png`, t4);
+              }
+            }
+            const facIcons = getSynergyIcons(fac);
+            for (const ic of facIcons) {
+              const c = ic.drawFn();
+              const num = String(ic.index).padStart(2, '0');
+              if (isSvg) {
+                facFolder.file(`${num}_${ic.id}_24x24.svg`, canvasToSvgBlob(c, 1));
+              } else {
+                const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+                if (p1) facFolder.file(`${num}_${ic.id}_24x24_1x.png`, p1);
+                if (p4) facFolder.file(`${num}_${ic.id}_24x24_4x.png`, p4);
+              }
+            }
+            facFolder.file(
+              `synergy_${fac}_metadata.json`,
+              JSON.stringify(buildGameUiSynergyMetadata('all', fac), null, 2)
+            );
+            manifest.push({
+              category: 'ui',
+              format: exportFormat,
+              id: `ui_synergy_${fac}_sheet`,
+              name: `Synergy Emblems · ${fac} (5 archetypes x 3 tiers) · 24x24`,
+              animation: 'static_icons',
+              directions: ['FRONT'],
+              framesPerAnim: facIcons.length,
+              cellW: UI_SYN_SHEET_W,
+              cellH: UI_SYN_SHEET_H,
+            });
+          }
+        }
+
+        const uiFacFolder = uiFolder.folder('faction_emblems');
+        if (uiFacFolder) {
+          for (const fac of ['arcane', 'void_eye'] as const) {
+            const sub = uiFacFolder.folder(fac);
+            if (!sub) continue;
+            const tag = fac === 'arcane' ? 'arcane_orb' : 'void_eye';
+            const facBlack = makeFactionEmblemSheet('black', fac);
+            const facTrans = makeFactionEmblemSheet('transparent', fac);
+            const facVariants = getFactionEmblemVariants(fac);
+            if (isSvg) {
+              sub.file(`ui_faction_${tag}_black.svg`, canvasToSvgBlob(facBlack, 1));
+              sub.file(`ui_faction_${tag}_transparent.svg`, canvasToSvgBlob(facTrans, 1));
+              for (const v of facVariants) {
+                sub.file(
+                  `0${v.index}_${tag}_${v.id}_${v.width}x${v.height}.svg`,
+                  canvasToSvgBlob(v.drawFn(), 1)
+                );
+              }
+            } else {
+              const [b1, b4, t1, t4] = await Promise.all([
+                canvasToPngBlob(facBlack, 1),
+                canvasToPngBlob(facBlack, 4),
+                canvasToPngBlob(facTrans, 1),
+                canvasToPngBlob(facTrans, 4),
+              ]);
+              if (b1) sub.file(`ui_faction_${tag}_black_1x.png`, b1);
+              if (b4) sub.file(`ui_faction_${tag}_black_4x.png`, b4);
+              if (t1) sub.file(`ui_faction_${tag}_transparent_1x.png`, t1);
+              if (t4) sub.file(`ui_faction_${tag}_transparent_4x.png`, t4);
+              for (const v of facVariants) {
+                const c = v.drawFn();
+                const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+                if (p1) sub.file(`0${v.index}_${tag}_${v.id}_${v.width}x${v.height}_1x.png`, p1);
+                if (p4) sub.file(`0${v.index}_${tag}_${v.id}_${v.width}x${v.height}_4x.png`, p4);
+              }
+            }
+            sub.file(
+              `faction_${tag}_metadata.json`,
+              JSON.stringify(buildFactionEmblemMetadata(fac), null, 2)
+            );
+            manifest.push({
+              category: 'ui',
+              format: exportFormat,
+              id: `ui_faction_${tag}`,
+              name: `${fac === 'arcane' ? 'Arcane Orb' : 'Void-Eye'} Faction Emblem (32x32, 16x16, 64x64, 24x24)`,
+              animation: 'static_icons',
+              directions: ['FRONT'],
+              framesPerAnim: facVariants.length,
+              cellW: UI_FAC_SHEET_W,
+              cellH: UI_FAC_SHEET_H,
+            });
+          }
+        }
+
+        const uiBenchFolder = uiFolder.folder('bench_strips');
+        if (uiBenchFolder) {
+          for (const fac of ['machines', 'humanity'] as const) {
+            const facFolder = uiBenchFolder.folder(fac);
+            if (!facFolder) continue;
+            const bothBlack = makeGameUiBenchSheet('black', 'both', fac);
+            const bothTrans = makeGameUiBenchSheet('transparent', 'both', fac);
+            const facSlots = [
+              ...getBenchSlots(fac, 'active'),
+              ...getBenchSlots(fac, 'dim'),
+            ];
+            if (isSvg) {
+              facFolder.file(
+                `ui_bench_${fac}_5slot_both_black.svg`,
+                canvasToSvgBlob(bothBlack, 1)
+              );
+              facFolder.file(
+                `ui_bench_${fac}_5slot_both_transparent.svg`,
+                canvasToSvgBlob(bothTrans, 1)
+              );
+              for (const st of ['active', 'dim'] as const) {
+                facFolder.file(
+                  `ui_bench_${fac}_${st}_216x56_black.svg`,
+                  canvasToSvgBlob(makeGameUiBenchStrip(st, 'black', fac), 1)
+                );
+                facFolder.file(
+                  `ui_bench_${fac}_${st}_216x56_transparent.svg`,
+                  canvasToSvgBlob(makeGameUiBenchStrip(st, 'transparent', fac), 1)
+                );
+              }
+              for (const slot of facSlots) {
+                facFolder.file(
+                  `0${slot.index}_${slot.key}_40x48.svg`,
+                  canvasToSvgBlob(slot.drawFn(), 1)
+                );
+              }
+            } else {
+              const [bb1, bb4, bt1, bt4] = await Promise.all([
+                canvasToPngBlob(bothBlack, 1),
+                canvasToPngBlob(bothBlack, 4),
+                canvasToPngBlob(bothTrans, 1),
+                canvasToPngBlob(bothTrans, 4),
+              ]);
+              if (bb1) facFolder.file(`ui_bench_${fac}_5slot_both_black_1x.png`, bb1);
+              if (bb4) facFolder.file(`ui_bench_${fac}_5slot_both_black_4x.png`, bb4);
+              if (bt1) facFolder.file(`ui_bench_${fac}_5slot_both_transparent_1x.png`, bt1);
+              if (bt4) facFolder.file(`ui_bench_${fac}_5slot_both_transparent_4x.png`, bt4);
+              for (const st of ['active', 'dim'] as const) {
+                const sb = makeGameUiBenchStrip(st, 'black', fac);
+                const strans = makeGameUiBenchStrip(st, 'transparent', fac);
+                const [b1, b4, t1, t4] = await Promise.all([
+                  canvasToPngBlob(sb, 1),
+                  canvasToPngBlob(sb, 4),
+                  canvasToPngBlob(strans, 1),
+                  canvasToPngBlob(strans, 4),
+                ]);
+                if (b1) facFolder.file(`ui_bench_${fac}_${st}_216x56_black_1x.png`, b1);
+                if (b4) facFolder.file(`ui_bench_${fac}_${st}_216x56_black_4x.png`, b4);
+                if (t1) facFolder.file(`ui_bench_${fac}_${st}_216x56_transparent_1x.png`, t1);
+                if (t4) facFolder.file(`ui_bench_${fac}_${st}_216x56_transparent_4x.png`, t4);
+              }
+              for (const slot of facSlots) {
+                const c = slot.drawFn();
+                const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+                if (p1) facFolder.file(`0${slot.index}_${slot.key}_40x48_1x.png`, p1);
+                if (p4) facFolder.file(`0${slot.index}_${slot.key}_40x48_4x.png`, p4);
+              }
+            }
+            facFolder.file(
+              `bench_${fac}_metadata.json`,
+              JSON.stringify(buildGameUiBenchMetadata('both', fac), null, 2)
+            );
+            manifest.push({
+              category: 'ui',
+              format: exportFormat,
+              id: `ui_bench_${fac}_5slot_strip`,
+              name: `5-Slot ${fac === 'machines' ? 'Machine Dock' : 'Camp'} Bench Strip (Active & Dim/Desaturated) · 216x56`,
+              animation: 'static_ui',
+              directions: ['FRONT'],
+              framesPerAnim: 2,
+              cellW: UI_BENCH_W,
+              cellH: UI_BENCH_H,
+            });
+
+            const discardFolder = facFolder.folder('discard_overlay');
+            if (discardFolder) {
+              const dRowBlack = makeGameUiDiscardSheet('black', 'row', fac);
+              const dRowTrans = makeGameUiDiscardSheet('transparent', 'row', fac);
+              const dStates = getDiscardStates(fac);
+              if (isSvg) {
+                discardFolder.file(
+                  `ui_discard_${fac}_3inrow_black.svg`,
+                  canvasToSvgBlob(dRowBlack, 1)
+                );
+                discardFolder.file(
+                  `ui_discard_${fac}_3inrow_transparent.svg`,
+                  canvasToSvgBlob(dRowTrans, 1)
+                );
+                for (const st of dStates) {
+                  discardFolder.file(
+                    `0${st.index}_${st.key}_216x56_black.svg`,
+                    canvasToSvgBlob(makeGameUiDiscardOverlay(fac, st.state, 'black'), 1)
+                  );
+                  discardFolder.file(
+                    `0${st.index}_${st.key}_216x56_transparent.svg`,
+                    canvasToSvgBlob(makeGameUiDiscardOverlay(fac, st.state, 'transparent'), 1)
+                  );
+                }
+              } else {
+                const [db1, db4, dt1, dt4] = await Promise.all([
+                  canvasToPngBlob(dRowBlack, 1),
+                  canvasToPngBlob(dRowBlack, 4),
+                  canvasToPngBlob(dRowTrans, 1),
+                  canvasToPngBlob(dRowTrans, 4),
+                ]);
+                if (db1) discardFolder.file(`ui_discard_${fac}_3inrow_black_1x.png`, db1);
+                if (db4) discardFolder.file(`ui_discard_${fac}_3inrow_black_4x.png`, db4);
+                if (dt1) discardFolder.file(`ui_discard_${fac}_3inrow_transparent_1x.png`, dt1);
+                if (dt4) discardFolder.file(`ui_discard_${fac}_3inrow_transparent_4x.png`, dt4);
+                for (const st of dStates) {
+                  const sb = makeGameUiDiscardOverlay(fac, st.state, 'black');
+                  const strans = makeGameUiDiscardOverlay(fac, st.state, 'transparent');
+                  const [p1, p4, t1, t4] = await Promise.all([
+                    canvasToPngBlob(sb, 1),
+                    canvasToPngBlob(sb, 4),
+                    canvasToPngBlob(strans, 1),
+                    canvasToPngBlob(strans, 4),
+                  ]);
+                  const prefix = `0${st.index}_${st.key}_216x56`;
+                  if (p1) discardFolder.file(`${prefix}_black_1x.png`, p1);
+                  if (p4) discardFolder.file(`${prefix}_black_4x.png`, p4);
+                  if (t1) discardFolder.file(`${prefix}_transparent_1x.png`, t1);
+                  if (t4) discardFolder.file(`${prefix}_transparent_4x.png`, t4);
+                }
+              }
+              discardFolder.file(
+                `discard_${fac}_metadata.json`,
+                JSON.stringify(buildGameUiDiscardMetadata('row', fac), null, 2)
+              );
+              manifest.push({
+                category: 'ui',
+                format: exportFormat,
+                id: `ui_discard_${fac}_3inrow`,
+                name: `${fac === 'machines' ? 'Machines' : 'Humanity'} Discard Overlay (Normal, Hover, Refund) · 216x56`,
+                animation: 'static_ui',
+                directions: ['FRONT'],
+                framesPerAnim: 3,
+                cellW: UI_DISCARD_SHEET_W,
+                cellH: UI_DISCARD_SHEET_H,
+              });
+            }
+          }
+        }
+
+        const uiTipFolder = uiFolder.folder('tooltip_pieces');
+        if (uiTipFolder) {
+          const tb = makeGameUiTooltipSheet('black', 'all');
+          const tt = makeGameUiTooltipSheet('transparent', 'all');
+          if (isSvg) {
+            uiTipFolder.file('ui_tooltip_pieces_black.svg', canvasToSvgBlob(tb, 1));
+            uiTipFolder.file('ui_tooltip_pieces_transparent.svg', canvasToSvgBlob(tt, 1));
+            for (const piece of GAME_UI_TOOLTIP_PIECES) {
+              const num = String(piece.index).padStart(2, '0');
+              uiTipFolder.file(
+                `${num}_${piece.id}_${piece.width}x${piece.height}.svg`,
+                canvasToSvgBlob(piece.drawFn(), 1)
+              );
+            }
+          } else {
+            const [b1, b4, t1, t4] = await Promise.all([
+              canvasToPngBlob(tb, 1),
+              canvasToPngBlob(tb, 4),
+              canvasToPngBlob(tt, 1),
+              canvasToPngBlob(tt, 4),
+            ]);
+            if (b1) uiTipFolder.file('ui_tooltip_pieces_black_1x.png', b1);
+            if (b4) uiTipFolder.file('ui_tooltip_pieces_black_4x.png', b4);
+            if (t1) uiTipFolder.file('ui_tooltip_pieces_transparent_1x.png', t1);
+            if (t4) uiTipFolder.file('ui_tooltip_pieces_transparent_4x.png', t4);
+            for (const piece of GAME_UI_TOOLTIP_PIECES) {
+              const c = piece.drawFn();
+              const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+              const num = String(piece.index).padStart(2, '0');
+              if (p1) uiTipFolder.file(`${num}_${piece.id}_${piece.width}x${piece.height}_1x.png`, p1);
+              if (p4) uiTipFolder.file(`${num}_${piece.id}_${piece.width}x${piece.height}_4x.png`, p4);
+            }
+          }
+          uiTipFolder.file(
+            'tooltip_pieces_metadata.json',
+            JSON.stringify(buildGameUiTooltipMetadata('all'), null, 2)
+          );
+          manifest.push({
+            category: 'ui',
+            format: exportFormat,
+            id: 'ui_tooltip_pieces_sheet',
+            name: 'Tooltip Pieces (9 Stat Icons 12x12, 3 Ability Rows 200x36, Divider, Arrow)',
+            animation: 'static_ui',
+            directions: ['FRONT'],
+            framesPerAnim: GAME_UI_TOOLTIP_PIECES.length,
+            cellW: UI_TOOLTIP_SHEET_W,
+            cellH: UI_TOOLTIP_SHEET_H,
+          });
+        }
+
+        const uiLogoFolder = uiFolder.folder('title_logo');
+        if (uiLogoFolder) {
+          const lb = makeGameUiTitleLogo('black');
+          const lt = makeGameUiTitleLogo('transparent');
+          if (isSvg) {
+            uiLogoFolder.file('title_logo_black.svg', canvasToSvgBlob(lb, 1));
+            uiLogoFolder.file('title_logo_transparent.svg', canvasToSvgBlob(lt, 1));
+            for (const part of GAME_UI_TITLE_LOGO_PARTS) {
+              if (part.id === 'full_logo') continue;
+              uiLogoFolder.file(
+                `0${part.index}_${part.id}_black.svg`,
+                canvasToSvgBlob(part.drawFn('black'), 1)
+              );
+              uiLogoFolder.file(
+                `0${part.index}_${part.id}_transparent.svg`,
+                canvasToSvgBlob(part.drawFn('transparent'), 1)
+              );
+            }
+          } else {
+            const [b1, b4, t1, t4] = await Promise.all([
+              canvasToPngBlob(lb, 1),
+              canvasToPngBlob(lb, 4),
+              canvasToPngBlob(lt, 1),
+              canvasToPngBlob(lt, 4),
+            ]);
+            if (b1) uiLogoFolder.file('title_logo_black_1x.png', b1);
+            if (b4) uiLogoFolder.file('title_logo_black_4x.png', b4);
+            if (t1) uiLogoFolder.file('title_logo_transparent_1x.png', t1);
+            if (t4) uiLogoFolder.file('title_logo_transparent_4x.png', t4);
+            for (const part of GAME_UI_TITLE_LOGO_PARTS) {
+              if (part.id === 'full_logo') continue;
+              const ct = part.drawFn('transparent');
+              const [p1, p4] = await Promise.all([canvasToPngBlob(ct, 1), canvasToPngBlob(ct, 4)]);
+              if (p1) uiLogoFolder.file(`0${part.index}_${part.id}_transparent_1x.png`, p1);
+              if (p4) uiLogoFolder.file(`0${part.index}_${part.id}_transparent_4x.png`, p4);
+            }
+          }
+          uiLogoFolder.file(
+            'title_logo_metadata.json',
+            JSON.stringify(buildGameUiTitleLogoMetadata(), null, 2)
+          );
+          manifest.push({
+            category: 'ui',
+            format: exportFormat,
+            id: 'ui_title_logo',
+            name: 'Game Title Logo (MAGIC & / MACHINES)',
+            animation: 'static_ui',
+            directions: ['FRONT'],
+            framesPerAnim: GAME_UI_TITLE_LOGO_PARTS.length,
+            cellW: UI_LOGO_W,
+            cellH: UI_LOGO_H,
+          });
+        }
+
+        const uiSplitFolder = uiFolder.folder('game_logo_icon');
+        if (uiSplitFolder) {
+          const sb = makeGameUiSplitLogoSheet('black');
+          const st = makeGameUiSplitLogoSheet('transparent');
+          if (isSvg) {
+            uiSplitFolder.file('ui_game_logo_icon_3sizes_black.svg', canvasToSvgBlob(sb, 1));
+            uiSplitFolder.file('ui_game_logo_icon_3sizes_transparent.svg', canvasToSvgBlob(st, 1));
+            for (const v of GAME_UI_SPLIT_LOGO_VARIANTS) {
+              uiSplitFolder.file(
+                `0${v.index}_game_logo_${v.width}x${v.height}.svg`,
+                canvasToSvgBlob(v.drawFn(), 1)
+              );
+            }
+          } else {
+            const [b1, b4, t1, t4] = await Promise.all([
+              canvasToPngBlob(sb, 1),
+              canvasToPngBlob(sb, 4),
+              canvasToPngBlob(st, 1),
+              canvasToPngBlob(st, 4),
+            ]);
+            if (b1) uiSplitFolder.file('ui_game_logo_icon_3sizes_black_1x.png', b1);
+            if (b4) uiSplitFolder.file('ui_game_logo_icon_3sizes_black_4x.png', b4);
+            if (t1) uiSplitFolder.file('ui_game_logo_icon_3sizes_transparent_1x.png', t1);
+            if (t4) uiSplitFolder.file('ui_game_logo_icon_3sizes_transparent_4x.png', t4);
+            for (const v of GAME_UI_SPLIT_LOGO_VARIANTS) {
+              const c = v.drawFn();
+              const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+              if (p1) uiSplitFolder.file(`0${v.index}_game_logo_${v.width}x${v.height}_1x.png`, p1);
+              if (p4) uiSplitFolder.file(`0${v.index}_game_logo_${v.width}x${v.height}_4x.png`, p4);
+            }
+          }
+          uiSplitFolder.file(
+            'game_logo_icon_metadata.json',
+            JSON.stringify(buildGameUiSplitLogoMetadata(), null, 2)
+          );
+          manifest.push({
+            category: 'ui',
+            format: exportFormat,
+            id: 'ui_game_logo_icon_3sizes',
+            name: 'Split Game Logo Icon (64x64, 32x32, 16x16)',
+            animation: 'static_ui',
+            directions: ['FRONT'],
+            framesPerAnim: GAME_UI_SPLIT_LOGO_VARIANTS.length,
+            cellW: UI_SPLIT_SHEET_W,
+            cellH: UI_SPLIT_SHEET_H,
+          });
+        }
+
+        const uiHimFolder = uiFolder.folder('machine_square_logo');
+        if (uiHimFolder) {
+          const hb = makeGameUiHimLogoSheet('black');
+          const ht = makeGameUiHimLogoSheet('transparent');
+          if (isSvg) {
+            uiHimFolder.file('ui_machine_square_logo_3inrow_black.svg', canvasToSvgBlob(hb, 1));
+            uiHimFolder.file(
+              'ui_machine_square_logo_3inrow_transparent.svg',
+              canvasToSvgBlob(ht, 1)
+            );
+            for (const v of GAME_UI_HIM_LOGO_VARIANTS) {
+              uiHimFolder.file(
+                `0${v.index}_machine_square_${v.id}_${v.width}x${v.height}.svg`,
+                canvasToSvgBlob(v.drawFn(), 1)
+              );
+            }
+          } else {
+            const [b1, b4, t1, t4] = await Promise.all([
+              canvasToPngBlob(hb, 1),
+              canvasToPngBlob(hb, 4),
+              canvasToPngBlob(ht, 1),
+              canvasToPngBlob(ht, 4),
+            ]);
+            if (b1) uiHimFolder.file('ui_machine_square_logo_3inrow_black_1x.png', b1);
+            if (b4) uiHimFolder.file('ui_machine_square_logo_3inrow_black_4x.png', b4);
+            if (t1) uiHimFolder.file('ui_machine_square_logo_3inrow_transparent_1x.png', t1);
+            if (t4) uiHimFolder.file('ui_machine_square_logo_3inrow_transparent_4x.png', t4);
+            for (const v of GAME_UI_HIM_LOGO_VARIANTS) {
+              const c = v.drawFn();
+              const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+              if (p1) {
+                uiHimFolder.file(
+                  `0${v.index}_machine_square_${v.id}_${v.width}x${v.height}_1x.png`,
+                  p1
+                );
+              }
+              if (p4) {
+                uiHimFolder.file(
+                  `0${v.index}_machine_square_${v.id}_${v.width}x${v.height}_4x.png`,
+                  p4
+                );
+              }
+            }
+          }
+          uiHimFolder.file(
+            'machine_square_logo_metadata.json',
+            JSON.stringify(buildGameUiHimLogoMetadata(), null, 2)
+          );
+          manifest.push({
+            category: 'ui',
+            format: exportFormat,
+            id: 'ui_machine_square_logo_3inrow',
+            name: 'Square Machine Faction Logo (32x32 Crest, 32x32 Void Square, 16x16 Tiny)',
+            animation: 'static_ui',
+            directions: ['FRONT'],
+            framesPerAnim: GAME_UI_HIM_LOGO_VARIANTS.length,
+            cellW: UI_HIM_SHEET_W,
+            cellH: UI_HIM_SHEET_H,
+          });
+        }
+
+        const uiBannersFolder = uiFolder.folder('wide_banners');
+        if (uiBannersFolder) {
+          const bb = makeGameUiBannersSheet('black');
+          const bt = makeGameUiBannersSheet('transparent');
+          if (isSvg) {
+            uiBannersFolder.file('ui_banners_4x1_black.svg', canvasToSvgBlob(bb, 1));
+            uiBannersFolder.file('ui_banners_4x1_transparent.svg', canvasToSvgBlob(bt, 1));
+            for (const b of GAME_UI_BANNERS) {
+              uiBannersFolder.file(
+                `0${b.index}_banner_${b.id}_${b.width}x${b.height}.svg`,
+                canvasToSvgBlob(b.drawFn(), 1)
+              );
+            }
+          } else {
+            const [b1, b4, t1, t4] = await Promise.all([
+              canvasToPngBlob(bb, 1),
+              canvasToPngBlob(bb, 4),
+              canvasToPngBlob(bt, 1),
+              canvasToPngBlob(bt, 4),
+            ]);
+            if (b1) uiBannersFolder.file('ui_banners_4x1_black_1x.png', b1);
+            if (b4) uiBannersFolder.file('ui_banners_4x1_black_4x.png', b4);
+            if (t1) uiBannersFolder.file('ui_banners_4x1_transparent_1x.png', t1);
+            if (t4) uiBannersFolder.file('ui_banners_4x1_transparent_4x.png', t4);
+            for (const b of GAME_UI_BANNERS) {
+              const c = b.drawFn();
+              const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+              if (p1) {
+                uiBannersFolder.file(`0${b.index}_banner_${b.id}_${b.width}x${b.height}_1x.png`, p1);
+              }
+              if (p4) {
+                uiBannersFolder.file(`0${b.index}_banner_${b.id}_${b.width}x${b.height}_4x.png`, p4);
+              }
+            }
+          }
+          uiBannersFolder.file(
+            'wide_banners_metadata.json',
+            JSON.stringify(buildGameUiBannersMetadata(), null, 2)
+          );
+          manifest.push({
+            category: 'ui',
+            format: exportFormat,
+            id: 'ui_banners_4x1',
+            name: 'Wide Ribbon Banners (Victory, Defeat, Draw, Epoch Complete)',
+            animation: 'static_ui',
+            directions: ['FRONT'],
+            framesPerAnim: GAME_UI_BANNERS.length,
+            cellW: UI_BANNER_SHEET_W,
+            cellH: UI_BANNER_SHEET_H,
           });
         }
       }
