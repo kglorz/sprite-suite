@@ -131,6 +131,44 @@ import {
   buildCrashSiteMetadata,
   makeCrashSiteSheet,
 } from './engine/robotCrashSiteTiles';
+import {
+  ASH_SHEET_H,
+  ASH_SHEET_W,
+  ENV_ASHEN_CLEARING_TILES,
+  buildAshenClearingMetadata,
+  makeAshenClearingSheet,
+} from './engine/ashenClearingTiles';
+import {
+  ENV_HEX_OVERLAY_TILES,
+  OVERLAY_SHEET_H,
+  OVERLAY_SHEET_W,
+  buildHexOverlaysMetadata,
+  makeHexOverlaysSheet,
+} from './engine/hexOverlayTiles';
+import {
+  ENV_KEEP_PIECES,
+  KEEP_PIECE_SIZE,
+  KEEP_SHEET_H,
+  KEEP_SHEET_W,
+  buildKeepPiecesMetadata,
+  makeKeepPiecesSheet,
+} from './engine/castleKeepPieces';
+import {
+  CRASH_PIECE_SHEET_H,
+  CRASH_PIECE_SHEET_W,
+  CRASH_PIECE_SIZE,
+  ENV_CRASH_PIECES,
+  buildCrashPiecesMetadata,
+  makeCrashPiecesSheet,
+} from './engine/robotCrashPieces';
+import {
+  PORTAL_FRAME_SIZE,
+  PORTAL_SHEET_H,
+  PORTAL_SHEET_W,
+  TIME_PORTAL_FRAMES,
+  buildTimePortalMetadata,
+  makeTimePortalSheet,
+} from './engine/timePortalSprite';
 import { ExportFormat, canvasToPngBlob, canvasToSvgBlob } from './engine/svgExport';
 
 type ActiveTab = 'units' | 'skills' | 'effects' | 'projectiles' | 'environment' | 'ui' | 'arena';
@@ -1160,6 +1198,286 @@ export default function App() {
           framesPerAnim: ENV_CRASH_SITE_TILES.length,
           cellW: ENV_SHEET_W,
           cellH: ENV_SHEET_H,
+        });
+      }
+
+      const ashenFolder = zip.folder('environment/tilesets/ashen_clearing');
+      if (ashenFolder) {
+        const ashenBlack = makeAshenClearingSheet('black');
+        const ashenTrans = makeAshenClearingSheet('transparent');
+        if (isSvg) {
+          ashenFolder.file('ashen_clearing_tileset_4x2_black.svg', canvasToSvgBlob(ashenBlack, 1));
+          ashenFolder.file(
+            'ashen_clearing_tileset_4x2_transparent.svg',
+            canvasToSvgBlob(ashenTrans, 1)
+          );
+          for (const tile of ENV_ASHEN_CLEARING_TILES) {
+            const num = String(tile.index).padStart(2, '0');
+            ashenFolder.file(`${num}_${tile.id}_48x48.svg`, canvasToSvgBlob(tile.drawFn(), 1));
+          }
+        } else {
+          const [b1, b4, t1, t4] = await Promise.all([
+            canvasToPngBlob(ashenBlack, 1),
+            canvasToPngBlob(ashenBlack, 4),
+            canvasToPngBlob(ashenTrans, 1),
+            canvasToPngBlob(ashenTrans, 4),
+          ]);
+          if (b1) ashenFolder.file('ashen_clearing_tileset_4x2_black_1x.png', b1);
+          if (b4) ashenFolder.file('ashen_clearing_tileset_4x2_black_4x.png', b4);
+          if (t1) ashenFolder.file('ashen_clearing_tileset_4x2_transparent_1x.png', t1);
+          if (t4) ashenFolder.file('ashen_clearing_tileset_4x2_transparent_4x.png', t4);
+          for (const tile of ENV_ASHEN_CLEARING_TILES) {
+            const c = tile.drawFn();
+            const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+            const num = String(tile.index).padStart(2, '0');
+            if (p1) ashenFolder.file(`${num}_${tile.id}_48x48_1x.png`, p1);
+            if (p4) ashenFolder.file(`${num}_${tile.id}_48x48_4x.png`, p4);
+          }
+        }
+        ashenFolder.file(
+          'ashen_clearing_metadata.json',
+          JSON.stringify(buildAshenClearingMetadata(), null, 2)
+        );
+        manifest.push({
+          category: 'environment',
+          format: exportFormat,
+          id: 'ashen_clearing_tileset_4x2',
+          name: 'Ashen Clearing Hex Tileset (8 tiles, 4x2)',
+          animation: 'static_tileset',
+          directions: ['POINTY_TOP'],
+          framesPerAnim: ENV_ASHEN_CLEARING_TILES.length,
+          cellW: ASH_SHEET_W,
+          cellH: ASH_SHEET_H,
+        });
+      }
+
+      const overlayFolder = zip.folder('environment/overlays/hex_overlays');
+      if (overlayFolder) {
+        const overlayBlack = makeHexOverlaysSheet('black');
+        const overlayTrans = makeHexOverlaysSheet('transparent');
+        if (isSvg) {
+          overlayFolder.file('hex_overlays_sheet_4x2_black.svg', canvasToSvgBlob(overlayBlack, 1));
+          overlayFolder.file(
+            'hex_overlays_sheet_4x2_transparent.svg',
+            canvasToSvgBlob(overlayTrans, 1)
+          );
+          for (const tile of ENV_HEX_OVERLAY_TILES) {
+            const num = String(tile.index).padStart(2, '0');
+            overlayFolder.file(`${num}_${tile.id}_48x48.svg`, canvasToSvgBlob(tile.drawFn(), 1));
+          }
+        } else {
+          const [b1, b4, t1, t4] = await Promise.all([
+            canvasToPngBlob(overlayBlack, 1),
+            canvasToPngBlob(overlayBlack, 4),
+            canvasToPngBlob(overlayTrans, 1),
+            canvasToPngBlob(overlayTrans, 4),
+          ]);
+          if (b1) overlayFolder.file('hex_overlays_sheet_4x2_black_1x.png', b1);
+          if (b4) overlayFolder.file('hex_overlays_sheet_4x2_black_4x.png', b4);
+          if (t1) overlayFolder.file('hex_overlays_sheet_4x2_transparent_1x.png', t1);
+          if (t4) overlayFolder.file('hex_overlays_sheet_4x2_transparent_4x.png', t4);
+          for (const tile of ENV_HEX_OVERLAY_TILES) {
+            const c = tile.drawFn();
+            const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+            const num = String(tile.index).padStart(2, '0');
+            if (p1) overlayFolder.file(`${num}_${tile.id}_48x48_1x.png`, p1);
+            if (p4) overlayFolder.file(`${num}_${tile.id}_48x48_4x.png`, p4);
+          }
+        }
+        overlayFolder.file(
+          'hex_overlays_metadata.json',
+          JSON.stringify(buildHexOverlaysMetadata(), null, 2)
+        );
+        manifest.push({
+          category: 'environment',
+          format: exportFormat,
+          id: 'hex_overlays_sheet_4x2',
+          name: 'Hex Overlays Sheet (8 overlays, 4x2)',
+          animation: 'static_overlays',
+          directions: ['POINTY_TOP'],
+          framesPerAnim: ENV_HEX_OVERLAY_TILES.length,
+          cellW: OVERLAY_SHEET_W,
+          cellH: OVERLAY_SHEET_H,
+        });
+      }
+
+      const keepFolder = zip.folder('environment/pieces/castle_keep_wall');
+      if (keepFolder) {
+        const keepBlack = makeKeepPiecesSheet('black');
+        const keepTrans = makeKeepPiecesSheet('transparent');
+        if (isSvg) {
+          keepFolder.file('castle_keep_wall_pieces_4x3_black.svg', canvasToSvgBlob(keepBlack, 1));
+          keepFolder.file(
+            'castle_keep_wall_pieces_4x3_transparent.svg',
+            canvasToSvgBlob(keepTrans, 1)
+          );
+          for (const piece of ENV_KEEP_PIECES) {
+            const num = String(piece.index).padStart(2, '0');
+            keepFolder.file(
+              `${num}_${piece.id}_${KEEP_PIECE_SIZE}x${KEEP_PIECE_SIZE}.svg`,
+              canvasToSvgBlob(piece.drawFn(), 1)
+            );
+          }
+        } else {
+          const [b1, b4, t1, t4] = await Promise.all([
+            canvasToPngBlob(keepBlack, 1),
+            canvasToPngBlob(keepBlack, 4),
+            canvasToPngBlob(keepTrans, 1),
+            canvasToPngBlob(keepTrans, 4),
+          ]);
+          if (b1) keepFolder.file('castle_keep_wall_pieces_4x3_black_1x.png', b1);
+          if (b4) keepFolder.file('castle_keep_wall_pieces_4x3_black_4x.png', b4);
+          if (t1) keepFolder.file('castle_keep_wall_pieces_4x3_transparent_1x.png', t1);
+          if (t4) keepFolder.file('castle_keep_wall_pieces_4x3_transparent_4x.png', t4);
+          for (const piece of ENV_KEEP_PIECES) {
+            const c = piece.drawFn();
+            const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+            const num = String(piece.index).padStart(2, '0');
+            if (p1)
+              keepFolder.file(`${num}_${piece.id}_${KEEP_PIECE_SIZE}x${KEEP_PIECE_SIZE}_1x.png`, p1);
+            if (p4)
+              keepFolder.file(`${num}_${piece.id}_${KEEP_PIECE_SIZE}x${KEEP_PIECE_SIZE}_4x.png`, p4);
+          }
+        }
+        keepFolder.file(
+          'castle_keep_wall_metadata.json',
+          JSON.stringify(buildKeepPiecesMetadata(), null, 2)
+        );
+        manifest.push({
+          category: 'environment',
+          format: exportFormat,
+          id: 'castle_keep_wall_pieces_4x3',
+          name: 'Castle Keep Wall & Ground Connectors (12 pieces, 4x3)',
+          animation: 'static_pieces',
+          directions: ['BOARD_LEFT_EDGE'],
+          framesPerAnim: ENV_KEEP_PIECES.length,
+          cellW: KEEP_SHEET_W,
+          cellH: KEEP_SHEET_H,
+        });
+      }
+
+      const crashPiecesFolder = zip.folder('environment/pieces/robot_crash_pieces');
+      if (crashPiecesFolder) {
+        const cpBlack = makeCrashPiecesSheet('black');
+        const cpTrans = makeCrashPiecesSheet('transparent');
+        if (isSvg) {
+          crashPiecesFolder.file('robot_crash_pieces_4x2_black.svg', canvasToSvgBlob(cpBlack, 1));
+          crashPiecesFolder.file(
+            'robot_crash_pieces_4x2_transparent.svg',
+            canvasToSvgBlob(cpTrans, 1)
+          );
+          for (const piece of ENV_CRASH_PIECES) {
+            const num = String(piece.index).padStart(2, '0');
+            crashPiecesFolder.file(
+              `${num}_${piece.id}_${CRASH_PIECE_SIZE}x${CRASH_PIECE_SIZE}.svg`,
+              canvasToSvgBlob(piece.drawFn(), 1)
+            );
+          }
+        } else {
+          const [b1, b4, t1, t4] = await Promise.all([
+            canvasToPngBlob(cpBlack, 1),
+            canvasToPngBlob(cpBlack, 4),
+            canvasToPngBlob(cpTrans, 1),
+            canvasToPngBlob(cpTrans, 4),
+          ]);
+          if (b1) crashPiecesFolder.file('robot_crash_pieces_4x2_black_1x.png', b1);
+          if (b4) crashPiecesFolder.file('robot_crash_pieces_4x2_black_4x.png', b4);
+          if (t1) crashPiecesFolder.file('robot_crash_pieces_4x2_transparent_1x.png', t1);
+          if (t4) crashPiecesFolder.file('robot_crash_pieces_4x2_transparent_4x.png', t4);
+          for (const piece of ENV_CRASH_PIECES) {
+            const c = piece.drawFn();
+            const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+            const num = String(piece.index).padStart(2, '0');
+            if (p1)
+              crashPiecesFolder.file(
+                `${num}_${piece.id}_${CRASH_PIECE_SIZE}x${CRASH_PIECE_SIZE}_1x.png`,
+                p1
+              );
+            if (p4)
+              crashPiecesFolder.file(
+                `${num}_${piece.id}_${CRASH_PIECE_SIZE}x${CRASH_PIECE_SIZE}_4x.png`,
+                p4
+              );
+          }
+        }
+        crashPiecesFolder.file(
+          'robot_crash_pieces_metadata.json',
+          JSON.stringify(buildCrashPiecesMetadata(), null, 2)
+        );
+        manifest.push({
+          category: 'environment',
+          format: exportFormat,
+          id: 'robot_crash_pieces_4x2',
+          name: 'Robot Crash Site Pieces (8 pieces, 4x2)',
+          animation: 'static_pieces',
+          directions: ['BOARD_RIGHT_EDGE'],
+          framesPerAnim: ENV_CRASH_PIECES.length,
+          cellW: CRASH_PIECE_SHEET_W,
+          cellH: CRASH_PIECE_SHEET_H,
+        });
+      }
+
+      const portalFolder = zip.folder('environment/objects/half_broken_time_portal');
+      if (portalFolder) {
+        const ptBlack = makeTimePortalSheet('black');
+        const ptTrans = makeTimePortalSheet('transparent');
+        if (isSvg) {
+          portalFolder.file(
+            'half_broken_time_portal_8x1_black.svg',
+            canvasToSvgBlob(ptBlack, 1)
+          );
+          portalFolder.file(
+            'half_broken_time_portal_8x1_transparent.svg',
+            canvasToSvgBlob(ptTrans, 1)
+          );
+          for (const frame of TIME_PORTAL_FRAMES) {
+            const num = String(frame.index).padStart(2, '0');
+            portalFolder.file(
+              `${num}_${frame.id}_${PORTAL_FRAME_SIZE}x${PORTAL_FRAME_SIZE}.svg`,
+              canvasToSvgBlob(frame.drawFn(), 1)
+            );
+          }
+        } else {
+          const [b1, b4, t1, t4] = await Promise.all([
+            canvasToPngBlob(ptBlack, 1),
+            canvasToPngBlob(ptBlack, 4),
+            canvasToPngBlob(ptTrans, 1),
+            canvasToPngBlob(ptTrans, 4),
+          ]);
+          if (b1) portalFolder.file('half_broken_time_portal_8x1_black_1x.png', b1);
+          if (b4) portalFolder.file('half_broken_time_portal_8x1_black_4x.png', b4);
+          if (t1) portalFolder.file('half_broken_time_portal_8x1_transparent_1x.png', t1);
+          if (t4) portalFolder.file('half_broken_time_portal_8x1_transparent_4x.png', t4);
+          for (const frame of TIME_PORTAL_FRAMES) {
+            const c = frame.drawFn();
+            const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+            const num = String(frame.index).padStart(2, '0');
+            if (p1)
+              portalFolder.file(
+                `${num}_${frame.id}_${PORTAL_FRAME_SIZE}x${PORTAL_FRAME_SIZE}_1x.png`,
+                p1
+              );
+            if (p4)
+              portalFolder.file(
+                `${num}_${frame.id}_${PORTAL_FRAME_SIZE}x${PORTAL_FRAME_SIZE}_4x.png`,
+                p4
+              );
+          }
+        }
+        portalFolder.file(
+          'half_broken_time_portal_metadata.json',
+          JSON.stringify(buildTimePortalMetadata(), null, 2)
+        );
+        manifest.push({
+          category: 'environment',
+          format: exportFormat,
+          id: 'half_broken_time_portal_8x1',
+          name: 'Half-Broken Time Portal (8 frames, dormant loop)',
+          animation: 'dormant_loop',
+          directions: ['CRASH_SITE_CENTER'],
+          framesPerAnim: TIME_PORTAL_FRAMES.length,
+          cellW: PORTAL_SHEET_W,
+          cellH: PORTAL_SHEET_H,
         });
       }
 

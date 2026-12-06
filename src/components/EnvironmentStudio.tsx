@@ -8,6 +8,8 @@ import {
   Grid3X3,
   Hexagon,
   Layers,
+  Pause,
+  Play,
   Users,
 } from 'lucide-react';
 import { BATTLER_UNITS } from '../engine/directionalSprites';
@@ -26,16 +28,86 @@ import {
   makeCastleGroundsSheet,
 } from '../engine/environmentTiles';
 import {
+  ASH_COLS,
+  ASH_PALETTE_SWATCHES,
+  ASH_ROWS,
+  ASH_SHEET_H,
+  ASH_SHEET_W,
+  ENV_ASHEN_CLEARING_TILES,
+  buildAshenClearingMetadata,
+  makeAshenClearingSheet,
+} from '../engine/ashenClearingTiles';
+import {
+  ENV_HEX_OVERLAY_TILES,
+  OVERLAY_COLS,
+  OVERLAY_PALETTE_SWATCHES,
+  OVERLAY_ROWS,
+  OVERLAY_SHEET_H,
+  OVERLAY_SHEET_W,
+  buildHexOverlaysMetadata,
+  makeHexOverlaysSheet,
+} from '../engine/hexOverlayTiles';
+import {
+  ENV_KEEP_PIECES,
+  KEEP_COLS,
+  KEEP_PALETTE_SWATCHES,
+  KEEP_PIECE_SIZE,
+  KEEP_ROWS,
+  KEEP_SHEET_H,
+  KEEP_SHEET_W,
+  KeepJointOpenings,
+  buildKeepPiecesMetadata,
+  drawKeepPieceForBoard,
+  makeKeepPiecesSheet,
+} from '../engine/castleKeepPieces';
+import {
+  BATTLEFIELD_H,
+  BATTLEFIELD_ORIGIN_X,
+  BATTLEFIELD_ORIGIN_Y,
+  BATTLEFIELD_W,
+  makeBattlefieldOuterTerrainCanvas,
+} from '../engine/battlefieldOuterTerrain';
+import {
   CRASH_PALETTE_SWATCHES,
   ENV_CRASH_SITE_TILES,
   buildCrashSiteMetadata,
   makeCrashSiteSheet,
 } from '../engine/robotCrashSiteTiles';
+import {
+  CRASH_PIECE_COLS,
+  CRASH_PIECE_PALETTE_SWATCHES,
+  CRASH_PIECE_ROWS,
+  CRASH_PIECE_SHEET_H,
+  CRASH_PIECE_SHEET_W,
+  CRASH_PIECE_SIZE,
+  ENV_CRASH_PIECES,
+  buildCrashPiecesMetadata,
+  makeCrashPiecesSheet,
+} from '../engine/robotCrashPieces';
+import {
+  PORTAL_COLS,
+  PORTAL_FRAMES,
+  PORTAL_FRAME_SIZE,
+  PORTAL_PALETTE_SWATCHES,
+  PORTAL_ROWS,
+  PORTAL_SHEET_H,
+  PORTAL_SHEET_W,
+  TIME_PORTAL_FRAMES,
+  buildTimePortalMetadata,
+  makeTimePortalSheet,
+} from '../engine/timePortalSprite';
 import { extractPaletteColors } from '../engine/pixel';
 import { canvasToPngBlob, canvasToSvgBlob, downloadBlob } from '../engine/svgExport';
 import { DirectCanvas, downloadCanvasPng, downloadCanvasSvg } from './SpriteCanvas';
 
-export type EnvTilesetId = 'crash_site' | 'castle_grounds';
+export type EnvTilesetId =
+  | 'castle_keep_pieces'
+  | 'crash_pieces'
+  | 'time_portal'
+  | 'hex_overlays'
+  | 'ashen_clearing'
+  | 'crash_site'
+  | 'castle_grounds';
 
 interface TilesetConfig {
   id: EnvTilesetId;
@@ -48,14 +120,266 @@ interface TilesetConfig {
   guideStrokeRgba: string;
   zipFileName: string;
   filePrefix: string;
+  cols: number;
+  rows: number;
+  cellW: number;
+  cellH: number;
+  sheetW: number;
+  sheetH: number;
+  layoutTag: string;
+  layoutLabel: string;
+  allowsSampleUnits: boolean;
+  boardPreviewSubtitle: string;
   tiles: EnvTileDef[];
   swatches: EnvPaletteSwatch[];
   makeSheet: (bg: EnvSheetBgMode) => HTMLCanvasElement;
-  buildMetadata: () => ReturnType<typeof buildCastleGroundsMetadata> | ReturnType<typeof buildCrashSiteMetadata>;
+  buildMetadata: () =>
+    | ReturnType<typeof buildKeepPiecesMetadata>
+    | ReturnType<typeof buildCrashPiecesMetadata>
+    | ReturnType<typeof buildTimePortalMetadata>
+    | ReturnType<typeof buildHexOverlaysMetadata>
+    | ReturnType<typeof buildAshenClearingMetadata>
+    | ReturnType<typeof buildCastleGroundsMetadata>
+    | ReturnType<typeof buildCrashSiteMetadata>;
   rowHeaders: Array<{ row: number; title: string; subtitle: string }>;
 }
 
 const TILESET_CONFIGS: Record<EnvTilesetId, TilesetConfig> = {
+  castle_keep_pieces: {
+    id: 'castle_keep_pieces',
+    shortName: 'Castle Keep Wall',
+    badgeText: 'Environment Pieces · 2.5D Castle Keep Wall & Ground Fillers',
+    heading: '2.5D Castle Keep Wall & Hex-Gap Ground Sheet (4×3 · 12 Pieces)',
+    subtitle: (
+      <>
+        2.5D 3/4 top-down sandstone keep architecture (<code className="text-[#cbd5e1]">#8A7F6A</code> /{' '}
+        <code className="text-[#cbd5e1]">#5E5648</code>) with gold accents (
+        <code className="text-[#E0B050]">#E0B050</code>), royal blue banners (
+        <code className="text-[#7fa0e8]">#3A5BA0</code>), warm brown wood (
+        <code className="text-[#cbd5e1]">#6B4A2E</code>), and Row 3 ground-only hex-gap connectors
+        that fill every perimeter valley without covering any hex. No units.
+      </>
+    ),
+    accentTextClass: 'text-[#E0B050]',
+    accentBgActiveClass: 'bg-[#E0B050]/15 border-[#E0B050]/45 text-[#E0B050]',
+    guideStrokeRgba: 'rgba(224, 176, 80, 0.95)',
+    zipFileName: 'castle-keep-wall-pieces-4x3.zip',
+    filePrefix: 'castle_keep_wall',
+    cols: KEEP_COLS,
+    rows: KEEP_ROWS,
+    cellW: KEEP_PIECE_SIZE,
+    cellH: KEEP_PIECE_SIZE,
+    sheetW: KEEP_SHEET_W,
+    sheetH: KEEP_SHEET_H,
+    layoutTag: '4x3',
+    layoutLabel: '4×3',
+    allowsSampleUnits: false,
+    boardPreviewSubtitle:
+      'Unified 2.5D connected battlefield: pushed-back seam-welded castle keep, center gate road, gardens with critters, ash rim, crash debris & dormant Time Portal (zero outer hexes)',
+    tiles: ENV_KEEP_PIECES,
+    swatches: KEEP_PALETTE_SWATCHES,
+    makeSheet: makeKeepPiecesSheet,
+    buildMetadata: buildKeepPiecesMetadata,
+    rowHeaders: [
+      {
+        row: 0,
+        title: 'Row 1 · 2.5D Corner Towers, East Gatehouse & Straight Wall',
+        subtitle: '1 NW Tower · 2 SW Tower · 3 East Gatehouse · 4 Straight Wall',
+      },
+      {
+        row: 1,
+        title: 'Row 2 · 2.5D Flank Wall, Turret, Rampart & Banners',
+        subtitle: '5 Vertical Wall · 6 Round Turret · 7 Flat Rampart Edge · 8 Two Royal Blue Banners',
+      },
+      {
+        row: 2,
+        title: 'Row 3 · Hex-Gap Ground Connectors (Just Ground, Zero Hex Cover)',
+        subtitle: '9 Left Pocket · 10 Gate Apron · 11 North Valleys · 12 South Valleys',
+      },
+    ],
+  },
+  crash_pieces: {
+    id: 'crash_pieces',
+    shortName: 'Crash Site Pieces',
+    badgeText: 'Environment Pieces · Robot Crash Site Wreckage',
+    heading: 'Robot Crash Site Environment Pieces Sheet (4×2 · 8 Pieces)',
+    subtitle: (
+      <>
+        Calm, silent 2.5D wreckage directly styled after the Machines faction units (E-403 armor
+        petals, RZR saw-rotors & sirens, Z4P copper coils, Strider hulls, and UFO cockpits): slate-teal
+        chassis (<code className="text-[#cbd5e1]">#16313E</code>–
+        <code className="text-[#cbd5e1]">#73B7C4</code>), outline-free ground-contact blending into{' '}
+        <code className="text-[#cbd5e1]">#1F3A40</code>, and sparse{' '}
+        <code className="text-[#2EE6D0]">#2EE6D0</code> sparks/beacons. No units.
+      </>
+    ),
+    accentTextClass: 'text-[#2EE6D0]',
+    accentBgActiveClass: 'bg-[#2EE6D0]/15 border-[#2EE6D0]/45 text-[#2EE6D0]',
+    guideStrokeRgba: 'rgba(46, 230, 208, 0.95)',
+    zipFileName: 'robot-crash-site-pieces-4x2.zip',
+    filePrefix: 'robot_crash_pieces',
+    cols: CRASH_PIECE_COLS,
+    rows: CRASH_PIECE_ROWS,
+    cellW: CRASH_PIECE_SIZE,
+    cellH: CRASH_PIECE_SIZE,
+    sheetW: CRASH_PIECE_SHEET_W,
+    sheetH: CRASH_PIECE_SHEET_H,
+    layoutTag: '4x2',
+    layoutLabel: '4×2',
+    allowsSampleUnits: false,
+    boardPreviewSubtitle:
+      'All 8 machine-unit-styled Crash Site pieces, scattered robot scraps, broken machine wrecks, and West-facing Time Portal framing the compact connected 2.5D battlefield',
+    tiles: ENV_CRASH_PIECES,
+    swatches: CRASH_PIECE_PALETTE_SWATCHES,
+    makeSheet: makeCrashPiecesSheet,
+    buildMetadata: buildCrashPiecesMetadata,
+    rowHeaders: [
+      {
+        row: 0,
+        title: 'Row 1 · Hull Plate, Smashed Gear, Crumpled Panel & Pipes',
+        subtitle: '1 Broken Hull Plate · 2 Smashed Gear · 3 Crumpled Panel · 4 Pipes & Cables',
+      },
+      {
+        row: 1,
+        title: 'Row 2 · Cockpit Wreck, Scrap Pile, Antenna & Crater Rim',
+        subtitle: '5 Cockpit Fragment · 6 Scrap Pile · 7 Broken Antenna · 8 Cracked Crater Rim',
+      },
+    ],
+  },
+  time_portal: {
+    id: 'time_portal',
+    shortName: 'Time Portal (8f)',
+    badgeText: 'Animated Object Sprite Sheet · Dormant Loop',
+    heading: 'Half-Broken Time Portal Sprite Sheet (8×1 · 8 Frames)',
+    subtitle: (
+      <>
+        Monumental 2.5D West-facing (board-facing) shattered double-arch monolith (128×128,
+        outline-free) with copper-coil buttresses, jagged top-crown steel teeth, diagonal east spire,
+        and dead dark interior (zero swirl). Dormant loop: faint{' '}
+        <code className="text-[#2EE6D0]">#2EE6D0</code> spark crawls cracks F1→F8 with a broken-edge
+        blink on Frame 5.
+      </>
+    ),
+    accentTextClass: 'text-[#2EE6D0]',
+    accentBgActiveClass: 'bg-[#2EE6D0]/15 border-[#2EE6D0]/45 text-[#2EE6D0]',
+    guideStrokeRgba: 'rgba(46, 230, 208, 0.95)',
+    zipFileName: 'half-broken-time-portal-8x1.zip',
+    filePrefix: 'half_broken_time_portal',
+    cols: PORTAL_COLS,
+    rows: PORTAL_ROWS,
+    cellW: PORTAL_FRAME_SIZE,
+    cellH: PORTAL_FRAME_SIZE,
+    sheetW: PORTAL_SHEET_W,
+    sheetH: PORTAL_SHEET_H,
+    layoutTag: '8x1',
+    layoutLabel: '8×1',
+    allowsSampleUnits: false,
+    boardPreviewSubtitle:
+      'Monumental 128×128 West-facing Half-Broken Time Portal anchored live in its dormant 8-frame loop facing the right edge of the connected battlefield',
+    tiles: TIME_PORTAL_FRAMES,
+    swatches: PORTAL_PALETTE_SWATCHES,
+    makeSheet: makeTimePortalSheet,
+    buildMetadata: buildTimePortalMetadata,
+    rowHeaders: [
+      {
+        row: 0,
+        title: 'Single-Row Dormant Loop · Frames 1–8 Left to Right (128×128 Cells)',
+        subtitle: '2.5D outline-free double-arch monolith · Crawling crack spark (F1→F8) + edge blink (F5)',
+      },
+    ],
+  },
+  hex_overlays: {
+    id: 'hex_overlays',
+    shortName: 'Hex Overlays',
+    badgeText: 'Game Overlay Sheet · Pointy-Top Hex States',
+    heading: 'Game Overlay Hex Sheet (4×2 · 8 Overlays)',
+    subtitle: (
+      <>
+        Same 48×48 pointy-top hex footprint as ground tiles, rendered as crisp hard-edged pixel art
+        on black: soft gold placement, white hover, bright gold selection, soft green move, red
+        target, faint red range, faint purple dotted enemy ghost, and dim red blocked cross. No text.
+      </>
+    ),
+    accentTextClass: 'text-sky-300',
+    accentBgActiveClass: 'bg-sky-400/15 border-sky-400/40 text-sky-300',
+    guideStrokeRgba: 'rgba(125, 211, 252, 0.92)',
+    zipFileName: 'hex-overlays-sheet-4x2.zip',
+    filePrefix: 'hex_overlays',
+    cols: OVERLAY_COLS,
+    rows: OVERLAY_ROWS,
+    cellW: ENV_TILE_SIZE,
+    cellH: ENV_TILE_SIZE,
+    sheetW: OVERLAY_SHEET_W,
+    sheetH: OVERLAY_SHEET_H,
+    layoutTag: '4x2',
+    layoutLabel: '4×2',
+    allowsSampleUnits: false,
+    boardPreviewSubtitle:
+      'All 8 hex overlays composited pixel-for-pixel onto the neutral ash (#3A3A42) ground',
+    tiles: ENV_HEX_OVERLAY_TILES,
+    swatches: OVERLAY_PALETTE_SWATCHES,
+    makeSheet: makeHexOverlaysSheet,
+    buildMetadata: buildHexOverlaysMetadata,
+    rowHeaders: [
+      {
+        row: 0,
+        title: 'Row 1 · Deployment, Cursor & Move States',
+        subtitle: '1 Placement Zone · 2 Hover · 3 Selected Unit · 4 Valid Move',
+      },
+      {
+        row: 1,
+        title: 'Row 2 · Combat, Ghost & Blocked States',
+        subtitle: '5 Attack Target · 6 Attack Range · 7 Enemy Ghost · 8 Danger / Blocked',
+      },
+    ],
+  },
+  ashen_clearing: {
+    id: 'ashen_clearing',
+    shortName: 'Ashen Clearing',
+    badgeText: 'Environment Tileset · Ashen Clearing',
+    heading: 'Ashen Clearing Hex Tile Set (4×2 · 8 Tiles)',
+    subtitle: (
+      <>
+        Pointy-top chunky pixel hexagons with dark navy{' '}
+        <code className="text-[#cbd5e1]">#1B1830</code> outlines, neutral ash gray ground (
+        <code className="text-[#cbd5e1]">#3A3A42</code>), tiny specks of ash, sparse muted ember
+        dots (<code className="text-[#e08b60]">#AE562C</code>), and small pebbles. Low contrast,
+        no units.
+      </>
+    ),
+    accentTextClass: 'text-amber-300',
+    accentBgActiveClass: 'bg-amber-400/15 border-amber-400/40 text-amber-300',
+    guideStrokeRgba: 'rgba(252, 211, 77, 0.92)',
+    zipFileName: 'ashen-clearing-hex-tileset-4x2.zip',
+    filePrefix: 'ashen_clearing',
+    cols: ASH_COLS,
+    rows: ASH_ROWS,
+    cellW: ENV_TILE_SIZE,
+    cellH: ENV_TILE_SIZE,
+    sheetW: ASH_SHEET_W,
+    sheetH: ASH_SHEET_H,
+    layoutTag: '4x2',
+    layoutLabel: '4×2',
+    allowsSampleUnits: false,
+    boardPreviewSubtitle:
+      'Seamless neutral ash gray (#3A3A42) clearing assembled from all 8 subtle tile variations (no units)',
+    tiles: ENV_ASHEN_CLEARING_TILES,
+    swatches: ASH_PALETTE_SWATCHES,
+    makeSheet: makeAshenClearingSheet,
+    buildMetadata: buildAshenClearingMetadata,
+    rowHeaders: [
+      {
+        row: 0,
+        title: 'Row 1 · Neutral Ash Ground & Specks',
+        subtitle: 'Calm #3A3A42 ground with tiny ash specks & sparse pebbles',
+      },
+      {
+        row: 1,
+        title: 'Row 2 · Subtle Embers, Pebbles & Ash',
+        subtitle: 'Low-contrast ash variations with small pebbles & faint ember dots',
+      },
+    ],
+  },
   crash_site: {
     id: 'crash_site',
     shortName: 'Robot Crash Site',
@@ -76,6 +400,17 @@ const TILESET_CONFIGS: Record<EnvTilesetId, TilesetConfig> = {
     guideStrokeRgba: 'rgba(46, 230, 208, 0.95)',
     zipFileName: 'robot-crash-site-hex-tileset-4x4.zip',
     filePrefix: 'robot_crash_site',
+    cols: ENV_COLS,
+    rows: ENV_ROWS,
+    cellW: ENV_TILE_SIZE,
+    cellH: ENV_TILE_SIZE,
+    sheetW: ENV_SHEET_W,
+    sheetH: ENV_SHEET_H,
+    layoutTag: '4x4',
+    layoutLabel: '4×4',
+    allowsSampleUnits: true,
+    boardPreviewSubtitle:
+      'Neutral ash center (left) → scorched steel-teal floor → dark crash edge (right)',
     tiles: ENV_CRASH_SITE_TILES,
     swatches: CRASH_PALETTE_SWATCHES,
     makeSheet: makeCrashSiteSheet,
@@ -122,6 +457,17 @@ const TILESET_CONFIGS: Record<EnvTilesetId, TilesetConfig> = {
     guideStrokeRgba: 'rgba(163, 230, 53, 0.95)',
     zipFileName: 'castle-grounds-hex-tileset-4x4.zip',
     filePrefix: 'castle_grounds',
+    cols: ENV_COLS,
+    rows: ENV_ROWS,
+    cellW: ENV_TILE_SIZE,
+    cellH: ENV_TILE_SIZE,
+    sheetW: ENV_SHEET_W,
+    sheetH: ENV_SHEET_H,
+    layoutTag: '4x4',
+    layoutLabel: '4×4',
+    allowsSampleUnits: true,
+    boardPreviewSubtitle:
+      'Outer edge rim (left) → olive-moss grounds → neutral ash gray center (right)',
     tiles: ENV_CASTLE_TILES,
     swatches: ENV_PALETTE_SWATCHES,
     makeSheet: makeCastleGroundsSheet,
@@ -309,82 +655,329 @@ const AssembledHexBoardPreview: React.FC<{
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const boardLayout = useMemo<Array<{ col: number; row: number; tileId: string; unitId?: string }>>(
-    () =>
-      tilesetId === 'crash_site'
+  const boardLayout = useMemo<
+    Array<{ col: number; row: number; tileId: string; overlayId?: string; unitId?: string }>
+  >(() => {
+    const isUnifiedBoard =
+      tilesetId === 'castle_keep_pieces' ||
+      tilesetId === 'crash_pieces' ||
+      tilesetId === 'time_portal';
+    if (isUnifiedBoard) {
+      // Full 7×9 landscape arena: Castle Grounds (cols 0–2) -> Ashen Clearing (cols 3–5) -> Crash Site (cols 6–8)
+      const castleCenterPool = [
+        'plain_01',
+        'plain_02',
+        'detail_flower',
+        'plain_03',
+        'detail_cobble',
+        'detail_pebbles',
+        'detail_crack',
+      ];
+      const ashPool = [
+        'ash_clearing_01',
+        'ash_clearing_02',
+        'ash_clearing_03',
+        'ash_clearing_04',
+        'ash_clearing_05',
+        'ash_clearing_06',
+        'ash_clearing_07',
+        'ash_clearing_08',
+      ];
+      const crashCenterPool = [
+        'crash_plain_01',
+        'crash_detail_plate',
+        'crash_plain_02',
+        'crash_detail_bolt',
+        'crash_detail_scorch',
+        'crash_plain_03',
+        'crash_detail_cable',
+      ];
+
+      const cells: Array<{ col: number; row: number; tileId: string }> = [];
+      for (let row = 0; row < 7; row++) {
+        for (let col = 0; col < 9; col++) {
+          let tileId = 'plain_01';
+          if (col === 0) {
+            tileId = row === 0 ? 'edge_north_wall' : row === 6 ? 'edge_south_step' : 'edge_west_flank';
+          } else if (col === 1) {
+            tileId = row === 0 ? 'edge_north_wall' : castleCenterPool[(row * 3 + col) % castleCenterPool.length];
+          } else if (col === 2) {
+            tileId = row % 2 === 0 ? 'fade_ash_25' : 'fade_ash_50';
+          } else if (col >= 3 && col <= 5) {
+            tileId = ashPool[(row * 5 + col * 2) % ashPool.length];
+          } else if (col === 6) {
+            tileId = row % 2 === 0 ? 'crash_fade_ash_50' : 'crash_fade_ash_25';
+          } else if (col === 7) {
+            tileId = row === 0 ? 'crash_edge_north_wall' : crashCenterPool[(row * 3 + col) % crashCenterPool.length];
+          } else {
+            tileId = row === 0 ? 'crash_edge_north_wall' : row === 6 ? 'crash_edge_south_step' : 'crash_edge_east_flank';
+          }
+          cells.push({ col, row, tileId });
+        }
+      }
+      return cells;
+    }
+
+    return tilesetId === 'hex_overlays'
+      ? [
+          // Row 0
+          { col: 0, row: 0, tileId: 'ash_clearing_01', overlayId: 'overlay_placement_zone' },
+          { col: 1, row: 0, tileId: 'ash_clearing_02', overlayId: 'overlay_placement_zone' },
+          { col: 2, row: 0, tileId: 'ash_clearing_04', overlayId: 'overlay_valid_move' },
+          { col: 3, row: 0, tileId: 'ash_clearing_01', overlayId: 'overlay_attack_range' },
+          { col: 4, row: 0, tileId: 'ash_clearing_03', overlayId: 'overlay_enemy_ghost' },
+          { col: 5, row: 0, tileId: 'ash_clearing_02' },
+          // Row 1
+          { col: 0, row: 1, tileId: 'ash_clearing_03', overlayId: 'overlay_placement_zone' },
+          { col: 1, row: 1, tileId: 'ash_clearing_05', overlayId: 'overlay_selected_unit' },
+          { col: 2, row: 1, tileId: 'ash_clearing_01', overlayId: 'overlay_valid_move' },
+          { col: 3, row: 1, tileId: 'ash_clearing_06', overlayId: 'overlay_hover' },
+          { col: 4, row: 1, tileId: 'ash_clearing_07', overlayId: 'overlay_attack_target' },
+          { col: 5, row: 1, tileId: 'ash_clearing_01' },
+          // Row 2
+          { col: 0, row: 2, tileId: 'ash_clearing_02', overlayId: 'overlay_placement_zone' },
+          { col: 1, row: 2, tileId: 'ash_clearing_08', overlayId: 'overlay_valid_move' },
+          { col: 2, row: 2, tileId: 'ash_clearing_04', overlayId: 'overlay_danger_blocked' },
+          { col: 3, row: 2, tileId: 'ash_clearing_02', overlayId: 'overlay_attack_range' },
+          { col: 4, row: 2, tileId: 'ash_clearing_05', overlayId: 'overlay_attack_range' },
+          { col: 5, row: 2, tileId: 'ash_clearing_03' },
+          // Row 3
+          { col: 0, row: 3, tileId: 'ash_clearing_01' },
+          { col: 1, row: 3, tileId: 'ash_clearing_06' },
+          { col: 2, row: 3, tileId: 'ash_clearing_07', overlayId: 'overlay_danger_blocked' },
+          { col: 3, row: 3, tileId: 'ash_clearing_01' },
+          { col: 4, row: 3, tileId: 'ash_clearing_08', overlayId: 'overlay_enemy_ghost' },
+          { col: 5, row: 3, tileId: 'ash_clearing_04' },
+        ]
+      : tilesetId === 'ashen_clearing'
         ? [
-            // Robot Crash Site: Neutral Ash center (left) -> Steel-Teal Crash Floor -> East Crash Rim (right)
-            { col: 0, row: 0, tileId: 'crash_fade_ash_95' },
-            { col: 1, row: 0, tileId: 'crash_fade_ash_75' },
-            { col: 2, row: 0, tileId: 'crash_fade_ash_25' },
-            { col: 3, row: 0, tileId: 'crash_plain_02' },
-            { col: 4, row: 0, tileId: 'crash_edge_north_wall' },
-            { col: 5, row: 0, tileId: 'crash_edge_north_wall' },
+            // Ashen Clearing: seamless 6x4 arena center using all 8 subtle ash gray (#3A3A42) tiles, no units
+            { col: 0, row: 0, tileId: 'ash_clearing_01' },
+            { col: 1, row: 0, tileId: 'ash_clearing_02' },
+            { col: 2, row: 0, tileId: 'ash_clearing_04' },
+            { col: 3, row: 0, tileId: 'ash_clearing_01' },
+            { col: 4, row: 0, tileId: 'ash_clearing_03' },
+            { col: 5, row: 0, tileId: 'ash_clearing_02' },
             // Row 1
-            { col: 0, row: 1, tileId: 'crash_fade_ash_95' },
-            { col: 1, row: 1, tileId: 'crash_fade_ash_95' },
-            { col: 2, row: 1, tileId: 'crash_fade_ash_50' },
-            { col: 3, row: 1, tileId: 'crash_detail_plate', unitId: 'z4p' },
-            { col: 4, row: 1, tileId: 'crash_detail_scorch' },
-            { col: 5, row: 1, tileId: 'crash_edge_east_flank' },
+            { col: 0, row: 1, tileId: 'ash_clearing_03' },
+            { col: 1, row: 1, tileId: 'ash_clearing_05' },
+            { col: 2, row: 1, tileId: 'ash_clearing_01' },
+            { col: 3, row: 1, tileId: 'ash_clearing_06' },
+            { col: 4, row: 1, tileId: 'ash_clearing_07' },
+            { col: 5, row: 1, tileId: 'ash_clearing_01' },
             // Row 2
-            { col: 0, row: 2, tileId: 'crash_fade_ash_95' },
-            { col: 1, row: 2, tileId: 'crash_fade_ash_75' },
-            { col: 2, row: 2, tileId: 'crash_fade_ash_25', unitId: 'e403' },
-            { col: 3, row: 2, tileId: 'crash_detail_bolt' },
-            { col: 4, row: 2, tileId: 'crash_plain_01', unitId: 'rzr' },
-            { col: 5, row: 2, tileId: 'crash_edge_east_flank' },
+            { col: 0, row: 2, tileId: 'ash_clearing_02' },
+            { col: 1, row: 2, tileId: 'ash_clearing_08' },
+            { col: 2, row: 2, tileId: 'ash_clearing_04' },
+            { col: 3, row: 2, tileId: 'ash_clearing_02' },
+            { col: 4, row: 2, tileId: 'ash_clearing_05' },
+            { col: 5, row: 2, tileId: 'ash_clearing_03' },
             // Row 3
-            { col: 0, row: 3, tileId: 'crash_fade_ash_95' },
-            { col: 1, row: 3, tileId: 'crash_fade_ash_75' },
-            { col: 2, row: 3, tileId: 'crash_fade_ash_50' },
-            { col: 3, row: 3, tileId: 'crash_plain_03' },
-            { col: 4, row: 3, tileId: 'crash_detail_cable' },
-            { col: 5, row: 3, tileId: 'crash_edge_south_step' },
+            { col: 0, row: 3, tileId: 'ash_clearing_01' },
+            { col: 1, row: 3, tileId: 'ash_clearing_06' },
+            { col: 2, row: 3, tileId: 'ash_clearing_07' },
+            { col: 3, row: 3, tileId: 'ash_clearing_01' },
+            { col: 4, row: 3, tileId: 'ash_clearing_08' },
+            { col: 5, row: 3, tileId: 'ash_clearing_04' },
           ]
-        : [
-            // Castle Grounds: West Castle Rim (left) -> Olive-Moss -> Right-Side Ash Blend (right)
-            { col: 0, row: 0, tileId: 'edge_north_wall' },
-            { col: 1, row: 0, tileId: 'edge_north_wall' },
-            { col: 2, row: 0, tileId: 'plain_02' },
-            { col: 3, row: 0, tileId: 'fade_ash_25' },
-            { col: 4, row: 0, tileId: 'fade_ash_75' },
-            { col: 5, row: 0, tileId: 'fade_ash_95' },
-            // Row 1
-            { col: 0, row: 1, tileId: 'edge_west_flank' },
-            { col: 1, row: 1, tileId: 'detail_flower' },
-            { col: 2, row: 1, tileId: 'detail_cobble', unitId: 'mage' },
-            { col: 3, row: 1, tileId: 'fade_ash_50' },
-            { col: 4, row: 1, tileId: 'fade_ash_95' },
-            { col: 5, row: 1, tileId: 'fade_ash_95' },
-            // Row 2
-            { col: 0, row: 2, tileId: 'edge_west_flank' },
-            { col: 1, row: 2, tileId: 'plain_01', unitId: 'archer' },
-            { col: 2, row: 2, tileId: 'detail_pebbles' },
-            { col: 3, row: 2, tileId: 'fade_ash_25', unitId: 'knight' },
-            { col: 4, row: 2, tileId: 'fade_ash_75' },
-            { col: 5, row: 2, tileId: 'fade_ash_95' },
-            // Row 3
-            { col: 0, row: 3, tileId: 'edge_south_step' },
-            { col: 1, row: 3, tileId: 'detail_crack' },
-            { col: 2, row: 3, tileId: 'plain_03' },
-            { col: 3, row: 3, tileId: 'fade_ash_50' },
-            { col: 4, row: 3, tileId: 'fade_ash_75' },
-            { col: 5, row: 3, tileId: 'fade_ash_95' },
-          ],
-    [tilesetId]
+        : tilesetId === 'crash_site'
+          ? [
+              // Robot Crash Site: Neutral Ash center (left) -> Steel-Teal Crash Floor -> East Crash Rim (right)
+              { col: 0, row: 0, tileId: 'crash_fade_ash_95' },
+              { col: 1, row: 0, tileId: 'crash_fade_ash_75' },
+              { col: 2, row: 0, tileId: 'crash_fade_ash_25' },
+              { col: 3, row: 0, tileId: 'crash_plain_02' },
+              { col: 4, row: 0, tileId: 'crash_edge_north_wall' },
+              { col: 5, row: 0, tileId: 'crash_edge_north_wall' },
+              // Row 1
+              { col: 0, row: 1, tileId: 'crash_fade_ash_95' },
+              { col: 1, row: 1, tileId: 'crash_fade_ash_95' },
+              { col: 2, row: 1, tileId: 'crash_fade_ash_50' },
+              { col: 3, row: 1, tileId: 'crash_detail_plate', unitId: 'z4p' },
+              { col: 4, row: 1, tileId: 'crash_detail_scorch' },
+              { col: 5, row: 1, tileId: 'crash_edge_east_flank' },
+              // Row 2
+              { col: 0, row: 2, tileId: 'crash_fade_ash_95' },
+              { col: 1, row: 2, tileId: 'crash_fade_ash_75' },
+              { col: 2, row: 2, tileId: 'crash_fade_ash_25', unitId: 'e403' },
+              { col: 3, row: 2, tileId: 'crash_detail_bolt' },
+              { col: 4, row: 2, tileId: 'crash_plain_01', unitId: 'rzr' },
+              { col: 5, row: 2, tileId: 'crash_edge_east_flank' },
+              // Row 3
+              { col: 0, row: 3, tileId: 'crash_fade_ash_95' },
+              { col: 1, row: 3, tileId: 'crash_fade_ash_75' },
+              { col: 2, row: 3, tileId: 'crash_fade_ash_50' },
+              { col: 3, row: 3, tileId: 'crash_plain_03' },
+              { col: 4, row: 3, tileId: 'crash_detail_cable' },
+              { col: 5, row: 3, tileId: 'crash_edge_south_step' },
+            ]
+          : [
+              // Castle Grounds: West Castle Rim (left) -> Olive-Moss -> Right-Side Ash Blend (right)
+              { col: 0, row: 0, tileId: 'edge_north_wall' },
+              { col: 1, row: 0, tileId: 'edge_north_wall' },
+              { col: 2, row: 0, tileId: 'plain_02' },
+              { col: 3, row: 0, tileId: 'fade_ash_25' },
+              { col: 4, row: 0, tileId: 'fade_ash_75' },
+              { col: 5, row: 0, tileId: 'fade_ash_95' },
+              // Row 1
+              { col: 0, row: 1, tileId: 'edge_west_flank' },
+              { col: 1, row: 1, tileId: 'detail_flower' },
+              { col: 2, row: 1, tileId: 'detail_cobble', unitId: 'mage' },
+              { col: 3, row: 1, tileId: 'fade_ash_50' },
+              { col: 4, row: 1, tileId: 'fade_ash_95' },
+              { col: 5, row: 1, tileId: 'fade_ash_95' },
+              // Row 2
+              { col: 0, row: 2, tileId: 'edge_west_flank' },
+              { col: 1, row: 2, tileId: 'plain_01', unitId: 'archer' },
+              { col: 2, row: 2, tileId: 'detail_pebbles' },
+              { col: 3, row: 2, tileId: 'fade_ash_25', unitId: 'knight' },
+              { col: 4, row: 2, tileId: 'fade_ash_75' },
+              { col: 5, row: 2, tileId: 'fade_ash_95' },
+              // Row 3
+              { col: 0, row: 3, tileId: 'edge_south_step' },
+              { col: 1, row: 3, tileId: 'detail_crack' },
+              { col: 2, row: 3, tileId: 'plain_03' },
+              { col: 3, row: 3, tileId: 'fade_ash_50' },
+              { col: 4, row: 3, tileId: 'fade_ash_75' },
+              { col: 5, row: 3, tileId: 'fade_ash_95' },
+            ];
+  }, [tilesetId]);
+
+  const isUnifiedBoard =
+    tilesetId === 'castle_keep_pieces' ||
+    tilesetId === 'crash_pieces' ||
+    tilesetId === 'time_portal';
+
+  const [portalAnimFrame, setPortalAnimFrame] = useState(0);
+  useEffect(() => {
+    if (!isUnifiedBoard) return;
+    const timer = window.setInterval(() => {
+      setPortalAnimFrame((f) => (f + 1) % PORTAL_FRAMES);
+    }, 180);
+    return () => window.clearInterval(timer);
+  }, [isUnifiedBoard]);
+
+  const ashenGroundCanvases = useMemo(() => {
+    const map: Record<string, HTMLCanvasElement> = {};
+    if (tilesetId !== 'hex_overlays' && !isUnifiedBoard) return map;
+    for (const tile of ENV_ASHEN_CLEARING_TILES) {
+      map[tile.id] = tile.drawFn();
+    }
+    return map;
+  }, [tilesetId, isUnifiedBoard]);
+
+  const castleGroundCanvases = useMemo(() => {
+    const map: Record<string, HTMLCanvasElement> = {};
+    if (!isUnifiedBoard) return map;
+    for (const tile of ENV_CASTLE_TILES) {
+      map[tile.id] = tile.drawFn();
+    }
+    return map;
+  }, [isUnifiedBoard]);
+
+  const crashGroundCanvases = useMemo(() => {
+    const map: Record<string, HTMLCanvasElement> = {};
+    if (!isUnifiedBoard) return map;
+    for (const tile of ENV_CRASH_SITE_TILES) {
+      map[tile.id] = tile.drawFn();
+    }
+    return map;
+  }, [isUnifiedBoard]);
+
+  const crashPieceCanvases = useMemo(() => {
+    const map: Record<string, HTMLCanvasElement> = {};
+    if (!isUnifiedBoard) return map;
+    for (const piece of ENV_CRASH_PIECES) {
+      map[piece.id] = piece.drawFn();
+    }
+    return map;
+  }, [isUnifiedBoard]);
+
+  const portalFrameCanvases = useMemo(() => {
+    if (!isUnifiedBoard) return [];
+    return TIME_PORTAL_FRAMES.map((f) => f.drawFn());
+  }, [isUnifiedBoard]);
+
+  const outerTerrainCanvas = useMemo(
+    () => (isUnifiedBoard ? makeBattlefieldOuterTerrainCanvas() : null),
+    [isUnifiedBoard]
   );
+
+  // Compact, outline-free 2.5D castle keep perimeter with breathing room on north edge (zero hex coverage)
+  const keepWallPlacements = useMemo<
+    Array<{
+      id: string;
+      x: number;
+      y: number;
+      layer: 'back' | 'flank' | 'front';
+      joints: KeepJointOpenings;
+    }>
+  >(
+    () => [
+      // North wall (y = 0, plinth base 53 sits 12px clear above row 0 hex tips at y = 65)
+      { id: 'keep_corner_tower_a', x: 16, y: 0, layer: 'back', joints: { bottom: true, right: true } },
+      { id: 'keep_straight_wall', x: 74, y: 0, layer: 'back', joints: { left: true, right: true } },
+      { id: 'keep_round_turret', x: 130, y: 0, layer: 'back', joints: { left: true, right: true } },
+      { id: 'keep_rampart_edge', x: 189, y: 0, layer: 'back', joints: { left: true } },
+      // Left east-facing curtain wall pushed back to x = 16; gatehouse centered dead-on row 3 road (y = 179)
+      { id: 'keep_vertical_wall', x: 16, y: 54, layer: 'flank', joints: { top: true, bottom: true } },
+      { id: 'keep_vertical_wall', x: 16, y: 98, layer: 'flank', joints: { top: true, bottom: true } },
+      { id: 'keep_gatehouse', x: 16, y: 147, layer: 'flank', joints: { top: true, bottom: true } },
+      { id: 'keep_vertical_wall', x: 16, y: 200, layer: 'flank', joints: { top: true, bottom: true } },
+      { id: 'keep_vertical_wall', x: 16, y: 242, layer: 'flank', joints: { top: true, bottom: true } },
+      // Compact South wall (y = 284, merlons start at 297 — 3px clear below row 6 hex tips at y = 294)
+      { id: 'keep_corner_tower_b', x: 16, y: 284, layer: 'front', joints: { top: true, right: true } },
+      { id: 'keep_straight_wall', x: 74, y: 284, layer: 'front', joints: { left: true, right: true } },
+      { id: 'keep_rampart_edge', x: 130, y: 284, layer: 'front', joints: { left: true } },
+    ],
+    []
+  );
+
+  // Scattered 2.5D Machine-unit-inspired Robot Crash Site wreckage around the 616×350 plateau (zero hex overlap)
+  const crashPiecePlacements = useMemo<
+    Array<{ id: string; x: number; y: number; layer: 'back' | 'front' }>
+  >(
+    () => [
+      { id: 'crash_crater_rim', x: 374, y: 4, layer: 'back' },
+      { id: 'crash_broken_antenna', x: 438, y: 6, layer: 'back' },
+      { id: 'crash_hull_plate', x: 472, y: 38, layer: 'back' },
+      { id: 'crash_smashed_gear', x: 520, y: 62, layer: 'back' },
+      { id: 'crash_cockpit_fragment', x: 462, y: 224, layer: 'front' },
+      { id: 'crash_wall_panel', x: 518, y: 232, layer: 'front' },
+      { id: 'crash_pipes_cables', x: 464, y: 268, layer: 'front' },
+      { id: 'crash_scrap_pile', x: 522, y: 272, layer: 'front' },
+      { id: 'crash_crater_rim', x: 374, y: 276, layer: 'front' },
+    ],
+    []
+  );
+
+  const portalPlacement = { x: 448, y: 108 };
+
+  const weldedKeepCanvases = useMemo(() => {
+    if (!isUnifiedBoard) return [];
+    return keepWallPlacements.map((kp) => ({
+      ...kp,
+      canvas: drawKeepPieceForBoard(kp.id, kp.joints),
+    }));
+  }, [isUnifiedBoard, keepWallPlacements]);
 
   const scale = 2;
   const pitchX = 36;
   const pitchY = 31;
-  const originX = 14;
-  const originY = 12;
-  const viewW = Math.round((originX * 2 + pitchX * 6.5 + 12) * scale);
-  const viewH = Math.round((originY * 2 + pitchY * 3 + ENV_TILE_SIZE) * scale);
+  const originX = isUnifiedBoard ? BATTLEFIELD_ORIGIN_X : 14;
+  const originY = isUnifiedBoard ? BATTLEFIELD_ORIGIN_Y : 12;
+  const viewW = Math.round(
+    (isUnifiedBoard ? BATTLEFIELD_W : originX * 2 + pitchX * 6.5 + 12) * scale
+  );
+  const viewH = Math.round(
+    (isUnifiedBoard ? BATTLEFIELD_H : originY * 2 + pitchY * 3 + ENV_TILE_SIZE) * scale
+  );
 
   const unitCanvases = useMemo(() => {
     const map: Record<string, HTMLCanvasElement> = {};
+    if (tilesetId === 'ashen_clearing' || tilesetId === 'hex_overlays' || isUnifiedBoard) {
+      return map;
+    }
     const ids = tilesetId === 'crash_site' ? ['e403', 'z4p', 'rzr'] : ['knight', 'archer', 'mage'];
     const facing = tilesetId === 'crash_site' ? 'SW' : 'SE';
     for (const id of ids) {
@@ -394,7 +987,7 @@ const AssembledHexBoardPreview: React.FC<{
       }
     }
     return map;
-  }, [tilesetId]);
+  }, [tilesetId, isUnifiedBoard]);
 
   useEffect(() => {
     const c = canvasRef.current;
@@ -406,31 +999,142 @@ const AssembledHexBoardPreview: React.FC<{
     ctx.fillRect(0, 0, viewW, viewH);
     ctx.imageSmoothingEnabled = false;
 
+    const drawKeepLayer = (layer: 'back' | 'flank' | 'front') => {
+      for (const kp of weldedKeepCanvases) {
+        if (kp.layer !== layer) continue;
+        ctx.drawImage(
+          kp.canvas,
+          kp.x * scale,
+          kp.y * scale,
+          KEEP_PIECE_SIZE * scale,
+          KEEP_PIECE_SIZE * scale
+        );
+        if (tilesetId === 'castle_keep_pieces' && kp.id === selectedTileId) {
+          ctx.save();
+          ctx.strokeStyle = activeStrokeRgba;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(
+            (kp.x + 4) * scale,
+            (kp.y + 4) * scale,
+            (KEEP_PIECE_SIZE - 8) * scale,
+            (KEEP_PIECE_SIZE - 8) * scale
+          );
+          ctx.restore();
+        }
+      }
+    };
+
+    const drawCrashLayer = (layer: 'back' | 'front') => {
+      for (const cp of crashPiecePlacements) {
+        if (cp.layer !== layer) continue;
+        const pieceCanvas = crashPieceCanvases[cp.id];
+        if (!pieceCanvas) continue;
+        ctx.drawImage(
+          pieceCanvas,
+          cp.x * scale,
+          cp.y * scale,
+          CRASH_PIECE_SIZE * scale,
+          CRASH_PIECE_SIZE * scale
+        );
+        if (tilesetId === 'crash_pieces' && cp.id === selectedTileId) {
+          ctx.save();
+          ctx.strokeStyle = activeStrokeRgba;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(
+            (cp.x + 5) * scale,
+            (cp.y + 5) * scale,
+            (CRASH_PIECE_SIZE - 10) * scale,
+            (CRASH_PIECE_SIZE - 10) * scale
+          );
+          ctx.restore();
+        }
+      }
+    };
+
+    if (isUnifiedBoard) {
+      if (outerTerrainCanvas) {
+        ctx.drawImage(outerTerrainCanvas, 0, 0, BATTLEFIELD_W * scale, BATTLEFIELD_H * scale);
+      }
+      drawKeepLayer('back');
+      drawCrashLayer('back');
+    }
+
     for (const cell of boardLayout) {
       const px = (originX + cell.col * pitchX + (cell.row % 2 === 1 ? pitchX / 2 : 0)) * scale;
       const py = (originY + cell.row * pitchY) * scale;
-      const tileCanvas = tileCanvases[cell.tileId];
-      if (tileCanvas) {
+      const baseCanvas =
+        tilesetId === 'hex_overlays'
+          ? ashenGroundCanvases[cell.tileId]
+          : isUnifiedBoard
+            ? castleGroundCanvases[cell.tileId] ??
+              ashenGroundCanvases[cell.tileId] ??
+              crashGroundCanvases[cell.tileId]
+            : tileCanvases[cell.tileId];
+      if (baseCanvas) {
         ctx.drawImage(
-          tileCanvas,
+          baseCanvas,
           px,
           py,
           ENV_TILE_SIZE * scale,
           ENV_TILE_SIZE * scale
         );
       }
-      if (cell.tileId === selectedTileId) {
-        ctx.save();
-        ctx.strokeStyle = activeStrokeRgba;
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(
-          px + 5 * scale,
-          py + 3 * scale,
-          (ENV_TILE_SIZE - 10) * scale,
-          (ENV_TILE_SIZE - 6) * scale
-        );
-        ctx.restore();
+      if (cell.overlayId) {
+        const overlayCanvas = tileCanvases[cell.overlayId];
+        if (overlayCanvas) {
+          ctx.drawImage(
+            overlayCanvas,
+            px,
+            py,
+            ENV_TILE_SIZE * scale,
+            ENV_TILE_SIZE * scale
+          );
+        }
       }
+      if (!isUnifiedBoard) {
+        const matchId = tilesetId === 'hex_overlays' ? cell.overlayId : cell.tileId;
+        if (matchId === selectedTileId) {
+          ctx.save();
+          ctx.strokeStyle = activeStrokeRgba;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(
+            px + 5 * scale,
+            py + 3 * scale,
+            (ENV_TILE_SIZE - 10) * scale,
+            (ENV_TILE_SIZE - 6) * scale
+          );
+          ctx.restore();
+        }
+      }
+    }
+
+    if (isUnifiedBoard) {
+      drawKeepLayer('flank');
+      // Centered Half-Broken Time Portal at heart of outer crash site
+      const portalCanvas = portalFrameCanvases[portalAnimFrame] ?? portalFrameCanvases[0];
+      if (portalCanvas) {
+        ctx.drawImage(
+          portalCanvas,
+          portalPlacement.x * scale,
+          portalPlacement.y * scale,
+          PORTAL_FRAME_SIZE * scale,
+          PORTAL_FRAME_SIZE * scale
+        );
+        if (tilesetId === 'time_portal') {
+          ctx.save();
+          ctx.strokeStyle = activeStrokeRgba;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(
+            (portalPlacement.x + 4) * scale,
+            (portalPlacement.y + 4) * scale,
+            (PORTAL_FRAME_SIZE - 8) * scale,
+            (PORTAL_FRAME_SIZE - 8) * scale
+          );
+          ctx.restore();
+        }
+      }
+      drawKeepLayer('front');
+      drawCrashLayer('front');
     }
 
     if (showUnits) {
@@ -452,12 +1156,25 @@ const AssembledHexBoardPreview: React.FC<{
       }
     }
   }, [
+    tilesetId,
+    isUnifiedBoard,
     boardLayout,
+    outerTerrainCanvas,
+    ashenGroundCanvases,
+    castleGroundCanvases,
+    crashGroundCanvases,
+    crashPieceCanvases,
+    crashPiecePlacements,
+    portalFrameCanvases,
+    portalAnimFrame,
+    weldedKeepCanvases,
     tileCanvases,
     showUnits,
     unitCanvases,
     selectedTileId,
     activeStrokeRgba,
+    originX,
+    originY,
     viewW,
     viewH,
   ]);
@@ -469,15 +1186,64 @@ const AssembledHexBoardPreview: React.FC<{
     const clickX = ((e.clientX - rect.left) / rect.width) * (viewW / scale);
     const clickY = ((e.clientY - rect.top) / rect.height) * (viewH / scale);
 
+    if (tilesetId === 'crash_pieces') {
+      let bestDist = Infinity;
+      let bestId: string | null = null;
+      for (const cp of crashPiecePlacements) {
+        const cx = cp.x + CRASH_PIECE_SIZE / 2;
+        const cy = cp.y + CRASH_PIECE_SIZE / 2;
+        const d = Math.hypot(clickX - cx, clickY - cy);
+        if (d < 34 && d < bestDist) {
+          bestDist = d;
+          bestId = cp.id;
+        }
+      }
+      if (bestId) onSelectTileId(bestId);
+      return;
+    }
+
+    if (tilesetId === 'time_portal') {
+      onSelectTileId(`time_portal_f0${portalAnimFrame + 1}`);
+      return;
+    }
+
+    if (tilesetId === 'castle_keep_pieces') {
+      let bestDist = Infinity;
+      let bestId: string | null = null;
+      for (const kp of keepWallPlacements) {
+        const cx = kp.x + KEEP_PIECE_SIZE / 2;
+        const cy = kp.y + KEEP_PIECE_SIZE / 2;
+        const d = Math.hypot(clickX - cx, clickY - cy);
+        if (d < 34 && d < bestDist) {
+          bestDist = d;
+          bestId = kp.id;
+        }
+      }
+      if (bestId) {
+        onSelectTileId(bestId);
+      } else if (clickX >= 58 && clickX <= 122 && clickY >= 164 && clickY <= 196) {
+        onSelectTileId('keep_ground_gate_apron');
+      } else if (clickX >= 60 && clickX <= 116 && clickY >= 56 && clickY <= 294) {
+        onSelectTileId('keep_ground_left_pocket');
+      } else if (clickY < BATTLEFIELD_ORIGIN_Y) {
+        onSelectTileId('keep_ground_north_valleys');
+      } else if (clickY > BATTLEFIELD_ORIGIN_Y + pitchY * 6 + ENV_TILE_SIZE) {
+        onSelectTileId('keep_ground_south_valleys');
+      }
+      return;
+    }
+
     let bestDist = Infinity;
     let bestId: string | null = null;
     for (const cell of boardLayout) {
+      const targetId = tilesetId === 'hex_overlays' ? cell.overlayId : cell.tileId;
+      if (!targetId) continue;
       const cx = originX + cell.col * pitchX + (cell.row % 2 === 1 ? pitchX / 2 : 0) + 23.5;
       const cy = originY + cell.row * pitchY + 23.5;
       const d = Math.hypot(clickX - cx, clickY - cy);
       if (d < 22 && d < bestDist) {
         bestDist = d;
-        bestId = cell.tileId;
+        bestId = targetId;
       }
     }
     if (bestId) onSelectTileId(bestId);
@@ -495,18 +1261,31 @@ const AssembledHexBoardPreview: React.FC<{
 };
 
 export const EnvironmentStudio: React.FC = () => {
-  const [tilesetId, setTilesetId] = useState<EnvTilesetId>('crash_site');
-  const [selectedId, setSelectedId] = useState<string>(ENV_CRASH_SITE_TILES[0].id);
+  const [tilesetId, setTilesetId] = useState<EnvTilesetId>('castle_keep_pieces');
+  const [selectedId, setSelectedId] = useState<string>(ENV_KEEP_PIECES[0].id);
   const [bgMode, setBgMode] = useState<EnvSheetBgMode>('black');
   const [sheetZoom, setSheetZoom] = useState<2 | 3 | 4>(3);
   const [showGuides, setShowGuides] = useState(true);
   const [showPixelGrid, setShowPixelGrid] = useState(false);
-  const [inspectorBackdrop, setInspectorBackdrop] = useState<'black' | 'navy' | 'ash'>('black');
+  const [inspectorBackdrop, setInspectorBackdrop] = useState<'black' | 'navy' | 'ash' | 'moss'>('black');
   const [showSampleUnits, setShowSampleUnits] = useState(true);
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
   const [packingZip, setPackingZip] = useState(false);
+  const [portalPlaying, setPortalPlaying] = useState(true);
 
   const cfg = TILESET_CONFIGS[tilesetId];
+
+  useEffect(() => {
+    if (tilesetId !== 'time_portal' || !portalPlaying) return;
+    const timer = window.setInterval(() => {
+      setSelectedId((cur) => {
+        const idx = TIME_PORTAL_FRAMES.findIndex((f) => f.id === cur);
+        const nextIdx = idx >= 0 ? (idx + 1) % PORTAL_FRAMES : 0;
+        return TIME_PORTAL_FRAMES[nextIdx].id;
+      });
+    }, 180);
+    return () => window.clearInterval(timer);
+  }, [tilesetId, portalPlaying]);
 
   const handleSelectTileset = (nextId: EnvTilesetId) => {
     setTilesetId(nextId);
@@ -556,8 +1335,11 @@ export const EnvironmentStudio: React.FC = () => {
       const blackSheet = cfg.makeSheet('black');
       const transSheet = cfg.makeSheet('transparent');
 
-      zip.file(`tileset_${cfg.filePrefix}_4x4_black.svg`, canvasToSvgBlob(blackSheet, 1));
-      zip.file(`tileset_${cfg.filePrefix}_4x4_transparent.svg`, canvasToSvgBlob(transSheet, 1));
+      zip.file(`tileset_${cfg.filePrefix}_${cfg.layoutTag}_black.svg`, canvasToSvgBlob(blackSheet, 1));
+      zip.file(
+        `tileset_${cfg.filePrefix}_${cfg.layoutTag}_transparent.svg`,
+        canvasToSvgBlob(transSheet, 1)
+      );
 
       const [b1, b4, t1, t4] = await Promise.all([
         canvasToPngBlob(blackSheet, 1),
@@ -565,20 +1347,36 @@ export const EnvironmentStudio: React.FC = () => {
         canvasToPngBlob(transSheet, 1),
         canvasToPngBlob(transSheet, 4),
       ]);
-      if (b1) zip.file(`tileset_${cfg.filePrefix}_4x4_black_${ENV_SHEET_W}x${ENV_SHEET_H}_1x.png`, b1);
-      if (b4) zip.file(`tileset_${cfg.filePrefix}_4x4_black_${ENV_SHEET_W * 4}x${ENV_SHEET_H * 4}_4x.png`, b4);
-      if (t1) zip.file(`tileset_${cfg.filePrefix}_4x4_transparent_${ENV_SHEET_W}x${ENV_SHEET_H}_1x.png`, t1);
-      if (t4) zip.file(`tileset_${cfg.filePrefix}_4x4_transparent_${ENV_SHEET_W * 4}x${ENV_SHEET_H * 4}_4x.png`, t4);
+      if (b1)
+        zip.file(
+          `tileset_${cfg.filePrefix}_${cfg.layoutTag}_black_${cfg.sheetW}x${cfg.sheetH}_1x.png`,
+          b1
+        );
+      if (b4)
+        zip.file(
+          `tileset_${cfg.filePrefix}_${cfg.layoutTag}_black_${cfg.sheetW * 4}x${cfg.sheetH * 4}_4x.png`,
+          b4
+        );
+      if (t1)
+        zip.file(
+          `tileset_${cfg.filePrefix}_${cfg.layoutTag}_transparent_${cfg.sheetW}x${cfg.sheetH}_1x.png`,
+          t1
+        );
+      if (t4)
+        zip.file(
+          `tileset_${cfg.filePrefix}_${cfg.layoutTag}_transparent_${cfg.sheetW * 4}x${cfg.sheetH * 4}_4x.png`,
+          t4
+        );
 
       const tilesFolder = zip.folder('individual_tiles');
       if (tilesFolder) {
         for (const tile of cfg.tiles) {
           const c = tileCanvases[tile.id];
           const num = String(tile.index).padStart(2, '0');
-          tilesFolder.file(`${num}_${tile.id}_48x48.svg`, canvasToSvgBlob(c, 1));
+          tilesFolder.file(`${num}_${tile.id}_${cfg.cellW}x${cfg.cellH}.svg`, canvasToSvgBlob(c, 1));
           const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
-          if (p1) tilesFolder.file(`${num}_${tile.id}_48x48_1x.png`, p1);
-          if (p4) tilesFolder.file(`${num}_${tile.id}_192x192_4x.png`, p4);
+          if (p1) tilesFolder.file(`${num}_${tile.id}_${cfg.cellW}x${cfg.cellH}_1x.png`, p1);
+          if (p4) tilesFolder.file(`${num}_${tile.id}_${cfg.cellW * 4}x${cfg.cellH * 4}_4x.png`, p4);
         }
       }
 
@@ -599,9 +1397,16 @@ export const EnvironmentStudio: React.FC = () => {
       ? 'bg-black'
       : inspectorBackdrop === 'navy'
         ? 'bg-[#14102A]'
-        : 'bg-[#3A3A42]';
+        : inspectorBackdrop === 'moss'
+          ? 'bg-[#464935]'
+          : 'bg-[#3A3A42]';
 
   const tileIndexPad = String(selectedTile.index).padStart(2, '0');
+  const isKeep = tilesetId === 'castle_keep_pieces';
+  const isCrashPieces = tilesetId === 'crash_pieces';
+  const isPortal = tilesetId === 'time_portal';
+  const isOverlays = tilesetId === 'hex_overlays';
+  const isAshen = tilesetId === 'ashen_clearing';
   const isCrash = tilesetId === 'crash_site';
 
   return (
@@ -622,10 +1427,15 @@ export const EnvironmentStudio: React.FC = () => {
           <div
             role="group"
             aria-label="Environment Tileset Theme"
-            className="flex items-center bg-[#12161f] border border-[#262e40] rounded-lg p-0.5 text-xs"
+            className="flex flex-wrap items-center bg-[#12161f] border border-[#262e40] rounded-lg p-0.5 text-xs"
           >
             {(
               [
+                { id: 'castle_keep_pieces', label: 'Castle Keep Wall' },
+                { id: 'crash_pieces', label: 'Crash Site Pieces' },
+                { id: 'time_portal', label: 'Time Portal (8f)' },
+                { id: 'hex_overlays', label: 'Hex Overlays' },
+                { id: 'ashen_clearing', label: 'Ashen Clearing' },
                 { id: 'crash_site', label: 'Robot Crash Site' },
                 { id: 'castle_grounds', label: 'Castle Grounds' },
               ] as const
@@ -638,9 +1448,15 @@ export const EnvironmentStudio: React.FC = () => {
                   onClick={() => handleSelectTileset(opt.id)}
                   className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
                     active
-                      ? opt.id === 'crash_site'
-                        ? 'bg-[#1F3A40] text-[#2EE6D0] border border-[#2EE6D0]/45'
-                        : 'bg-[#2C3325] text-lime-300 border border-lime-400/45'
+                      ? opt.id === 'castle_keep_pieces'
+                        ? 'bg-[#3d3527] text-[#E0B050] border border-[#E0B050]/45'
+                        : opt.id === 'hex_overlays'
+                          ? 'bg-[#1c2638] text-sky-300 border border-sky-400/45'
+                          : opt.id === 'ashen_clearing'
+                            ? 'bg-[#3A3A42] text-amber-300 border border-amber-400/45'
+                            : opt.id === 'crash_site' || opt.id === 'crash_pieces' || opt.id === 'time_portal'
+                              ? 'bg-[#1F3A40] text-[#2EE6D0] border border-[#2EE6D0]/45'
+                              : 'bg-[#2C3325] text-lime-300 border border-lime-400/45'
                       : 'text-[#94a3b8] hover:text-white border border-transparent'
                   }`}
                 >
@@ -655,7 +1471,15 @@ export const EnvironmentStudio: React.FC = () => {
             onClick={handleExportTilesetZip}
             disabled={packingZip}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors cursor-pointer ${
-              isCrash ? 'bg-[#2EE6D0] hover:bg-[#5ef0de]' : 'bg-lime-400 hover:bg-lime-300'
+              isKeep
+                ? 'bg-[#E0B050] hover:bg-[#efc870]'
+                : isOverlays
+                  ? 'bg-sky-300 hover:bg-sky-200'
+                  : isAshen
+                    ? 'bg-amber-300 hover:bg-amber-200'
+                    : isCrash || isCrashPieces || isPortal
+                      ? 'bg-[#2EE6D0] hover:bg-[#5ef0de]'
+                      : 'bg-lime-400 hover:bg-lime-300'
             }`}
           >
             <Download className="w-3.5 h-3.5" />
@@ -666,18 +1490,23 @@ export const EnvironmentStudio: React.FC = () => {
 
       {/* Main Workspace Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* Left Column (7 cols): Full 4x4 Sprite Sheet + Interactive 4x4 Selector */}
+        {/* Left Column (7 cols): Full Sprite Sheet + Interactive Selector */}
         <div className="xl:col-span-7 space-y-6">
-          {/* 4x4 Sheet Viewer Card */}
+          {/* Sheet Viewer Card */}
           <section className="bg-[#181d29] border border-[#262e40] rounded-xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <Layers className={`w-4 h-4 ${cfg.accentTextClass}`} />
-                  <span>4×4 Tile Set Sheet ({ENV_SHEET_W}×{ENV_SHEET_H}px Native)</span>
+                  <span>
+                    {cfg.layoutLabel}{' '}
+                    {isPortal ? 'Sprite Sheet' : isKeep || isCrashPieces ? 'Environment Pieces' : 'Tile Set'}{' '}
+                    ({cfg.sheetW}×{cfg.sheetH}px Native)
+                  </span>
                 </h2>
                 <p className="text-xs text-[#94a3b8] mt-0.5">
-                  16 equal {ENV_TILE_SIZE}×{ENV_TILE_SIZE}px cells · Click any hex tile to inspect
+                  {cfg.tiles.length} equal {cfg.cellW}×{cfg.cellH}px cells · Click any{' '}
+                  {isPortal ? 'frame' : isKeep || isCrashPieces ? 'piece' : 'hex tile'} to inspect
                 </p>
               </div>
 
@@ -765,7 +1594,7 @@ export const EnvironmentStudio: React.FC = () => {
             {/* Sheet Download Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div className="text-[11px] font-mono text-[#64748b]">
-                {ENV_COLS} cols × {ENV_ROWS} rows · {paletteColors.length} palette colors detected
+                {cfg.cols} cols × {cfg.rows} rows · {paletteColors.length} palette colors detected
                 (max 16)
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -774,7 +1603,7 @@ export const EnvironmentStudio: React.FC = () => {
                   onClick={() =>
                     downloadCanvasPng(
                       sheetCanvas,
-                      `${cfg.filePrefix}_tileset_4x4_${bgMode}_${ENV_SHEET_W}x${ENV_SHEET_H}_1x.png`,
+                      `${cfg.filePrefix}_tileset_${cfg.layoutTag}_${bgMode}_${cfg.sheetW}x${cfg.sheetH}_1x.png`,
                       1
                     )
                   }
@@ -787,7 +1616,7 @@ export const EnvironmentStudio: React.FC = () => {
                   onClick={() =>
                     downloadCanvasPng(
                       sheetCanvas,
-                      `${cfg.filePrefix}_tileset_4x4_${bgMode}_${ENV_SHEET_W * 4}x${ENV_SHEET_H * 4}_4x.png`,
+                      `${cfg.filePrefix}_tileset_${cfg.layoutTag}_${bgMode}_${cfg.sheetW * 4}x${cfg.sheetH * 4}_4x.png`,
                       4
                     )
                   }
@@ -800,7 +1629,7 @@ export const EnvironmentStudio: React.FC = () => {
                   onClick={() =>
                     downloadCanvasPng(
                       sheetCanvas,
-                      `${cfg.filePrefix}_tileset_4x4_${bgMode}_${ENV_SHEET_W * 8}x${ENV_SHEET_H * 8}_8x.png`,
+                      `${cfg.filePrefix}_tileset_${cfg.layoutTag}_${bgMode}_${cfg.sheetW * 8}x${cfg.sheetH * 8}_8x.png`,
                       8
                     )
                   }
@@ -811,7 +1640,11 @@ export const EnvironmentStudio: React.FC = () => {
                 <button
                   type="button"
                   onClick={() =>
-                    downloadCanvasSvg(sheetCanvas, `${cfg.filePrefix}_tileset_4x4_${bgMode}.svg`, 1)
+                    downloadCanvasSvg(
+                      sheetCanvas,
+                      `${cfg.filePrefix}_tileset_${cfg.layoutTag}_${bgMode}.svg`,
+                      1
+                    )
                   }
                   className="px-2.5 py-1.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-[11px] font-semibold text-emerald-300 cursor-pointer transition-colors"
                 >
@@ -835,12 +1668,29 @@ export const EnvironmentStudio: React.FC = () => {
             </div>
           </section>
 
-          {/* 4×4 Tile Picker Matrix organized by Row */}
+          {/* Tile Picker Matrix organized by Row */}
           <section className="bg-[#181d29] border border-[#262e40] rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-white">All 16 Hex Tiles by Row</h2>
+              <h2 className="text-sm font-bold text-white">
+                All {cfg.tiles.length}{' '}
+                {isPortal
+                  ? 'Portal Frames'
+                  : isCrashPieces
+                    ? 'Crash Site Pieces'
+                    : isKeep
+                      ? 'Keep Wall Pieces'
+                      : 'Hex Tiles'}{' '}
+                by Row
+              </h2>
               <span className="text-[11px] font-mono text-[#64748b]">
-                48×48px cell · Pointy-Top Hex
+                {cfg.cellW}×{cfg.cellH}px cell ·{' '}
+                {isPortal
+                  ? '2.5D Dormant Loop'
+                  : isCrashPieces
+                    ? '2.5D Crash Wreckage'
+                    : isKeep
+                      ? '2.5D Hex-Wrap'
+                      : 'Pointy-Top Hex'}
               </span>
             </div>
 
@@ -859,12 +1709,21 @@ export const EnvironmentStudio: React.FC = () => {
                         <button
                           key={tile.id}
                           type="button"
-                          onClick={() => setSelectedId(tile.id)}
+                          onClick={() => {
+                            if (isPortal) setPortalPlaying(false);
+                            setSelectedId(tile.id);
+                          }}
                           className={`p-2.5 rounded-lg border transition-colors cursor-pointer flex flex-col items-center gap-2 ${
                             active
-                              ? isCrash
-                                ? 'bg-[#16272C] border-[#2EE6D0] ring-1 ring-[#2EE6D0]/35'
-                                : 'bg-[#202736] border-lime-400 ring-1 ring-lime-400/35'
+                              ? isKeep
+                                ? 'bg-[#30291e] border-[#E0B050] ring-1 ring-[#E0B050]/35'
+                                : isOverlays
+                                  ? 'bg-[#1c2638] border-sky-400 ring-1 ring-sky-400/35'
+                                  : isAshen
+                                    ? 'bg-[#2a2b34] border-amber-400 ring-1 ring-amber-400/35'
+                                    : isCrash || isCrashPieces || isPortal
+                                      ? 'bg-[#16272C] border-[#2EE6D0] ring-1 ring-[#2EE6D0]/35'
+                                      : 'bg-[#202736] border-lime-400 ring-1 ring-lime-400/35'
                               : 'bg-[#12161f] border-[#262e40] hover:border-[#3b4760]'
                           }`}
                         >
@@ -877,7 +1736,10 @@ export const EnvironmentStudio: React.FC = () => {
                             </span>
                           </div>
                           <div className="w-full py-1.5 rounded bg-black flex items-center justify-center">
-                            <DirectCanvas source={tileCanvases[tile.id]} scale={1.5} />
+                            <DirectCanvas
+                              source={tileCanvases[tile.id]}
+                              scale={cfg.cellW >= 120 ? 0.72 : cfg.cellW >= 96 ? 0.9 : cfg.cellW > 48 ? 1.25 : 1.5}
+                            />
                           </div>
                           <div className="w-full text-center">
                             <div
@@ -905,8 +1767,9 @@ export const EnvironmentStudio: React.FC = () => {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className={`text-[11px] font-mono ${cfg.accentTextClass} mb-0.5`}>
-                  TILE {tileIndexPad} / 16 · ROW {selectedTile.row + 1}, COL {selectedTile.col + 1}{' '}
-                  · 48×48px
+                  {isPortal ? 'FRAME' : isKeep || isCrashPieces ? 'PIECE' : 'TILE'} {tileIndexPad} /{' '}
+                  {cfg.tiles.length} · ROW {selectedTile.row + 1}, COL {selectedTile.col + 1} ·{' '}
+                  {cfg.cellW}×{cfg.cellH}px
                 </div>
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
                   <span>{selectedTile.name}</span>
@@ -920,18 +1783,34 @@ export const EnvironmentStudio: React.FC = () => {
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setShowPixelGrid((v) => !v)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors shrink-0 ${
-                  showPixelGrid
-                    ? cfg.accentBgActiveClass
-                    : 'bg-[#12161f] border-[#262e40] text-[#94a3b8] hover:text-white'
-                }`}
-              >
-                <Grid3X3 className="w-3 h-3" />
-                <span>1px Grid</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {isPortal && (
+                  <button
+                    type="button"
+                    onClick={() => setPortalPlaying((v) => !v)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer transition-colors ${
+                      portalPlaying
+                        ? cfg.accentBgActiveClass
+                        : 'bg-[#12161f] border-[#262e40] text-[#94a3b8] hover:text-white'
+                    }`}
+                  >
+                    {portalPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                    <span>{portalPlaying ? 'Looping' : 'Paused'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowPixelGrid((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
+                    showPixelGrid
+                      ? cfg.accentBgActiveClass
+                      : 'bg-[#12161f] border-[#262e40] text-[#94a3b8] hover:text-white'
+                  }`}
+                >
+                  <Grid3X3 className="w-3 h-3" />
+                  <span>1px Grid</span>
+                </button>
+              </div>
             </div>
 
             <div
@@ -939,19 +1818,22 @@ export const EnvironmentStudio: React.FC = () => {
             >
               <TilePixelZoomCanvas
                 source={selectedCanvas}
-                scale={5}
+                scale={cfg.cellW >= 120 ? 2 : cfg.cellW >= 96 ? 3 : cfg.cellW > 48 ? 4 : 5}
                 showPixelGrid={showPixelGrid}
               />
             </div>
 
             {/* Surface Check Switcher */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <span className="text-[#94a3b8]">Surface check (5× zoom)</span>
+              <span className="text-[#94a3b8]">
+                Surface check ({cfg.cellW >= 120 ? '2×' : cfg.cellW >= 96 ? '3×' : cfg.cellW > 48 ? '4×' : '5×'} zoom)
+              </span>
               <div className="flex items-center gap-1 bg-[#12161f] border border-[#262e40] rounded-md p-0.5">
                 {(
                   [
                     { id: 'black', label: 'Black #000' },
                     { id: 'navy', label: 'Night #14102A' },
+                    { id: 'moss', label: 'Moss #464935' },
                     { id: 'ash', label: 'Ash #3A3A42' },
                   ] as const
                 ).map((opt) => (
@@ -980,7 +1862,7 @@ export const EnvironmentStudio: React.FC = () => {
                 onClick={() =>
                   downloadCanvasPng(
                     selectedCanvas,
-                    `${tileIndexPad}_${selectedTile.id}_48x48_1x.png`,
+                    `${tileIndexPad}_${selectedTile.id}_${cfg.cellW}x${cfg.cellH}_1x.png`,
                     1
                   )
                 }
@@ -994,7 +1876,7 @@ export const EnvironmentStudio: React.FC = () => {
                 onClick={() =>
                   downloadCanvasPng(
                     selectedCanvas,
-                    `${tileIndexPad}_${selectedTile.id}_192x192_4x.png`,
+                    `${tileIndexPad}_${selectedTile.id}_${cfg.cellW * 4}x${cfg.cellH * 4}_4x.png`,
                     4
                   )
                 }
@@ -1008,7 +1890,7 @@ export const EnvironmentStudio: React.FC = () => {
                 onClick={() =>
                   downloadCanvasPng(
                     selectedCanvas,
-                    `${tileIndexPad}_${selectedTile.id}_384x384_8x.png`,
+                    `${tileIndexPad}_${selectedTile.id}_${cfg.cellW * 8}x${cfg.cellH * 8}_8x.png`,
                     8
                   )
                 }
@@ -1020,7 +1902,11 @@ export const EnvironmentStudio: React.FC = () => {
               <button
                 type="button"
                 onClick={() =>
-                  downloadCanvasSvg(selectedCanvas, `${tileIndexPad}_${selectedTile.id}_48x48.svg`, 1)
+                  downloadCanvasSvg(
+                    selectedCanvas,
+                    `${tileIndexPad}_${selectedTile.id}_${cfg.cellW}x${cfg.cellH}.svg`,
+                    1
+                  )
                 }
                 className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer transition-colors"
               >
@@ -1036,31 +1922,37 @@ export const EnvironmentStudio: React.FC = () => {
               <div>
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   <Eye className={`w-4 h-4 ${cfg.accentTextClass}`} />
-                  <span>Assembled Board Transition Preview</span>
+                  <span>
+                    {isKeep || isCrashPieces || isPortal
+                      ? 'Connected 2.5D Battlefield: Keep Courtyard + Crash Site + Time Portal (7×9)'
+                      : isOverlays
+                        ? 'Assembled Board Overlay Preview'
+                        : isAshen
+                          ? 'Assembled Clearing Preview'
+                          : 'Assembled Board Transition Preview'}
+                  </span>
                 </h3>
-                <p className="text-[11px] text-[#94a3b8] mt-0.5">
-                  {isCrash
-                    ? 'Neutral ash center (left) → scorched steel-teal floor → dark crash edge (right)'
-                    : 'Outer edge rim (left) → olive-moss grounds → neutral ash gray center (right)'}
-                </p>
+                <p className="text-[11px] text-[#94a3b8] mt-0.5">{cfg.boardPreviewSubtitle}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowSampleUnits((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
-                  showSampleUnits
-                    ? cfg.accentBgActiveClass
-                    : 'bg-[#12161f] border-[#262e40] text-[#94a3b8] hover:text-white'
-                }`}
-              >
-                <Users className="w-3 h-3" />
-                <span>Sample Units</span>
-              </button>
+              {cfg.allowsSampleUnits && (
+                <button
+                  type="button"
+                  onClick={() => setShowSampleUnits((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
+                    showSampleUnits
+                      ? cfg.accentBgActiveClass
+                      : 'bg-[#12161f] border-[#262e40] text-[#94a3b8] hover:text-white'
+                  }`}
+                >
+                  <Users className="w-3 h-3" />
+                  <span>Sample Units</span>
+                </button>
+              )}
             </div>
 
             <AssembledHexBoardPreview
               tilesetId={tilesetId}
-              showUnits={showSampleUnits}
+              showUnits={cfg.allowsSampleUnits && showSampleUnits}
               tileCanvases={tileCanvases}
               selectedTileId={selectedTile.id}
               activeStrokeRgba={cfg.guideStrokeRgba}
