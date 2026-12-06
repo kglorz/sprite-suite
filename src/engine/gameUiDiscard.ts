@@ -4,17 +4,13 @@
  * Strictly flat, front-facing, chunky square-pixel art:
  * - Zero gradients, zero blur, zero anti-aliasing, zero text
  * - Dark navy outline (#1B1830), NEVER pure black on assets
- * - Strictly <= 16 total sheet colors per faction across ALL 3 states (Normal, Hover, Refund)
+ * - Muted, dull versions of each faction's bench colors (<= 16 total colors including #000000 bg)
+ *   1. 'humanity' — Dull muted desaturated taupe-umber derived from the wooden camp bench
+ *   2. 'machines' — Dull muted desaturated steel-slate derived from the steel-teal tech dock
  * - Dimensions: 216 × 56 native per state (matches full bench strip footprint);
  *   3-in-a-row sheet: 680 × 72 (8px margins & 8px gaps)
- * - Two factions matching their respective bench tab:
- *   1. 'humanity' — Flat dark red tinted panel (#4A1A2A, mostly opaque in alpha export),
- *      thin red-orange border, corner studs, cute wooden barrel trash bin with handle,
- *      hinged lid (slightly open -> fully open), crumpled paper & sparkles:
- *        Normal | Hover (brighter panel, lid open, red glow) | Refund (gold glow, sparkles, lid open)
- *   2. 'machines' — Flat dark steel-blue panel (#22303C, mostly opaque in alpha export),
- *      red-orange border & rivets, cute metal scrap bin with hinged lid, bolts & sparks:
- *        Normal | Hover (brighter panel, lid open, red glow) | Refund (teal glow, sparkles, lid open)
+ * - Supports 3 discard states ('normal' | 'hover' | 'refund') plus explicit lid poses
+ *   ('closed' | 'ajar' | 'open') for crisp drag-to-discard open/absorb/close animation.
  */
 
 import { BenchFaction, BenchSwatch } from './gameUiBench';
@@ -30,7 +26,23 @@ export const UI_DISCARD_SHEET_W =
 export const UI_DISCARD_SHEET_H = UI_DISCARD_H + UI_DISCARD_SHEET_MARGIN * 2; // 72px
 
 export type DiscardState = 'normal' | 'hover' | 'refund';
+export type DiscardLidPose = 'closed' | 'ajar' | 'open';
 export type DiscardSheetFilter = 'row' | DiscardState;
+
+export interface DiscardPalette {
+  outline: ColorRGBA;
+  abyss: ColorRGBA;
+  panelNormal: ColorRGBA;
+  panelHover: ColorRGBA;
+  dullDeep: ColorRGBA;
+  dullDark: ColorRGBA;
+  dullMid: ColorRGBA;
+  dullLight: ColorRGBA;
+  dullSilver: ColorRGBA;
+  dullPale: ColorRGBA;
+  dullBright: ColorRGBA;
+  sheetBlack: ColorRGBA;
+}
 
 export interface GameUiDiscardStateDef {
   faction: BenchFaction;
@@ -102,47 +114,82 @@ function drawScrapBolt(
 }
 
 /* ============================================================================
- *  HUMANITY DISCARD PALETTE (15 flat asset colors + #000000 black bg = 16 max!)
+ *  HUMANITY DULL BENCH-MATCHED PALETTE (11 flat asset colors + #000000 = 12)
+ *  Muted desaturated warm taupe-umber derived from #52352A / #7C523D wood bench
  * ============================================================================ */
 
-export const HUMANITY_DISCARD_PAL = {
-  outline: hex('#1B1830'),        // 1. Dark navy outline
-  abyss: hex('#14102A'),          // 2. Open barrel cavity depth
-  panelNormal: hex('#4A1A2A'),    // 3. Flat dark red tinted panel (#4A1A2A)
-  panelHover: hex('#682438'),     // 4. Brighter red panel for hover
-  borderRedOrange: hex('#E85A38'),// 5. Thin red-orange border & outer hover halo
-  glowRed: hex('#FF2A3A'),        // 6. Red glow aura & hover border
-  glowPink: hex('#FF857A'),       // 7. Bright red-orange glint & hover sparkle
-  woodDark: hex('#52352A'),       // 8. Dark barrel shadow stave
-  woodMid: hex('#7C523D'),        // 9. Barrel timber midtone
-  woodLight: hex('#AD7956'),      // 10. Barrel highlight plank & lid rim
-  ironDark: hex('#4E4A68'),       // 11. Barrel iron hoops & stud shadow
-  ironLight: hex('#8A84A8'),      // 12. Iron handle, hoop glint & paper fold
-  paperCream: hex('#F4E4C8'),     // 13. Crumpled paper & sparkle center
-  goldMid: hex('#E6A440'),        // 14. Refund gold halo & border
-  goldBright: hex('#FFE270'),     // 15. Bright gold refund glow & sparkles
-  sheetBlack: hex('#000000'),     // 16. Pure black sheet background ONLY
+export const HUMANITY_DISCARD_PAL: DiscardPalette = {
+  outline: hex('#1B1830'),     // 1. Dark navy outline (NOT pure black)
+  abyss: hex('#14102A'),       // 2. Deep bin interior cavity
+  panelNormal: hex('#332928'), // 3. Dull muted wood-taupe panel (~91% alpha)
+  panelHover: hex('#423533'),  // 4. Lifted dull wood-taupe panel on hover
+  dullDeep: hex('#4B3E3B'),    // 5. Dull bark shadow stave & subtle inner rim
+  dullDark: hex('#5E4E4A'),    // 6. Dull umber border, mid-dark timber & corner studs
+  dullMid: hex('#73615B'),     // 7. Muted weathered barrel body midtone
+  dullLight: hex('#8B7870'),   // 8. Dull wood left stave highlight & outer halo
+  dullSilver: hex('#A3948B'),  // 9. Dull pewter-tan iron hoops, handle & mid halo
+  dullPale: hex('#BDB0A6'),    // 10. Dull parchment paper, hover rim & soft sparkles
+  dullBright: hex('#D4CAC0'),  // 11. Warm-ash absorb flash core & sparkle stars
+  sheetBlack: hex('#000000'),  // 12. Pure black sheet background ONLY
 } as const;
 
 export const HUMANITY_DISCARD_SWATCHES: BenchSwatch[] = [
-  { name: 'Navy Outline', hex: '#1B1830', role: 'Bin outlines & barrel staves' },
-  { name: 'Bin Cavity', hex: '#14102A', role: 'Deep barrel interior' },
-  { name: 'Tint Crimson', hex: '#4A1A2A', role: 'Normal & refund panel (#4A1A2A)' },
-  { name: 'Hover Crimson', hex: '#682438', role: 'Brighter hover panel' },
-  { name: 'Border Ember', hex: '#E85A38', role: 'Red-orange border & outer glow' },
-  { name: 'Alert Red', hex: '#FF2A3A', role: 'Hover red glow & border' },
-  { name: 'Spark Salmon', hex: '#FF857A', role: 'Hover glints & edge highlight' },
-  { name: 'Barrel Shade', hex: '#52352A', role: 'Right barrel shadow stave' },
-  { name: 'Barrel Timber', hex: '#7C523D', role: 'Wooden barrel body' },
-  { name: 'Stave Highlight', hex: '#AD7956', role: 'Left wood stave & lid rim' },
-  { name: 'Iron Band', hex: '#4E4A68', role: 'Barrel hoops & corner studs' },
-  { name: 'Iron Shine', hex: '#8A84A8', role: 'Lid handle, rivets & fold' },
-  { name: 'Paper Cream', hex: '#F4E4C8', role: 'Crumpled paper & star cores' },
-  { name: 'Refund Amber', hex: '#E6A440', role: 'Refund gold border & outer halo' },
-  { name: 'Refund Gold', hex: '#FFE270', role: 'Refund gold glow & sparkles' },
+  { name: 'Navy Outline', hex: '#1B1830', role: 'Bin perimeter outlines & plank seams' },
+  { name: 'Bin Cavity', hex: '#14102A', role: 'Deep open barrel interior' },
+  { name: 'Dull Bark Panel', hex: '#332928', role: 'Muted wooden camp cover (#332928)' },
+  { name: 'Hover Taupe', hex: '#423533', role: 'Drop-ready lifted wood-taupe fill' },
+  { name: 'Muted Umber', hex: '#4B3E3B', role: 'Barrel shadow stave & subtle inner rim' },
+  { name: 'Weathered Wood', hex: '#5E4E4A', role: 'Normal frame border, hoops & corner studs' },
+  { name: 'Dusty Timber', hex: '#73615B', role: 'Barrel primary muted wood midtone' },
+  { name: 'Faded Plank', hex: '#8B7870', role: 'Left barrel bevel highlight & outer halo' },
+  { name: 'Dull Pewter', hex: '#A3948B', role: 'Iron bands, handle, fold & mid halo' },
+  { name: 'Parchment Ash', hex: '#BDB0A6', role: 'Hover border, paper wad & soft sparkles' },
+  { name: 'Warm Mist', hex: '#D4CAC0', role: 'Absorb center flash & sparkle cores' },
 ];
 
-function drawHumanityDiscardGrid(state: DiscardState, mostlyOpaqueAlpha: boolean): PixelGrid {
+/* ============================================================================
+ *  MACHINES DULL BENCH-MATCHED PALETTE (11 flat asset colors + #000000 = 12)
+ *  Muted desaturated steel-slate derived from #22303C / #2C5258 steel-teal bench
+ * ============================================================================ */
+
+export const MACHINES_DISCARD_PAL: DiscardPalette = {
+  outline: hex('#1B1830'),     // 1. Dark navy outline (NOT pure black)
+  abyss: hex('#14102A'),       // 2. Deep scrap bin interior cavity
+  panelNormal: hex('#242D35'), // 3. Dull muted steel-slate panel (~91% alpha)
+  panelHover: hex('#2F3B45'),  // 4. Lifted dull steel-slate panel on hover
+  dullDeep: hex('#36444E'),    // 5. Dull steel-teal shadow & subtle inner rim
+  dullDark: hex('#445561'),    // 6. Dull steel border, bin shade & corner rivets
+  dullMid: hex('#566875'),     // 7. Muted scrap bin armor midtone
+  dullLight: hex('#6D808E'),   // 8. Dull steel bevel highlight & outer halo
+  dullSilver: hex('#8697A4'),  // 9. Dull chrome ribs, handle, bolts & mid halo
+  dullPale: hex('#A5B4BF'),    // 10. Dull frost-steel hover edge & soft sparkles
+  dullBright: hex('#C3CFD6'),  // 11. Mist-steel absorb flash core & sparkle stars
+  sheetBlack: hex('#000000'),  // 12. Pure black sheet background ONLY
+} as const;
+
+export const MACHINES_DISCARD_SWATCHES: BenchSwatch[] = [
+  { name: 'Navy Outline', hex: '#1B1830', role: 'Bin perimeter outlines & metal seams' },
+  { name: 'Bin Cavity', hex: '#14102A', role: 'Deep open scrap bin interior' },
+  { name: 'Dull Steel Panel', hex: '#242D35', role: 'Muted steel-teal dock cover (#242D35)' },
+  { name: 'Hover Slate', hex: '#2F3B45', role: 'Drop-ready lifted steel-slate fill' },
+  { name: 'Muted Teal-Slate', hex: '#36444E', role: 'Scrap chassis shadow & subtle inner rim' },
+  { name: 'Weathered Steel', hex: '#445561', role: 'Normal frame border, collar & rivets' },
+  { name: 'Dusty Armor', hex: '#566875', role: 'Metal scrap bin & lid muted midtone' },
+  { name: 'Faded Chrome', hex: '#6D808E', role: 'Bin bevel highlight & outer halo' },
+  { name: 'Dull Alloy', hex: '#8697A4', role: 'Side handles, bolts, indicator & mid halo' },
+  { name: 'Steel Mist', hex: '#A5B4BF', role: 'Hover border, bolt glint & soft sparkles' },
+  { name: 'Cloud Alloy', hex: '#C3CFD6', role: 'Absorb center flash & sparkle cores' },
+];
+
+function defaultLidPoseForState(state: DiscardState): DiscardLidPose {
+  return state === 'normal' ? 'closed' : 'open';
+}
+
+function drawHumanityDiscardGrid(
+  state: DiscardState,
+  mostlyOpaqueAlpha: boolean,
+  lidPose: DiscardLidPose = defaultLidPoseForState(state)
+): PixelGrid {
   const g = new PixelGrid(UI_DISCARD_W, UI_DISCARD_H);
   const P = HUMANITY_DISCARD_PAL;
   const panelAlpha = mostlyOpaqueAlpha ? 232 : 255;
@@ -150,36 +197,35 @@ function drawHumanityDiscardGrid(state: DiscardState, mostlyOpaqueAlpha: boolean
   const baseFill = state === 'hover' ? P.panelHover : P.panelNormal;
   const fillCol: ColorRGBA = [baseFill[0], baseFill[1], baseFill[2], panelAlpha];
   const borderCol =
-    state === 'hover' ? P.glowRed : state === 'refund' ? P.goldMid : P.borderRedOrange;
+    state === 'hover' ? P.dullPale : state === 'refund' ? P.dullBright : P.dullDark;
   const borderHi =
-    state === 'hover' ? P.glowPink : state === 'refund' ? P.goldBright : P.borderRedOrange;
+    state === 'hover' ? P.dullBright : state === 'refund' ? P.dullBright : P.dullLight;
 
-  // 1. Panel silhouette + thin border + mostly-opaque tinted body
+  // 1. Panel silhouette + thin muted bench-matched border + mostly-opaque dull body
   g.rect(0, 0, UI_DISCARD_W, UI_DISCARD_H, P.outline);
   g.rect(1, 1, UI_DISCARD_W - 2, UI_DISCARD_H - 2, borderCol);
-  g.rect(2, 1, UI_DISCARD_W - 4, 1, borderHi); // Crisp top border edge highlight
+  g.rect(2, 1, UI_DISCARD_W - 4, 1, borderHi);
   g.rect(2, 2, UI_DISCARD_W - 4, UI_DISCARD_H - 4, fillCol);
 
-  // Subtle dashed inner rim glow on hover & refund
   if (state !== 'normal') {
-    const innerRimCol = state === 'hover' ? P.borderRedOrange : P.goldMid;
+    const innerRimCol = state === 'hover' ? P.dullLight : P.dullSilver;
     for (let x = 10; x < UI_DISCARD_W - 10; x += 6) {
       g.rect(x, 2, 3, 1, innerRimCol);
       g.rect(x, UI_DISCARD_H - 3, 3, 1, innerRimCol);
     }
   }
 
-  // Stepped flat-pixel glow halo behind center barrel for Hover (red) & Refund (gold)
+  // Stepped flat-pixel halo behind center bin for Hover & Absorb
   const cx = 108;
   const cy = 28;
   if (state === 'hover') {
-    g.ellipse(cx, cy + 1, 31, 20, P.borderRedOrange);
-    g.ellipse(cx, cy + 1, 22, 15, P.glowRed);
-    g.ellipse(cx, cy - 2, 14, 10, P.glowPink);
+    g.ellipse(cx, cy + 1, 31, 20, P.dullDeep);
+    g.ellipse(cx, cy + 1, 22, 15, P.dullLight);
+    g.ellipse(cx, cy - 2, 14, 10, P.dullPale);
   } else if (state === 'refund') {
-    g.ellipse(cx, cy, 32, 21, P.goldMid);
-    g.ellipse(cx, cy - 1, 23, 16, P.goldBright);
-    g.ellipse(cx, cy - 3, 14, 10, P.paperCream);
+    g.ellipse(cx, cy, 32, 21, P.dullMid);
+    g.ellipse(cx, cy - 1, 23, 16, P.dullSilver);
+    g.ellipse(cx, cy - 3, 14, 10, P.dullBright);
   }
 
   // Chamfered 1px outer corners
@@ -198,9 +244,9 @@ function drawHumanityDiscardGrid(state: DiscardState, mostlyOpaqueAlpha: boolean
 
   // 2. Small corner studs (4x4 outlined 2x2 studs at all 4 corners)
   const studBody =
-    state === 'hover' ? P.borderRedOrange : state === 'refund' ? P.goldMid : P.ironDark;
+    state === 'hover' ? P.dullLight : state === 'refund' ? P.dullSilver : P.dullDeep;
   const studShine =
-    state === 'hover' ? P.glowPink : state === 'refund' ? P.goldBright : P.ironLight;
+    state === 'hover' ? P.dullPale : state === 'refund' ? P.dullBright : P.dullSilver;
   for (const [sx, sy] of [
     [4, 4],
     [UI_DISCARD_W - 8, 4],
@@ -212,23 +258,21 @@ function drawHumanityDiscardGrid(state: DiscardState, mostlyOpaqueAlpha: boolean
     g.set(sx + 1, sy + 1, studShine);
   }
 
-  // Side accent pips to visually span the whole 216px bench cleanly
   for (const ax of [36, 72, 144, 180]) {
     g.set(ax, 3, borderCol);
     g.set(ax, UI_DISCARD_H - 4, borderCol);
   }
 
-  // 3. Cute Wooden Barrel Trash Can in Center (cx = 108, y = 25..48)
-  // Soft ground shadow oval under barrel
+  // 3. Cute Dull Weathered Wooden Barrel Bin in Center (cx = 108, y = 25..48)
   g.ellipse(cx, 48, 12, 2.2, P.outline);
 
   // Side handles at barrel waist (y = 35..38)
   g.rect(cx - 14, 35, 3, 4, P.outline);
-  g.rect(cx - 13, 36, 1, 2, P.ironLight);
+  g.rect(cx - 13, 36, 1, 2, P.dullSilver);
   g.rect(cx + 12, 35, 3, 4, P.outline);
-  g.rect(cx + 13, 36, 1, 2, P.ironDark);
+  g.rect(cx + 13, 36, 1, 2, P.dullDark);
 
-  // Barrel wooden body (chubby curve from y = 25 to y = 48)
+  // Barrel stave body (dull weathered taupe-wood)
   for (let y = 25; y <= 48; y++) {
     const t = (y - 25) / 23;
     const hw = Math.round(10 + 2 * Math.sin(t * Math.PI));
@@ -236,158 +280,128 @@ function drawHumanityDiscardGrid(state: DiscardState, mostlyOpaqueAlpha: boolean
     if (y >= 26 && y <= 47) {
       for (let x = cx - hw + 1; x <= cx + hw - 1; x++) {
         if (x === cx - 4 || x === cx + 4) {
-          g.set(x, y, P.outline); // Vertical plank stave groove
+          g.set(x, y, P.outline);
         } else if (x < cx - 4) {
-          g.set(x, y, P.woodLight);
+          g.set(x, y, P.dullLight);
         } else if (x < cx + 4) {
-          g.set(x, y, P.woodMid);
+          g.set(x, y, P.dullMid);
         } else {
-          g.set(x, y, P.woodDark);
+          g.set(x, y, P.dullDeep);
         }
       }
     }
   }
 
-  // Two horizontal iron barrel hoops (y = 30..32 and y = 42..44)
+  // Two horizontal dull pewter hoops (y = 30..32 and y = 42..44)
   for (const hy of [30, 42]) {
     const hw = Math.round(10 + 2 * Math.sin(((hy + 1 - 25) / 23) * Math.PI));
     g.rect(cx - hw, hy, hw * 2 + 1, 3, P.outline);
     for (let x = cx - hw + 1; x <= cx + hw - 1; x++) {
-      g.set(x, hy + 1, x < cx + 1 ? P.ironLight : P.ironDark);
+      g.set(x, hy + 1, x < cx + 1 ? P.dullSilver : P.dullDark);
     }
-    g.set(cx - hw + 3, hy + 1, P.paperCream);
-    g.set(cx + hw - 3, hy + 1, P.ironLight);
+    g.set(cx - hw + 3, hy + 1, P.dullPale);
+    g.set(cx + hw - 3, hy + 1, P.dullSilver);
   }
 
-  // Open barrel mouth oval (y = 22..27)
+  // Barrel mouth oval
   g.ellipse(cx, 25, 10.5, 3.0, P.outline);
-  g.ellipse(cx, 25, 8.8, 1.9, P.abyss);
-  // Warm front rim edge
-  g.rect(cx - 8, 27, 17, 1, P.woodLight);
+  g.ellipse(cx, 25, 8.8, 1.9, lidPose !== 'closed' ? P.abyss : P.dullDeep);
+  g.rect(cx - 8, 27, 17, 1, P.dullLight);
   g.rect(cx - 8, 28, 17, 1, P.outline);
 
-  // Subtle glow pool inside barrel mouth on Hover / Refund
-  if (state === 'hover') {
-    g.rect(cx - 6, 24, 13, 2, P.glowRed);
-    g.rect(cx - 4, 24, 9, 1, P.glowPink);
-  } else if (state === 'refund') {
-    g.rect(cx - 6, 24, 13, 2, P.goldMid);
-    g.rect(cx - 4, 24, 9, 1, P.goldBright);
+  if (lidPose !== 'closed') {
+    if (state === 'hover') {
+      g.rect(cx - 6, 24, 13, 2, P.dullLight);
+      g.rect(cx - 4, 24, 9, 1, P.dullPale);
+    } else if (state === 'refund') {
+      g.rect(cx - 6, 24, 13, 2, P.dullSilver);
+      g.rect(cx - 4, 24, 9, 1, P.dullBright);
+    }
   }
 
-  // 4. Crumpled paper coming out of the bin
-  if (state === 'normal') {
-    drawCrumpledPaper(g, cx + 2, 20, P.outline, P.paperCream, P.ironLight);
-  } else {
-    drawCrumpledPaper(g, cx + 3, 18, P.outline, P.paperCream, P.ironLight);
-    // Tiny second paper scrap peeking on left
+  // 4. Crumpled paper peeking only when lid is ajar or open
+  if (lidPose === 'ajar') {
+    drawCrumpledPaper(g, cx + 2, 20, P.outline, P.dullPale, P.dullSilver);
+  } else if (lidPose === 'open' && state !== 'refund') {
+    drawCrumpledPaper(g, cx + 3, 18, P.outline, P.dullPale, P.dullSilver);
     g.rect(cx - 5, 20, 4, 4, P.outline);
-    g.rect(cx - 4, 21, 2, 2, P.paperCream);
-    g.set(cx - 3, 22, P.ironLight);
+    g.rect(cx - 4, 21, 2, 2, P.dullPale);
+    g.set(cx - 3, 22, P.dullSilver);
   }
 
-  // 5. Hinged Wooden Barrel Lid + Top Handle
-  if (state === 'normal') {
-    // Slightly open lid tilted ~18 deg up on the right, hinged left at (cx-10, 24)
+  // 5. Hinged Barrel Lid + Top Handle ('closed' | 'ajar' | 'open')
+  if (lidPose === 'closed') {
+    g.rect(cx - 11, 22, 23, 5, P.outline);
+    g.rect(cx - 10, 23, 15, 1, P.dullPale);
+    g.rect(cx + 5, 23, 6, 1, P.dullSilver);
+    g.rect(cx - 10, 24, 14, 1, P.dullMid);
+    g.rect(cx + 4, 24, 7, 1, P.dullDeep);
+    g.rect(cx - 9, 25, 19, 1, P.dullDark);
+    g.rect(cx - 4, 18, 9, 4, P.outline);
+    g.rect(cx - 3, 19, 7, 1, P.dullSilver);
+    g.rect(cx - 2, 20, 5, 2, P.dullDeep);
+    g.set(cx - 2, 19, P.dullBright);
+    g.rect(cx - 11, 23, 3, 3, P.outline);
+    g.set(cx - 10, 24, P.dullSilver);
+  } else if (lidPose === 'ajar') {
     for (let i = 0; i <= 20; i++) {
       const lx = cx - 10 + i;
       const ly = Math.round(23 - i * 0.28);
       g.rect(lx, ly - 1, 1, 4, P.outline);
-      g.set(lx, ly, i < 12 ? P.woodLight : P.woodMid);
-      g.set(lx, ly + 1, i === 0 || i === 20 ? P.ironDark : P.woodDark);
+      g.set(lx, ly, i < 12 ? P.dullLight : P.dullMid);
+      g.set(lx, ly + 1, i === 0 || i === 20 ? P.dullDark : P.dullDeep);
     }
-    // Cute arch handle on top of tilted lid
     g.rect(cx - 3, 14, 7, 4, P.outline);
-    g.rect(cx - 2, 15, 5, 1, P.ironLight);
-    g.rect(cx - 2, 16, 5, 2, P.woodLight);
+    g.rect(cx - 2, 15, 5, 1, P.dullSilver);
+    g.rect(cx - 2, 16, 5, 2, P.dullLight);
+    g.rect(cx - 11, 23, 3, 3, P.outline);
+    g.set(cx - 10, 24, P.dullSilver);
   } else {
-    // Fully open lid swung steeply up-left from hinge (cx-10, 24) to (cx-17, 7)
     for (let step = 0; step <= 17; step++) {
       const lx = Math.round(cx - 10 - step * 0.42);
       const ly = 24 - step;
       g.rect(lx - 2, ly, 5, 1, P.outline);
-      g.set(lx - 1, ly, P.woodDark);
-      g.set(lx, ly, step === 2 || step === 15 ? P.ironDark : P.woodMid);
-      g.set(lx + 1, ly, P.woodLight);
+      g.set(lx - 1, ly, P.dullDeep);
+      g.set(lx, ly, step === 2 || step === 15 ? P.dullDark : P.dullMid);
+      g.set(lx + 1, ly, P.dullLight);
     }
-    // Cute lid handle on outer left face of open lid
     g.rect(cx - 17, 13, 3, 6, P.outline);
-    g.rect(cx - 16, 14, 1, 4, P.ironLight);
-    // Hinge knuckle at left rim
+    g.rect(cx - 16, 14, 1, 4, P.dullSilver);
     g.rect(cx - 11, 23, 3, 3, P.outline);
-    g.set(cx - 10, 24, P.ironLight);
+    g.set(cx - 10, 24, P.dullSilver);
   }
 
-  // 6. Sparkles coming out of the bin (state-themed)
-  if (state === 'normal') {
-    drawPixelSparkle(g, cx + 8, 12, P.paperCream, P.goldBright, 1);
-    drawPixelSparkle(g, cx - 2, 10, P.paperCream, P.borderRedOrange, 1);
-    g.set(cx + 14, 16, P.goldBright);
-  } else if (state === 'hover') {
-    drawPixelSparkle(g, cx + 1, 10, P.paperCream, P.glowPink, 2);
-    drawPixelSparkle(g, cx + 11, 13, P.glowPink, P.glowRed, 1);
-    drawPixelSparkle(g, cx - 6, 14, P.glowPink, P.borderRedOrange, 1);
-    g.set(cx + 18, 19, P.glowPink);
-    g.set(cx - 14, 29, P.glowRed);
-    g.set(cx + 22, 31, P.glowRed);
-  } else {
-    // Refund gold glow sparkles bursting outward
-    drawPixelSparkle(g, cx + 1, 9, P.paperCream, P.goldBright, 2);
-    drawPixelSparkle(g, cx + 12, 13, P.paperCream, P.goldBright, 2);
-    drawPixelSparkle(g, cx - 6, 14, P.paperCream, P.goldMid, 1);
-    drawPixelSparkle(g, cx + 22, 22, P.goldBright, P.goldMid, 1);
-    drawPixelSparkle(g, cx - 22, 22, P.goldBright, P.goldMid, 1);
-    g.set(cx + 30, 14, P.goldBright);
-    g.set(cx - 30, 15, P.goldBright);
-    g.set(cx + 36, 36, P.goldMid);
-    g.set(cx - 36, 35, P.goldMid);
+  // 6. Soft dull taupe-mist sparkles
+  if (state === 'hover') {
+    drawPixelSparkle(g, cx + 1, 10, P.dullBright, P.dullPale, 2);
+    drawPixelSparkle(g, cx + 11, 13, P.dullPale, P.dullLight, 1);
+    drawPixelSparkle(g, cx - 6, 14, P.dullPale, P.dullSilver, 1);
+    g.set(cx + 18, 19, P.dullPale);
+    g.set(cx - 14, 29, P.dullLight);
+    g.set(cx + 22, 31, P.dullLight);
+  } else if (state === 'refund') {
+    drawPixelSparkle(g, cx + 1, 9, P.dullBright, P.dullPale, 2);
+    drawPixelSparkle(g, cx + 12, 13, P.dullBright, P.dullSilver, 2);
+    drawPixelSparkle(g, cx - 6, 14, P.dullBright, P.dullLight, 1);
+    drawPixelSparkle(g, cx + 22, 22, P.dullPale, P.dullLight, 1);
+    drawPixelSparkle(g, cx - 22, 22, P.dullPale, P.dullLight, 1);
+    g.set(cx + 30, 14, P.dullBright);
+    g.set(cx - 30, 15, P.dullBright);
+    g.set(cx + 36, 36, P.dullSilver);
+    g.set(cx - 36, 35, P.dullSilver);
+  } else if (lidPose !== 'closed') {
+    drawPixelSparkle(g, cx + 8, 12, P.dullPale, P.dullSilver, 1);
+    g.set(cx + 14, 16, P.dullSilver);
   }
 
   return g;
 }
 
-/* ============================================================================
- *  MACHINES DISCARD PALETTE (15 flat asset colors + #000000 black bg = 16 max!)
- * ============================================================================ */
-
-export const MACHINES_DISCARD_PAL = {
-  outline: hex('#1B1830'),        // 1. Dark navy outline
-  abyss: hex('#14102A'),          // 2. Deep scrap bin interior
-  panelNormal: hex('#22303C'),    // 3. Flat dark steel-blue panel (#22303C)
-  panelHover: hex('#2F4454'),     // 4. Brighter steel-blue hover panel
-  borderRedOrange: hex('#E85A38'),// 5. Red-orange border & outer hover halo
-  glowRed: hex('#FF2A3A'),        // 6. Red glow aura & hover highlight
-  glowPink: hex('#FF857A'),       // 7. Bright red-orange hover spark
-  steelDark: hex('#1A232E'),      // 8. Dark metal bin right shadow
-  steelMid: hex('#3A495C'),       // 9. Steel bin chassis & lid
-  steelLight: hex('#586A80'),     // 10. Rivets, lid rim & bin bevel
-  chrome: hex('#869AB0'),         // 11. Chrome ribs, hinge & bolts
-  copper: hex('#E89E4A'),         // 12. Copper bolts & screws
-  tealDeep: hex('#177D7A'),       // 13. Refund teal outer halo & border shade
-  teal: hex('#2EE6D0'),           // 14. Glowing teal spark & refund glow
-  ice: hex('#9EE8FF'),            // 15. Cyan-white spark core & highlights
-  sheetBlack: hex('#000000'),     // 16. Pure black sheet background ONLY
-} as const;
-
-export const MACHINES_DISCARD_SWATCHES: BenchSwatch[] = [
-  { name: 'Navy Outline', hex: '#1B1830', role: 'Bin outlines & steel seams' },
-  { name: 'Bin Cavity', hex: '#14102A', role: 'Deep scrap bin interior' },
-  { name: 'Steel Panel', hex: '#22303C', role: 'Normal & refund panel (#22303C)' },
-  { name: 'Hover Steel', hex: '#2F4454', role: 'Brighter hover panel' },
-  { name: 'Border Ember', hex: '#E85A38', role: 'Red-orange border & outer glow' },
-  { name: 'Alert Red', hex: '#FF2A3A', role: 'Hover red glow & hazard LED' },
-  { name: 'Spark Salmon', hex: '#FF857A', role: 'Hover sparks & edge rim' },
-  { name: 'Chassis Shadow', hex: '#1A232E', role: 'Right metal shadow & badge' },
-  { name: 'Armor Steel', hex: '#3A495C', role: 'Metal scrap bin & lid body' },
-  { name: 'Rivet Steel', hex: '#586A80', role: 'Panel rivets & lid bevel' },
-  { name: 'Chrome Edge', hex: '#869AB0', role: 'Ribs, hinge, handle & bolts' },
-  { name: 'Copper Bolt', hex: '#E89E4A', role: 'Loose scrap bolts' },
-  { name: 'Teal Deep', hex: '#177D7A', role: 'Refund outer teal halo' },
-  { name: 'Arcane Teal', hex: '#2EE6D0', role: 'Teal sparks & refund glow' },
-  { name: 'Spark Cyan', hex: '#9EE8FF', role: 'Spark cores & bright highlights' },
-];
-
-function drawMachinesDiscardGrid(state: DiscardState, mostlyOpaqueAlpha: boolean): PixelGrid {
+function drawMachinesDiscardGrid(
+  state: DiscardState,
+  mostlyOpaqueAlpha: boolean,
+  lidPose: DiscardLidPose = defaultLidPoseForState(state)
+): PixelGrid {
   const g = new PixelGrid(UI_DISCARD_W, UI_DISCARD_H);
   const P = MACHINES_DISCARD_PAL;
   const panelAlpha = mostlyOpaqueAlpha ? 232 : 255;
@@ -395,35 +409,35 @@ function drawMachinesDiscardGrid(state: DiscardState, mostlyOpaqueAlpha: boolean
   const baseFill = state === 'hover' ? P.panelHover : P.panelNormal;
   const fillCol: ColorRGBA = [baseFill[0], baseFill[1], baseFill[2], panelAlpha];
   const borderCol =
-    state === 'hover' ? P.glowRed : state === 'refund' ? P.teal : P.borderRedOrange;
+    state === 'hover' ? P.dullPale : state === 'refund' ? P.dullBright : P.dullDark;
   const borderHi =
-    state === 'hover' ? P.glowPink : state === 'refund' ? P.ice : P.borderRedOrange;
+    state === 'hover' ? P.dullBright : state === 'refund' ? P.dullBright : P.dullLight;
 
-  // 1. Panel silhouette + border + mostly-opaque steel-blue body
+  // 1. Panel silhouette + border + mostly-opaque dull steel-slate body
   g.rect(0, 0, UI_DISCARD_W, UI_DISCARD_H, P.outline);
   g.rect(1, 1, UI_DISCARD_W - 2, UI_DISCARD_H - 2, borderCol);
   g.rect(2, 1, UI_DISCARD_W - 4, 1, borderHi);
   g.rect(2, 2, UI_DISCARD_W - 4, UI_DISCARD_H - 4, fillCol);
 
   if (state !== 'normal') {
-    const innerRimCol = state === 'hover' ? P.borderRedOrange : P.tealDeep;
+    const innerRimCol = state === 'hover' ? P.dullLight : P.dullSilver;
     for (let x = 10; x < UI_DISCARD_W - 10; x += 6) {
       g.rect(x, 2, 3, 1, innerRimCol);
       g.rect(x, UI_DISCARD_H - 3, 3, 1, innerRimCol);
     }
   }
 
-  // Stepped flat-pixel aura behind scrap bin for Hover (red) & Refund (teal)
+  // Stepped flat-pixel halo behind scrap bin
   const cx = 108;
   const cy = 28;
   if (state === 'hover') {
-    g.ellipse(cx, cy + 1, 31, 20, P.borderRedOrange);
-    g.ellipse(cx, cy + 1, 22, 15, P.glowRed);
-    g.ellipse(cx, cy - 2, 14, 10, P.glowPink);
+    g.ellipse(cx, cy + 1, 31, 20, P.dullDeep);
+    g.ellipse(cx, cy + 1, 22, 15, P.dullLight);
+    g.ellipse(cx, cy - 2, 14, 10, P.dullPale);
   } else if (state === 'refund') {
-    g.ellipse(cx, cy, 32, 21, P.tealDeep);
-    g.ellipse(cx, cy - 1, 23, 16, P.teal);
-    g.ellipse(cx, cy - 3, 14, 10, P.ice);
+    g.ellipse(cx, cy, 32, 21, P.dullMid);
+    g.ellipse(cx, cy - 1, 23, 16, P.dullSilver);
+    g.ellipse(cx, cy - 3, 14, 10, P.dullBright);
   }
 
   // Chamfered 1px outer corners
@@ -442,9 +456,9 @@ function drawMachinesDiscardGrid(state: DiscardState, mostlyOpaqueAlpha: boolean
 
   // 2. Corner steel rivets (4x4 outlined + rail rivets)
   const rivetBody =
-    state === 'hover' ? P.borderRedOrange : state === 'refund' ? P.tealDeep : P.steelLight;
+    state === 'hover' ? P.dullLight : state === 'refund' ? P.dullSilver : P.dullDark;
   const rivetShine =
-    state === 'hover' ? P.glowPink : state === 'refund' ? P.ice : P.chrome;
+    state === 'hover' ? P.dullPale : state === 'refund' ? P.dullBright : P.dullSilver;
   for (const [rx, ry] of [
     [4, 4],
     [UI_DISCARD_W - 8, 4],
@@ -460,16 +474,16 @@ function drawMachinesDiscardGrid(state: DiscardState, mostlyOpaqueAlpha: boolean
     g.set(ax, UI_DISCARD_H - 4, rivetShine);
   }
 
-  // 3. Cute Pixel Metal Scrap Bin in Center (cx = 108, y = 25..48)
+  // 3. Cute Pixel Dull Steel-Slate Metal Scrap Bin in Center (cx = 108, y = 25..48)
   g.ellipse(cx, 48, 12, 2.0, P.outline);
 
-  // Side steel handles (y = 32..36)
+  // Side metal handles (y = 32..36)
   g.rect(cx - 14, 32, 3, 5, P.outline);
-  g.rect(cx - 13, 33, 1, 3, P.chrome);
+  g.rect(cx - 13, 33, 1, 3, P.dullSilver);
   g.rect(cx + 12, 32, 3, 5, P.outline);
-  g.rect(cx + 13, 33, 1, 3, P.steelLight);
+  g.rect(cx + 13, 33, 1, 3, P.dullDark);
 
-  // Tapered armored metal bin body (y = 26..48)
+  // Tapered armored scrap bin body (y = 26..48)
   for (let y = 26; y <= 48; y++) {
     const t = (y - 26) / 22;
     const hw = Math.round(11 - 2 * t);
@@ -477,115 +491,120 @@ function drawMachinesDiscardGrid(state: DiscardState, mostlyOpaqueAlpha: boolean
     if (y >= 27 && y <= 47) {
       for (let x = cx - hw + 1; x <= cx + hw - 1; x++) {
         if (y <= 28) {
-          // Upper reinforced steel collar
-          g.set(x, y, x < cx + 3 ? P.chrome : P.steelLight);
+          g.set(x, y, x < cx + 3 ? P.dullSilver : P.dullLight);
         } else if (y === 29) {
           g.set(x, y, P.outline);
         } else if (y === 46) {
-          g.set(x, y, P.steelDark);
+          g.set(x, y, P.dullDeep);
         } else if (x === cx - 5 || x === cx + 5) {
-          g.set(x, y, P.steelDark); // Corrugated steel vertical rib groove
+          g.set(x, y, P.dullDeep);
         } else if (x === cx - 4 || x === cx + 4) {
-          g.set(x, y, P.steelLight); // Rib edge shine
+          g.set(x, y, P.dullLight);
         } else if (x < cx - 5) {
-          g.set(x, y, P.steelLight);
+          g.set(x, y, P.dullLight);
         } else if (x < cx + 5) {
-          g.set(x, y, P.steelMid);
+          g.set(x, y, P.dullMid);
         } else {
-          g.set(x, y, P.steelDark);
+          g.set(x, y, P.dullDeep);
         }
       }
     }
   }
 
-  // Front bin indicator plate + glowing LED pip
+  // Front bin indicator plate
   g.rect(cx - 2, 36, 5, 5, P.outline);
-  g.rect(cx - 1, 37, 3, 3, P.steelDark);
-  g.set(cx, 38, state === 'hover' ? P.glowRed : P.teal);
-  g.set(cx - 1, 37, state === 'hover' ? P.glowPink : P.ice);
+  g.rect(cx - 1, 37, 3, 3, P.dullDeep);
+  g.set(cx, 38, state === 'normal' ? P.dullSilver : P.dullPale);
+  g.set(cx - 1, 37, state === 'normal' ? P.dullPale : P.dullBright);
 
-  // Open bin mouth pocket (y = 22..26)
+  // Bin mouth pocket (y = 23..27)
   g.rect(cx - 10, 23, 21, 5, P.outline);
-  g.rect(cx - 9, 24, 19, 3, P.abyss);
-  g.rect(cx - 10, 27, 21, 1, P.chrome);
+  g.rect(cx - 9, 24, 19, 3, lidPose === 'closed' ? P.dullDeep : P.abyss);
+  g.rect(cx - 10, 27, 21, 1, P.dullSilver);
 
-  if (state === 'hover') {
-    g.rect(cx - 7, 24, 15, 2, P.glowRed);
-    g.rect(cx - 4, 24, 9, 1, P.glowPink);
-  } else if (state === 'refund') {
-    g.rect(cx - 7, 24, 15, 2, P.teal);
-    g.rect(cx - 4, 24, 9, 1, P.ice);
+  if (lidPose !== 'closed') {
+    if (state === 'hover') {
+      g.rect(cx - 7, 24, 15, 2, P.dullLight);
+      g.rect(cx - 4, 24, 9, 1, P.dullPale);
+    } else if (state === 'refund') {
+      g.rect(cx - 7, 24, 15, 2, P.dullSilver);
+      g.rect(cx - 4, 24, 9, 1, P.dullBright);
+    }
   }
 
-  // 4. Loose Bolts peeking/popping out of the scrap bin
-  if (state === 'normal') {
-    drawScrapBolt(g, cx + 2, 20, P.outline, P.copper, P.copper);
-    // Tiny chrome nut beside bolt
+  // 4. Loose dull alloy scrap bolts peeking when ajar or open
+  if (lidPose === 'ajar') {
+    drawScrapBolt(g, cx + 2, 20, P.outline, P.dullMid, P.dullPale);
     g.rect(cx - 4, 22, 3, 3, P.outline);
-    g.set(cx - 3, 23, P.chrome);
-  } else {
-    drawScrapBolt(g, cx + 3, 18, P.outline, P.copper, P.copper);
-    drawScrapBolt(g, cx - 5, 19, P.outline, P.steelLight, P.chrome);
+    g.set(cx - 3, 23, P.dullSilver);
+  } else if (lidPose === 'open' && state !== 'refund') {
+    drawScrapBolt(g, cx + 3, 18, P.outline, P.dullMid, P.dullPale);
+    drawScrapBolt(g, cx - 5, 19, P.outline, P.dullLight, P.dullSilver);
   }
 
-  // 5. Hinged Steel Lid (hinged left at cx-11, 24)
-  if (state === 'normal') {
-    // Slightly open lid tilted ~18 deg up on right
+  // 5. Hinged Dull Steel-Slate Lid ('closed' | 'ajar' | 'open')
+  if (lidPose === 'closed') {
+    g.rect(cx - 11, 22, 23, 5, P.outline);
+    g.rect(cx - 10, 23, 16, 1, P.dullPale);
+    g.rect(cx + 6, 23, 5, 1, P.dullSilver);
+    g.rect(cx - 10, 24, 15, 1, P.dullMid);
+    g.rect(cx + 5, 24, 6, 1, P.dullDeep);
+    g.rect(cx - 10, 25, 21, 1, P.dullDark);
+    g.rect(cx - 4, 18, 9, 4, P.outline);
+    g.rect(cx - 3, 19, 7, 1, P.dullSilver);
+    g.rect(cx - 3, 20, 7, 1, P.dullDeep);
+    g.set(cx - 2, 19, P.dullBright);
+    g.rect(cx - 12, 22, 3, 4, P.outline);
+    g.rect(cx - 11, 23, 1, 2, P.dullSilver);
+  } else if (lidPose === 'ajar') {
     for (let i = 0; i <= 21; i++) {
       const lx = cx - 10 + i;
       const ly = Math.round(23 - i * 0.28);
       g.rect(lx, ly - 1, 1, 4, P.outline);
-      g.set(lx, ly, i < 14 ? P.chrome : P.steelLight);
-      g.set(lx, ly + 1, P.steelMid);
+      g.set(lx, ly, i < 14 ? P.dullSilver : P.dullLight);
+      g.set(lx, ly + 1, P.dullMid);
     }
-    // Mechanical bar handle on top of lid
     g.rect(cx - 3, 14, 7, 4, P.outline);
-    g.rect(cx - 2, 15, 5, 1, P.chrome);
-    g.rect(cx - 2, 16, 5, 1, P.steelDark);
-    // Hinge knuckle on left
+    g.rect(cx - 2, 15, 5, 1, P.dullSilver);
+    g.rect(cx - 2, 16, 5, 1, P.dullDeep);
     g.rect(cx - 12, 22, 3, 4, P.outline);
-    g.rect(cx - 11, 23, 1, 2, P.chrome);
+    g.rect(cx - 11, 23, 1, 2, P.dullSilver);
   } else {
-    // Fully open lid swung steeply up-left from hinge (cx-10, 24) to (cx-17, 7)
     for (let step = 0; step <= 17; step++) {
       const lx = Math.round(cx - 10 - step * 0.42);
       const ly = 24 - step;
       g.rect(lx - 2, ly, 5, 1, P.outline);
-      g.set(lx - 1, ly, P.steelDark);
-      g.set(lx, ly, P.steelMid);
-      g.set(lx + 1, ly, P.chrome);
+      g.set(lx - 1, ly, P.dullDeep);
+      g.set(lx, ly, P.dullMid);
+      g.set(lx + 1, ly, P.dullSilver);
     }
-    // Outer steel bar handle on left of open lid
     g.rect(cx - 17, 13, 3, 6, P.outline);
-    g.rect(cx - 16, 14, 1, 4, P.chrome);
-    // Heavy steel hinge knuckle
+    g.rect(cx - 16, 14, 1, 4, P.dullSilver);
     g.rect(cx - 12, 22, 4, 4, P.outline);
-    g.rect(cx - 11, 23, 2, 2, P.chrome);
+    g.rect(cx - 11, 23, 2, 2, P.dullSilver);
   }
 
-  // 6. Sparks coming out (tiny teal spark on normal, red glow sparks on hover, teal sparkles on refund)
-  if (state === 'normal') {
-    drawPixelSparkle(g, cx + 9, 13, P.ice, P.teal, 1);
-    g.set(cx + 12, 10, P.teal);
-    g.set(cx - 1, 14, P.teal);
-  } else if (state === 'hover') {
-    drawPixelSparkle(g, cx + 1, 10, P.glowPink, P.glowRed, 2);
-    drawPixelSparkle(g, cx + 12, 13, P.glowPink, P.borderRedOrange, 1);
-    drawPixelSparkle(g, cx - 6, 14, P.glowPink, P.glowRed, 1);
-    g.set(cx + 18, 19, P.glowPink);
-    g.set(cx - 15, 29, P.glowRed);
-    g.set(cx + 22, 30, P.glowRed);
-  } else {
-    // Refund teal glow + sparkles
-    drawPixelSparkle(g, cx + 1, 9, P.ice, P.teal, 2);
-    drawPixelSparkle(g, cx + 12, 13, P.ice, P.teal, 2);
-    drawPixelSparkle(g, cx - 6, 14, P.ice, P.tealDeep, 1);
-    drawPixelSparkle(g, cx + 22, 22, P.teal, P.tealDeep, 1);
-    drawPixelSparkle(g, cx - 22, 22, P.teal, P.tealDeep, 1);
-    g.set(cx + 30, 14, P.ice);
-    g.set(cx - 30, 15, P.ice);
-    g.set(cx + 36, 36, P.teal);
-    g.set(cx - 36, 35, P.teal);
+  // 6. Soft dull steel-mist sparks
+  if (state === 'hover') {
+    drawPixelSparkle(g, cx + 1, 10, P.dullBright, P.dullPale, 2);
+    drawPixelSparkle(g, cx + 12, 13, P.dullPale, P.dullLight, 1);
+    drawPixelSparkle(g, cx - 6, 14, P.dullPale, P.dullSilver, 1);
+    g.set(cx + 18, 19, P.dullPale);
+    g.set(cx - 15, 29, P.dullLight);
+    g.set(cx + 22, 30, P.dullLight);
+  } else if (state === 'refund') {
+    drawPixelSparkle(g, cx + 1, 9, P.dullBright, P.dullPale, 2);
+    drawPixelSparkle(g, cx + 12, 13, P.dullBright, P.dullSilver, 2);
+    drawPixelSparkle(g, cx - 6, 14, P.dullBright, P.dullLight, 1);
+    drawPixelSparkle(g, cx + 22, 22, P.dullPale, P.dullLight, 1);
+    drawPixelSparkle(g, cx - 22, 22, P.dullPale, P.dullLight, 1);
+    g.set(cx + 30, 14, P.dullBright);
+    g.set(cx - 30, 15, P.dullBright);
+    g.set(cx + 36, 36, P.dullSilver);
+    g.set(cx - 36, 35, P.dullSilver);
+  } else if (lidPose !== 'closed') {
+    drawPixelSparkle(g, cx + 9, 13, P.dullBright, P.dullSilver, 1);
+    g.set(cx + 12, 10, P.dullSilver);
   }
 
   return g;
@@ -601,38 +620,41 @@ const discardCanvasCache = new Map<string, HTMLCanvasElement>();
 function getDiscardOverlayGrid(
   faction: BenchFaction,
   state: DiscardState,
-  mostlyOpaqueAlpha: boolean
+  mostlyOpaqueAlpha: boolean,
+  lidPose: DiscardLidPose = defaultLidPoseForState(state)
 ): PixelGrid {
-  const key = `${faction}:${state}:${mostlyOpaqueAlpha ? 'alpha' : 'solid'}`;
+  const key = `${faction}:${state}:${lidPose}:${mostlyOpaqueAlpha ? 'alpha' : 'solid'}`;
   const hit = discardGridCache.get(key);
   if (hit) return hit;
 
   const grid =
     faction === 'machines'
-      ? drawMachinesDiscardGrid(state, mostlyOpaqueAlpha)
-      : drawHumanityDiscardGrid(state, mostlyOpaqueAlpha);
+      ? drawMachinesDiscardGrid(state, mostlyOpaqueAlpha, lidPose)
+      : drawHumanityDiscardGrid(state, mostlyOpaqueAlpha, lidPose);
   discardGridCache.set(key, grid);
   return grid;
 }
 
-export function makeGameUiDiscardOverlay(
+export function makeGameUiDiscardFrame(
   faction: BenchFaction = 'machines',
   state: DiscardState = 'normal',
-  bgMode: UiSheetBgMode = 'black'
+  lidPose: DiscardLidPose = defaultLidPoseForState(state),
+  bgMode: UiSheetBgMode = 'transparent'
 ): HTMLCanvasElement {
-  const key = `${faction}:${state}:${bgMode}`;
+  const key = `frame:${faction}:${state}:${lidPose}:${bgMode}`;
   const hit = discardCanvasCache.get(key);
   if (hit) return hit;
 
+  const pal = faction === 'machines' ? MACHINES_DISCARD_PAL : HUMANITY_DISCARD_PAL;
   const out = new PixelGrid(UI_DISCARD_W, UI_DISCARD_H);
   if (bgMode === 'black') {
-    out.fill(HUMANITY_DISCARD_PAL.sheetBlack);
+    out.fill(pal.sheetBlack);
   } else if (bgMode === 'night') {
-    out.fill(HUMANITY_DISCARD_PAL.abyss);
+    out.fill(pal.abyss);
   }
 
   const mostlyOpaque = bgMode === 'transparent';
-  const overlay = getDiscardOverlayGrid(faction, state, mostlyOpaque);
+  const overlay = getDiscardOverlayGrid(faction, state, mostlyOpaque, lidPose);
   for (let y = 0; y < overlay.h; y++) {
     for (let x = 0; x < overlay.w; x++) {
       const i = (y * overlay.w + x) * 4;
@@ -652,10 +674,18 @@ export function makeGameUiDiscardOverlay(
   return c;
 }
 
+export function makeGameUiDiscardOverlay(
+  faction: BenchFaction = 'machines',
+  state: DiscardState = 'normal',
+  bgMode: UiSheetBgMode = 'black'
+): HTMLCanvasElement {
+  return makeGameUiDiscardFrame(faction, state, defaultLidPoseForState(state), bgMode);
+}
+
 const discardSheetCache = new Map<string, HTMLCanvasElement>();
 
 /**
- * Generates the Discard Overlay sheet:
+ * Generates the Dull Bench-Matched Discard Overlay sheet:
  * - 'row': 680 × 72 horizontal row holding Normal, Hover, and Refund (each 216 × 56)
  * - 'normal' | 'hover' | 'refund': standalone 216 × 56 overlay
  */
@@ -672,11 +702,12 @@ export function makeGameUiDiscardSheet(
   const hit = discardSheetCache.get(key);
   if (hit) return hit;
 
+  const pal = faction === 'machines' ? MACHINES_DISCARD_PAL : HUMANITY_DISCARD_PAL;
   const sheet = new PixelGrid(UI_DISCARD_SHEET_W, UI_DISCARD_SHEET_H);
   if (bgMode === 'black') {
-    sheet.fill(HUMANITY_DISCARD_PAL.sheetBlack);
+    sheet.fill(pal.sheetBlack);
   } else if (bgMode === 'night') {
-    sheet.fill(HUMANITY_DISCARD_PAL.abyss);
+    sheet.fill(pal.abyss);
   }
 
   const mostlyOpaque = bgMode === 'transparent';
@@ -685,7 +716,12 @@ export function makeGameUiDiscardSheet(
   for (let idx = 0; idx < states.length; idx++) {
     const ox = UI_DISCARD_SHEET_MARGIN + idx * (UI_DISCARD_W + UI_DISCARD_SHEET_GAP_X);
     const oy = UI_DISCARD_SHEET_MARGIN;
-    const overlay = getDiscardOverlayGrid(faction, states[idx], mostlyOpaque);
+    const overlay = getDiscardOverlayGrid(
+      faction,
+      states[idx],
+      mostlyOpaque,
+      defaultLidPoseForState(states[idx])
+    );
     for (let y = 0; y < overlay.h; y++) {
       for (let x = 0; x < overlay.w; x++) {
         const i = (y * overlay.w + x) * 4;
@@ -721,31 +757,31 @@ const HUMANITY_DISCARD_META: BaseDiscardMeta[] = [
     state: 'normal',
     index: 1,
     shortLabel: 'Normal',
-    name: 'Humanity Discard · Normal',
-    accentHex: '#E85A38',
-    summary: '#4A1A2A panel · red-orange border · slightly open barrel + paper',
+    name: 'Humanity Discard · Closed',
+    accentHex: '#8B7870',
+    summary: 'Dull taupe-wood #332928 panel · closed barrel bin + top handle',
     details:
-      'Flat #4A1A2A tinted bench cover with a 1px #E85A38 red-orange border and corner studs. Features a centered wooden barrel bin with iron hoops, handle, slightly open lid, crumpled paper, and subtle sparkles.',
+      'Muted dull desaturated wooden-taupe #332928 bench cover matching the wooden camp bench, with a 1px #5E4E4A border and corner studs. Appears with the barrel lid neatly closed.',
   },
   {
     state: 'hover',
     index: 2,
     shortLabel: 'Hover',
-    name: 'Humanity Discard · Hover',
-    accentHex: '#FF2A3A',
-    summary: 'Brighter #682438 panel · red glow · lid fully open',
+    name: 'Humanity Discard · Lid Open',
+    accentHex: '#BDB0A6',
+    summary: 'Lifted #423533 dull taupe panel · parchment halo · lid open',
     details:
-      'Drop-ready hover state: panel brightens to #682438 with a stepped crimson-red pixel halo around the barrel, hinged wooden lid swung fully open, and extra red-orange sparks.',
+      'Drop-ready hover state: panel lifts gently to #423533 with a stepped muted taupe pixel halo around the barrel, hinged lid swung open, and soft parchment sparks.',
   },
   {
     state: 'refund',
     index: 3,
-    shortLabel: 'Refund',
-    name: 'Humanity Discard · Refund',
-    accentHex: '#FFE270',
-    summary: 'Gold glow & sparkles · gold rim · lid fully open',
+    shortLabel: 'Absorb',
+    name: 'Humanity Discard · Absorb',
+    accentHex: '#D4CAC0',
+    summary: 'Warm mist absorb flash & sparkles · open barrel · before lid closes',
     details:
-      'Unit-sold confirmation state: warm gold border and stepped golden aura radiating from the open barrel bin as celebratory gold sparkles burst upward.',
+      'Unit-absorbed confirmation state: muted warm-mist (#D4CAC0) rim and halo pulse as the dropped unit shrinks into the open barrel bin before the lid closes and the overlay vanishes.',
   },
 ];
 
@@ -754,31 +790,31 @@ const MACHINES_DISCARD_META: BaseDiscardMeta[] = [
     state: 'normal',
     index: 1,
     shortLabel: 'Normal',
-    name: 'Machines Discard · Normal',
-    accentHex: '#E85A38',
-    summary: '#22303C panel · red-orange border & rivets · scrap bin + bolts & teal spark',
+    name: 'Machines Discard · Closed',
+    accentHex: '#6D808E',
+    summary: 'Dull steel-slate #242D35 panel · closed scrap bin + top bar',
     details:
-      'Flat #22303C steel-blue bench cover with a 1px #E85A38 red-orange border and corner rivets. Features a centered steel scrap bin with hinged lid slightly open, loose bolts, and a tiny teal spark.',
+      'Muted dull desaturated steel-slate #242D35 bench cover derived from the steel-teal dock bench, with a 1px #445561 border and corner rivets. Appears with the bin lid shut.',
   },
   {
     state: 'hover',
     index: 2,
     shortLabel: 'Hover',
-    name: 'Machines Discard · Hover',
-    accentHex: '#FF2A3A',
-    summary: 'Brighter #2F4454 panel · red glow · hinged lid fully open',
+    name: 'Machines Discard · Lid Open',
+    accentHex: '#A5B4BF',
+    summary: 'Lifted #2F3B45 dull steel panel · frost-slate halo · lid open',
     details:
-      'Drop-ready hover state: steel panel brightens to #2F4454 with a stepped red pixel halo around the bin, hinged metal lid swung fully open, loose bolts, and crimson sparks.',
+      'Drop-ready hover state: panel lifts gently to #2F3B45 with a stepped muted steel-slate halo around the scrap bin, hinged lid swung open, loose bolts, and soft steel sparks.',
   },
   {
     state: 'refund',
     index: 3,
-    shortLabel: 'Refund',
-    name: 'Machines Discard · Refund',
-    accentHex: '#2EE6D0',
-    summary: 'Teal glow & sparkles · teal rim · hinged lid open',
+    shortLabel: 'Absorb',
+    name: 'Machines Discard · Absorb',
+    accentHex: '#C3CFD6',
+    summary: 'Mist-steel absorb flash & sparkles · open bin · before lid closes',
     details:
-      'Unit-salvaged confirmation state: glowing #2EE6D0 teal border and stepped cyan-teal halo rising from the open steel scrap bin with floating bolts and bright teal sparkles.',
+      'Unit-absorbed confirmation state: muted cloud-alloy (#C3CFD6) border and halo radiating from the open scrap bin as the unit absorbs before the lid closes and fades out.',
   },
 ];
 
@@ -823,8 +859,8 @@ export function buildGameUiDiscardMetadata(
       overlayHeight: UI_DISCARD_H,
       sheetWidth: filter === 'row' ? UI_DISCARD_SHEET_W : UI_DISCARD_W,
       sheetHeight: filter === 'row' ? UI_DISCARD_SHEET_H : UI_DISCARD_H,
-      panelFill: faction === 'machines' ? '#22303C' : '#4A1A2A',
-      borderColor: '#E85A38',
+      panelFill: faction === 'machines' ? '#242D35' : '#332928',
+      borderColor: faction === 'machines' ? '#445561' : '#5E4E4A',
       outlineColor: '#1B1830',
       maxColors: 16,
     },

@@ -188,6 +188,21 @@ import {
   BannerSelectorList,
   BannerSheetCanvas,
 } from './GameUiBannersPanel';
+import {
+  CursorId,
+  GAME_UI_CURSORS,
+  GAME_UI_CURSOR_SWATCHES,
+  UI_CURSOR_SHEET_H,
+  UI_CURSOR_SHEET_W,
+  buildGameUiCursorMetadata,
+  makeGameUiCursorSheet,
+} from '../engine/gameUiCursors';
+import {
+  CursorInspectorColumn,
+  CursorSelectorGrid,
+  CursorSheetCanvas,
+  CursorSheetExportButtons,
+} from './GameUiCursorsPanel';
 
 type UiSheetTab =
   | 'panels'
@@ -200,7 +215,8 @@ type UiSheetTab =
   | 'logo'
   | 'game_icon'
   | 'him_logo'
-  | 'banners';
+  | 'banners'
+  | 'cursors';
 
 const PANEL_STRETCH_PRESETS = [
   { label: 'Button', w: 128, h: 48 },
@@ -584,7 +600,7 @@ const ZoomSliceCanvas: React.FC<ZoomSliceCanvasProps> = ({
 /* -------------------------------------------------------------------------- */
 
 export const GameUiStudio: React.FC = () => {
-  const [activeSheet, setActiveSheet] = useState<UiSheetTab>('him_logo');
+  const [activeSheet, setActiveSheet] = useState<UiSheetTab>('bench');
   const [bgMode, setBgMode] = useState<UiSheetBgMode>('black');
   const [sheetZoom, setSheetZoom] = useState<2 | 3 | 4>(4);
   const [showGuides, setShowGuides] = useState<boolean>(false);
@@ -643,6 +659,9 @@ export const GameUiStudio: React.FC = () => {
 
   // Wide Banner Frames state
   const [selectedBannerId, setSelectedBannerId] = useState<BannerId>('victory');
+
+  // UI Cursors state
+  const [selectedCursorId, setSelectedCursorId] = useState<CursorId>('pointer');
 
   const selectedPanel = useMemo(
     () => GAME_UI_PANELS.find((p) => p.id === selectedPanelId) ?? GAME_UI_PANELS[0],
@@ -726,6 +745,11 @@ export const GameUiStudio: React.FC = () => {
     [selectedBannerId]
   );
 
+  const selectedCursor = useMemo(
+    () => GAME_UI_CURSORS.find((c) => c.id === selectedCursorId) ?? GAME_UI_CURSORS[0],
+    [selectedCursorId]
+  );
+
   // Sheets
   const panelSheetCanvas = useMemo(() => makeGameUiPanelSheet(bgMode), [bgMode]);
   const panelTransSheet = useMemo(() => makeGameUiPanelSheet('transparent'), []);
@@ -773,73 +797,81 @@ export const GameUiStudio: React.FC = () => {
   const himLogoTransSheet = useMemo(() => makeGameUiHimLogoSheet('transparent'), []);
   const bannerSheetCanvas = useMemo(() => makeGameUiBannersSheet(bgMode), [bgMode]);
   const bannerTransSheet = useMemo(() => makeGameUiBannersSheet('transparent'), []);
+  const cursorSheetCanvas = useMemo(() => makeGameUiCursorSheet(bgMode), [bgMode]);
+  const cursorTransSheet = useMemo(() => makeGameUiCursorSheet('transparent'), []);
 
   const currentSheetCanvas =
-    activeSheet === 'banners'
-      ? bannerSheetCanvas
-      : activeSheet === 'him_logo'
-        ? himLogoSheetCanvas
-        : activeSheet === 'game_icon'
-          ? splitLogoSheetCanvas
-          : activeSheet === 'logo'
-            ? logoSheetCanvas
-            : activeSheet === 'tooltip'
-              ? tooltipSheetCanvas
-              : activeSheet === 'bench'
-                ? benchSheetCanvas
-                : activeSheet === 'factions'
-                  ? factionSheetCanvas
-                  : activeSheet === 'synergy'
-                    ? synergySheetCanvas
-                    : activeSheet === 'icons'
-                      ? iconSheetCanvas
-                      : activeSheet === 'buttons'
-                        ? buttonSheetCanvas
-                        : panelSheetCanvas;
+    activeSheet === 'cursors'
+      ? cursorSheetCanvas
+      : activeSheet === 'banners'
+        ? bannerSheetCanvas
+        : activeSheet === 'him_logo'
+          ? himLogoSheetCanvas
+          : activeSheet === 'game_icon'
+            ? splitLogoSheetCanvas
+            : activeSheet === 'logo'
+              ? logoSheetCanvas
+              : activeSheet === 'tooltip'
+                ? tooltipSheetCanvas
+                : activeSheet === 'bench'
+                  ? benchSheetCanvas
+                  : activeSheet === 'factions'
+                    ? factionSheetCanvas
+                    : activeSheet === 'synergy'
+                      ? synergySheetCanvas
+                      : activeSheet === 'icons'
+                        ? iconSheetCanvas
+                        : activeSheet === 'buttons'
+                          ? buttonSheetCanvas
+                          : panelSheetCanvas;
   const currentTransSheet =
-    activeSheet === 'banners'
-      ? bannerTransSheet
-      : activeSheet === 'him_logo'
-        ? himLogoTransSheet
-        : activeSheet === 'game_icon'
-          ? splitLogoTransSheet
-          : activeSheet === 'logo'
-            ? logoTransSheet
-            : activeSheet === 'tooltip'
-              ? tooltipTransSheet
-              : activeSheet === 'bench'
-                ? benchTransSheet
-                : activeSheet === 'factions'
-                  ? factionTransSheet
-                  : activeSheet === 'synergy'
-                    ? synergyTransSheet
-                    : activeSheet === 'icons'
-                      ? iconTransSheet
-                      : activeSheet === 'buttons'
-                        ? buttonTransSheet
-                        : panelTransSheet;
+    activeSheet === 'cursors'
+      ? cursorTransSheet
+      : activeSheet === 'banners'
+        ? bannerTransSheet
+        : activeSheet === 'him_logo'
+          ? himLogoTransSheet
+          : activeSheet === 'game_icon'
+            ? splitLogoTransSheet
+            : activeSheet === 'logo'
+              ? logoTransSheet
+              : activeSheet === 'tooltip'
+                ? tooltipTransSheet
+                : activeSheet === 'bench'
+                  ? benchTransSheet
+                  : activeSheet === 'factions'
+                    ? factionTransSheet
+                    : activeSheet === 'synergy'
+                      ? synergyTransSheet
+                      : activeSheet === 'icons'
+                        ? iconTransSheet
+                        : activeSheet === 'buttons'
+                          ? buttonTransSheet
+                          : panelTransSheet;
   const currentSwatches =
-    activeSheet === 'banners'
-      ? BANNER_SWATCHES
-      : activeSheet === 'him_logo'
-        ? HIM_LOGO_SWATCHES
-        : activeSheet === 'game_icon'
-          ? SPLIT_LOGO_SWATCHES
-          : activeSheet === 'logo'
-            ? TITLE_LOGO_SWATCHES
-            : activeSheet === 'tooltip'
-              ? TOOLTIP_SWATCHES
-              : activeSheet === 'bench'
-                ? getBenchSwatches(benchFaction)
-                : activeSheet === 'factions'
-                  ? getFactionEmblemSwatches(factionCrest)
-                  : activeSheet === 'synergy'
-                    ? getSynergySwatches(synergyFaction)
-                    : activeSheet === 'icons'
-                      ? GAME_UI_ICON_SWATCHES
-                      : activeSheet === 'buttons'
-                        ? GAME_UI_BUTTON_SWATCHES
-                        : GAME_UI_SWATCHES;
+    activeSheet === 'cursors'
+      ? GAME_UI_CURSOR_SWATCHES
+      : activeSheet === 'banners'
+        ? BANNER_SWATCHES
+        : activeSheet === 'him_logo'
+          ? HIM_LOGO_SWATCHES
+          : activeSheet === 'game_icon'
+            ? SPLIT_LOGO_SWATCHES
+            : activeSheet === 'logo'
+              ? TITLE_LOGO_SWATCHES
+              : activeSheet === 'tooltip'
+                ? TOOLTIP_SWATCHES
+                : activeSheet === 'bench'
+                  ? getBenchSwatches(benchFaction)
+                  : activeSheet === 'factions'
+                    ? getFactionEmblemSwatches(factionCrest)
+                    : activeSheet === 'synergy'
+                      ? getSynergySwatches(synergyFaction)
+                      : activeSheet === 'icons'
+                        ? GAME_UI_ICON_SWATCHES
+                        : activeSheet === 'buttons'
+                          ? GAME_UI_BUTTON_SWATCHES
+                          : GAME_UI_SWATCHES;
 
   const extractedColors = useMemo(
     () => extractPaletteColors(currentSheetCanvas),
@@ -1379,6 +1411,43 @@ export const GameUiStudio: React.FC = () => {
         );
       }
 
+      // 12. 6 UI Cursors (24x24, 3x2 sheet)
+      const cursorsFolder = zip.folder('cursors');
+      if (cursorsFolder) {
+        const cb = makeGameUiCursorSheet('black');
+        const ct = makeGameUiCursorSheet('transparent');
+        const [b1, b4, b8, t1, t4] = await Promise.all([
+          canvasToPngBlob(cb, 1),
+          canvasToPngBlob(cb, 4),
+          canvasToPngBlob(cb, 8),
+          canvasToPngBlob(ct, 1),
+          canvasToPngBlob(ct, 4),
+        ]);
+        if (b1) cursorsFolder.file('ui_cursors_3x2_black_1x.png', b1);
+        if (b4) cursorsFolder.file('ui_cursors_3x2_black_4x.png', b4);
+        if (b8) cursorsFolder.file('ui_cursors_3x2_black_8x.png', b8);
+        if (t1) cursorsFolder.file('ui_cursors_3x2_transparent_1x.png', t1);
+        if (t4) cursorsFolder.file('ui_cursors_3x2_transparent_4x.png', t4);
+        cursorsFolder.file('ui_cursors_3x2_black.svg', canvasToSvgBlob(cb, 1));
+        cursorsFolder.file('ui_cursors_3x2_transparent.svg', canvasToSvgBlob(ct, 1));
+
+        const f1 = cursorsFolder.folder('individual_1x');
+        const f4 = cursorsFolder.folder('individual_4x');
+        const fSvg = cursorsFolder.folder('individual_svg');
+        for (const cur of GAME_UI_CURSORS) {
+          const c = cur.drawFn();
+          const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+          const prefix = `0${cur.index}_cursor_${cur.id}_24x24`;
+          if (p1 && f1) f1.file(`${prefix}_1x.png`, p1);
+          if (p4 && f4) f4.file(`${prefix}_4x.png`, p4);
+          if (fSvg) fSvg.file(`${prefix}.svg`, canvasToSvgBlob(c, 1));
+        }
+        cursorsFolder.file(
+          'cursors_metadata.json',
+          JSON.stringify(buildGameUiCursorMetadata(), null, 2)
+        );
+      }
+
       const blob = await zip.generateAsync({ type: 'blob' });
       downloadBlob(blob, 'magic-and-machines-ui-kit.zip');
     } finally {
@@ -1418,293 +1487,356 @@ export const GameUiStudio: React.FC = () => {
   return (
     <div className="max-w-[1440px] mx-auto px-6 py-7 space-y-6">
       {/* Studio Header + Sheet Switcher */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5 text-xs font-medium text-[#F2C28D] uppercase tracking-wider mb-1">
-            <Layers className="w-3.5 h-3.5" />
-            <span>Calm Night UI Kit · 9-Slice Sprite Sheets</span>
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            {activeSheet === 'tooltip'
-              ? 'Tooltip Pieces Sheet'
-              : activeSheet === 'bench'
-                ? benchFaction === 'machines'
-                  ? 'Machine Dock Bench Strip (5 Slots)'
-                  : 'Wooden Camp Bench Strip (5 Slots)'
-                : activeSheet === 'factions'
-                  ? 'Faction Emblem Sheet'
-                  : activeSheet === 'synergy'
-                    ? 'Synergy Emblems Sheet'
-                    : activeSheet === 'icons'
-                      ? 'Rank Badges & Status Icons'
-                      : activeSheet === 'buttons'
-                        ? 'Button Frames Sheet'
-                        : 'Panel Frames Sheet'}
-          </h1>
-          <p className="text-sm text-[#94a3b8] mt-1">
-            {activeSheet === 'tooltip' ? (
-              <>
-                9 stat icons (<span className="text-[#E8E0D0]">12×12</span>) · 3 empty{' '}
-                <span className="text-[#E8E0D0]">200×36</span> ability row frames (Silver, Green,
-                Gold tabs + <span className="text-[#E8E0D0]">24×24</span> slot) · divider &amp; down
-                arrow · outline <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span> ·
-                zero text
-              </>
-            ) : activeSheet === 'bench' ? (
-              benchFaction === 'machines' ? (
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#F2C28D] uppercase tracking-wider mb-1">
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              <span>Calm Night UI Kit · Pixel-Art Sprite Sheets</span>
+            </div>
+            <h1 className="text-2xl font-bold tracking-tight text-white">
+              {activeSheet === 'cursors'
+                ? 'UI Cursors Sheet (6 Cursors)'
+                : activeSheet === 'banners'
+                  ? 'Outcome Ribbon Banners (4×1)'
+                  : activeSheet === 'him_logo'
+                    ? 'Square Machine Faction Logo'
+                    : activeSheet === 'game_icon'
+                      ? 'Split Game Logo Icon (3 Sizes)'
+                      : activeSheet === 'logo'
+                        ? 'Game Title Logo (MAGIC & / MACHINES)'
+                        : activeSheet === 'tooltip'
+                          ? 'Tooltip Pieces Sheet'
+                          : activeSheet === 'bench'
+                            ? benchFaction === 'machines'
+                              ? 'Machine Dock Bench Strip (5 Slots)'
+                              : 'Wooden Camp Bench Strip (5 Slots)'
+                            : activeSheet === 'factions'
+                              ? 'Faction Emblem Sheet'
+                              : activeSheet === 'synergy'
+                                ? 'Synergy Emblems Sheet'
+                                : activeSheet === 'icons'
+                                  ? 'Rank Badges & Status Icons'
+                                  : activeSheet === 'buttons'
+                                    ? 'Button Frames Sheet'
+                                    : 'Panel Frames Sheet'}
+            </h1>
+            <p className="text-sm text-[#94a3b8] mt-1">
+              {activeSheet === 'cursors' ? (
                 <>
-                  5 empty steel-blue dock bays (<span className="text-[#E8E0D0]">216×56</span> strip ·
-                  five <span className="text-[#E8E0D0]">40px</span> flat-top slots ·{' '}
-                  <span className="font-mono text-xs text-[#2EE6D0]">#22303C</span> /{' '}
-                  <span className="font-mono text-xs text-[#2C5258]">#2C5258</span>) · active &amp;
-                  dim/desaturated copies · zero text
+                  6 flat <span className="text-[#E8E0D0]">24×24</span> cursors in a{' '}
+                  <span className="text-[#E8E0D0]">3×2</span> sheet (Pointer, Slanted Hand, Slanted
+                  Grab, Carry Marker, Target, Disabled) · cream fill{' '}
+                  <span className="font-mono text-xs text-[#E8E0D0]">#E8E0D0</span> + dark navy outline{' '}
+                  <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span>
+                </>
+              ) : activeSheet === 'banners' ? (
+                <>
+                  4 wide outcome banners (<span className="text-[#E8E0D0]">160×40</span> native) in a
+                  4×1 sheet — Victory Gold, Defeat Crimson, Draw Slate, Epoch Complete Violet · outline{' '}
+                  <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span>
+                </>
+              ) : activeSheet === 'him_logo' ? (
+                <>
+                  Square Machine crest variants (<span className="text-[#E8E0D0]">32×32</span> crest,{' '}
+                  <span className="text-[#E8E0D0]">32×32</span> void square,{' '}
+                  <span className="text-[#E8E0D0]">16×16</span> mini) · crimson scan optic{' '}
+                  <span className="font-mono text-xs text-[#FF6E7A]">#FF2A3A</span> · outline{' '}
+                  <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span>
+                </>
+              ) : activeSheet === 'game_icon' ? (
+                <>
+                  Split Arcane | Void-Eye app icon across 3 crisp scales (
+                  <span className="text-[#E8E0D0]">64×64</span>,{' '}
+                  <span className="text-[#E8E0D0]">32×32</span>,{' '}
+                  <span className="text-[#E8E0D0]">16×16</span>) · outline{' '}
+                  <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span>
+                </>
+              ) : activeSheet === 'logo' ? (
+                <>
+                  256×88 chunky serif pixel wordmark (<span className="text-[#E8E0D0]">MAGIC &amp;</span>{' '}
+                  peach-gold over <span className="text-[#E8E0D0]">MACHINES</span> ice-cyan) · split
+                  layer exports &amp; dark navy outline{' '}
+                  <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span>
+                </>
+              ) : activeSheet === 'tooltip' ? (
+                <>
+                  9 stat icons (<span className="text-[#E8E0D0]">12×12</span>) · 3 empty{' '}
+                  <span className="text-[#E8E0D0]">200×36</span> ability row frames (Silver, Green,
+                  Gold tabs + <span className="text-[#E8E0D0]">24×24</span> slot) · divider &amp; down
+                  arrow · outline <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span> ·
+                  zero text
+                </>
+              ) : activeSheet === 'bench' ? (
+                benchFaction === 'machines' ? (
+                  <>
+                    5 empty steel-blue dock bays (<span className="text-[#E8E0D0]">216×56</span> strip ·
+                    five <span className="text-[#E8E0D0]">40px</span> flat-top slots ·{' '}
+                    <span className="font-mono text-xs text-[#2EE6D0]">#22303C</span> /{' '}
+                    <span className="font-mono text-xs text-[#2C5258]">#2C5258</span>) · active &amp;
+                    dim copies + unit placement sample
+                  </>
+                ) : (
+                  <>
+                    5 empty wooden camp pedestals (<span className="text-[#E8E0D0]">216×56</span> strip ·
+                    five <span className="text-[#E8E0D0]">40px</span> flat-top slots ·{' '}
+                    <span className="font-mono text-xs text-[#F2C28D]">#7C523D</span> /{' '}
+                    <span className="font-mono text-xs text-[#52352A]">#52352A</span>) · active &amp;
+                    dim copies + unit placement sample
+                  </>
+                )
+              ) : activeSheet === 'factions' ? (
+                <>
+                  {factionCrest === 'arcane'
+                    ? 'Arcane Orb Faction Crest'
+                    : 'Void-Eye Faction Crest'}{' '}
+                  in 4 sizes (<span className="text-[#E8E0D0]">32×32</span>,{' '}
+                  <span className="text-[#E8E0D0]">16×16</span>,{' '}
+                  <span className="text-[#E8E0D0]">64×64</span>{' '}
+                  {factionCrest === 'arcane' ? 'runed' : 'plated'},{' '}
+                  <span className="text-[#E8E0D0]">24×24</span>{' '}
+                  {factionCrest === 'arcane' ? 'orb-only' : 'eye-only'}) · outline{' '}
+                  <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span> · zero text
+                </>
+              ) : activeSheet === 'synergy' ? (
+                <>
+                  5 synergy emblems (<span className="text-[#E8E0D0]">24×24</span> native) · 5 equal
+                  cells in a row across 3 tiers (Inactive, Lv 1, Lv 2) · outline{' '}
+                  <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span>
+                </>
+              ) : activeSheet === 'icons' ? (
+                <>
+                  6 rank badges + 16 status icons (<span className="text-[#E8E0D0]">16×16</span>{' '}
+                  native) · 6-in-a-row + <span className="text-[#E8E0D0]">8×2</span> grid · outline{' '}
+                  <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span> · zero text
+                </>
+              ) : activeSheet === 'buttons' ? (
+                <>
+                  19 flat front-facing pixel-art button frames (
+                  <span className="text-[#E8E0D0]">64×20</span> wide &amp;{' '}
+                  <span className="text-[#E8E0D0]">20×20</span> square) ·{' '}
+                  <span className="text-[#E8E0D0]">4×4</span> layout · outline{' '}
+                  <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span> · zero text
                 </>
               ) : (
                 <>
-                  5 empty wooden camp pedestals (<span className="text-[#E8E0D0]">216×56</span> strip ·
-                  five <span className="text-[#E8E0D0]">40px</span> flat-top slots ·{' '}
-                  <span className="font-mono text-xs text-[#F2C28D]">#7C523D</span> /{' '}
-                  <span className="font-mono text-xs text-[#52352A]">#52352A</span>) · active &amp;
-                  dim/desaturated copies · zero text
+                  6 flat front-facing <span className="text-[#E8E0D0]">48×48</span> pixel-art frames
+                  in a <span className="text-[#E8E0D0]">3×2</span> sheet · outline{' '}
+                  <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span> · zero text
                 </>
-              )
-            ) : activeSheet === 'factions' ? (
-              <>
-                {factionCrest === 'arcane'
-                  ? 'Arcane Orb Faction Crest'
-                  : 'Void-Eye Faction Crest'}{' '}
-                in 4 sizes (<span className="text-[#E8E0D0]">32×32</span>,{' '}
-                <span className="text-[#E8E0D0]">16×16</span>,{' '}
-                <span className="text-[#E8E0D0]">64×64</span>{' '}
-                {factionCrest === 'arcane' ? 'runed' : 'plated'},{' '}
-                <span className="text-[#E8E0D0]">24×24</span>{' '}
-                {factionCrest === 'arcane' ? 'orb-only' : 'eye-only'}) · outline{' '}
-                <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span> · zero text
-              </>
-            ) : activeSheet === 'synergy' ? (
-              <>
-                5 synergy emblems (<span className="text-[#E8E0D0]">24×24</span> native) · 5 equal
-                cells in a row across 3 tiers (Inactive, Lv 1, Lv 2) · outline{' '}
-                <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span>
-              </>
-            ) : activeSheet === 'icons' ? (
-              <>
-                6 rank badges + 16 status icons (<span className="text-[#E8E0D0]">16×16</span>{' '}
-                native) · 6-in-a-row + <span className="text-[#E8E0D0]">8×2</span> grid · outline{' '}
-                <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span> · zero text
-              </>
-            ) : activeSheet === 'buttons' ? (
-              <>
-                19 flat front-facing pixel-art button frames (
-                <span className="text-[#E8E0D0]">64×20</span> wide &amp;{' '}
-                <span className="text-[#E8E0D0]">20×20</span> square) ·{' '}
-                <span className="text-[#E8E0D0]">4×4</span> layout · outline{' '}
-                <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span> · zero text
-              </>
-            ) : (
-              <>
-                6 flat front-facing <span className="text-[#E8E0D0]">48×48</span> pixel-art frames
-                in a <span className="text-[#E8E0D0]">3×2</span> sheet · outline{' '}
-                <span className="font-mono text-xs text-[#c4bedd]">#1B1830</span> · zero text
-              </>
-            )}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          {/* Sub-sheet Segmented Switcher */}
-          <div
-            role="tablist"
-            aria-label="Game UI Sprite Sheets"
-            className="flex flex-wrap items-center bg-[#181d29] border border-[#262e40] rounded-lg p-1 text-xs"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSheet === 'panels'}
-              onClick={() => {
-                setActiveSheet('panels');
-                setSheetZoom(3);
-              }}
-              className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                activeSheet === 'panels'
-                  ? 'bg-[#2A2347] text-[#F2C28D] border border-[#3B3360]'
-                  : 'text-[#94a3b8] hover:text-white border border-transparent'
-              }`}
-            >
-              Panels <span className="font-mono text-[10px] opacity-75 ml-0.5">3×2</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSheet === 'buttons'}
-              onClick={() => {
-                setActiveSheet('buttons');
-                setSheetZoom(3);
-              }}
-              className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                activeSheet === 'buttons'
-                  ? 'bg-[#2A2347] text-[#F2C28D] border border-[#3B3360]'
-                  : 'text-[#94a3b8] hover:text-white border border-transparent'
-              }`}
-            >
-              Buttons <span className="font-mono text-[10px] opacity-75 ml-0.5">4×4</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSheet === 'icons'}
-              onClick={() => {
-                setActiveSheet('icons');
-                setSheetZoom(4);
-              }}
-              className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                activeSheet === 'icons'
-                  ? 'bg-[#2A2347] text-[#F2C28D] border border-[#3B3360]'
-                  : 'text-[#94a3b8] hover:text-white border border-transparent'
-              }`}
-            >
-              Badges &amp; Icons{' '}
-              <span className="font-mono text-[10px] opacity-75 ml-0.5">16×16</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSheet === 'synergy'}
-              onClick={() => {
-                setActiveSheet('synergy');
-                setSheetZoom(3);
-              }}
-              className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                activeSheet === 'synergy'
-                  ? 'bg-[#2A2347] text-[#F2C28D] border border-[#3B3360]'
-                  : 'text-[#94a3b8] hover:text-white border border-transparent'
-              }`}
-            >
-              Synergies <span className="font-mono text-[10px] opacity-75 ml-0.5">24×24</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSheet === 'factions'}
-              onClick={() => {
-                setActiveSheet('factions');
-                setSheetZoom(3);
-              }}
-              className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                activeSheet === 'factions'
-                  ? 'bg-[#211B3D] text-[#B8A0FF] border border-[#524782]'
-                  : 'text-[#94a3b8] hover:text-white border border-transparent'
-              }`}
-            >
-              Faction <span className="font-mono text-[10px] opacity-75 ml-0.5">32·16·64·24</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSheet === 'bench'}
-              onClick={() => {
-                setActiveSheet('bench');
-                setSheetZoom(3);
-              }}
-              className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                activeSheet === 'bench'
-                  ? 'bg-[#2A2347] text-[#F2C28D] border border-[#3B3360]'
-                  : 'text-[#94a3b8] hover:text-white border border-transparent'
-              }`}
-            >
-              Bench <span className="font-mono text-[10px] opacity-75 ml-0.5">216×56</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSheet === 'tooltip'}
-              onClick={() => {
-                setActiveSheet('tooltip');
-                setSheetZoom(3);
-              }}
-              className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                activeSheet === 'tooltip'
-                  ? 'bg-[#2A2347] text-[#F5C451] border border-[#3B3360]'
-                  : 'text-[#94a3b8] hover:text-white border border-transparent'
-              }`}
-            >
-              Tooltip <span className="font-mono text-[10px] opacity-75 ml-0.5">12·200</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSheet === 'logo'}
-              onClick={() => {
-                setActiveSheet('logo');
-                setSheetZoom(3);
-              }}
-              className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                activeSheet === 'logo'
-                  ? 'bg-[#2A2347] text-[#F2C28D] border border-[#3B3360]'
-                  : 'text-[#94a3b8] hover:text-white border border-transparent'
-              }`}
-            >
-              Title Logo <span className="font-mono text-[10px] opacity-75 ml-0.5">256×88</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSheet === 'game_icon'}
-              onClick={() => {
-                setActiveSheet('game_icon');
-                setSheetZoom(3);
-              }}
-              className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                activeSheet === 'game_icon'
-                  ? 'bg-[#2A2347] text-[#E0B050] border border-[#3B3360]'
-                  : 'text-[#94a3b8] hover:text-white border border-transparent'
-              }`}
-            >
-              Game Icon <span className="font-mono text-[10px] opacity-75 ml-0.5">64·32·16</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSheet === 'him_logo'}
-              onClick={() => {
-                setActiveSheet('him_logo');
-                setSheetZoom(4);
-              }}
-              className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                activeSheet === 'him_logo'
-                  ? 'bg-[#2A2347] text-[#FF6E7A] border border-[#FF2A3A]/60'
-                  : 'text-[#94a3b8] hover:text-white border border-transparent'
-              }`}
-            >
-              Machine Square <span className="font-mono text-[10px] opacity-75 ml-0.5">32·32·16</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSheet === 'banners'}
-              onClick={() => {
-                setActiveSheet('banners');
-                setSheetZoom(3);
-              }}
-              className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                activeSheet === 'banners'
-                  ? 'bg-[#2A2347] text-[#FFE588] border border-[#F5C451]/60'
-                  : 'text-[#94a3b8] hover:text-white border border-transparent'
-              }`}
-            >
-              Banners <span className="font-mono text-[10px] opacity-75 ml-0.5">160×40</span>
-            </button>
+              )}
+            </p>
           </div>
 
           <button
             type="button"
             onClick={handleDownloadUiZip}
             disabled={packingZip}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#F2C28D] hover:bg-[#f6d0a5] disabled:opacity-60 text-[#14102A] text-xs font-bold transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#F2C28D] hover:bg-[#f6d0a5] disabled:opacity-60 text-[#14102A] text-xs font-bold transition-colors cursor-pointer shrink-0 self-start sm:self-center"
           >
             <Download className="w-4 h-4" />
             <span>{packingZip ? 'Packing UI Kit...' : 'Download Full UI Kit (ZIP)'}</span>
+          </button>
+        </div>
+
+        {/* Full-Width Wrapping Sub-sheet Segmented Switcher */}
+        <div
+          role="tablist"
+          aria-label="Game UI Sprite Sheets"
+          className="flex flex-wrap items-center gap-1 bg-[#181d29] border border-[#262e40] rounded-xl p-1.5 text-xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSheet === 'panels'}
+            onClick={() => {
+              setActiveSheet('panels');
+              setSheetZoom(3);
+            }}
+            className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+              activeSheet === 'panels'
+                ? 'bg-[#2A2347] text-[#F2C28D] border border-[#3B3360]'
+                : 'text-[#94a3b8] hover:text-white border border-transparent'
+            }`}
+          >
+            Panels <span className="font-mono text-[10px] opacity-75 ml-0.5">3×2</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSheet === 'buttons'}
+            onClick={() => {
+              setActiveSheet('buttons');
+              setSheetZoom(3);
+            }}
+            className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+              activeSheet === 'buttons'
+                ? 'bg-[#2A2347] text-[#F2C28D] border border-[#3B3360]'
+                : 'text-[#94a3b8] hover:text-white border border-transparent'
+            }`}
+          >
+            Buttons <span className="font-mono text-[10px] opacity-75 ml-0.5">4×4</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSheet === 'icons'}
+            onClick={() => {
+              setActiveSheet('icons');
+              setSheetZoom(4);
+            }}
+            className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+              activeSheet === 'icons'
+                ? 'bg-[#2A2347] text-[#F2C28D] border border-[#3B3360]'
+                : 'text-[#94a3b8] hover:text-white border border-transparent'
+            }`}
+          >
+            Badges &amp; Icons{' '}
+            <span className="font-mono text-[10px] opacity-75 ml-0.5">16×16</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSheet === 'synergy'}
+            onClick={() => {
+              setActiveSheet('synergy');
+              setSheetZoom(3);
+            }}
+            className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+              activeSheet === 'synergy'
+                ? 'bg-[#2A2347] text-[#F2C28D] border border-[#3B3360]'
+                : 'text-[#94a3b8] hover:text-white border border-transparent'
+            }`}
+          >
+            Synergies <span className="font-mono text-[10px] opacity-75 ml-0.5">24×24</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSheet === 'factions'}
+            onClick={() => {
+              setActiveSheet('factions');
+              setSheetZoom(3);
+            }}
+            className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+              activeSheet === 'factions'
+                ? 'bg-[#211B3D] text-[#B8A0FF] border border-[#524782]'
+                : 'text-[#94a3b8] hover:text-white border border-transparent'
+            }`}
+          >
+            Faction <span className="font-mono text-[10px] opacity-75 ml-0.5">32·16·64·24</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSheet === 'bench'}
+            onClick={() => {
+              setActiveSheet('bench');
+              setSheetZoom(3);
+            }}
+            className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+              activeSheet === 'bench'
+                ? 'bg-[#2A2347] text-[#F2C28D] border border-[#3B3360]'
+                : 'text-[#94a3b8] hover:text-white border border-transparent'
+            }`}
+          >
+            Bench <span className="font-mono text-[10px] opacity-75 ml-0.5">216×56</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSheet === 'tooltip'}
+            onClick={() => {
+              setActiveSheet('tooltip');
+              setSheetZoom(3);
+            }}
+            className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+              activeSheet === 'tooltip'
+                ? 'bg-[#2A2347] text-[#F5C451] border border-[#3B3360]'
+                : 'text-[#94a3b8] hover:text-white border border-transparent'
+            }`}
+          >
+            Tooltip <span className="font-mono text-[10px] opacity-75 ml-0.5">12·200</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSheet === 'logo'}
+            onClick={() => {
+              setActiveSheet('logo');
+              setSheetZoom(3);
+            }}
+            className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+              activeSheet === 'logo'
+                ? 'bg-[#2A2347] text-[#F2C28D] border border-[#3B3360]'
+                : 'text-[#94a3b8] hover:text-white border border-transparent'
+            }`}
+          >
+            Title Logo <span className="font-mono text-[10px] opacity-75 ml-0.5">256×88</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSheet === 'game_icon'}
+            onClick={() => {
+              setActiveSheet('game_icon');
+              setSheetZoom(3);
+            }}
+            className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+              activeSheet === 'game_icon'
+                ? 'bg-[#2A2347] text-[#E0B050] border border-[#3B3360]'
+                : 'text-[#94a3b8] hover:text-white border border-transparent'
+            }`}
+          >
+            Game Icon <span className="font-mono text-[10px] opacity-75 ml-0.5">64·32·16</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSheet === 'him_logo'}
+            onClick={() => {
+              setActiveSheet('him_logo');
+              setSheetZoom(4);
+            }}
+            className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+              activeSheet === 'him_logo'
+                ? 'bg-[#2A2347] text-[#FF6E7A] border border-[#FF2A3A]/60'
+                : 'text-[#94a3b8] hover:text-white border border-transparent'
+            }`}
+          >
+            Machine Square <span className="font-mono text-[10px] opacity-75 ml-0.5">32·32·16</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSheet === 'banners'}
+            onClick={() => {
+              setActiveSheet('banners');
+              setSheetZoom(3);
+            }}
+            className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+              activeSheet === 'banners'
+                ? 'bg-[#2A2347] text-[#FFE588] border border-[#F5C451]/60'
+                : 'text-[#94a3b8] hover:text-white border border-transparent'
+            }`}
+          >
+            Banners <span className="font-mono text-[10px] opacity-75 ml-0.5">160×40</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSheet === 'cursors'}
+            onClick={() => {
+              setActiveSheet('cursors');
+              setSheetZoom(4);
+            }}
+            className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+              activeSheet === 'cursors'
+                ? 'bg-[#2A2347] text-[#E8E0D0] border border-[#E8E0D0]/60'
+                : 'text-[#94a3b8] hover:text-white border border-transparent'
+            }`}
+          >
+            Cursors <span className="font-mono text-[10px] opacity-75 ml-0.5">24×24</span>
           </button>
         </div>
       </div>
@@ -1718,57 +1850,61 @@ export const GameUiStudio: React.FC = () => {
             <div className="px-4 py-3 border-b border-[#262e40] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-white">
-                  {activeSheet === 'banners'
-                    ? 'Wide Outcome Banner Frames (Victory / Defeat / Draw / Epoch)'
-                    : activeSheet === 'him_logo'
-                      ? 'Square Machine Faction Logo (32×32 · 32×32 · 16×16)'
-                      : activeSheet === 'game_icon'
-                        ? 'Split Game Logo Icon (Arcane | Void Eye)'
-                        : activeSheet === 'logo'
-                          ? 'Game Title Logo (MAGIC & / MACHINES)'
-                          : activeSheet === 'tooltip'
-                            ? 'Tooltip Pieces Sheet'
-                            : activeSheet === 'bench'
-                              ? benchFaction === 'machines'
-                                ? 'Machine Dock Strips (Active & Dim)'
-                                : 'Wooden Camp Bench Strips (Active & Dim)'
-                              : activeSheet === 'factions'
-                                ? factionCrest === 'arcane'
-                                  ? 'Arcane Orb Faction Emblem Sheet'
-                                  : 'Void-Eye Faction Emblem Sheet'
-                                : activeSheet === 'synergy'
-                                  ? 'Synergy Emblems Sheet'
-                                  : activeSheet === 'icons'
-                                    ? 'Badges & Icons Sheet'
-                                    : activeSheet === 'buttons'
-                                      ? '4×4 Button Sheet'
-                                      : '3×2 Panel Sheet'}
+                  {activeSheet === 'cursors'
+                    ? '3×2 Cursors Sheet (Pointer / Hand / Grab / Carry / Target / Disabled)'
+                    : activeSheet === 'banners'
+                      ? 'Wide Outcome Banner Frames (Victory / Defeat / Draw / Epoch)'
+                      : activeSheet === 'him_logo'
+                        ? 'Square Machine Faction Logo (32×32 · 32×32 · 16×16)'
+                        : activeSheet === 'game_icon'
+                          ? 'Split Game Logo Icon (Arcane | Void Eye)'
+                          : activeSheet === 'logo'
+                            ? 'Game Title Logo (MAGIC & / MACHINES)'
+                            : activeSheet === 'tooltip'
+                              ? 'Tooltip Pieces Sheet'
+                              : activeSheet === 'bench'
+                                ? benchFaction === 'machines'
+                                  ? 'Machine Dock Strips (Active & Dim)'
+                                  : 'Wooden Camp Bench Strips (Active & Dim)'
+                                : activeSheet === 'factions'
+                                  ? factionCrest === 'arcane'
+                                    ? 'Arcane Orb Faction Emblem Sheet'
+                                    : 'Void-Eye Faction Emblem Sheet'
+                                  : activeSheet === 'synergy'
+                                    ? 'Synergy Emblems Sheet'
+                                    : activeSheet === 'icons'
+                                      ? 'Badges & Icons Sheet'
+                                      : activeSheet === 'buttons'
+                                        ? '4×4 Button Sheet'
+                                        : '3×2 Panel Sheet'}
                 </span>
                 <span className="text-[11px] font-mono text-[#8A84A8]">
-                  {activeSheet === 'banners'
-                    ? `${UI_BANNER_SHEET_W}×${UI_BANNER_SHEET_H}px native`
-                    : activeSheet === 'him_logo'
-                      ? `${UI_HIM_SHEET_W}×${UI_HIM_SHEET_H}px native`
-                      : activeSheet === 'game_icon'
-                        ? `${UI_SPLIT_SHEET_W}×${UI_SPLIT_SHEET_H}px native`
-                        : activeSheet === 'logo'
-                          ? `${UI_LOGO_W}×${UI_LOGO_H}px native`
-                          : activeSheet === 'tooltip'
-                            ? (() => {
-                                const dims = getTooltipSheetDimensions(tooltipFilter);
-                                return `${dims.w}×${dims.h}px native`;
-                              })()
-                            : activeSheet === 'bench'
-                              ? `${benchFilter === 'both' ? UI_BENCH_SHEET_W : UI_BENCH_W}×${benchFilter === 'both' ? UI_BENCH_SHEET_H : UI_BENCH_H}px native`
-                              : activeSheet === 'factions'
-                                ? `${UI_FAC_SHEET_W}×${UI_FAC_SHEET_H}px native`
-                                : activeSheet === 'synergy'
-                                  ? `${UI_SYN_SHEET_W}×${synergyFilter === 'all' ? UI_SYN_SHEET_H : UI_SYN_ROW_SHEET_H}px native`
-                                  : activeSheet === 'icons'
-                                    ? `${UI_ICON_SHEET_W}×${UI_ICON_SHEET_H}px native`
-                                    : activeSheet === 'buttons'
-                                      ? `${UI_BTN_SHEET_W}×${UI_BTN_SHEET_H}px native`
-                                      : `${UI_SHEET_W}×${UI_SHEET_H}px native`}
+                  {activeSheet === 'cursors'
+                    ? `${UI_CURSOR_SHEET_W}×${UI_CURSOR_SHEET_H}px native`
+                    : activeSheet === 'banners'
+                      ? `${UI_BANNER_SHEET_W}×${UI_BANNER_SHEET_H}px native`
+                      : activeSheet === 'him_logo'
+                        ? `${UI_HIM_SHEET_W}×${UI_HIM_SHEET_H}px native`
+                        : activeSheet === 'game_icon'
+                          ? `${UI_SPLIT_SHEET_W}×${UI_SPLIT_SHEET_H}px native`
+                          : activeSheet === 'logo'
+                            ? `${UI_LOGO_W}×${UI_LOGO_H}px native`
+                            : activeSheet === 'tooltip'
+                              ? (() => {
+                                  const dims = getTooltipSheetDimensions(tooltipFilter);
+                                  return `${dims.w}×${dims.h}px native`;
+                                })()
+                              : activeSheet === 'bench'
+                                ? `${benchFilter === 'both' ? UI_BENCH_SHEET_W : UI_BENCH_W}×${benchFilter === 'both' ? UI_BENCH_SHEET_H : UI_BENCH_H}px native`
+                                : activeSheet === 'factions'
+                                  ? `${UI_FAC_SHEET_W}×${UI_FAC_SHEET_H}px native`
+                                  : activeSheet === 'synergy'
+                                    ? `${UI_SYN_SHEET_W}×${synergyFilter === 'all' ? UI_SYN_SHEET_H : UI_SYN_ROW_SHEET_H}px native`
+                                    : activeSheet === 'icons'
+                                      ? `${UI_ICON_SHEET_W}×${UI_ICON_SHEET_H}px native`
+                                      : activeSheet === 'buttons'
+                                        ? `${UI_BTN_SHEET_W}×${UI_BTN_SHEET_H}px native`
+                                        : `${UI_SHEET_W}×${UI_SHEET_H}px native`}
                 </span>
               </div>
 
@@ -2053,7 +2189,8 @@ export const GameUiStudio: React.FC = () => {
                             activeSheet === 'tooltip' ||
                             activeSheet === 'game_icon' ||
                             activeSheet === 'him_logo' ||
-                            activeSheet === 'banners'
+                            activeSheet === 'banners' ||
+                            activeSheet === 'cursors'
                           ? 'Cell Boxes'
                           : 'Slice Guides'}
                   </span>
@@ -2065,7 +2202,15 @@ export const GameUiStudio: React.FC = () => {
             <div
               className={`${bgContainerClass} p-6 flex items-center justify-center overflow-x-auto min-h-[340px]`}
             >
-              {activeSheet === 'banners' ? (
+              {activeSheet === 'cursors' ? (
+                <CursorSheetCanvas
+                  sheet={cursorSheetCanvas}
+                  scale={sheetZoom}
+                  showGuides={showGuides}
+                  selectedId={selectedCursor.id}
+                  onSelectCursor={(c) => setSelectedCursorId(c.id)}
+                />
+              ) : activeSheet === 'banners' ? (
                 <BannerSheetCanvas
                   sheet={bannerSheetCanvas}
                   scale={sheetZoom}
@@ -2166,29 +2311,33 @@ export const GameUiStudio: React.FC = () => {
             <div className="px-4 py-3 border-t border-[#262e40] bg-[#141925] flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-[#94a3b8]">
                 Click any{' '}
-                {activeSheet === 'banners'
-                  ? 'ribbon banner'
-                  : activeSheet === 'him_logo'
-                    ? 'logo variant'
-                    : activeSheet === 'game_icon'
-                      ? 'size variant'
-                      : activeSheet === 'logo'
-                        ? 'wordmark line'
-                        : activeSheet === 'tooltip'
-                          ? 'tooltip piece'
-                          : activeSheet === 'bench'
-                            ? 'bench slot'
-                            : activeSheet === 'factions'
-                              ? 'variant'
-                              : activeSheet === 'synergy'
-                                ? 'emblem'
-                                : activeSheet === 'icons'
-                                  ? 'icon'
-                                  : 'frame'}{' '}
+                {activeSheet === 'cursors'
+                  ? 'cursor'
+                  : activeSheet === 'banners'
+                    ? 'ribbon banner'
+                    : activeSheet === 'him_logo'
+                      ? 'logo variant'
+                      : activeSheet === 'game_icon'
+                        ? 'size variant'
+                        : activeSheet === 'logo'
+                          ? 'wordmark line'
+                          : activeSheet === 'tooltip'
+                            ? 'tooltip piece'
+                            : activeSheet === 'bench'
+                              ? 'bench slot'
+                              : activeSheet === 'factions'
+                                ? 'variant'
+                                : activeSheet === 'synergy'
+                                  ? 'emblem'
+                                  : activeSheet === 'icons'
+                                    ? 'icon'
+                                    : 'frame'}{' '}
                 to inspect · exports never include guide overlays
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
-                {activeSheet === 'banners' ? (
+                {activeSheet === 'cursors' ? (
+                  <CursorSheetExportButtons sheet={cursorSheetCanvas} bgMode={bgMode} />
+                ) : activeSheet === 'banners' ? (
                   <BannerExportButtons sheet={bannerSheetCanvas} bgMode={bgMode} />
                 ) : activeSheet === 'him_logo' ? (
                   <HimLogoExportButtons sheet={himLogoSheetCanvas} bgMode={bgMode} />
@@ -2360,7 +2509,12 @@ export const GameUiStudio: React.FC = () => {
           </section>
 
           {/* Bottom-Left: Sheet-Specific Interactive Grid / Test Bench */}
-          {activeSheet === 'banners' ? (
+          {activeSheet === 'cursors' ? (
+            <CursorSelectorGrid
+              selectedId={selectedCursor.id}
+              onSelect={setSelectedCursorId}
+            />
+          ) : activeSheet === 'banners' ? (
             <BannerSelectorList
               selectedId={selectedBanner.id}
               onSelect={setSelectedBannerId}
@@ -2580,7 +2734,12 @@ export const GameUiStudio: React.FC = () => {
 
         {/* Right: Selected Asset Zoom Inspector + Live 9-Slice Stretch Tester */}
         <div className="lg:col-span-5 space-y-5">
-          {activeSheet === 'banners' ? (
+          {activeSheet === 'cursors' ? (
+            <CursorInspectorColumn
+              selectedCursor={selectedCursor}
+              onSelectId={setSelectedCursorId}
+            />
+          ) : activeSheet === 'banners' ? (
             <BannerInspectorColumn
               selectedBanner={selectedBanner}
               onSelectId={setSelectedBannerId}
@@ -3109,27 +3268,29 @@ export const GameUiStudio: React.FC = () => {
           <div>
             <h3 className="text-sm font-bold text-white">
               Flat Sheet Palette (
-              {activeSheet === 'banners'
-                ? 'Wide Banners'
-                : activeSheet === 'him_logo'
-                  ? 'Machine Square Logo'
-                  : activeSheet === 'game_icon'
-                    ? 'Split Game Icon'
-                    : activeSheet === 'logo'
-                      ? 'Title Logo'
-                      : activeSheet === 'tooltip'
-                        ? 'Tooltip Pieces'
-                        : activeSheet === 'bench'
-                          ? `Bench Strip · ${benchFaction === 'machines' ? 'Machines' : 'Humanity'}`
-                          : activeSheet === 'factions'
-                            ? 'Faction Emblem'
-                            : activeSheet === 'synergy'
-                              ? 'Synergies'
-                              : activeSheet === 'icons'
-                                ? 'Badges & Icons'
-                                : activeSheet === 'buttons'
-                                  ? 'Buttons'
-                                  : 'Panels'}
+              {activeSheet === 'cursors'
+                ? 'UI Cursors'
+                : activeSheet === 'banners'
+                  ? 'Wide Banners'
+                  : activeSheet === 'him_logo'
+                    ? 'Machine Square Logo'
+                    : activeSheet === 'game_icon'
+                      ? 'Split Game Icon'
+                      : activeSheet === 'logo'
+                        ? 'Title Logo'
+                        : activeSheet === 'tooltip'
+                          ? 'Tooltip Pieces'
+                          : activeSheet === 'bench'
+                            ? `Bench Strip · ${benchFaction === 'machines' ? 'Machines' : 'Humanity'}`
+                            : activeSheet === 'factions'
+                              ? 'Faction Emblem'
+                              : activeSheet === 'synergy'
+                                ? 'Synergies'
+                                : activeSheet === 'icons'
+                                  ? 'Badges & Icons'
+                                  : activeSheet === 'buttons'
+                                    ? 'Buttons'
+                                    : 'Panels'}
               )
             </h3>
             <p className="text-xs text-[#94a3b8]">

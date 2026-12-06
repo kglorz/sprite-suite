@@ -13,6 +13,7 @@ import {
 } from './engine/directionalSprites';
 import { DirectionalInspector } from './components/DirectionalInspector';
 import { GameUiStudio } from './components/GameUiStudio';
+import { EnvironmentStudio } from './components/EnvironmentStudio';
 import { ProjectileStudio } from './components/ProjectileStudio';
 import { EffectsStudio } from './components/EffectsStudio';
 import { SkillsStudio } from './components/SkillsStudio';
@@ -111,12 +112,31 @@ import {
   buildGameUiBannersMetadata,
   makeGameUiBannersSheet,
 } from './engine/gameUiBanners';
+import {
+  GAME_UI_CURSORS,
+  UI_CURSOR_SHEET_H,
+  UI_CURSOR_SHEET_W,
+  buildGameUiCursorMetadata,
+  makeGameUiCursorSheet,
+} from './engine/gameUiCursors';
+import {
+  ENV_CASTLE_TILES,
+  ENV_SHEET_H,
+  ENV_SHEET_W,
+  buildCastleGroundsMetadata,
+  makeCastleGroundsSheet,
+} from './engine/environmentTiles';
+import {
+  ENV_CRASH_SITE_TILES,
+  buildCrashSiteMetadata,
+  makeCrashSiteSheet,
+} from './engine/robotCrashSiteTiles';
 import { ExportFormat, canvasToPngBlob, canvasToSvgBlob } from './engine/svgExport';
 
-type ActiveTab = 'units' | 'skills' | 'effects' | 'projectiles' | 'ui' | 'arena';
+type ActiveTab = 'units' | 'skills' | 'effects' | 'projectiles' | 'environment' | 'ui' | 'arena';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('ui');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('environment');
   const [exportFormat, setExportFormat] = useState<ExportFormat>('svg');
   const [exporting, setExporting] = useState(false);
 
@@ -143,7 +163,7 @@ export default function App() {
       const callouts4x = !isSvg ? zip.folder('callouts_4x') : null;
 
       const manifest: Array<{
-        category: 'unit' | 'projectile' | 'effect' | 'status' | 'callout' | 'ui';
+        category: 'unit' | 'projectile' | 'effect' | 'status' | 'callout' | 'ui' | 'environment';
         format: ExportFormat;
         id: string;
         name: string;
@@ -993,6 +1013,154 @@ export default function App() {
             cellH: UI_BANNER_SHEET_H,
           });
         }
+
+        const uiCursorsFolder = uiFolder.folder('cursors');
+        if (uiCursorsFolder) {
+          const cb = makeGameUiCursorSheet('black');
+          const ct = makeGameUiCursorSheet('transparent');
+          if (isSvg) {
+            uiCursorsFolder.file('ui_cursors_3x2_black.svg', canvasToSvgBlob(cb, 1));
+            uiCursorsFolder.file('ui_cursors_3x2_transparent.svg', canvasToSvgBlob(ct, 1));
+            for (const cur of GAME_UI_CURSORS) {
+              uiCursorsFolder.file(
+                `0${cur.index}_cursor_${cur.id}_24x24.svg`,
+                canvasToSvgBlob(cur.drawFn(), 1)
+              );
+            }
+          } else {
+            const [b1, b4, t1, t4] = await Promise.all([
+              canvasToPngBlob(cb, 1),
+              canvasToPngBlob(cb, 4),
+              canvasToPngBlob(ct, 1),
+              canvasToPngBlob(ct, 4),
+            ]);
+            if (b1) uiCursorsFolder.file('ui_cursors_3x2_black_1x.png', b1);
+            if (b4) uiCursorsFolder.file('ui_cursors_3x2_black_4x.png', b4);
+            if (t1) uiCursorsFolder.file('ui_cursors_3x2_transparent_1x.png', t1);
+            if (t4) uiCursorsFolder.file('ui_cursors_3x2_transparent_4x.png', t4);
+            for (const cur of GAME_UI_CURSORS) {
+              const c = cur.drawFn();
+              const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+              if (p1) uiCursorsFolder.file(`0${cur.index}_cursor_${cur.id}_24x24_1x.png`, p1);
+              if (p4) uiCursorsFolder.file(`0${cur.index}_cursor_${cur.id}_24x24_4x.png`, p4);
+            }
+          }
+          uiCursorsFolder.file(
+            'cursors_metadata.json',
+            JSON.stringify(buildGameUiCursorMetadata(), null, 2)
+          );
+          manifest.push({
+            category: 'ui',
+            format: exportFormat,
+            id: 'ui_cursors_3x2',
+            name: 'UI Cursors Sheet (Pointer, Hand, Grab, Carry Marker, Target, Disabled)',
+            animation: 'static_ui',
+            directions: ['FRONT'],
+            framesPerAnim: GAME_UI_CURSORS.length,
+            cellW: UI_CURSOR_SHEET_W,
+            cellH: UI_CURSOR_SHEET_H,
+          });
+        }
+      }
+
+      const envFolder = zip.folder('environment/tilesets/castle_grounds');
+      if (envFolder) {
+        const envBlack = makeCastleGroundsSheet('black');
+        const envTrans = makeCastleGroundsSheet('transparent');
+        if (isSvg) {
+          envFolder.file('castle_grounds_tileset_4x4_black.svg', canvasToSvgBlob(envBlack, 1));
+          envFolder.file(
+            'castle_grounds_tileset_4x4_transparent.svg',
+            canvasToSvgBlob(envTrans, 1)
+          );
+          for (const tile of ENV_CASTLE_TILES) {
+            const num = String(tile.index).padStart(2, '0');
+            envFolder.file(`${num}_${tile.id}_48x48.svg`, canvasToSvgBlob(tile.drawFn(), 1));
+          }
+        } else {
+          const [b1, b4, t1, t4] = await Promise.all([
+            canvasToPngBlob(envBlack, 1),
+            canvasToPngBlob(envBlack, 4),
+            canvasToPngBlob(envTrans, 1),
+            canvasToPngBlob(envTrans, 4),
+          ]);
+          if (b1) envFolder.file('castle_grounds_tileset_4x4_black_1x.png', b1);
+          if (b4) envFolder.file('castle_grounds_tileset_4x4_black_4x.png', b4);
+          if (t1) envFolder.file('castle_grounds_tileset_4x4_transparent_1x.png', t1);
+          if (t4) envFolder.file('castle_grounds_tileset_4x4_transparent_4x.png', t4);
+          for (const tile of ENV_CASTLE_TILES) {
+            const c = tile.drawFn();
+            const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+            const num = String(tile.index).padStart(2, '0');
+            if (p1) envFolder.file(`${num}_${tile.id}_48x48_1x.png`, p1);
+            if (p4) envFolder.file(`${num}_${tile.id}_48x48_4x.png`, p4);
+          }
+        }
+        envFolder.file(
+          'castle_grounds_metadata.json',
+          JSON.stringify(buildCastleGroundsMetadata(), null, 2)
+        );
+        manifest.push({
+          category: 'environment',
+          format: exportFormat,
+          id: 'castle_grounds_tileset_4x4',
+          name: 'Castle Grounds Hex Tileset (16 tiles, 4x4)',
+          animation: 'static_tileset',
+          directions: ['POINTY_TOP'],
+          framesPerAnim: ENV_CASTLE_TILES.length,
+          cellW: ENV_SHEET_W,
+          cellH: ENV_SHEET_H,
+        });
+      }
+
+      const crashFolder = zip.folder('environment/tilesets/robot_crash_site');
+      if (crashFolder) {
+        const crashBlack = makeCrashSiteSheet('black');
+        const crashTrans = makeCrashSiteSheet('transparent');
+        if (isSvg) {
+          crashFolder.file('robot_crash_site_tileset_4x4_black.svg', canvasToSvgBlob(crashBlack, 1));
+          crashFolder.file(
+            'robot_crash_site_tileset_4x4_transparent.svg',
+            canvasToSvgBlob(crashTrans, 1)
+          );
+          for (const tile of ENV_CRASH_SITE_TILES) {
+            const num = String(tile.index).padStart(2, '0');
+            crashFolder.file(`${num}_${tile.id}_48x48.svg`, canvasToSvgBlob(tile.drawFn(), 1));
+          }
+        } else {
+          const [b1, b4, t1, t4] = await Promise.all([
+            canvasToPngBlob(crashBlack, 1),
+            canvasToPngBlob(crashBlack, 4),
+            canvasToPngBlob(crashTrans, 1),
+            canvasToPngBlob(crashTrans, 4),
+          ]);
+          if (b1) crashFolder.file('robot_crash_site_tileset_4x4_black_1x.png', b1);
+          if (b4) crashFolder.file('robot_crash_site_tileset_4x4_black_4x.png', b4);
+          if (t1) crashFolder.file('robot_crash_site_tileset_4x4_transparent_1x.png', t1);
+          if (t4) crashFolder.file('robot_crash_site_tileset_4x4_transparent_4x.png', t4);
+          for (const tile of ENV_CRASH_SITE_TILES) {
+            const c = tile.drawFn();
+            const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+            const num = String(tile.index).padStart(2, '0');
+            if (p1) crashFolder.file(`${num}_${tile.id}_48x48_1x.png`, p1);
+            if (p4) crashFolder.file(`${num}_${tile.id}_48x48_4x.png`, p4);
+          }
+        }
+        crashFolder.file(
+          'robot_crash_site_metadata.json',
+          JSON.stringify(buildCrashSiteMetadata(), null, 2)
+        );
+        manifest.push({
+          category: 'environment',
+          format: exportFormat,
+          id: 'robot_crash_site_tileset_4x4',
+          name: 'Robot Crash Site Hex Tileset (16 tiles, 4x4)',
+          animation: 'static_tileset',
+          directions: ['POINTY_TOP'],
+          framesPerAnim: ENV_CRASH_SITE_TILES.length,
+          cellW: ENV_SHEET_W,
+          cellH: ENV_SHEET_H,
+        });
       }
 
       zip.file('manifest.json', JSON.stringify(manifest, null, 2));
@@ -1039,6 +1207,7 @@ export default function App() {
                 { id: 'skills', label: 'Skills' },
                 { id: 'effects', label: 'Effects' },
                 { id: 'projectiles', label: 'Projectiles' },
+                { id: 'environment', label: 'Environment' },
                 { id: 'ui', label: 'Game UI' },
                 { id: 'arena', label: 'Hex Arena' },
               ] as const
@@ -1112,6 +1281,7 @@ export default function App() {
         {activeTab === 'skills' && <SkillsStudio />}
         {activeTab === 'effects' && <EffectsStudio />}
         {activeTab === 'projectiles' && <ProjectileStudio />}
+        {activeTab === 'environment' && <EnvironmentStudio />}
         {activeTab === 'ui' && <GameUiStudio />}
         {activeTab === 'arena' && <HexAutobattler />}
       </main>

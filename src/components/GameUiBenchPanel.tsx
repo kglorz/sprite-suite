@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Eye, Grid3X3 } from 'lucide-react';
+import { Download, Eye, Grid3X3, Pause, Play, Users } from 'lucide-react';
+import { Direction8 } from '../engine/directions';
+import { BATTLER_UNITS } from '../engine/directionalSprites';
 import {
   BenchFaction,
   BenchSheetFilter,
@@ -10,6 +12,7 @@ import {
   UI_BENCH_SHEET_H,
   UI_BENCH_SHEET_MARGIN,
   UI_BENCH_SHEET_W,
+  UI_BENCH_STANDING_Y,
   UI_BENCH_W,
   buildGameUiBenchMetadata,
   getBenchSlots,
@@ -536,6 +539,9 @@ export const BenchInspectorColumn: React.FC<BenchInspectorColumnProps> = ({
         </div>
       </section>
 
+      {/* Sample: Units Standing on Respective Benches (Humanity & Machines) */}
+      <UnitsOnRespectiveBenchesSample activeFaction={selectedSlot.faction} />
+
       {/* Native 1× Strip Readability Check */}
       <section className="bg-[#181d29] border border-[#262e40] rounded-xl p-5 space-y-4">
         <div className="flex items-center gap-2">
@@ -594,3 +600,165 @@ export const BenchInspectorColumn: React.FC<BenchInspectorColumnProps> = ({
     </>
   );
 };
+
+const BENCH_SLOT_UNIT_MAP: Record<BenchFaction, Array<{ slotLabel: string; unitId: string }>> = {
+  humanity: [
+    { slotLabel: 'Knight', unitId: 'knight' },
+    { slotLabel: 'Archer', unitId: 'archer' },
+    { slotLabel: 'Mage', unitId: 'mage' },
+    { slotLabel: 'Assassin', unitId: 'assassin' },
+    { slotLabel: 'Barbarian', unitId: 'barbarian' },
+  ],
+  machines: [
+    { slotLabel: 'E-403', unitId: 'e403' },
+    { slotLabel: '==>', unitId: 'strider' },
+    { slotLabel: 'Z4P', unitId: 'z4p' },
+    { slotLabel: '.exe', unitId: 'exe' },
+    { slotLabel: 'rzr', unitId: 'rzr' },
+  ],
+};
+
+const FactionBenchWithUnitsCanvas: React.FC<{
+  faction: BenchFaction;
+  facing: Direction8;
+  frame: number;
+}> = ({ faction, facing, frame }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const scale = 2;
+  const headroom = 34;
+  const nativeW = UI_BENCH_W;
+  const nativeH = UI_BENCH_H + headroom;
+  const w = nativeW * scale;
+  const h = nativeH * scale;
+
+  const strip = useMemo(() => makeGameUiBenchStrip('active', 'transparent', faction), [faction]);
+  const slots = useMemo(() => getBenchSlots(faction, 'active'), [faction]);
+
+  useEffect(() => {
+    const c = canvasRef.current;
+    if (!c) return;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = false;
+
+    // Draw the 216x56 bench strip anchored below the 34px unit headroom
+    ctx.drawImage(strip, 0, headroom * scale, UI_BENCH_W * scale, UI_BENCH_H * scale);
+
+    // Draw each unit centered horizontally in its matched slot with feet grounded at y = 30
+    const pairs = BENCH_SLOT_UNIT_MAP[faction];
+    const unitDrawSize = 52 * scale;
+    const standingLineY = (headroom + UI_BENCH_STANDING_Y) * scale;
+
+    slots.forEach((slot, idx) => {
+      const mapping = pairs[idx];
+      if (!mapping) return;
+      const unit = BATTLER_UNITS.find((u) => u.id === mapping.unitId);
+      if (!unit) return;
+      const sprite = unit.drawFn(facing, 'idle', frame);
+      const cx = (slot.stripX + slot.width / 2) * scale;
+      const drawX = Math.round(cx - unitDrawSize / 2);
+      const drawY = Math.round(standingLineY - unitDrawSize * 0.77);
+      ctx.drawImage(sprite, drawX, drawY, unitDrawSize, unitDrawSize);
+    });
+  }, [strip, slots, faction, facing, frame, w, h]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={w}
+      height={h}
+      className="pixelated block max-w-full h-auto mx-auto"
+    />
+  );
+};
+
+const UnitsOnRespectiveBenchesSample: React.FC<{ activeFaction: BenchFaction }> = ({
+  activeFaction,
+}) => {
+  const [facing, setFacing] = useState<Direction8>('S');
+  const [animate, setAnimate] = useState(true);
+  const [frame, setFrame] = useState(0);
+
+  useEffect(() => {
+    if (!animate) return;
+    const id = window.setInterval(() => {
+      setFrame((f) => (f + 1) % 8);
+    }, 150);
+    return () => window.clearInterval(id);
+  }, [animate]);
+
+  const orderedFactions: BenchFaction[] =
+    activeFaction === 'machines' ? ['machines', 'humanity'] : ['humanity', 'machines'];
+
+  return (
+    <section className="bg-[#181d29] border border-[#262e40] rounded-xl p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <Users className="w-4 h-4 text-[#F2C28D]" />
+            <span>Units on Respective Benches Sample</span>
+          </h3>
+          <p className="text-[11px] text-[#94a3b8] mt-0.5">
+            All 10 roster units grounded at standing line y=30 on their custom bench slots
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <div className="flex items-center bg-[#12161f] border border-[#262e40] rounded-md p-0.5 text-[11px] font-mono">
+            {(['S', 'SE'] as const).map((dir) => (
+              <button
+                key={dir}
+                type="button"
+                onClick={() => setFacing(dir)}
+                className={`px-2 py-0.5 rounded font-semibold cursor-pointer transition-colors ${
+                  facing === dir ? 'bg-[#2a3349] text-white' : 'text-[#94a3b8] hover:text-white'
+                }`}
+              >
+                {dir}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setAnimate((v) => !v)}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#12161f] border border-[#262e40] hover:border-[#3b4760] text-[11px] font-medium text-[#cbd5e1] cursor-pointer transition-colors"
+          >
+            {animate ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            <span>{animate ? 'Pause' : 'Idle'}</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        {orderedFactions.map((fac) => {
+          const isMac = fac === 'machines';
+          return (
+            <div
+              key={fac}
+              className={`rounded-lg p-3 border space-y-2 ${
+                isMac
+                  ? 'bg-[#101821] border-[#2C5258]'
+                  : 'bg-[#1D1516] border-[#7C523D]/70'
+              }`}
+            >
+              <div className="flex items-center justify-between text-[10px] font-mono">
+                <span className={isMac ? 'text-[#2EE6D0] font-semibold' : 'text-[#F2C28D] font-semibold'}>
+                  {isMac
+                    ? 'MACHINES DOCK · E-403 · ==> · Z4P · .exe · rzr'
+                    : 'HUMANITY CAMP · Knight · Archer · Mage · Assassin · Barbarian'}
+                </span>
+                <span className="text-[#8A84A8]">2× scale</span>
+              </div>
+              <div className="overflow-x-auto">
+                <FactionBenchWithUnitsCanvas faction={fac} facing={facing} frame={frame} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+};
+

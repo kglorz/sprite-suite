@@ -1,6 +1,6 @@
 {
-  "name": "WorldBox Pixel Art & 4x4 Sprite Suite",
-  "description": "WorldBox-inspired 2D pixel art asset studio, 4x4 animated sprite sheet suite, and living world sandbox simulator.",
+  "name": "AutoBattler Sprite Suite",
+  "description": "8-directional procedural pixel art studio and hexagonal autobattler sprite suite.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

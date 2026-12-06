@@ -415,50 +415,32 @@ function getWitchHatMetrics(
     hx + (base === 'E' ? -0.25 : base === 'W' ? 0.25 : base === 'SE' || base === 'NE' ? -0.08 * fSign : 0)
   );
   const brimY = fg.sy(hy - 1.15);
-  const brimRx = base === 'E' || base === 'W' ? 15.8 : base === 'SE' || base === 'NE' ? 16.5 : 17.0;
-  const brimRy = base === 'N' ? 6.6 : base === 'NE' ? 6.2 : base === 'E' || base === 'W' ? 5.4 : 5.1;
+  const brimRx = base === 'E' || base === 'W' ? 15.2 : base === 'SE' || base === 'NE' ? 16.0 : 16.6;
+  const brimRy = base === 'N' ? 5.6 : base === 'NE' ? 5.4 : base === 'E' || base === 'W' ? 3.2 : 3.3;
 
-  // Parametric brim arch (front/lower edge in S/SE/E/W vs tilted elliptical rim in N/NE)
+  // Smooth tilt slope across u (-1..+1) so front & back halves form one rounded 3D elliptical brim
+  const brimTiltY = (u: number): number => {
+    if (base === 'S') return 0;
+    if (base === 'SE') {
+      const backWeight = (1 - u * fSign) * 0.5;
+      return (backWeight - 0.5) * 4.4;
+    }
+    if (base === 'E' || base === 'W') {
+      const backWeight = (1 - u * pDir) * 0.5;
+      return (backWeight - 0.5) * 5.2;
+    }
+    return 0;
+  };
+
+  const discCy = base === 'N' || base === 'NE' ? brimY + 0.8 : brimY - 0.2;
+
   const brimFrontY = (u: number): number => {
-    const wave = Math.cos(u * Math.PI) * 0.7;
-    if (base === 'S') {
-      return brimY - 2.9 + u * u * 5.2 + wave * 0.4;
-    }
-    if (base === 'SE') {
-      const backWeight = (1 - u * fSign) * 0.5;
-      return brimY - 2.6 + backWeight * 6.8 + u * u * 1.4;
-    }
-    if (base === 'E' || base === 'W') {
-      const backWeight = (1 - u * pDir) * 0.5;
-      return brimY - 2.5 + backWeight * 7.6 + (1 - u * u) * 0.9;
-    }
-    if (base === 'NE') {
-      const backWeight = (1 - u * fSign) * 0.5;
-      return brimY + 1.8 + backWeight * 3.8 + (1 - u * u) * 3.2;
-    }
-    // N: round curved back brim draping across the back of the head
-    return brimY + 1.4 + (1 - u * u) * 5.4;
+    const wave = Math.cos(u * Math.PI) * 0.45;
+    const ellY = -Math.sqrt(Math.max(0, 1 - u * u)) * brimRy;
+    return discCy + brimTiltY(u) + ellY + wave * (base === 'S' ? 0.45 : 0.2);
   };
 
-  const brimBackY = (u: number): number => {
-    if (base === 'S') {
-      return brimY + 2.4 + (1 - u * u) * 2.8;
-    }
-    if (base === 'SE') {
-      const backWeight = (1 - u * fSign) * 0.5;
-      return brimY + 1.1 + backWeight * 4.2 + (1 - u * u) * 1.8;
-    }
-    if (base === 'E' || base === 'W') {
-      const backWeight = (1 - u * pDir) * 0.5;
-      return brimY + 0.8 + backWeight * 4.8 + (1 - u * u) * 1.9;
-    }
-    if (base === 'NE') {
-      return brimY + 0.6 - (1 - u * u) * 4.4;
-    }
-    return brimY + 0.6 - (1 - u * u) * 4.8;
-  };
-
-  return { fSign, pDir, brimX, brimY, brimRx, brimRy, brimFrontY, brimBackY };
+  return { fSign, pDir, brimX, brimY, discCy, brimRx, brimRy, brimTiltY, brimFrontY };
 }
 
 function drawWitchHatBack(
@@ -471,21 +453,28 @@ function drawWitchHatBack(
   if (base === 'N' || base === 'NE') return;
   const p = MAGE_PAL;
   const g = fg.grid;
-  const { brimX, brimRx, brimFrontY, brimBackY } = getWitchHatMetrics(base, hx, hy, flipLookX, fg);
+  const { brimX, discCy, brimRx, brimRy, brimTiltY } = getWitchHatMetrics(base, hx, hy, flipLookX, fg);
 
-  // Fill the rounded rear underside cavity of the circular brim behind hair, ears & cheeks
+  // Smoothly rounded elliptical rear half of the witch hat brim behind hair, ears & cheeks
   const steps = 36;
   for (let i = 0; i <= steps; i++) {
-    const u = (i / steps) * 2 - 1;
-    const x = brimX + u * (brimRx - 0.8);
-    const yTop = brimFrontY(u);
-    const yBot = brimBackY(u);
-    const yMin = Math.min(yTop, yBot);
-    const yMax = Math.max(yTop, yBot);
-    const midY = (yMin + yMax) * 0.5;
-    const hh = Math.max(1.2, (yMax - yMin) * 0.5 + 0.8);
-    g.ellipse(x, midY + 0.5, 1.8, hh + 0.4, p.creamDark);
-    g.ellipse(x, midY, 1.65, hh, p.purpleDeep);
+    const th = -0.08 + (i / steps) * (Math.PI + 0.16);
+    const u = Math.cos(th);
+    const v = Math.sin(th);
+    const cx = brimX + u * brimRx;
+    const cy = discCy + brimTiltY(u) + v * brimRy;
+    g.ellipse(cx, cy + 0.42, 1.85, 0.9, p.creamDark);
+  }
+  for (let ring = 1.0; ring >= 0.48; ring -= 0.16) {
+    for (let i = 0; i <= steps; i++) {
+      const th = -0.08 + (i / steps) * (Math.PI + 0.16);
+      const u = Math.cos(th);
+      const v = Math.sin(th);
+      const cx = brimX + u * (brimRx - 0.5) * ring;
+      const cy = discCy + brimTiltY(u) * ring + v * (brimRy - 0.2) * ring;
+      const isCream = ring > 0.9;
+      g.ellipse(cx, cy, 1.8, 0.95, isCream ? p.creamLit : p.purpleDeep);
+    }
   }
 }
 
@@ -499,7 +488,7 @@ function drawWitchHat(
 ) {
   const p = MAGE_PAL;
   const g = fg.grid;
-  const { fSign, pDir, brimX, brimY, brimRx, brimRy, brimFrontY } = getWitchHatMetrics(
+  const { fSign, pDir, brimX, brimY, discCy, brimRx, brimRy, brimTiltY, brimFrontY } = getWitchHatMetrics(
     base,
     hx,
     hy,
@@ -510,30 +499,25 @@ function drawWitchHat(
 
   const drawRoundEllipticalBrimDisc = () => {
     // Back views (N, NE): draw the full round 3D oval brim disc shaded radially from upper-left
-    const discCy = brimY + 0.8;
     const steps = 42;
-    // Outer cream under-edge & main cream brim trim
     for (let i = 0; i <= steps; i++) {
       const th = (i / steps) * Math.PI * 2;
       const u = Math.cos(th);
       const v = Math.sin(th);
-      const wave = Math.cos(u * Math.PI * 1.5) * 0.55;
-      const rx = brimRx;
-      const ry = brimRy;
-      const cx = brimX + u * rx;
-      const cy = discCy + v * ry + (v > 0 ? wave * 0.45 : -wave * 0.2);
-      g.ellipse(cx, cy + 0.55, 1.9, 1.25, p.creamDark);
+      const wave = Math.cos(u * Math.PI * 1.5) * 0.45;
+      const cx = brimX + u * brimRx;
+      const cy = discCy + v * brimRy + (v > 0 ? wave * 0.4 : -wave * 0.15);
+      g.ellipse(cx, cy + 0.5, 1.85, 1.15, p.creamDark);
     }
-    // Filled purple felt brim disc with radial 3D dome shading
     for (let ring = 1.0; ring >= 0.35; ring -= 0.08) {
       for (let i = 0; i <= steps; i++) {
         const th = (i / steps) * Math.PI * 2;
         const u = Math.cos(th);
         const v = Math.sin(th);
-        const wave = Math.cos(u * Math.PI * 1.5) * 0.55;
-        const cx = brimX + u * (brimRx - 1.1) * ring;
-        const cy = discCy + v * (brimRy - 0.75) * ring + (v > 0 ? wave * 0.4 * ring : 0);
-        const isCreamRim = ring > 0.92;
+        const wave = Math.cos(u * Math.PI * 1.5) * 0.45;
+        const cx = brimX + u * (brimRx - 0.9) * ring;
+        const cy = discCy + v * (brimRy - 0.65) * ring + (v > 0 ? wave * 0.35 * ring : 0);
+        const isCreamRim = ring > 0.91;
         const lit = -u * 0.55 - v * 0.45;
         const col = isCreamRim
           ? lit > 0.15
@@ -546,7 +530,7 @@ function drawWitchHat(
           : lit > -0.15
           ? p.purpleMid
           : p.purpleDark;
-        g.ellipse(cx, cy, 1.85, 1.25, col);
+        g.ellipse(cx, cy, 1.8, 1.15, col);
       }
     }
   };
@@ -555,34 +539,37 @@ function drawWitchHat(
     const brimSteps = 38;
     // 1. Shaded inner underside cavity arching cleanly over brow/hair
     for (let i = 0; i <= brimSteps; i++) {
-      const u = (i / brimSteps) * 2 - 1;
-      const cx = brimX + u * (brimRx - 1.4);
+      const th = Math.PI + (i / brimSteps) * Math.PI;
+      const u = Math.cos(th);
+      const cx = brimX + u * (brimRx - 1.1);
       const archY = brimFrontY(u);
-      const innerSpan = (1 - u * u * 0.65) * 2.1;
-      g.ellipse(cx, archY + innerSpan * 0.55, 1.9, Math.max(0.85, innerSpan * 0.6), p.purpleDeep);
+      const innerSpan = (1 - u * u * 0.72) * 1.85;
+      g.ellipse(cx, archY + innerSpan * 0.5, 1.85, Math.max(0.75, innerSpan * 0.55), p.purpleDeep);
     }
 
-    // 2. Rounded rolled upper brim surface wrapping smoothly from side wings up over the front
+    // 2. Rounded rolled upper brim surface wrapping smoothly from rounded wings up over the front
     for (let i = 0; i <= brimSteps; i++) {
-      const u = (i / brimSteps) * 2 - 1;
-      const cx = brimX + u * (brimRx - 1.2);
-      const cy = brimFrontY(u) - 0.75;
-      const sideWidth = base === 'S' ? 1.1 + u * u * 0.9 : 1.25 + (1 - Math.abs(u)) * 0.5;
+      const th = Math.PI + (i / brimSteps) * Math.PI;
+      const u = Math.cos(th);
+      const cx = brimX + u * (brimRx - 0.9);
+      const cy = brimFrontY(u) - 0.68;
+      const sideWidth = base === 'S' ? 1.05 + u * u * 0.65 : 1.15 + (1 - Math.abs(u)) * 0.45;
       const lit = -u * 0.65;
-      g.ellipse(cx, cy + 0.35, 2.0, sideWidth, p.purpleDark);
-      g.ellipse(cx - 0.25, cy - 0.15, 1.85, sideWidth * 0.8, lit > 0.22 ? p.purpleLit : p.purpleMid);
+      g.ellipse(cx, cy + 0.32, 1.9, sideWidth, p.purpleDark);
+      g.ellipse(cx - 0.25, cy - 0.15, 1.75, sideWidth * 0.8, lit > 0.22 ? p.purpleLit : p.purpleMid);
       if (lit > 0.35) {
-        g.ellipse(cx - 0.4, cy - 0.45, 1.2, sideWidth * 0.45, p.purpleHi);
+        g.ellipse(cx - 0.4, cy - 0.4, 1.15, sideWidth * 0.45, p.purpleHi);
       }
     }
 
-    // 3. Crisp cream outer brim rim (bottom shadow + bright upper cream lip)
+    // 3. Crisp cream outer brim rim seamlessly meeting the rounded back brim at th = 0 and PI
     for (let i = 0; i <= brimSteps; i++) {
-      const u = (i / brimSteps) * 2 - 1;
-      const cx = brimX + u * (brimRx - 0.6);
-      const cy = brimFrontY(u) + 0.3;
-      g.ellipse(cx, cy + 0.38, 1.95, 0.82, p.creamDark);
-      g.ellipse(cx, cy - 0.08, 1.85, 0.72, u < 0.2 ? p.creamHi : p.creamLit);
+      const th = Math.PI + (i / brimSteps) * Math.PI;
+      const u = Math.cos(th);
+      const cx = brimX + u * (brimRx - 0.45);
+      const cy = brimFrontY(u) + 0.25;
+      g.ellipse(cx, cy + 0.36, 1.85, 0.78, p.creamDark);
+      g.ellipse(cx, cy - 0.08, 1.78, 0.68, u < 0.2 ? p.creamHi : p.creamLit);
     }
   };
 
@@ -623,8 +610,8 @@ function drawWitchHat(
       : base === 'E' || base === 'W'
       ? brimY - 1.8
       : base === 'NE'
-      ? brimY - 0.2
-      : brimY + 0.4;
+      ? brimY + 0.1
+      : brimY + 0.75;
 
   const hatHeight =
     base === 'S' ? 16.0 : base === 'SE' ? 15.6 : base === 'E' || base === 'W' ? 15.2 : base === 'NE' ? 15.4 : 15.6;
@@ -884,31 +871,34 @@ function drawMageHead(
     drawWavyRedHairLock(g, hpx - 4.8, hpy - 4.2, hpx - 7.4, hpy - 0.8, 2.0, 0.5, 0.1, true);
     drawWavyRedHairLock(g, hpx + 2.6, hpy - 4.2, hpx + 5.8, hpy - 0.9, 2.0, 0.5, 1.2, true);
   } else if (base === 'SE') {
-    g.squircle(hpx - 0.6 * fSign, hpy - 1.2, 11.4, 7.0, p.hairMid, 2.9);
-    g.squircle(hpx - 0.4 * fSign, hpy - 2.0, 10.0, 5.2, p.hairLit, 2.8);
+    g.squircle(hpx + 0.3 * fSign, hpy - 1.5, 11.8, 7.2, p.hairMid, 2.9);
+    g.squircle(hpx + 0.4 * fSign, hpy - 2.3, 10.4, 5.4, p.hairLit, 2.8);
 
     const fCx = hpx + 3.4 * fSign;
-    g.taperedJaw(fCx + 0.5 * fSign, hpy - 2.7, 8.0, 3.7, 10.5, p.skinMid);
-    g.taperedJaw(fCx + 0.6 * fSign, hpy - 2.5, 7.4, 3.2, 9.8, p.skinLit);
-    g.taperedJaw(fCx + 0.9 * fSign, hpy + 0.25, 5.5, 2.5, 5.9, p.skinHi);
+    g.taperedJaw(fCx + 0.5 * fSign, hpy - 1.9, 7.8, 3.6, 9.8, p.skinMid);
+    g.taperedJaw(fCx + 0.6 * fSign, hpy - 1.7, 7.2, 3.1, 9.1, p.skinLit);
+    g.taperedJaw(fCx + 0.9 * fSign, hpy + 0.35, 5.5, 2.5, 5.8, p.skinHi);
 
-    const eyeY = hpy + 1.7;
-    const eyeH = surprised ? 4.5 : 3.5;
-    const nearEyeX = fCx + 2.9 * fSign;
-    const farEyeX = fCx - 3.4 * fSign;
+    const eyeY = hpy + 1.75;
+    const eyeH = surprised ? 4.4 : 3.4;
+    const nearEyeX = fCx + 2.8 * fSign;
+    const farEyeX = fCx - 3.3 * fSign;
 
-    g.line(nearEyeX - 1.7, eyeY - 2.4, nearEyeX + 1.7, eyeY - 2.4, p.hairDark);
-    g.line(farEyeX - 1.7, eyeY - 2.4, farEyeX + 1.7, eyeY - 2.4, p.hairDark);
+    // Crisp dark-red eyebrows positioned cleanly above both eyes
+    g.line(nearEyeX - 1.5, eyeY - 2.25, nearEyeX + 1.5, eyeY - 2.25, p.hairDark);
+    g.line(farEyeX - 1.5, eyeY - 2.25, farEyeX + 1.5, eyeY - 2.25, p.hairDark);
 
+    // Symmetrical 3/4 gaze: sclera on trailing side, violet iris + pupil flush to forward gaze side
     for (const ex of [nearEyeX, farEyeX]) {
-      g.rect(ex - 1.7, eyeY - 1.2, 3.5, eyeH, p.eyeWhite);
-      g.rect(ex + (flipLookX ? -1.7 : -0.3), eyeY - 1.2, 2.1, eyeH, p.eyeIris);
-      g.set(ex + (flipLookX ? -0.7 : 0.6), eyeY, p.eyeDark);
-      g.set(ex + (flipLookX ? -1.1 : 0.1), eyeY - 1.2, p.eyeWhite);
+      g.rect(ex - 1.6, eyeY - 1.1, 3.3, eyeH, p.eyeWhite);
+      g.rect(ex + (flipLookX ? -1.6 : -0.2), eyeY - 1.1, 2.0, eyeH, p.eyeIris);
+      g.set(ex + (flipLookX ? -0.6 : 0.7), eyeY + 0.1, p.eyeDark);
+      g.set(ex + (flipLookX ? -1.1 : 0.1), eyeY - 1.1, p.eyeWhite);
     }
 
-    g.set(nearEyeX + 0.6 * fSign, eyeY + 3.6, p.skinMid);
-    g.set(farEyeX - 0.5 * fSign, eyeY + 3.6, p.skinMid);
+    // Subtle rosy cheek blush & crisp mouth
+    g.set(nearEyeX + 0.6 * fSign, eyeY + 3.5, p.skinMid);
+    g.set(farEyeX - 0.5 * fSign, eyeY + 3.5, p.skinMid);
     if (surprised) {
       g.ellipse(fCx + 1.2 * fSign, hpy + 6.0, 1.35, 1.6, p.skinDark);
     } else if (opts.happySmile) {
@@ -918,10 +908,11 @@ function drawMageHead(
       g.line(fCx + 0.15 * fSign, hpy + 5.9, fCx + 2.0 * fSign, hpy + 5.9, p.skinDark);
     }
 
-    // Cheek lock tucked strictly above collar so hair stays behind torso in SE/SW
+    // Swept red bangs covering upper forehead cleanly above eyebrows + cheek lock tucked above collar
     drawWavyRedHairLock(g, hpx - 4.6 * fSign, hpy - 3.8, hpx - 6.0 * fSign, hpy + 4.3 + bob * 0.25, 2.0, 0.7, 0.9, true);
-    drawWavyRedHairLock(g, fCx - 2.1 * fSign, hpy - 4.5, fCx - 4.4 * fSign, hpy - 1.9, 1.7, 0.4, 0.3, true);
-    drawWavyRedHairLock(g, fCx + 1.5 * fSign, hpy - 4.5, fCx + 3.8 * fSign, hpy - 2.1, 1.6, 0.35, 1.1, true);
+    drawWavyRedHairLock(g, fCx - 0.5 * fSign, hpy - 4.6, fCx - 1.8 * fSign, hpy - 2.3, 2.0, 0.25, 0.6, true);
+    drawWavyRedHairLock(g, fCx - 2.1 * fSign, hpy - 4.4, fCx - 4.4 * fSign, hpy - 1.8, 2.0, 0.3, 0.3, true);
+    drawWavyRedHairLock(g, fCx + 1.4 * fSign, hpy - 4.5, fCx + 4.5 * fSign, hpy - 2.1, 2.05, 0.25, 1.1, true);
   } else if (base === 'E' || base === 'W') {
     const pDir = base === 'E' ? 1 : -1;
     const waveSign = base === 'E' ? -1 : 1;
@@ -930,8 +921,8 @@ function drawMageHead(
     g.squircle(hpx - 1.0 * pDir, hpy - 2.0, 9.4, 5.2, p.hairLit, 2.8);
 
     const fCx = hpx + 5.7 * pDir;
-    g.taperedJaw(fCx - 0.75 * pDir, hpy - 2.7, 6.1, 2.9, 10.3, p.skinMid);
-    g.taperedJaw(fCx - 0.75 * pDir, hpy - 2.5, 5.6, 2.5, 9.7, p.skinLit);
+    g.taperedJaw(fCx - 0.75 * pDir, hpy - 1.9, 6.1, 2.9, 9.5, p.skinMid);
+    g.taperedJaw(fCx - 0.75 * pDir, hpy - 1.7, 5.6, 2.5, 8.9, p.skinLit);
 
     const eyeY = hpy + 1.7;
     const eyeX = fCx + 0.4 * pDir;
