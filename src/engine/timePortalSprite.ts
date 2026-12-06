@@ -996,8 +996,8 @@ export function drawTimePortalStateFrameGrid(mode: PortalAnimMode, frameIdx: num
 
   // 0b. H.I.M. EYE (8 frames: swirling black activation -> ONE giant crimson eye peers through blackened portal -> shuts)
   if (mode === 'him_eyes') {
-    const shakeX = f === 1 ? -1 : f === 2 ? 1 : f === 3 ? -1 : 0;
-    const shakeY = f === 2 ? -1 : 0;
+    const shakeX = f === 1 ? -1 : f === 2 ? 1 : f === 3 ? -1 : f === 4 ? 1 : f === 5 ? -1 : 0;
+    const shakeY = f === 3 ? -1 : f === 5 ? -1 : 0;
     const { grid: g, apertureMask } = clonePortalBaseWithShake(shakeX, shakeY);
     blackenPortalTealLights(g);
     if (f === 7) {
@@ -1008,18 +1008,18 @@ export function drawTimePortalStateFrameGrid(mode: PortalAnimMode, frameIdx: num
     const cx = 55 + shakeX;
     const cy = 57 + shakeY;
 
-    // Swirling black activation builds (frames 1-3) before eye opens, then frames the giant crimson eye (frames 4-7)
-    const swirlRatios = [0.46, 0.78, 1.0, 1.0, 1.0, 0.96, 0.66];
+    // Swirling black activation builds (frames 1-2) before eye opens, then scanning gaze across frames 3-6, closing frame 7
+    const swirlRatios = [0.35, 0.65, 0.95, 1.0, 1.0, 1.0, 0.8, 0.3];
     renderBlackSwirlVortex(g, apertureMask, {
       cx,
       cy,
       radiusRatio: swirlRatios[f] ?? 0.6,
-      spinAngle: f * 0.95,
-      crimsonTint: f >= 2 && f <= 5,
+      spinAngle: f * 0.85,
+      crimsonTint: f >= 1 && f <= 6,
     });
 
     // Black ring sparks racing along perimeter during swirling black activation
-    if (f <= 3) {
+    if (f <= 2) {
       const sparkBase = -1.6 + f * 1.1;
       for (let k = 0; k < 4; k++) {
         const a = sparkBase + (k * Math.PI * 2) / 4;
@@ -1029,11 +1029,11 @@ export function drawTimePortalStateFrameGrid(mode: PortalAnimMode, frameIdx: num
       }
     }
 
-    // One giant crimson eye appears from Frame 3 spark into Frames 4-7 wide gaze
+    // One giant crimson eye slowly appears, scans left and right in no hurry, then narrows/disappears
     if (f >= 2) {
-      const eyeRyMap: Record<number, number> = { 2: 1.6, 3: 7.4, 4: 10.2, 5: 9.4, 6: 2.8 };
-      const pupilMap: Record<number, number> = { 2: 0, 3: -2, 4: 0, 5: 2, 6: 0 };
-      const dimMap: Record<number, number> = { 2: 0.5, 3: 0.92, 4: 1.0, 5: 1.0, 6: 0.68 };
+      const eyeRyMap: Record<number, number> = { 2: 4.5, 3: 8.5, 4: 10.2, 5: 10.2, 6: 7.5, 7: 3.0 };
+      const pupilMap: Record<number, number> = { 2: 0, 3: -4, 4: 0, 5: 4, 6: -2, 7: 0 };
+      const dimMap: Record<number, number> = { 2: 0.8, 3: 0.95, 4: 1.0, 5: 1.0, 6: 0.9, 7: 0.6 };
       renderSingleGiantHimEyeInVoid(g, apertureMask, {
         cx,
         cy,
@@ -1043,7 +1043,7 @@ export function drawTimePortalStateFrameGrid(mode: PortalAnimMode, frameIdx: num
       });
 
       // Subtle crimson reflection along the dark lower inner threshold when eye is open
-      if (f >= 3 && f <= 5) {
+      if (f >= 3 && f <= 6) {
         for (const [rx, ry, col] of [
           [49, 82, PORTAL_PAL.himDark],
           [55, 83, PORTAL_PAL.himMid],
@@ -1439,14 +1439,14 @@ export function getTimePortalFramesForMode(mode: PortalAnimMode): EnvTileDef[] {
       'Frame 8/8: Back to dormant state after the failed startup.',
     ],
     him_eyes: [
-      'Frame 1/8: Portal teal lights go pitch black as one giant crimson eye slit opens inside the void.',
-      'Frame 2/8: Single giant crimson eye opens wide across the darkened gateway interior.',
-      'Frame 3/8: Giant crimson vertical-slit eye glares left across the battlefield with portal lights black.',
-      'Frame 4/8: Single massive red eye stares straight ahead from deep inside the blackened portal.',
-      'Frame 5/8: Giant red eye sweeps its vertical pupil right before withdrawing.',
-      'Frame 6/8: Single crimson eye half-closes while cracks and conduits remain dead black.',
-      'Frame 7/8: Giant red eye narrows to a dim dark-crimson slit inside the blacked-out void.',
-      'Frame 8/8: Giant eye vanishes into the dark void with portal teal lights still extinguished black.',
+      'Frame 1/8: Portal goes dark as a swirling dark vortex slowly begins to form.',
+      'Frame 2/8: The dark vortex widens as H.I.M.\'s giant crimson eye slowly opens.',
+      'Frame 3/8: The giant crimson eye opens fully, glancing deliberately to the left.',
+      'Frame 4/8: In no hurry, the crimson pupil sweeps across center, scanning the terrain.',
+      'Frame 5/8: The giant eye scans further right, thoroughly inspecting the battlefield.',
+      'Frame 6/8: Finishing its slow scan, the massive crimson eye holds its gaze before narrowing.',
+      'Frame 7/8: The glowing eye slowly dims and shuts as the vortex contracts.',
+      'Frame 8/8: H.I.M. disappears into the dark void with portal lights extinguished black.',
     ],
     activating: [
       'Frame 1/8: Dormant switched-off broken portal before ignition.',

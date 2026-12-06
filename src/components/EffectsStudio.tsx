@@ -2428,9 +2428,9 @@ export const EffectsStudio: React.FC = () => {
               </span>
             </div>
             <div className="grid grid-cols-6 gap-1.5">
-              {palette.slice(0, 18).map((hexCode) => (
+              {palette.slice(0, 18).map((hexCode, idx) => (
                 <button
-                  key={hexCode}
+                  key={`${hexCode}-${idx}`}
                   onClick={() => handleCopyColor(hexCode)}
                   title={`Copy ${hexCode}`}
                   className="h-6 rounded border border-black/40 hover:scale-110 transition-transform cursor-pointer flex items-center justify-center"

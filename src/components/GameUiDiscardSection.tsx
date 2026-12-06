@@ -1473,7 +1473,7 @@ export const GameUiDiscardSection: React.FC<GameUiDiscardSectionProps> = ({
             const copied = copiedHex === swatch.hex;
             return (
               <button
-                key={swatch.hex}
+                key={`${swatch.name}-${swatch.hex}`}
                 type="button"
                 onClick={() => handleCopyHex(swatch.hex)}
                 className="flex items-center gap-2.5 p-2 rounded-lg bg-[#12161f] hover:bg-[#1a2030] border border-[#262e40] text-left transition-colors cursor-pointer group"
