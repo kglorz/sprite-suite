@@ -1,17 +1,45 @@
 import React, { useEffect, useState } from 'react';
-import { GAME_UI_HIM_LOGO_VARIANTS, UI_HIM_SHEET_H, UI_HIM_SHEET_W } from '../../engine/gameUiHimLogo';
+import {
+  getFactionEmblemVariants,
+  UI_FAC_SHEET_H,
+  UI_FAC_SHEET_W,
+  type FactionEmblemVariantId,
+} from '../../engine/gameUiFactions';
+import {
+  GAME_UI_HIM_LOGO_VARIANTS,
+  UI_HIM_SHEET_H,
+  UI_HIM_SHEET_W,
+  type HimLogoVariantId,
+} from '../../engine/gameUiHimLogo';
 import { GAME_UI_ICONS, UI_ICON_SHEET_H, UI_ICON_SHEET_W } from '../../engine/gameUiIcons';
-import { getSynergyIcons, type SynergyId, type SynergyTier } from '../../engine/gameUiSynergy';
-import { assetManager } from '../../shared/assets';
+import {
+  GAME_UI_SPLIT_LOGO_VARIANTS,
+  UI_SPLIT_SHEET_H,
+  UI_SPLIT_SHEET_W,
+  type SplitLogoVariantId,
+} from '../../engine/gameUiSplitLogo';
+import {
+  getSynergyIcons,
+  UI_SYN_SHEET_H,
+  UI_SYN_SHEET_W,
+  type SynergyId,
+  type SynergyTier,
+} from '../../engine/gameUiSynergy';
+import { assetManager, type ResolvedAsset } from '../../shared/assets';
 
 const TIER_ICON_NAMES = {
   humanity: ['rank_humanity_novice', 'rank_humanity_veteran', 'rank_humanity_master'],
   machines: ['rank_machine_gen1', 'rank_machine_gen2', 'rank_machine_gen3'],
 } as const;
 
-function useAssetRevision(): number {
+function useAssetRevision(asset?: ResolvedAsset | null): number {
   const [revision, setRevision] = useState(0);
   useEffect(() => assetManager.subscribe(() => setRevision((value) => value + 1)), []);
+  useEffect(() => {
+    if (asset && !assetManager.getImageSync(asset)) {
+      void assetManager.loadImage(asset);
+    }
+  }, [asset?.url, asset?.id]);
   return revision;
 }
 
@@ -23,8 +51,8 @@ interface ApprovedUiIconProps {
 }
 
 export function ApprovedUiIcon({ name, size = 16, label, decorative = true }: ApprovedUiIconProps) {
-  useAssetRevision();
   const asset = assetManager.resolver.resolveUi('icons');
+  useAssetRevision(asset);
   const icon = GAME_UI_ICONS.find((item) => item.id === name);
   if (!asset?.url || !icon) return null;
 
@@ -53,30 +81,36 @@ interface ApprovedSynergyIconProps {
   synergyId: SynergyId;
   tier?: SynergyTier;
   size?: number;
+  label?: string;
 }
 
 export function ApprovedSynergyIcon({
   faction,
   synergyId,
-  tier = 'inactive',
+  tier = 'lv1',
   size = 18,
+  label,
 }: ApprovedSynergyIconProps) {
-  useAssetRevision();
   const asset = assetManager.resolver.resolveUi(faction === 'humanity' ? 'synergy_humanity' : 'synergy_machines');
+  useAssetRevision(asset);
   const icon = getSynergyIcons(faction).find((item) => item.synergyId === synergyId && item.tier === tier);
-  if (!asset?.url || !asset.staticMetadata || !icon) return null;
+  if (!asset?.url || !icon) return null;
 
+  const sheetW = asset.staticMetadata?.width ?? UI_SYN_SHEET_W;
+  const sheetH = asset.staticMetadata?.height ?? UI_SYN_SHEET_H;
   const scale = size / icon.width;
   return (
     <span
-      aria-hidden="true"
+      role={label ? 'img' : undefined}
+      aria-hidden={!label || undefined}
+      aria-label={label}
       className="inline-block shrink-0"
       style={{
         width: size,
         height: size,
         backgroundImage: `url("${asset.url}")`,
         backgroundPosition: `${-icon.sheetX * scale}px ${-icon.sheetY * scale}px`,
-        backgroundSize: `${asset.staticMetadata.width * scale}px ${asset.staticMetadata.height * scale}px`,
+        backgroundSize: `${sheetW * scale}px ${sheetH * scale}px`,
         backgroundRepeat: 'no-repeat',
         imageRendering: 'pixelated',
       }}
@@ -88,30 +122,62 @@ interface TierRankIconProps {
   faction: 'humanity' | 'machines';
   tier: 1 | 2 | 3;
   size?: number;
+  label?: string;
+  decorative?: boolean;
 }
 
-export function TierRankIcon({ faction, tier, size = 16 }: TierRankIconProps) {
-  return <ApprovedUiIcon name={TIER_ICON_NAMES[faction][tier - 1]} size={size} />;
+export function TierRankIcon({
+  faction,
+  tier,
+  size = 16,
+  label,
+  decorative = true,
+}: TierRankIconProps) {
+  return (
+    <ApprovedUiIcon
+      name={TIER_ICON_NAMES[faction][tier - 1]}
+      size={size}
+      label={label}
+      decorative={decorative}
+    />
+  );
 }
 
-export function HimEyeMark({ size = 24 }: { size?: number }) {
-  useAssetRevision();
-  const asset = assetManager.resolver.resolveBranding('him_logo');
-  const frame = GAME_UI_HIM_LOGO_VARIANTS.find((item) => item.id === 'mini_16');
-  if (!asset?.url || !frame) return null;
+interface SplitLogoIconProps {
+  variant?: SplitLogoVariantId;
+  size?: number;
+  decorative?: boolean;
+  label?: string;
+}
 
+export function SplitLogoIcon({
+  variant = 'icon_32',
+  size = 32,
+  decorative = false,
+  label = 'Magic & Machines',
+}: SplitLogoIconProps) {
+  const asset = assetManager.resolver.resolveBranding('split_logo');
+  useAssetRevision(asset);
+  const frame = GAME_UI_SPLIT_LOGO_VARIANTS.find((item) => item.id === variant);
+  if (!asset?.url || !frame) {
+    return <span className="title-mark">M&amp;M</span>;
+  }
+
+  const sheetW = asset.staticMetadata?.width ?? UI_SPLIT_SHEET_W;
+  const sheetH = asset.staticMetadata?.height ?? UI_SPLIT_SHEET_H;
   const scale = size / frame.width;
   return (
     <span
-      role="img"
-      aria-label="H.I.M. mechanical eye"
+      role={decorative ? undefined : 'img'}
+      aria-hidden={decorative || undefined}
+      aria-label={decorative ? undefined : label}
       className="inline-block shrink-0"
       style={{
         width: size,
         height: size,
         backgroundImage: `url("${asset.url}")`,
         backgroundPosition: `${-frame.sheetX * scale}px ${-frame.sheetY * scale}px`,
-        backgroundSize: `${UI_HIM_SHEET_W * scale}px ${UI_HIM_SHEET_H * scale}px`,
+        backgroundSize: `${sheetW * scale}px ${sheetH * scale}px`,
         backgroundRepeat: 'no-repeat',
         imageRendering: 'pixelated',
       }}
@@ -119,23 +185,183 @@ export function HimEyeMark({ size = 24 }: { size?: number }) {
   );
 }
 
-export function HimEyeAnimation({ size = 32 }: { size?: number }) {
-  useAssetRevision();
+interface HimCrestIconProps {
+  variant?: HimLogoVariantId;
+  size?: number;
+  decorative?: boolean;
+  label?: string;
+}
+
+export function HimCrestIcon({
+  variant = 'badge_32',
+  size = 24,
+  decorative = false,
+  label = 'H.I.M. mechanical eye',
+}: HimCrestIconProps) {
+  const asset = assetManager.resolver.resolveBranding('him_logo');
+  useAssetRevision(asset);
+  const frame = GAME_UI_HIM_LOGO_VARIANTS.find((item) => item.id === variant);
+  if (!asset?.url || !frame) return null;
+
+  const sheetW = asset.staticMetadata?.width ?? UI_HIM_SHEET_W;
+  const sheetH = asset.staticMetadata?.height ?? UI_HIM_SHEET_H;
+  const scale = size / frame.width;
+  return (
+    <span
+      role={decorative ? undefined : 'img'}
+      aria-hidden={decorative || undefined}
+      aria-label={decorative ? undefined : label}
+      className="inline-block shrink-0"
+      style={{
+        width: size,
+        height: size,
+        backgroundImage: `url("${asset.url}")`,
+        backgroundPosition: `${-frame.sheetX * scale}px ${-frame.sheetY * scale}px`,
+        backgroundSize: `${sheetW * scale}px ${sheetH * scale}px`,
+        backgroundRepeat: 'no-repeat',
+        imageRendering: 'pixelated',
+      }}
+    />
+  );
+}
+
+export function HimEyeMark({ size = 24 }: { size?: number }) {
+  return <HimCrestIcon variant="mini_16" size={size} />;
+}
+
+interface FactionEmblemIconProps {
+  faction: 'humanity' | 'machines';
+  variant?: FactionEmblemVariantId;
+  size?: number;
+  decorative?: boolean;
+  label?: string;
+}
+
+export function FactionEmblemIcon({
+  faction,
+  variant = 'badge_32',
+  size = 20,
+  decorative = true,
+  label,
+}: FactionEmblemIconProps) {
+  const asset = assetManager.resolver.resolveFactionEmblem(faction);
+  useAssetRevision(asset);
+  const emblemFaction = faction === 'humanity' ? 'arcane' : 'void_eye';
+  const frame = getFactionEmblemVariants(emblemFaction).find((item) => item.id === variant);
+  if (!asset?.url || !frame) return null;
+
+  const sheetW = asset.staticMetadata?.width ?? UI_FAC_SHEET_W;
+  const sheetH = asset.staticMetadata?.height ?? UI_FAC_SHEET_H;
+  const scale = size / frame.width;
+  return (
+    <span
+      role={decorative ? undefined : 'img'}
+      aria-hidden={decorative || undefined}
+      aria-label={decorative ? undefined : label ?? (faction === 'humanity' ? 'Humanity emblem' : 'Machines emblem')}
+      className="inline-block shrink-0"
+      style={{
+        width: size,
+        height: size,
+        backgroundImage: `url("${asset.url}")`,
+        backgroundPosition: `${-frame.sheetX * scale}px ${-frame.sheetY * scale}px`,
+        backgroundSize: `${sheetW * scale}px ${sheetH * scale}px`,
+        backgroundRepeat: 'no-repeat',
+        imageRendering: 'pixelated',
+      }}
+    />
+  );
+}
+
+export function TitleMasthead({ className = '' }: { className?: string }) {
+  const asset = assetManager.resolver.resolveBranding('title_logo');
+  const [failed, setFailed] = useState(false);
+  useAssetRevision(asset);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [asset?.url]);
+
+  if (asset?.url && !failed) {
+    return (
+      <div className={`inline-block ${className}`}>
+        <img
+          src={asset.url}
+          alt="MAGIC & MACHINES"
+          width={280}
+          height={112}
+          draggable={false}
+          onError={() => setFailed(true)}
+          style={{ imageRendering: 'pixelated' }}
+          className="w-full max-w-[336px] h-auto select-none block drop-shadow-[0_4px_12px_rgba(4,2,8,0.75)]"
+        />
+        <h1 className="sr-only">MAGIC &amp; MACHINES</h1>
+      </div>
+    );
+  }
+
+  return (
+    <h1 className={`pixel-title text-4xl sm:text-5xl 2xl:text-6xl leading-[1.35] text-[var(--gold)] ${className}`}>
+      MAGIC&amp;<br />
+      <span className="text-[var(--player-bright)]">MACHINES</span>
+    </h1>
+  );
+}
+
+export function mapStatusTagToIcon(label: string): string | null {
+  const lower = label.toLowerCase();
+  if (lower.startsWith('shield')) return 'status_shield';
+  if (lower.startsWith('taunted')) return 'status_taunt';
+  if (lower.startsWith('frozen') || lower.startsWith('frost field')) return 'status_frozen';
+  if (lower.startsWith('paralyzed') || lower.startsWith('static field')) return 'status_electrified';
+  if (lower.startsWith('stunned')) return 'status_stunned';
+  if (lower.startsWith('slowed')) return 'status_slowed';
+  if (lower.startsWith('opening ') || lower.startsWith('kill ')) return 'status_vanish';
+  if (lower.includes('bloodrage') || lower.includes('redline')) return 'status_rage';
+  if (lower.startsWith('ambush')) return 'status_buff_up';
+  if (lower.startsWith('spd +')) return 'status_overdrive';
+  return null;
+}
+
+export function ApprovedStatusIcon({ label, size = 12 }: { label: string; size?: number }) {
+  const iconId = mapStatusTagToIcon(label);
+  if (!iconId) return null;
+  return <ApprovedUiIcon name={iconId} size={size} />;
+}
+
+export function HimEyeAnimation({ size = 32, active = true }: { size?: number; active?: boolean }) {
   const asset = assetManager.resolver.resolveBattlefield('time_portal_him_eyes');
+  useAssetRevision(asset);
   const atlas = asset?.staticMetadata?.atlas;
-  if (!asset?.url || !atlas) return null;
+  if (!asset?.url || !atlas) {
+    return <HimCrestIcon variant="square_32" size={size} />;
+  }
+  if (!active) {
+    return <HimCrestIcon variant="square_32" size={size} />;
+  }
+
+  const cols = Math.max(1, atlas.columns);
+  const fps = 8;
+  const durationSec = cols / fps;
+  const style = {
+    width: size,
+    height: size,
+    backgroundImage: `url("${asset.url}")`,
+    backgroundSize: `${cols * size}px ${Math.max(1, atlas.rows) * size}px`,
+    backgroundRepeat: 'no-repeat',
+    imageRendering: 'pixelated',
+    animationName: 'himEyeCycle',
+    animationDuration: `${durationSec}s`,
+    animationTimingFunction: `steps(${cols}, end)`,
+    animationIterationCount: 'infinite',
+    '--him-end-x': `${-cols * size}px`,
+  } as React.CSSProperties;
 
   return (
     <span
       role="img"
       aria-label="H.I.M. processing"
       className="him-eye-animation inline-block shrink-0"
-      style={{
-        width: size,
-        height: size,
-        backgroundImage: `url("${asset.url}")`,
-        backgroundSize: `${atlas.columns * 100}% ${atlas.rows * 100}%`,
-      }}
+      style={style}
     />
   );
 }

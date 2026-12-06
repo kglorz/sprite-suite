@@ -6,6 +6,9 @@ import { CLASS_BALANCE, COMBAT_RULES_VERSION, getDefaultPSOProfile, getUnitStats
 import { autoFillFormation, getInvestedValor, validateFormation, YEAR_SCHEDULE } from './economy';
 import { crossoverFormations, mutateFormation, repairFormation, runGeneticAlgorithm } from './ga';
 import {
+  ARENA_CANVAS_H, ARENA_CANVAS_W, arenaPixelToGameAxial, gameAxialToArenaPixel,
+} from '../../engine/hexArenaBoard';
+import {
   axialToOffset, axialToPixel, BATTLEFIELD_CONFIG, defaultFacingDir, deploymentDepth, deploymentHex,
   getAllHexes, getFlowerCluster, getTeamHexes, getVolleyArrowHexes, getZoneForHex, hexDistance, hexKey,
   hexNeighbors, isHexInTeamZone, isNeutralHex, isValidHex, offsetToAxial, pixelToAxial,
@@ -27,16 +30,16 @@ function fight(playerFormation: PlacedUnit[], aiFormation: PlacedUnit[], experim
     recordLogs: true, assassinExperiment: experiment });
 }
 
-test('the 70 cells partition into 21/28/21 deployment and neutral zones and retain symmetric hex adjacency', () => {
+test('the 63 cells partition into 21/21/21 deployment and neutral zones and retain symmetric hex adjacency', () => {
   const cells = getAllHexes();
-  assert.equal(cells.length, 70);
-  assert.equal(new Set(cells.map((cell) => hexKey(cell.q, cell.r))).size, 70);
-  assert.equal(cells.filter((cell) => isNeutralHex(cell.q, cell.r)).length, 28);
+  assert.equal(cells.length, 63);
+  assert.equal(new Set(cells.map((cell) => hexKey(cell.q, cell.r))).size, 63);
+  assert.equal(cells.filter((cell) => isNeutralHex(cell.q, cell.r)).length, 21);
   for (const team of ['player', 'ai'] as const) assert.equal(getTeamHexes(team).length, 21);
   for (const cell of cells) {
     const { col, row } = axialToOffset(cell.q, cell.r);
     assert.deepEqual(offsetToAxial(col, row), cell);
-    assert.equal(getZoneForHex(cell.q, cell.r), col <= 2 ? 'player' : col >= 7 ? 'ai' : null);
+    assert.equal(getZoneForHex(cell.q, cell.r), col <= 2 ? 'player' : col >= 6 ? 'ai' : null);
     for (const neighbor of hexNeighbors(cell.q, cell.r)) {
       assert.equal(hexDistance(cell, neighbor), 1);
       assert.ok(hexNeighbors(neighbor.q, neighbor.r).some((back) => back.q === cell.q && back.r === cell.r));
@@ -44,23 +47,23 @@ test('the 70 cells partition into 21/28/21 deployment and neutral zones and reta
   }
   const center = offsetToAxial(4, 3);
   assert.equal(hexNeighbors(center.q, center.r).length, 6);
-  assert.equal(hexDistance(deploymentHex('player', 0, 3), deploymentHex('ai', 0, 3)), 5);
+  assert.equal(hexDistance(deploymentHex('player', 0, 3), deploymentHex('ai', 0, 3)), 4);
   assert.equal(isValidHex(0.5, 1), false);
   assert.equal(isValidHex(0, 7), false);
 });
 
 test('deployment applies only to preparation and enforces space, Valor and occupancy', () => {
   const player = placed('p', 'knight', 1, 2, 3);
-  const enemy = placed('a', 'knight', 1, 7, 3);
+  const enemy = placed('a', 'knight', 1, 6, 3);
   const neutral = placed('n', 'knight', 3, 3, 3);
   assert.deepEqual(validateFormation([player], 'player', 1, 0), []);
   assert.deepEqual(validateFormation([enemy], 'ai', 1, 0), []);
   const issues = validateFormation([enemy, neutral, { ...enemy, id: 'duplicate' }], 'player', 1, 0);
   assert.deepEqual(issues.map((issue) => issue.code), ['OVER_SPACE', 'OVER_VALOR', 'INVALID_ZONE', 'SHARED_HEX']);
-  assert.throws(() => fight([placed('offboard', 'knight', 1, 10, 0)], [enemy]), /outside the battlefield/);
+  assert.throws(() => fight([placed('offboard', 'knight', 1, 9, 0)], [enemy]), /outside the battlefield/);
   assert.throws(() => fight([player], [{ ...player, id: 'duplicate' }]), /occupy hex/);
   assert.ok(validateFormation([neutral], 'ai', 1, 5).some((issue) => issue.code === 'INVALID_ZONE'));
-  const lastNeutral = offsetToAxial(6, 3);
+  const lastNeutral = offsetToAxial(5, 3);
   assert.equal(isNeutralHex(lastNeutral.q, lastNeutral.r), true);
 });
 
@@ -76,7 +79,7 @@ test('auto-fill keeps campaign progression legal on either deployment side', () 
 });
 
 test('combat crosses the neutral zone and enters enemy deployment without overlapping hexes', () => {
-  const result = fight([placed('p', 'knight', 3, 2, 3)], [placed('a', 'archer', 1, 9, 3)]);
+  const result = fight([placed('p', 'knight', 3, 2, 3)], [placed('a', 'archer', 1, 8, 3)]);
   const path = result.snapshots!.map((snapshot) => snapshot.units.find((unit) => unit.id === 'p')!);
   assert.ok(path.some((unit) => unit.alive && isNeutralHex(unit.q, unit.r)));
   assert.ok(path.some((unit) => unit.alive && isHexInTeamZone(unit.q, unit.r, 'ai')));
@@ -100,10 +103,10 @@ test('ranged units enter basic range across the wider neutral zone and can keep 
 test('targeting falls back to reachable enemies when a corner backliner is completely screened', () => {
   const player = [placed('p', 'assassin', 2, 2, 6)];
   const ai = [
-    placed('archer', 'archer', 1, 9, 6),
-    placed('guard1', 'knight', 3, 8, 6),
-    placed('guard2', 'knight', 3, 8, 5),
-    placed('guard3', 'knight', 3, 9, 5),
+    placed('archer', 'archer', 1, 8, 6),
+    placed('guard1', 'knight', 3, 7, 6),
+    placed('guard2', 'knight', 3, 7, 5),
+    placed('guard3', 'knight', 3, 8, 5),
   ];
   const weights = getDefaultPSOProfile();
   const opening = selectOpeningTarget('p', player, ai, weights, weights);
@@ -114,7 +117,7 @@ test('targeting falls back to reachable enemies when a corner backliner is compl
 test('area masks clip at edges and piercing projectiles cross all three zones', () => {
   const center = offsetToAxial(4, 3);
   assert.equal(getFlowerCluster(center).length, 7);
-  const corners = [offsetToAxial(0, 0), offsetToAxial(9, 0), offsetToAxial(0, 6), offsetToAxial(9, 6)];
+  const corners = [offsetToAxial(0, 0), offsetToAxial(8, 0), offsetToAxial(0, 6), offsetToAxial(8, 6)];
   for (const corner of corners) {
     const area = getFlowerCluster(corner);
     assert.equal(area.length, 1 + hexNeighbors(corner.q, corner.r).length);
@@ -195,7 +198,7 @@ test('promotion stats match the codex on the new board', () => {
 
 test('Assassin experiments are isolated and baseline remains the default', () => {
   const player = [placed('p', 'assassin', 2, 2, 3), placed('p2', 'barbarian', 1, 2, 2)];
-  const ai = [placed('a', 'knight', 3, 8, 3)];
+  const ai = [placed('a', 'knight', 3, 7, 3)];
   const base = fight(player, ai);
   const stealth = fight(player, ai, 'opening-stealth');
   const reach = fight(player, ai, 'teleport-reach');
@@ -297,26 +300,30 @@ test('a deployment that exceeds capacity is archived intact and the player retur
   assert.equal(migrateCampaignState({ ...old, battlefieldVersion: 100 }), null);
 });
 
-test('7×9 saves shift Machine deployment east while preserving historical battle geometry', () => {
+test('7×10 v3 saves shift Machine deployment west to 7×9 while preserving historical battle geometry', () => {
   const playerFormation = [placed('p0', 'knight', 2, 2, 1), placed('p1', 'archer', 3, 0, 4)];
-  const aiFormation = [placed('a0', 'knight', 1, 6, 1), placed('a1', 'archer', 3, 8, 4)];
-  const oldResult = fight(playerFormation, aiFormation);
+  const aiFormationV3 = [placed('a0', 'knight', 1, 7, 1), placed('a1', 'archer', 3, 9, 4)];
+  const shifted = aiFormationV3.map((unit) => {
+    const { col, row } = axialToOffset(unit.q, unit.r);
+    return { ...unit, ...offsetToAxial(col - 1, row) };
+  });
+  const oldResult = fight(playerFormation, shifted);
   const lastBattleResult = {
     ...oldResult,
-    battlefieldVersion: 2,
+    battlefieldVersion: 3,
     rulesVersion: 4,
     finalUnits: oldResult.finalUnits.map((unit) => ({ ...unit, overdriveTicks: 25 })),
   };
   const initial = createInitialCampaignState();
   const log: YearLog = {
     ...lastBattleResult,
-    epoch: 1, year: 2, playerFormation, aiFormation,
+    epoch: 1, year: 2, playerFormation, aiFormation: aiFormationV3,
     playerWeights: initial.playerWeights, aiWeights: initial.aiWeights,
-    formationBattlefieldVersion: 2,
+    formationBattlefieldVersion: 3,
   };
   const next = migrateCampaignState({
-    ...initial, battlefieldVersion: 2, rulesVersion: 4, phase: 'RESULT',
-    playerFormation, lastYearPlayerFormation: playerFormation, aiFormation, lastKnownAiFormation: aiFormation,
+    ...initial, battlefieldVersion: 3, rulesVersion: 4, phase: 'RESULT',
+    playerFormation, lastYearPlayerFormation: playerFormation, aiFormation: aiFormationV3, lastKnownAiFormation: aiFormationV3,
     lastBattleResult, trainingHistory: [log], currentEpochLogs: [log],
     balanceStats: { ...initial.balanceStats, totalAiCandidatesEvaluated: 12 },
   })!;
@@ -325,17 +332,13 @@ test('7×9 saves shift Machine deployment east while preserving historical battl
   assert.equal(next.balanceStats.totalAiCandidatesEvaluated, 0);
   assert.deepEqual(next.playerFormation, playerFormation);
   assert.deepEqual(next.lastYearPlayerFormation, playerFormation);
-  const shifted = aiFormation.map((unit) => {
-    const { col, row } = axialToOffset(unit.q, unit.r);
-    return { ...unit, ...offsetToAxial(col + 1, row) };
-  });
   assert.deepEqual(next.aiFormation, shifted);
   assert.deepEqual(next.lastKnownAiFormation, shifted);
   for (const archived of [...next.trainingHistory, ...next.currentEpochLogs]) {
-    assert.equal(archived.battlefieldVersion, 2);
+    assert.equal(archived.battlefieldVersion, 3);
     assert.equal(archived.rulesVersion, 4);
     assert.equal(archived.formationBattlefieldVersion, BATTLEFIELD_CONFIG.version);
-    assert.deepEqual(archived.originalDeployment, { playerFormation, aiFormation });
+    assert.deepEqual(archived.originalDeployment, { playerFormation, aiFormation: aiFormationV3 });
     assert.deepEqual(archived.aiFormation, shifted);
     assert.equal(canReplayBattle(archived), false);
   }
@@ -360,7 +363,13 @@ test('migrated historical formations contribute a fresh GA evaluation', (context
   assert.notDeepEqual(adapted.fitnessHistory, fresh.fitnessHistory);
 });
 
-test('hex centers round-trip through responsive board coordinates and sprite facings use the eight-row atlas', () => {
+test('hex centers round-trip through Hex Arena & responsive coordinates and sprite facings use the eight-row atlas', () => {
+  for (const cell of getAllHexes()) {
+    const arenaPx = gameAxialToArenaPixel(cell.q, cell.r);
+    assert.ok(arenaPx.x >= 0 && arenaPx.x <= ARENA_CANVAS_W);
+    assert.ok(arenaPx.y >= 0 && arenaPx.y <= ARENA_CANVAS_H);
+    assert.deepEqual(arenaPixelToGameAxial(arenaPx.x, arenaPx.y), cell);
+  }
   for (const [width, height] of [[320, 240], [390, 600], [910, 500], [190, 120]]) {
     const { radius, originX, originY } = computeBoardLayout(width, height);
     for (const cell of getAllHexes()) {

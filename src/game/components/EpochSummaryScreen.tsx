@@ -3,6 +3,7 @@ import { ArrowRight, Eye, RotateCcw, Trophy } from 'lucide-react';
 import { CLASS_DEFS } from '../engine/classes';
 import { BATTLEFIELD_CONFIG } from '../engine/hex';
 import { canReplayBattle } from './battlePlayback';
+import { FactionEmblemIcon, HimCrestIcon, SplitLogoIcon } from './ApprovedAssetIcons';
 import { UnitPortrait } from './UnitPortrait';
 import { YearLog } from '../engine/types';
 
@@ -32,7 +33,10 @@ export const EpochSummaryScreen: React.FC<EpochSummaryScreenProps> = ({
   return (
     <div className="epoch-screen min-h-full flex flex-col text-[var(--text-primary)]">
       <header className="epoch-topbar flex items-center justify-between px-6 py-2">
-        <div className="flex items-center gap-3"><span className="title-mark">M&amp;M</span><span className="font-display text-xs tracking-widest text-[var(--gold)]">EPOCH SUMMARY</span></div>
+        <div className="flex items-center gap-3">
+          <SplitLogoIcon variant="icon_32" size={32} />
+          <span className="font-display text-xs tracking-widest text-[var(--gold)]">EPOCH SUMMARY</span>
+        </div>
         <div className="font-mono text-[10px] tracking-widest text-[var(--text-secondary)]">EPOCH {String(epoch).padStart(2, '0')} <span className="mx-3 text-[var(--border-strong)]">·</span> CAMPAIGN COMPLETE</div>
         <span className="font-mono text-[10px] text-[var(--text-muted)]">07</span>
       </header>
@@ -102,6 +106,11 @@ export const EpochSummaryScreen: React.FC<EpochSummaryScreenProps> = ({
               <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--player-bright)]">Campaign result</div>
               <div className="flex flex-wrap items-center justify-between gap-4 mt-4">
                 <div className="flex items-center gap-3">
+                  <FactionEmblemIcon
+                    faction={playerWonEpoch ? 'humanity' : 'machines'}
+                    variant="badge_32"
+                    size={28}
+                  />
                   <Trophy className={`w-7 h-7 ${playerWonEpoch ? 'text-[var(--gold)]' : 'text-[var(--ai-bright)]'}`} />
                   <div><h2 className="font-display text-xl">{playerWonEpoch ? 'Heroes claim the Ashen Clearing.' : 'Machines hold the Ashen Clearing.'}</h2><p className="text-xs text-[var(--text-secondary)] mt-1">{playerWonEpoch ? `The Machines carry their trained counter-strategies into Epoch ${epoch + 1}.` : 'Retry with a different deployment to break their counter-strategy.'}</p></div>
                 </div>
@@ -115,7 +124,10 @@ export const EpochSummaryScreen: React.FC<EpochSummaryScreenProps> = ({
           </section>
 
           <aside className="war-panel p-4 lg:p-5 border-l-2 border-l-[var(--ai-bright)]">
-            <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--ai-bright)]">H.I.M.’s memory</div>
+            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-[var(--ai-bright)]">
+              <HimCrestIcon variant="badge_32" size={20} />
+              <span>H.I.M.’s memory</span>
+            </div>
             <h2 className="font-display text-lg mt-2">Training log</h2>
             <p className="text-xs text-[var(--text-secondary)] mt-1">The Machine Overlord keeps your past formations to plan its next counter.</p>
             <div className="mt-4 space-y-3">

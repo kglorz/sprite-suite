@@ -79,13 +79,36 @@ export interface SpriteSheetAssetMetadata {
   effectKind?: string;
 }
 
+export interface StaticAtlasMetadata {
+  columns: number;
+  rows: number;
+  cellWidth: number;
+  cellHeight: number;
+  padding: number;
+  spacing: number;
+  content?: SpriteFrameRect;
+}
+
 export interface StaticImageMetadata {
   width: number;
   height: number;
   rows?: number;
   columns?: number;
   anchor?: AssetAnchor;
+  atlas?: StaticAtlasMetadata;
 }
+
+export type BattlefieldAssetName =
+  | 'castle_grounds'
+  | 'robot_crash_site'
+  | 'ashen_clearing'
+  | 'hex_overlays'
+  | 'castle_keep_pieces'
+  | 'robot_crash_pieces'
+  | 'time_portal_dormant'
+  | 'time_portal_active'
+  | 'time_portal_activating'
+  | 'time_portal_him_eyes';
 
 export interface UnitAssetFolderSpec {
   classId: UnitClassKey;

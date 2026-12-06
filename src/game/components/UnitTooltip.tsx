@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { CLASS_DEFS, getUnitStatsForTier } from '../engine/classes';
 import { getUpgradeCostToNextTier } from '../engine/economy';
 import { getUnitLiveSkillStatus } from '../engine/skillIndicators';
+import { ApprovedStatusIcon, TierRankIcon } from './ApprovedAssetIcons';
 import { HoverUnitInfo } from './HexBoardCanvas';
 import { UnitPortrait } from './UnitPortrait';
 
@@ -65,8 +66,9 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({ info }) => {
             <span className="text-[var(--text-secondary)] ml-1.5">· {def.role}</span>
           </div>
         </div>
-        <span className="font-mono text-[11px] font-semibold text-[var(--gold)] shrink-0">
-          Tier {info.tier} · {def.space} Slot
+        <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[var(--gold)] shrink-0">
+          <TierRankIcon faction={info.team === 'player' ? 'humanity' : 'machines'} tier={info.tier} size={14} />
+          <span>Tier {info.tier} · {def.space} Slot</span>
         </span>
       </div>
 
@@ -90,7 +92,7 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({ info }) => {
           {liveStatus.activeTags.map((t, i) => (
             <span
               key={i}
-              className="px-1.5 py-0.5 rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-subpanel)]"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-subpanel)]"
               style={{
                 color:
                   t.tone === 'cyan'
@@ -104,7 +106,8 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({ info }) => {
                           : 'var(--ai-bright)',
               }}
             >
-              {t.label}
+              <ApprovedStatusIcon label={t.label} size={12} />
+              <span>{t.label}</span>
             </span>
           ))}
         </div>

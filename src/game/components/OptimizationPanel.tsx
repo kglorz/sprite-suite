@@ -1,6 +1,6 @@
 import React from 'react';
-import { Activity, Cpu } from 'lucide-react';
 import { GAProgress, GamePhase, PSOProgress } from '../engine/types';
+import { FactionEmblemIcon, HimEyeAnimation } from './ApprovedAssetIcons';
 
 interface OptimizationPanelProps {
   phase: GamePhase;
@@ -126,6 +126,7 @@ export const OptimizationPanel: React.FC<OptimizationPanelProps> = ({
   psoProgress,
 }) => {
   const isGa = phase === 'AI_PREPARING';
+  const isOptimizing = phase === 'AI_PREPARING' || phase === 'PSO_TUNING';
   const ratio = isGa
     ? gaProgress
       ? gaProgress.generation / Math.max(1, gaProgress.totalGenerations)
@@ -138,21 +139,22 @@ export const OptimizationPanel: React.FC<OptimizationPanelProps> = ({
     <aside className="optimization-panel w-full lg:w-[320px] war-panel p-4 flex flex-col gap-3.5 shrink-0">
       <div className="flex items-start gap-2.5 border-b border-[var(--border-subtle)] pb-3">
         <div
-          className="p-2 rounded-[var(--radius-sm)] border"
+          className="p-1.5 rounded-[var(--radius-sm)] border shrink-0"
           style={{
             backgroundColor: isGa ? 'var(--ai-soft)' : 'var(--player-soft)',
             borderColor: isGa ? 'var(--ai-border)' : 'var(--player-border)',
             color: isGa ? 'var(--ai-bright)' : 'var(--player-bright)',
           }}
         >
-          {isGa ? <Cpu className="w-4 h-4" /> : <Activity className="w-4 h-4" />}
+          <HimEyeAnimation size={32} active={isOptimizing} />
         </div>
         <div>
-          <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-            AI Lab · Epoch {epoch} Year {year}
+          <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+            <FactionEmblemIcon faction="machines" variant="badge_16" size={12} />
+            <span>H.I.M. Lab · Epoch {epoch} Year {year}</span>
           </div>
           <h2 className="font-display text-base font-bold tracking-wide uppercase text-[var(--text-primary)]">
-            {isGa ? 'GA Counter-Squad Evolution' : 'Dual-PSO Behavioral Tuning'}
+            {isGa ? 'Strategic Adaptation (GA)' : 'Tactical Recalibration (Dual-PSO)'}
           </h2>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-snug">
             {isGa

@@ -11,8 +11,8 @@ import {
 } from './components/Modals';
 import { OptimizationPanel } from './components/OptimizationPanel';
 import {
-  ArmyPrepActions, ArmyPrepHeading, ArmyPrepHud, LeftBenchPanel,
-  PrepBoardFoot, PrepBoardHead, RightInspectorPanel,
+  ArmyPrepActions, ArmyPrepHud, LeftBenchPanel,
+  PrepBoardHead, RightInspectorPanel,
 } from './components/PlanningPanel';
 import { ResultPanel } from './components/ResultPanel';
 import { TitleScreen } from './components/TitleScreen';
@@ -39,7 +39,7 @@ import {
   validateFormation,
 } from './engine/economy';
 import { buildBattleExplanation } from './engine/explainer';
-import { BATTLEFIELD_CONFIG, GRID_COLS, GRID_ROWS, isHexInTeamZone } from './engine/hex';
+import { BATTLEFIELD_CONFIG, isHexInTeamZone } from './engine/hex';
 import {
   clearSavedCampaign,
   createInitialCampaignState,
@@ -1193,23 +1193,29 @@ export function GameApp(_props: GameAppProps = {}) {
       {campaign.screen === 'GAME' && (
         <div className={`h-full min-h-0 flex flex-col text-[var(--text-primary)] overflow-hidden ${isPlanning ? 'army-prep' : 'war-room-bg'}`}>
           {isPlanning ? (
-            <ArmyPrepHud epoch={campaign.epoch} year={campaign.year} {...navigationActions} />
+            <ArmyPrepHud
+              epoch={campaign.epoch}
+              year={campaign.year}
+              usedSpace={usedSpace}
+              spaceCap={spaceCap}
+              availableValor={availableValor}
+              {...navigationActions}
+            />
           ) : (
             <TopHud campaign={campaign} effectiveDifficulty={effectiveDifficulty} {...navigationActions} />
           )}
 
           <main className={`game-main flex-1 min-h-0 ${isPlanning ? 'prep-workspace' : 'game-main-battle p-3 gap-3'}`}>
-            {isPlanning && <ArmyPrepHeading usedSpace={usedSpace} spaceCap={spaceCap} availableValor={availableValor} />}
-
             {/* Central Hex Battlefield Canvas */}
-            <section className={`game-board min-w-0 relative overflow-hidden ${isPlanning ? 'prep-board prep-panel' : 'min-h-[320px] war-panel'}`}>
+            <section className={`game-board min-w-0 relative overflow-hidden ${isPlanning ? 'prep-board' : 'min-h-[320px] war-panel'}`}>
               {isPlanning ? (
                 <PrepBoardHead
-                  hexCount={GRID_ROWS * GRID_COLS}
                   lastAiCount={campaign.lastKnownAiFormation.length}
                   showLastAiOverlay={showLastAiOverlay}
                   aiEvolutionSummary={aiEvolutionSummary}
+                  settings={settings}
                   onToggleLastAiOverlay={() => setShowLastAiOverlay((visible) => !visible)}
+                  onToggleSetting={(key) => updateSettings({ [key]: !settings[key] })}
                 />
               ) : (
                 <div className="board-topbar absolute z-10 inset-x-0 top-0 flex items-center justify-between px-3 py-1.5 pointer-events-none">
@@ -1239,9 +1245,7 @@ export function GameApp(_props: GameAppProps = {}) {
                   onDragUnitStateChange={setBoardDragState}
                 />
               </div>
-              {isPlanning ? (
-                <PrepBoardFoot settings={settings} onToggleSetting={(key) => updateSettings({ [key]: !settings[key] })} />
-              ) : (
+              {!isPlanning && (
                 <div className="board-bottombar absolute z-10 inset-x-0 bottom-0 flex items-center justify-between px-3 py-1.5 pointer-events-none">
                   <span><i className="board-status-dot" /> YOUR DEPLOYMENT ZONE</span>
                   <span>{campaign.playerFormation.length} UNITS DEPLOYED <span className="text-[var(--text-muted)]">·</span> {spaceLeft} SPACE LEFT</span>
@@ -1345,6 +1349,7 @@ export function GameApp(_props: GameAppProps = {}) {
                 explanation={campaign.lastExplanation}
                 gaStats={campaign.lastGaStats}
                 psoStats={campaign.lastPsoStats}
+                aiFormation={campaign.aiFormation}
                 isEpochFinished={isEpochFinished}
                 onWatchAgain={handleWatchAgain}
                 onNextStep={handleNextYearOrEpoch}

@@ -905,18 +905,52 @@ async function main() {
   // -------------------------------------------------------------------------
   // D. Battlefield Tilesets & Props (Preserving battlefields/ashen-clearing.png)
   // -------------------------------------------------------------------------
+  const hexAtlas4x4 = {
+    columns: 4,
+    rows: 4,
+    cellWidth: 48,
+    cellHeight: 48,
+    padding: 8,
+    spacing: 8,
+    content: { x: 5, y: 2, width: 38, height: 44 },
+  };
+  const hexAtlas4x2 = {
+    columns: 4,
+    rows: 2,
+    cellWidth: 48,
+    cellHeight: 48,
+    padding: 8,
+    spacing: 8,
+    content: { x: 5, y: 2, width: 38, height: 44 },
+  };
+  const portalAtlas8x1 = {
+    columns: 8,
+    rows: 1,
+    cellWidth: 128,
+    cellHeight: 128,
+    padding: 0,
+    spacing: 0,
+  };
   const bfDir = path.join(ROOT, 'battlefield');
   const bfAssets: Record<string, unknown> = {
-    castle_grounds: { file: 'castle_grounds.png', ...writePng(path.join(bfDir, 'castle_grounds.png'), makeCastleGroundsSheet('transparent')) },
-    robot_crash_site: { file: 'robot_crash_site.png', ...writePng(path.join(bfDir, 'robot_crash_site.png'), makeCrashSiteSheet('transparent')) },
-    ashen_clearing: { file: 'ashen_clearing.png', ...writePng(path.join(bfDir, 'ashen_clearing.png'), makeAshenClearingSheet('transparent')) },
-    hex_overlays: { file: 'hex_overlays.png', ...writePng(path.join(bfDir, 'hex_overlays.png'), makeHexOverlaysSheet('transparent')) },
-    castle_keep_pieces: { file: 'castle_keep_pieces.png', ...writePng(path.join(bfDir, 'castle_keep_pieces.png'), makeKeepPiecesSheet('transparent')) },
-    robot_crash_pieces: { file: 'robot_crash_pieces.png', ...writePng(path.join(bfDir, 'robot_crash_pieces.png'), makeCrashPiecesSheet('transparent')) },
-    time_portal_dormant: { file: 'time_portal_dormant.png', ...writePng(path.join(bfDir, 'time_portal_dormant.png'), makeTimePortalStateSheet('dormant', 'transparent')) },
-    time_portal_active: { file: 'time_portal_active.png', ...writePng(path.join(bfDir, 'time_portal_active.png'), makeTimePortalStateSheet('active', 'transparent')) },
-    time_portal_activating: { file: 'time_portal_activating.png', ...writePng(path.join(bfDir, 'time_portal_activating.png'), makeTimePortalStateSheet('activating', 'transparent')) },
-    time_portal_him_eyes: { file: 'time_portal_him_eyes.png', ...writePng(path.join(bfDir, 'time_portal_him_eyes.png'), makeTimePortalStateSheet('him_eyes', 'transparent')) },
+    castle_grounds: { file: 'castle_grounds.png', ...writePng(path.join(bfDir, 'castle_grounds.png'), makeCastleGroundsSheet('transparent')), atlas: hexAtlas4x4 },
+    robot_crash_site: { file: 'robot_crash_site.png', ...writePng(path.join(bfDir, 'robot_crash_site.png'), makeCrashSiteSheet('transparent')), atlas: hexAtlas4x4 },
+    ashen_clearing: { file: 'ashen_clearing.png', ...writePng(path.join(bfDir, 'ashen_clearing.png'), makeAshenClearingSheet('transparent')), atlas: hexAtlas4x2 },
+    hex_overlays: { file: 'hex_overlays.png', ...writePng(path.join(bfDir, 'hex_overlays.png'), makeHexOverlaysSheet('transparent')), atlas: hexAtlas4x2 },
+    castle_keep_pieces: {
+      file: 'castle_keep_pieces.png',
+      ...writePng(path.join(bfDir, 'castle_keep_pieces.png'), makeKeepPiecesSheet('transparent')),
+      atlas: { columns: 4, rows: 3, cellWidth: 64, cellHeight: 64, padding: 8, spacing: 8 },
+    },
+    robot_crash_pieces: {
+      file: 'robot_crash_pieces.png',
+      ...writePng(path.join(bfDir, 'robot_crash_pieces.png'), makeCrashPiecesSheet('transparent')),
+      atlas: { columns: 4, rows: 2, cellWidth: 64, cellHeight: 64, padding: 8, spacing: 8 },
+    },
+    time_portal_dormant: { file: 'time_portal_dormant.png', ...writePng(path.join(bfDir, 'time_portal_dormant.png'), makeTimePortalStateSheet('dormant', 'transparent')), atlas: portalAtlas8x1 },
+    time_portal_active: { file: 'time_portal_active.png', ...writePng(path.join(bfDir, 'time_portal_active.png'), makeTimePortalStateSheet('active', 'transparent')), atlas: portalAtlas8x1 },
+    time_portal_activating: { file: 'time_portal_activating.png', ...writePng(path.join(bfDir, 'time_portal_activating.png'), makeTimePortalStateSheet('activating', 'transparent')), atlas: portalAtlas8x1 },
+    time_portal_him_eyes: { file: 'time_portal_him_eyes.png', ...writePng(path.join(bfDir, 'time_portal_him_eyes.png'), makeTimePortalStateSheet('him_eyes', 'transparent')), atlas: portalAtlas8x1 },
   };
   bakedFiles += Object.keys(bfAssets).length;
   writeJson(path.join(bfDir, 'manifest.json'), { schemaVersion: 1, assets: bfAssets });

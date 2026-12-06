@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { BookOpen, Play, RotateCcw, Settings } from 'lucide-react';
-import { assetManager } from '../../shared/assets';
 import { UNIT_CLASS_IDS, CLASS_DEFS } from '../engine/classes';
 import { CampaignState, Difficulty } from '../engine/types';
+import { FactionEmblemIcon, HimEyeMark, SplitLogoIcon, TitleMasthead } from './ApprovedAssetIcons';
 import { UnitPortrait } from './UnitPortrait';
 
 interface TitleScreenProps {
@@ -27,24 +27,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onChangeDifficulty,
 }) => {
   const [setupOpen, setSetupOpen] = useState(false);
-  const splitLogo = assetManager.resolver.resolveBranding('split_logo');
 
   return (
   <div className="title-screen min-h-full flex flex-col relative overflow-hidden text-[var(--text-primary)]">
     <header className="title-topbar relative z-10 flex items-center justify-between px-6 py-3">
       <div className="flex items-center gap-3">
-        {splitLogo?.url ? (
-          <img
-            src={splitLogo.url}
-            alt="Magic & Machines"
-            width={32}
-            height={32}
-            style={{ imageRendering: 'pixelated' }}
-            className="w-8 h-8 object-contain shrink-0"
-          />
-        ) : (
-          <span className="title-mark">M&amp;M</span>
-        )}
+        <SplitLogoIcon variant="icon_32" size={32} />
         <div>
           <div className="font-display text-sm tracking-widest text-[var(--gold)]">MAGIC&amp;MACHINES</div>
           <div className="text-[9px] font-mono tracking-[0.22em] text-[var(--text-muted)]">TACTICAL AUTO-BATTLER</div>
@@ -65,7 +53,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
         <div className="grid grid-cols-1 md:grid-cols-[0.9fr_1.3fr] gap-3">
           <section className="setup-card setup-card-new p-5 flex flex-col">
-            <div className="font-mono text-[9px] uppercase tracking-widest text-[var(--gold)]">01. New campaign</div>
+            <div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-widest text-[var(--gold)]">
+              <FactionEmblemIcon faction="humanity" variant="badge_16" size={14} />
+              <span>01. New campaign</span>
+            </div>
             <h2 className="font-display text-2xl mt-3">New Game</h2>
             <p className="text-xs text-[var(--text-secondary)] mt-2 leading-relaxed">Start at Epoch 01, Year 01. The Machines begin with no memory of your formations.</p>
             <div className="border-t border-[var(--border-subtle)] mt-5 pt-4">
@@ -80,7 +71,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <button onClick={onNewGame} className="btn-primary w-full mt-auto py-2.5 text-xs">Start new campaign <Play className="w-3.5 h-3.5" /></button>
           </section>
           <section className="setup-card p-5 flex flex-col">
-            <div className="font-mono text-[9px] uppercase tracking-widest text-[var(--player-bright)]">02. Save slot</div>
+            <div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-widest text-[var(--player-bright)]">
+              <FactionEmblemIcon faction="machines" variant="badge_16" size={14} />
+              <span>02. Save slot</span>
+            </div>
             <h2 className="font-display text-xl mt-3">Continue</h2>
             {savedCampaign ? (
               <button onClick={onContinue} className="save-slot-row mt-3 flex items-center justify-between gap-3 p-3 text-left">
@@ -99,10 +93,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     <main className="title-main relative z-10 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(320px,0.82fr)_minmax(0,1.5fr)]">
       <section className="title-menu flex flex-col justify-center px-7 py-8 sm:px-12 lg:px-16">
         <div className="text-[10px] font-mono uppercase tracking-[0.24em] text-[var(--gold)] mb-3">Campaign terminal</div>
-        <h1 className="pixel-title text-4xl sm:text-5xl 2xl:text-6xl leading-[1.35] text-[var(--gold)]">
-          MAGIC&amp;<br /><span className="text-[var(--player-bright)]">MACHINES</span>
-        </h1>
-        <p className="font-mono text-xs sm:text-sm italic tracking-wide text-[var(--ai-bright)] mt-3 mb-7">H.I.M. is watching.</p>
+        <TitleMasthead />
+        <p className="flex items-center gap-2 font-mono text-xs sm:text-sm italic tracking-wide text-[var(--ai-bright)] mt-4 mb-7">
+          <HimEyeMark size={18} />
+          <span>H.I.M. is watching.</span>
+        </p>
 
         <nav aria-label="Main menu" className="title-menu-actions flex flex-col gap-2 max-w-[290px]">
           {savedCampaign && (

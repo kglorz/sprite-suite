@@ -1,8 +1,15 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Download, Trash2, Upload, X } from 'lucide-react';
-import { CLASS_DEFS, UNIT_CLASS_IDS } from '../engine/classes';
+import { CLASS_DEFS, TIER_BONUSES, UNIT_CLASS_IDS } from '../engine/classes';
 import { BATTLEFIELD_CONFIG, GRID_COLS, GRID_ROWS } from '../engine/hex';
 import { BalanceStats, Difficulty, GameSettings } from '../engine/types';
+import {
+  ApprovedSynergyIcon,
+  ApprovedUiIcon,
+  FactionEmblemIcon,
+  HimCrestIcon,
+  TierRankIcon,
+} from './ApprovedAssetIcons';
 import { UnitPortrait } from './UnitPortrait';
 
 interface SettingsModalProps {
@@ -423,31 +430,113 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
 
         <div className="space-y-3 text-xs text-[var(--text-secondary)] leading-relaxed">
           <details className="war-subpanel p-3 space-y-2">
-            <summary className="font-semibold text-[var(--text-primary)]">Unit Codex</summary>
-            {(['player', 'ai'] as const).map((team) => (
-              <section key={team} className="space-y-2">
-                <h3>{team === 'player' ? 'Humanity' : 'Machines'}</h3>
+            <summary className="font-semibold text-[var(--text-primary)] cursor-pointer">Unit Codex</summary>
+            <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-mono text-[var(--text-secondary)]">
+              {([1, 2, 3] as const).map((tier) => (
+                <span key={tier} className="inline-flex items-center gap-1">
+                  <TierRankIcon faction="humanity" tier={tier} size={14} />
+                  <span>{TIER_BONUSES[tier].label.player}</span>
+                  <span>/</span>
+                  <TierRankIcon faction="machines" tier={tier} size={14} />
+                  <span>{TIER_BONUSES[tier].label.ai}</span>
+                </span>
+              ))}
+            </div>
+            {(['player', 'ai'] as const).map((team) => {
+              const faction = team === 'player' ? 'humanity' : 'machines';
+              return (
+              <section key={team} className="space-y-2 pt-2">
+                <h3 className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                  <FactionEmblemIcon faction={faction} variant="badge_16" size={16} />
+                  <span>{team === 'player' ? 'Humanity' : 'Machines'}</span>
+                </h3>
                 {UNIT_CLASS_IDS.map((classId) => {
                   const def = CLASS_DEFS[classId];
                   return (
                     <details key={classId} className="border-t border-[var(--border-subtle)] py-1">
-                      <summary className="font-semibold flex items-center gap-2 cursor-pointer">
-                        <UnitPortrait classId={classId} team={team} variant="icon" size={20} />
-                        <span>{team === 'player' ? def.playerName : def.aiName}</span>
+                      <summary className="font-semibold flex items-center justify-between gap-2 cursor-pointer">
+                        <span className="flex items-center gap-2">
+                          <UnitPortrait classId={classId} team={team} variant="icon" size={20} />
+                          <span>{team === 'player' ? def.playerName : def.aiName}</span>
+                          <span className="text-[10px] font-mono text-[var(--text-muted)]">· {def.role}</span>
+                        </span>
+                        <span className="flex items-center gap-1">
+                          {def.tags.map((tag) => (
+                            <ApprovedSynergyIcon
+                              key={tag}
+                              faction={faction}
+                              synergyId={tag}
+                              tier="lv1"
+                              size={15}
+                              label={tag}
+                            />
+                          ))}
+                        </span>
                       </summary>
                       <dl className="mt-1 space-y-1">
-                        <div><dt>Basic Attack · {def.basicAttackName[team]}</dt>
+                        <div><dt className="text-[var(--player-bright)] font-semibold">Basic Attack · {def.basicAttackName[team]}</dt>
                           <dd>{def.basicAttackDescription[team]} Range {def.range} · {def.atkSpeed} attacks/s · {Math.round(def.critRate * 100)}% crit.</dd></div>
-                        <div><dt>Passive · {def.passiveName[team]}</dt><dd>{def.passiveTier1[team]}</dd>
+                        <div><dt className="text-[var(--player-bright)] font-semibold">Passive · {def.passiveName[team]}</dt><dd>{def.passiveTier1[team]}</dd>
                           <dd>Tier 2 · {def.passiveTier2[team]}</dd></div>
-                        <div><dt>Super · {def.superName[team]} · {def.energyCost} Mana</dt><dd>{def.superTier1[team]}</dd>
+                        <div><dt className="text-[var(--gold)] font-semibold">Super · {def.superName[team]} · {def.energyCost} Mana</dt><dd>{def.superTier1[team]}</dd>
                           <dd>Tier 3 · {def.superTier3[team]}</dd></div>
                       </dl>
                     </details>
                   );
                 })}
               </section>
-            ))}
+              );
+            })}
+            <div className="border-t border-[var(--border-subtle)] pt-2">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
+                Combat Status Effects
+              </div>
+              <div className="flex flex-wrap gap-2 font-mono text-[10px]">
+                {([
+                  ['status_frozen', 'Frozen'],
+                  ['status_stunned', 'Stunned'],
+                  ['status_taunt', 'Taunt'],
+                  ['status_shield', 'Shield'],
+                  ['status_rage', 'Rage'],
+                  ['status_vanish', 'Vanish'],
+                  ['status_electrified', 'Paralyzed / Static'],
+                  ['status_slowed', 'Slowed'],
+                  ['status_overdrive', 'ATK Speed'],
+                ] as const).map(([iconId, label]) => (
+                  <span key={iconId} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] border border-[var(--border-subtle)] bg-slate-950/60">
+                    <ApprovedUiIcon name={iconId} size={13} />
+                    <span>{label}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </details>
+
+          <details className="war-subpanel p-3 space-y-2">
+            <summary className="font-semibold text-[var(--text-primary)] cursor-pointer flex items-center gap-2">
+              <HimCrestIcon variant="mini_16" size={15} decorative />
+              <span>Story Codex · World Geography</span>
+            </summary>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              Narrative world chronicle (non-playable reference; world map illustration pending artwork delivery in Story assets).
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-mono text-[11px]">
+              {[
+                { name: 'Northern Snowy Mountains', detail: 'Barbarian homeland', tone: 'var(--player-bright)' },
+                { name: 'Northeastern & Eastern Volcanic Region', detail: 'Volcanic ridge along the eastern frontier', tone: 'var(--gold)' },
+                { name: 'Land of Ice and Fire', detail: 'Snowy-volcanic intersection · Mage homeland and magic tower', tone: 'var(--gold)' },
+                { name: 'Central Plains', detail: 'Kingdom and Knight homeland', tone: 'var(--player-bright)' },
+                { name: 'Western Deep Forest', detail: 'Elven and Archer homeland', tone: 'var(--status-ok)' },
+                { name: 'Southern Desert', detail: "Assassin's Guild", tone: 'var(--text-secondary)' },
+                { name: 'Extreme Southern Edge', detail: 'Time Portal Crash Site', tone: 'var(--ai-bright)' },
+                { name: 'Cybernetic Infection', detail: 'Spreading outward from the crash site through surrounding terrain', tone: 'var(--ai-bright)' },
+              ].map((region) => (
+                <div key={region.name} className="p-2 rounded-[3px] border border-[var(--border-subtle)] bg-slate-950/60">
+                  <div className="font-semibold" style={{ color: region.tone }}>{region.name}</div>
+                  <div className="text-[10px] text-[var(--text-secondary)] mt-0.5 font-sans">{region.detail}</div>
+                </div>
+              ))}
+            </div>
           </details>
 
           <div className="war-subpanel p-3 space-y-1">

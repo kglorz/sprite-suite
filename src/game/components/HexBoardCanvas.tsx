@@ -1,4 +1,76 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { getArcherSuperBowTipOffset } from '../../engine/archerSprites';
+import { getAssassinStealthAuraSprite } from '../../engine/assassinSprites';
+import {
+  createArenaAmbienceState,
+  drawArenaAmbientParticles,
+  drawArenaEasterEggCritters,
+  drawOuterWreckFlickerLights,
+  stepArenaAmbience,
+} from '../../engine/battlefieldAmbience';
+import {
+  BOARD_EFFECT_BLUEPRINT,
+  drawArcherLightningArrowsBoardEffect,
+  drawAssassinShadowSlashBoardEffect,
+  drawBarbarianWhirlwindBoardEffect,
+  drawExeCyberSlashBoardEffect,
+  drawFallingGlacierSprite,
+  drawFireballSpreadBoardEffect,
+  drawGlacierImpactBoardEffect,
+  drawRzrSawstormBoardEffect,
+  drawStriderPlasmaVolleyBoardEffect,
+  drawZ4pCasterSignalBeam,
+  drawZ4pChainLightningBoardEffect,
+  drawZ4pSkyPillarExtension,
+  drawZ4pThunderSignalBoardEffect,
+  maskBoardEffectBehindBody,
+} from '../../engine/boardEffects';
+import {
+  CALLOUT_TIP_ANCHOR,
+  drawAngryCalloutEffect,
+  drawTauntedCalloutEffect,
+} from '../../engine/calloutEffects';
+import { GatehouseAnimMode } from '../../engine/castleKeepPieces';
+import { DIRECTION_MAP, Direction8, vectorToDirection8 } from '../../engine/directions';
+import { AnimState, getUnitAnimFrameCount } from '../../engine/directionalSprites';
+import { ENV_TILE_SIZE } from '../../engine/environmentTiles';
+import { getExeVanishGhostSprite } from '../../engine/exeSprites';
+import {
+  ARENA_BOARD_ROWS,
+  ARENA_CANVAS_H,
+  ARENA_CANVAS_W,
+  ARENA_HEX_RADIUS,
+  ARENA_SCALE,
+  ARENA_UNIT_ANCHOR_Y,
+  ARENA_UNIT_SPRITE_SCALE,
+  arenaPixelToGameAxial,
+  drawArenaCrashLayer,
+  drawArenaKeepLayer,
+  drawArenaTimePortal,
+  gameAxialToArenaPixel,
+  gameAxialToArenaTileTopLeft,
+  getArenaAssets,
+  getArenaBattlefieldTileId,
+  getArenaCombatSprite,
+  getBarrierAssets,
+  getSpriteSuiteUnitDef,
+  isSpriteSuiteFloatingUnit,
+} from '../../engine/hexArenaBoard';
+import { drawStandaloneMachineUfo } from '../../engine/machineUfo';
+import { SPRITE_SIZE } from '../../engine/pixel';
+import { drawRzrBodyMask } from '../../engine/rzrSprites';
+import {
+  drawArcherRapidWispSprites,
+  drawBarbarianRageFlameSprites,
+} from '../../engine/spriteVfx';
+import {
+  drawFrozenStatusSprites,
+  drawParalyzedStatusSprites,
+  drawStunnedStatusSprites,
+} from '../../engine/statusEffects';
+import { PORTAL_FRAMES, PortalAnimMode } from '../../engine/timePortalSprite';
+import { getZ4pSuperTipOffset } from '../../engine/z4pSprites';
+import { facingAngleToDirection8, hexDirIndexToAngleRad } from '../../shared/assets';
 import { CLASS_DEFS } from '../engine/classes';
 import {
   getActiveBenchDragClass,
@@ -8,7 +80,7 @@ import {
 import {
   DIR_ANGLES_RAD,
   HEX_DIRS,
-  axialToPixel,
+  axialToOffset,
   defaultFacingDir,
   getAllHexes,
   getFlowerCluster,
@@ -18,8 +90,9 @@ import {
   hexDistance,
   hexKey,
   isHexInTeamZone,
-  pixelToAxial,
+  isNeutralHex,
 } from '../engine/hex';
+import { previewArcherBarrage, previewOpeningArcherBarrage } from '../engine/simulator';
 import {
   AxialCoord,
   BattleSnapshot,
@@ -33,21 +106,7 @@ import {
   VisualEffect,
 } from '../engine/types';
 import { predictFirstTarget } from './targetingPreview';
-import { previewArcherBarrage, previewOpeningArcherBarrage } from '../engine/simulator';
-import { assetManager } from '../../shared/assets';
-import { computeBoardLayout } from './battlefieldLayout';
-import { drawPrepPortrait } from './prepPortraits';
-import {
-  drawCalloutSprite,
-  drawCombatEffectSprite,
-  drawProjectileSprite,
-  drawStatusSpriteLayer,
-  drawUnitSprite,
-  getUnitAnimationSpec,
-  loadUnitSprites,
-  preloadMatchSprites,
-  type SpriteAnimation,
-} from './unitSprites';
+import { loadUnitSprites } from './unitSprites';
 import { UnitPortrait } from './UnitPortrait';
 
 export interface HoverUnitInfo {
@@ -88,14 +147,6 @@ interface HexBoardCanvasProps {
   onDragUnitStateChange?: (state: { unitId: string; overBench: boolean } | null) => void;
 }
 
-interface BoardLayout {
-  width: number;
-  height: number;
-  radius: number;
-  originX: number;
-  originY: number;
-}
-
 interface UnitVisualTween {
   fromQ: number;
   fromR: number;
@@ -106,39 +157,83 @@ interface UnitVisualTween {
   hpGhostStart: number;
   hpGhostDropMs: number;
   lastHp: number;
+  lastShield: number;
   lastAttackCount: number;
   lastEnergy: number;
   lastAlive: boolean;
   attackStartMs?: number;
+  superStartMs?: number;
+  superDurationMs?: number;
+  barrierBreakStartMs?: number;
   lungeToQ?: number;
   lungeToR?: number;
   lungeStartMs?: number;
 }
 
-interface TransientStrikeEffect {
-  fromQ: number;
-  fromR: number;
-  toQ: number;
-  toR: number;
+interface DeathRemnant {
+  id: string;
+  classId: UnitClassId;
   team: Team;
+  x: number;
+  y: number;
+  facing: Direction8;
   startMs: number;
-  durationMs: number;
+  deathAnimDurMs: number;
+  remnantDurMs: number;
 }
 
-interface TransientDeathRing {
-  q: number;
-  r: number;
-  team: Team;
-  startMs: number;
-  durationMs: number;
+interface DeathSoulEffect {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  maxAge: number;
+  seed: number;
 }
 
-interface TransientSuperBurst {
-  unitId: string;
-  q: number;
-  r: number;
-  startMs: number;
-  durationMs: number;
+interface DeathScrapPiece {
+  kind: 'gear' | 'plate' | 'bolt' | 'coil';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  groundY: number;
+  bounced: boolean;
+  angle: number;
+  spin: number;
+  age: number;
+  maxAge: number;
+}
+
+interface WispParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  groundDust?: boolean;
+}
+
+interface HexPulseWave {
+  originQ: number;
+  originR: number;
+  age: number;
+  duration: number;
+  maxRing: number;
+  color: 'blue' | 'red' | 'orange';
+}
+
+interface PortalIdleState {
+  mode: 'dormant' | 'misfire' | 'him_eyes';
+  frame: number;
+  timer: number;
+  nextEventIn: number;
+  himCooldown: number;
+  misfireCount: number;
 }
 
 function easeOutCubic(t: number): number {
@@ -151,1099 +246,100 @@ function hashEffectOffset(id: string): { dx: number; dy: number } {
   for (let i = 0; i < id.length; i++) {
     h = (h * 31 + id.charCodeAt(i)) | 0;
   }
-  const slot = ((h % 5) + 5) % 5; // 0..4
-  const dx = (slot - 2) * 6.5; // -13, -6.5, 0, +6.5, +13
+  const slot = ((h % 5) + 5) % 5;
+  const dx = (slot - 2) * 6.5;
   const dy = ((slot % 3) - 1) * 3;
   return { dx, dy };
 }
 
-function drawHexPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
-  ctx.beginPath();
+function getArenaHexPolygonPoints(center: { x: number; y: number }, radius: number) {
+  const pts: { x: number; y: number }[] = [];
   for (let i = 0; i < 6; i++) {
-    const angle = (Math.PI / 180) * (60 * i - 30);
-    const px = cx + r * Math.cos(angle);
-    const py = cy + r * Math.sin(angle);
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
+    const a = (Math.PI / 180) * (60 * i - 30);
+    pts.push({
+      x: center.x + radius * Math.cos(a),
+      y: center.y + radius * Math.sin(a),
+    });
   }
+  return pts;
+}
+
+function traceHexPolygon(ctx: CanvasRenderingContext2D, center: { x: number; y: number }, radius: number) {
+  const pts = getArenaHexPolygonPoints(center, radius);
+  ctx.beginPath();
+  pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
   ctx.closePath();
 }
 
-function getColors(team: Team, colorBlind: boolean) {
-  if (team === 'player') {
-    return {
-      fill: colorBlind ? '#0072B2' : '#2563EB',
-      stroke: colorBlind ? '#56B4E9' : '#93C5FD',
-      bar: colorBlind ? '#56B4E9' : '#38BDF8',
-    };
-  }
-  return {
-    fill: colorBlind ? '#D55E00' : '#EA580C',
-    stroke: colorBlind ? '#E69F00' : '#FED7AA',
-    bar: colorBlind ? '#E69F00' : '#FB923C',
-  };
-}
-
-function drawUnitShape(
+function drawArenaLightning(
   ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  hexR: number,
-  classId: UnitClassId,
-  team: Team,
-  tier: 1 | 2 | 3,
-  facingDir: number,
-  opts: {
-    colorBlind: boolean;
-    alive?: boolean;
-    hitFlash?: boolean;
-    frozen?: boolean;
-    paralyzed?: boolean;
-    stunned?: boolean;
-    shield?: number;
-    selected?: boolean;
-    warning?: boolean;
-    ghostOverlay?: boolean;
-    placementGhost?: boolean;
-    hp?: number;
-    hpGhost?: number;
-    maxHp?: number;
-    energy?: number;
-    maxEnergy?: number;
-    taunted?: boolean;
-    slowed?: boolean;
-    atkSpeedStacks?: number;
-    attackCount?: number;
-    frenzied?: boolean;
-    ambushReady?: boolean;
-    stealthed?: boolean;
-    isBattle?: boolean;
-    superPulse?: number;
-    spriteAnimation?: SpriteAnimation;
-    spriteFrame?: number;
-    effectOpacity?: number;
-    prepPortrait?: boolean;
-    nowMs?: number;
-  }
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  headColor = '#93c5fd',
+  isTwin = false
 ) {
-  const def = CLASS_DEFS[classId];
-  const baseRadius = hexR * 0.5 * (0.76 + def.sizeScale * 0.24);
-  const colors = getColors(team, opts.colorBlind);
-  const alive = opts.alive !== false;
-  const superReady = Boolean(
-    opts.isBattle && opts.maxEnergy && opts.energy !== undefined && opts.energy >= opts.maxEnergy
-  );
-  const pulse = opts.superPulse ?? 0;
+  const drawSingleBolt = (sx: number, sy: number, tx: number, ty: number) => {
+    const dx = tx - sx;
+    const dy = ty - sy;
+    const dist = Math.hypot(dx, dy) || 1;
+    const ux = dx / dist;
+    const uy = dy / dist;
+    const px = -uy;
+    const py = ux;
 
-  ctx.save();
-  if (opts.placementGhost) {
-    ctx.globalAlpha = 0.52;
-  } else if (opts.ghostOverlay) {
-    ctx.globalAlpha = 0.58;
-  } else if (opts.stealthed && alive) {
-    ctx.globalAlpha = 0.42;
-  } else if (!alive) {
-    ctx.globalAlpha = 0.2;
-  }
-  ctx.globalAlpha *= opts.effectOpacity ?? 1;
-
-  // Vanish shimmer ring for Assassin / .exe, including the initial battle state.
-  if (opts.stealthed && alive && !opts.ghostOverlay && !opts.placementGhost) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, baseRadius + 6.5, 0, Math.PI * 2);
-    ctx.strokeStyle = team === 'ai' ? 'rgba(125, 211, 252, 0.88)' : 'rgba(192, 132, 252, 0.88)';
-    ctx.lineWidth = 1.8;
-    ctx.setLineDash([3, 3]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
-
-  // Super Ready gold aura on unit perimeter
-  if (superReady && alive && !opts.ghostOverlay && !opts.placementGhost) {
-    ctx.save();
-    ctx.shadowColor = '#F5C542';
-    ctx.shadowBlur = 10 + pulse * 8;
-    ctx.beginPath();
-    ctx.arc(cx, cy, baseRadius + 9.5, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(245, 197, 66, ${(0.45 + pulse * 0.45).toFixed(2)})`;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Selected or warning outer ring
-  if (opts.selected) {
-    ctx.save();
-    ctx.globalAlpha = 1;
-    ctx.beginPath();
-    ctx.arc(cx, cy, baseRadius + 8, 0, Math.PI * 2);
-    ctx.strokeStyle = opts.prepPortrait && !opts.colorBlind
-      ? '#d2aa7f'
-      : team === 'ai'
-        ? opts.colorBlind
-          ? '#E69F00'
-          : '#FB923C'
-        : opts.colorBlind
-          ? '#56B4E9'
-          : '#38BDF8';
-    ctx.lineWidth = 2.6;
-    ctx.stroke();
-    ctx.restore();
-  }
-  if (opts.warning) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, baseRadius + 8, 0, Math.PI * 2);
-    ctx.strokeStyle = '#F43F5E';
-    ctx.lineWidth = 2.4;
-    ctx.setLineDash([4, 3]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
-  // Tier gold ring (Tier 2 thin, Tier 3 thick glowing) — strictly #F5C542
-  if (tier >= 2 && alive && !opts.placementGhost) {
-    ctx.save();
-    if (tier === 3) {
-      ctx.shadowColor = '#F5C542';
-      ctx.shadowBlur = 12;
-    }
-    ctx.beginPath();
-    ctx.arc(cx, cy, baseRadius + 4.5, 0, Math.PI * 2);
-    ctx.strokeStyle = tier === 3 ? '#F5C542' : 'rgba(245, 197, 66, 0.78)';
-    ctx.lineWidth = tier === 3 ? 2.8 : 1.4;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Barbarian Frenzy crimson aura (<50% HP)
-  if (opts.frenzied && alive && !opts.ghostOverlay && !opts.placementGhost) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, baseRadius + 6, 0, Math.PI * 2);
-    ctx.strokeStyle = '#F43F5E';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Compute exact visual midpoint angle of the 4 front hexes (opposite the 2 rear hexes)
-  const getFrontCenterAngle = (dir: number): number => {
-    const rearDirs = getRearDirs(dir);
-    let rx = 0;
-    let ry = 0;
-    for (const d of rearDirs) {
-      const a = DIR_ANGLES_RAD[d] ?? 0;
-      rx += Math.cos(a);
-      ry += Math.sin(a);
-    }
-    return rx !== 0 || ry !== 0 ? Math.atan2(-ry, -rx) : (DIR_ANGLES_RAD[dir] ?? 0);
-  };
-  const frontCenterAngle = getFrontCenterAngle(facingDir);
-
-  // Knight / E-403 Front Ward directional brace arc (4 front hexes = 240°)
-  // Shield aura
-  if (opts.shield && opts.shield > 0 && alive) {
-    ctx.save();
-    ctx.beginPath();
-    if (team === 'ai') drawHexPath(ctx, cx, cy, baseRadius + 7.5);
-    else ctx.arc(cx, cy, baseRadius + 7.5, 0, Math.PI * 2);
-    ctx.strokeStyle = team === 'ai' ? '#B89DFF' : '#22D3EE';
-    ctx.lineWidth = 2.3;
-    ctx.setLineDash([6, 3]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
-
-  const statusKind: 'frozen' | 'paralyzed' | 'stunned' | null = opts.paralyzed
-    ? 'paralyzed'
-    : opts.frozen
-      ? 'frozen'
-      : opts.stunned
-        ? 'stunned'
-        : null;
-  const statusFrame = Math.floor((opts.nowMs ?? 0) / 125) % 8;
-  const drawnBgStatus = Boolean(
-    statusKind &&
-      alive &&
-      !opts.ghostOverlay &&
-      !opts.placementGhost &&
-      drawStatusSpriteLayer(ctx, statusKind, 'bg', statusFrame, cx, cy, baseRadius)
-  );
-
-  const hasSprite = drawUnitSprite(
-    ctx,
-    team,
-    classId,
-    opts.spriteAnimation ?? 'idle',
-    facingDir,
-    opts.spriteFrame ?? 0,
-    cx,
-    cy,
-    baseRadius
-  );
-  const fallbackPortraitDrawn = !hasSprite && Boolean(opts.prepPortrait);
-  if (fallbackPortraitDrawn) {
-    const size = Math.max(12, Math.round(baseRadius / 5.5) * 12);
-    drawPrepPortrait(ctx, classId, team, cx - size / 2, cy - size / 2, size);
-  }
-  if (team === 'ai' && classId === 'mage' && !hasSprite) {
-    const droneSize = Math.max(3, Math.round(baseRadius * 0.3));
-    for (const side of [-1, 1]) {
-      const droneX = Math.round(cx + side * baseRadius * 1.12 - droneSize / 2);
-      const droneY = Math.round(cy - baseRadius * 0.72);
-      ctx.fillStyle = '#272033';
-      ctx.fillRect(droneX - 1, droneY - 1, droneSize + 2, droneSize + 2);
-      ctx.fillStyle = '#DAC4FF';
-      ctx.fillRect(droneX, droneY, droneSize, droneSize);
-    }
-  }
-
-  // Geometric placeholder
-  if (!hasSprite && !fallbackPortraitDrawn) {
-    ctx.beginPath();
-    if (def.shape === 'square') {
-      const s = baseRadius * 0.86;
-      ctx.roundRect(cx - s, cy - s, s * 2, s * 2, 4);
-    } else if (def.shape === 'pentagon') {
-      for (let i = 0; i < 5; i++) {
-        const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
-        const px = cx + baseRadius * Math.cos(a);
-        const py = cy + baseRadius * Math.sin(a);
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-    } else if (def.shape === 'triangle') {
-      const rot = frontCenterAngle;
-      for (let i = 0; i < 3; i++) {
-        const a = rot + (i * 2 * Math.PI) / 3;
-        const px = cx + baseRadius * 1.08 * Math.cos(a);
-        const py = cy + baseRadius * 1.08 * Math.sin(a);
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-    } else if (def.shape === 'circle') {
-      ctx.arc(cx, cy, baseRadius * 0.9, 0, Math.PI * 2);
-    } else {
-      for (let i = 0; i < 6; i++) {
-        const a = -Math.PI / 2 + (i * 2 * Math.PI) / 6;
-        const px = cx + baseRadius * Math.cos(a);
-        const py = cy + baseRadius * Math.sin(a);
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-    }
-
-    ctx.fillStyle = opts.hitFlash ? '#FFFFFF' : opts.paralyzed ? '#7950A3' : opts.frozen ? '#0284C7' : colors.fill;
-    ctx.fill();
-
-    ctx.lineWidth = team === 'ai' ? 2.2 : 2;
-    ctx.strokeStyle = opts.paralyzed ? '#DAC4FF' : opts.frozen ? '#BAE6FD' : colors.stroke;
-    if (team === 'ai') {
-      ctx.setLineDash([5, 3]);
-    }
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
-  // Facing direction notch/arrow centered across the 4 front hexes
-  if (alive && !opts.ghostOverlay && !opts.placementGhost && !opts.prepPortrait) {
-    const fAngle = frontCenterAngle;
-    const tipDist = baseRadius + 4.5;
-    const tx = cx + tipDist * Math.cos(fAngle);
-    const ty = cy + tipDist * Math.sin(fAngle);
-    const leftX = cx + (baseRadius - 2) * Math.cos(fAngle - 0.28);
-    const leftY = cy + (baseRadius - 2) * Math.sin(fAngle - 0.28);
-    const rightX = cx + (baseRadius - 2) * Math.cos(fAngle + 0.28);
-    const rightY = cy + (baseRadius - 2) * Math.sin(fAngle + 0.28);
-
-    ctx.beginPath();
-    ctx.moveTo(tx, ty);
-    ctx.lineTo(leftX, leftY);
-    ctx.lineTo(rightX, rightY);
-    ctx.closePath();
-    ctx.fillStyle = '#F8FAFC';
-    ctx.fill();
-  }
-
-  // Tier pips inside unit base (2 pips for T2, 3 pips for T3)
-  if (!opts.ghostOverlay && !opts.placementGhost && tier >= 2) {
-    const pipSpacing = 5.5;
-    const startX = cx - ((tier - 1) * pipSpacing) / 2;
-    const pipY = cy + baseRadius * 0.56;
-    for (let p = 0; p < tier; p++) {
-      ctx.beginPath();
-      ctx.arc(startX + p * pipSpacing, pipY, 2.0, 0, Math.PI * 2);
-      ctx.fillStyle = '#F5C542';
-      ctx.fill();
-    }
-  }
-
-  const drawnFgStatus = Boolean(
-    statusKind &&
-      alive &&
-      !opts.ghostOverlay &&
-      !opts.placementGhost &&
-      drawStatusSpriteLayer(ctx, statusKind, 'fg', statusFrame, cx, cy, baseRadius)
-  );
-
-  if (!hasSprite && !fallbackPortraitDrawn) {
-    ctx.fillStyle = opts.hitFlash ? '#0B0F17' : '#FFFFFF';
-    ctx.font = `700 ${Math.max(11, Math.round(hexR * 0.3))}px Rajdhani, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(def.initial, cx, cy - (opts.ghostOverlay || opts.placementGhost || tier < 2 ? 0 : 2));
-  }
-
-  // HP Bar above unit and Segmented Energy Pip bar below unit
-  if (alive && !opts.ghostOverlay && !opts.placementGhost && !opts.prepPortrait && opts.maxHp && opts.hp !== undefined) {
-    const barW = Math.max(32, hexR * 0.94);
-    const hpH = 5;
-    const bx = cx - barW / 2;
-    const by = cy - baseRadius - 12;
-
-    ctx.fillStyle = 'rgba(8, 12, 20, 0.94)';
-    ctx.fillRect(bx - 1, by - 1, barW + 2, hpH + 2);
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-    ctx.lineWidth = 0.75;
-    ctx.strokeRect(bx - 1, by - 1, barW + 2, hpH + 2);
-
-    const hpFrac = Math.max(0, Math.min(1, opts.hp / opts.maxHp));
-    if (opts.hpGhost !== undefined && opts.hpGhost > opts.hp) {
-      const ghostFrac = Math.max(hpFrac, Math.min(1, opts.hpGhost / opts.maxHp));
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.78)';
-      ctx.fillRect(bx, by, barW * ghostFrac, hpH);
-    }
-    ctx.fillStyle = colors.bar;
-    ctx.fillRect(bx, by, barW * hpFrac, hpH);
-
-    if (opts.shield && opts.shield > 0) {
-      const shFrac = Math.min(1, opts.shield / opts.maxHp);
-      ctx.fillStyle = '#E2E8F0';
-      ctx.fillRect(bx, by, barW * shFrac, 2);
-    }
-
-    // Frozen crystalline diamond frame fallback
-    if (!drawnBgStatus && !drawnFgStatus) {
-      if (opts.paralyzed) {
-        drawLightning(ctx, cx - baseRadius, cy - baseRadius, cx + baseRadius, cy + baseRadius, '#DAC4FF');
-      } else if (opts.frozen) {
-        ctx.save();
-        ctx.strokeStyle = '#BAE6FD';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - baseRadius - 5);
-        ctx.lineTo(cx + baseRadius + 5, cy);
-        ctx.lineTo(cx, cy + baseRadius + 5);
-        ctx.lineTo(cx - baseRadius - 5, cy);
-        ctx.closePath();
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
-    // Segmented Energy Pip Bar below shape + pulsing #F5C542 gold glow when Super Ready
-    if (opts.maxEnergy && opts.energy !== undefined) {
-      const ey = cy + baseRadius + 6;
-      const segCount = opts.maxEnergy;
-      const gap = 1.5;
-      const segW = (barW - gap * (segCount - 1)) / segCount;
-
-      if (superReady) {
-        ctx.save();
-        ctx.shadowColor = '#F5C542';
-        ctx.shadowBlur = 8 + pulse * 8;
-        ctx.fillStyle = `rgba(245, 197, 66, ${(0.28 + pulse * 0.25).toFixed(2)})`;
-        ctx.fillRect(bx - 2, ey - 1.5, barW + 4, 6.5);
-        ctx.restore();
-      }
-
-      for (let s = 0; s < segCount; s++) {
-        const sx = bx + s * (segW + gap);
-        ctx.fillStyle =
-          s < opts.energy
-            ? superReady
-              ? '#FFE57F'
-              : '#F5C542'
-            : 'rgba(15, 23, 42, 0.95)';
-        ctx.fillRect(sx, ey, segW, 3.5);
-      }
-    }
-
-    // Skill & Passive micro-badges on unit perimeter during Battle
-    if (opts.isBattle) {
-      if (classId === 'archer' && opts.atkSpeedStacks && opts.atkSpeedStacks > 0) {
-        ctx.fillStyle = '#10B981';
-        ctx.fillRect(cx + baseRadius - 4, cy - baseRadius - 4, 17, 11);
-        ctx.fillStyle = '#022C22';
-        ctx.font = '700 8px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`x${opts.atkSpeedStacks}`, cx + baseRadius + 4.5, cy - baseRadius + 1.5);
-      } else if (classId === 'barbarian' && opts.frenzied) {
-        ctx.fillStyle = '#F43F5E';
-        ctx.fillRect(cx + baseRadius - 4, cy - baseRadius - 4, 17, 11);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = '700 8px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('+2', cx + baseRadius + 4.5, cy - baseRadius + 1.5);
-      } else if (classId === 'assassin' && opts.ambushReady) {
-        ctx.fillStyle = '#C084FC';
-        ctx.beginPath();
-        ctx.moveTo(cx + baseRadius + 4, cy - baseRadius - 5);
-        ctx.lineTo(cx + baseRadius + 9, cy - baseRadius + 1);
-        ctx.lineTo(cx + baseRadius + 4, cy - baseRadius + 7);
-        ctx.lineTo(cx + baseRadius - 1, cy - baseRadius + 1);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      if (classId === 'barbarian' && opts.attackCount !== undefined) {
-        const step = opts.attackCount % 3;
-        for (let b = 0; b < 3; b++) {
-          ctx.beginPath();
-          ctx.arc(cx - baseRadius + b * 4.5, cy + baseRadius + 2, 1.8, 0, Math.PI * 2);
-          ctx.fillStyle =
-            b < step ? '#34D399' : step === 2 && b === 2 ? '#6EE7B7' : 'rgba(148, 163, 184, 0.35)';
-          ctx.fill();
-        }
-      }
-
-      const tauntedCalloutDrawn = Boolean(
-        opts.taunted &&
-          drawCalloutSprite(
-            ctx,
-            'taunted',
-            statusFrame,
-            cx + baseRadius * 0.42,
-            cy - baseRadius - 14,
-            Math.max(14, hexR * 0.46)
-          )
-      );
-      const angryCalloutDrawn = Boolean(
-        !opts.taunted &&
-          opts.frenzied &&
-          drawCalloutSprite(
-            ctx,
-            'angry',
-            statusFrame,
-            cx + baseRadius * 0.42,
-            cy - baseRadius - 14,
-            Math.max(14, hexR * 0.46)
-          )
-      );
-
-      if (opts.stunned && !drawnBgStatus && !drawnFgStatus) {
-        ctx.fillStyle = '#F43F5E';
-        ctx.font = '700 10px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('✕', cx - baseRadius - 6, cy - 5);
-      } else if (opts.taunted && !tauntedCalloutDrawn) {
-        ctx.fillStyle = '#FB923C';
-        ctx.font = '700 11px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('!', cx - baseRadius - 6, cy - 5);
-      } else if (opts.frenzied && angryCalloutDrawn) {
-        // Callout sprite rendered cleanly above head
-      }
-      if (opts.slowed) {
-        ctx.fillStyle = '#C084FC';
-        ctx.font = '700 9px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('▼', cx - baseRadius - 6, cy + 5);
-      }
-    }
-  }
-
-  ctx.restore();
-}
-
-function drawLightning(
-  ctx: CanvasRenderingContext2D, fromX: number, fromY: number, toX: number, toY: number, color: string,
-) {
-  const dx = toX - fromX;
-  const dy = toY - fromY;
-  ctx.beginPath();
-  ctx.moveTo(fromX, fromY);
-  ctx.lineTo(fromX + dx * 0.24 - dy * 0.10, fromY + dy * 0.24 + dx * 0.10);
-  ctx.lineTo(fromX + dx * 0.50 + dy * 0.08, fromY + dy * 0.50 - dx * 0.08);
-  ctx.lineTo(fromX + dx * 0.76 - dy * 0.06, fromY + dy * 0.76 + dx * 0.06);
-  ctx.lineTo(toX, toY);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-}
-
-function drawVisualEffect(
-  ctx: CanvasRenderingContext2D,
-  eff: VisualEffect,
-  layout: BoardLayout,
-  showDamageNumbers: boolean,
-  colorBlindMode: boolean,
-  reducedMotion = false
-) {
-  if (eff.type === 'shadow_slash' && eff.shadowSlash) {
-    const cast = eff.shadowSlash;
-    const frame = eff.maxTtlTicks - eff.ttlTicks;
-    const origin = axialToPixel(cast.origin.q, cast.origin.r, layout.radius, layout.originX, layout.originY);
-    const superSpec = getUnitAnimationSpec(eff.team, 'assassin', 'super');
-    const scaledSuperFrame = (f: number) =>
-      Math.min(superSpec.frameCount - 1, Math.max(0, Math.floor((f / 7) * superSpec.frameCount)));
-
-    if (!reducedMotion && frame < 3) {
-      drawUnitShape(ctx, origin.x, origin.y, layout.radius, 'assassin', eff.team, 3, cast.originFacingDir, {
-        colorBlind: colorBlindMode,
-        spriteAnimation: 'super',
-        spriteFrame: scaledSuperFrame(frame),
-        stealthed: cast.initialVanishActive,
+    const segs = 5;
+    const pts: Array<{ x: number; y: number }> = [{ x: sx, y: sy }];
+    for (let i = 1; i < segs; i++) {
+      const t = i / segs;
+      const jitter = (i % 2 === 0 ? 1 : -1) * Math.min(7, dist * 0.08);
+      pts.push({
+        x: sx + dx * t + px * jitter,
+        y: sy + dy * t + py * jitter,
       });
     }
-
-    for (const [index, clone] of cast.clones.entries()) {
-      const landing = axialToPixel(clone.landingHex.q, clone.landingHex.r, layout.radius, layout.originX, layout.originY);
-      const targetPx = axialToPixel(clone.targetHex.q, clone.targetHex.r, layout.radius, layout.originX, layout.originY);
-      if (!reducedMotion && frame === 2) {
-        const angle = Math.atan2(landing.y - origin.y, landing.x - origin.x);
-        const offset = layout.radius * 0.45;
-        drawUnitShape(ctx, origin.x + Math.cos(angle) * offset, origin.y + Math.sin(angle) * offset,
-          layout.radius, 'assassin', eff.team, 3, clone.facingDir, {
-            colorBlind: colorBlindMode,
-            spriteAnimation: 'super',
-            spriteFrame: scaledSuperFrame(frame),
-            effectOpacity: 0.5,
-          });
-      }
-      if (!reducedMotion && frame >= 3 && frame <= 4) {
-        drawVisualEffect(ctx, {
-          ...eff, type: 'teleport', targetQ: clone.landingHex.q, targetR: clone.landingHex.r,
-          ttlTicks: 5 - frame, maxTtlTicks: 2,
-        }, layout, showDamageNumbers, colorBlindMode);
-      }
-      if (!reducedMotion && frame >= 4 && frame <= 6) {
-        drawUnitShape(ctx, landing.x, landing.y, layout.radius, 'assassin', eff.team, 3, clone.facingDir, {
-          colorBlind: colorBlindMode,
-          spriteAnimation: 'super',
-          spriteFrame: scaledSuperFrame(frame),
-          effectOpacity: frame === 6 && index !== cast.winningCloneIndex ? 0.3 : 0.72,
-        });
-      }
-      const strikeFrame = reducedMotion ? 0 : 5;
-      if (frame >= strikeFrame && frame < strikeFrame + 3) {
-        const slashId = eff.team === 'ai' ? 'exe_cyber_slash' : 'shadow_x_slash';
-        const slashProg = Math.min(0.99, (frame - strikeFrame) / 3);
-        const fxDrawn = drawCombatEffectSprite(
-          ctx,
-          slashId,
-          slashProg,
-          targetPx.x,
-          targetPx.y,
-          layout.radius * 2.5,
-          clone.facingDir
-        );
-        if (!fxDrawn && frame < strikeFrame + 2) {
-          drawVisualEffect(ctx, {
-            ...eff, id: `${eff.id}_${index}`, type: 'melee_swipe', ...clone.landingHex,
-            targetQ: clone.targetHex.q, targetR: clone.targetHex.r, isCrit: clone.critical,
-            ttlTicks: strikeFrame + 4 - frame, maxTtlTicks: 4,
-          }, layout, showDamageNumbers, colorBlindMode);
-        }
-      }
-      if (frame >= strikeFrame) {
-        const damage = Number(clone.actualHPDamage.toFixed(2));
-        drawVisualEffect(ctx, {
-          ...eff, type: 'damage', ...clone.targetHex, text: clone.critical ? `${damage}!` : String(damage),
-          isCrit: clone.critical, ttlTicks: 8 + strikeFrame - frame, maxTtlTicks: 8,
-        }, layout, showDamageNumbers, colorBlindMode);
-      }
-    }
-    return;
-  }
-  const progress = 1 - eff.ttlTicks / Math.max(1, eff.maxTtlTicks);
-  const alpha = Math.max(0, 1 - progress * 0.85);
-  const pos = axialToPixel(eff.q, eff.r, layout.radius, layout.originX, layout.originY);
-  const color =
-    eff.team === 'player'
-      ? colorBlindMode
-        ? '#56B4E9'
-        : '#38BDF8'
-      : colorBlindMode
-        ? '#E69F00'
-        : '#FB923C';
-
-  ctx.save();
-  ctx.globalAlpha = alpha;
-
-  if (eff.type === 'projectile' && eff.targetQ !== undefined && eff.targetR !== undefined) {
-    const dest = axialToPixel(eff.targetQ, eff.targetR, layout.radius, layout.originX, layout.originY);
-    const t = Math.min(1, progress * 1.2);
-    const curX = pos.x + (dest.x - pos.x) * t;
-    const curY = pos.y + (dest.y - pos.y) * t;
-    const tailT = Math.max(0, t - 0.36);
-    const tailX = pos.x + (dest.x - pos.x) * tailT;
-    const tailY = pos.y + (dest.y - pos.y) * tailT;
-    const angle = Math.atan2(dest.y - pos.y, dest.x - pos.x);
-    const projColor = eff.isCrit ? '#F5C542' : eff.projectileStyle === 'orb' ? '#FB923C' : color;
-
-    ctx.globalAlpha = 1;
-    const projId =
-      eff.team === 'player' && eff.classId === 'archer'
-        ? 'archer_arrow'
-        : eff.team === 'ai' && eff.classId === 'archer'
-          ? 'plasma_laser'
-          : eff.team === 'player' && eff.classId === 'mage'
-            ? 'fire_bolt'
-            : eff.team === 'ai' && eff.classId === 'mage'
-              ? 'lightning_bolt'
-              : eff.projectileStyle === 'twin_lightning' || eff.projectileStyle === 'lightning_converge'
-                ? 'lightning_bolt'
-                : eff.projectileStyle === 'orb' || eff.projectileStyle === 'super_orb'
-                  ? eff.team === 'ai'
-                    ? 'lightning_bolt'
-                    : 'fire_bolt'
-                  : eff.projectileStyle === 'pulse'
-                    ? 'plasma_laser'
-                    : eff.team === 'ai'
-                      ? 'plasma_laser'
-                      : 'archer_arrow';
-    const projState = t < 0.16 ? 'launch' : t >= 0.84 ? 'impact' : 'flight';
-    const projFrame = Math.floor(progress * 8);
-    const projSpriteDrawn = drawProjectileSprite(
-      ctx,
-      projId,
-      projState,
-      angle,
-      projFrame,
-      projState === 'impact' ? dest.x : curX,
-      projState === 'impact' ? dest.y : curY,
-      layout.radius * (eff.projectileStyle === 'super_orb' ? 1.7 : 1.45)
-    );
-
-    if (!projSpriteDrawn) {
-      if (eff.projectileStyle === 'twin_lightning' || eff.projectileStyle === 'lightning_converge') {
-        const offset = layout.radius * 0.55;
-        ctx.globalAlpha = alpha;
-        for (const side of [-1, 1]) {
-          drawLightning(ctx, pos.x + side * offset, pos.y - offset, dest.x, dest.y, '#DAC4FF');
-        }
-      } else if (eff.projectileStyle === 'orb' || eff.projectileStyle === 'super_orb' || eff.projectileStyle === 'pulse') {
-        const orbRadius = eff.projectileStyle === 'super_orb' ? 7 : 4.5;
-        ctx.save();
-        ctx.shadowColor = projColor;
-        ctx.shadowBlur = 10;
-        ctx.strokeStyle = projColor;
-        ctx.lineWidth = eff.projectileStyle === 'super_orb' ? 4 : 2.5;
-        ctx.globalAlpha = 0.58 * (1 - progress * 0.5);
-        ctx.beginPath();
-        ctx.moveTo(tailX, tailY);
-        ctx.lineTo(curX, curY);
-        ctx.stroke();
-
-        ctx.globalAlpha = 0.38;
-        ctx.fillStyle = projColor;
-        ctx.beginPath();
-        ctx.arc(curX, curY, orbRadius * 1.85, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = '#F8FAFC';
-        ctx.beginPath();
-        ctx.arc(curX, curY, orbRadius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = projColor;
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
-        ctx.restore();
-      } else {
-        ctx.strokeStyle = projColor;
-        ctx.lineWidth = eff.isCrit ? 3 : 2.2;
-        ctx.globalAlpha = 0.85;
-        ctx.beginPath();
-        ctx.moveTo(tailX, tailY);
-        ctx.lineTo(curX, curY);
-        ctx.stroke();
-
-        const headLen = eff.isCrit ? 9 : 7;
-        ctx.save();
-        ctx.translate(curX, curY);
-        ctx.rotate(angle);
-        ctx.fillStyle = eff.isCrit ? '#FFE57F' : '#F8FAFC';
-        ctx.strokeStyle = projColor;
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(headLen * 0.7, 0);
-        ctx.lineTo(-headLen * 0.5, -headLen * 0.45);
-        ctx.lineTo(-headLen * 0.25, 0);
-        ctx.lineTo(-headLen * 0.5, headLen * 0.45);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
-    if (t >= 0.8) {
-      const impAlpha = Math.max(0, 1 - (t - 0.8) / 0.2);
-      ctx.globalAlpha = impAlpha * 0.75;
-      ctx.strokeStyle = projColor;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(dest.x, dest.y, layout.radius * (0.2 + (t - 0.8) * 1.4), 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  } else if (eff.type === 'aoe_ring' || eff.type === 'taunt_ring') {
-    const aoeEffId = eff.team === 'ai' ? 'hex_aegis' : 'aegis_barrier';
-    const fxDrawn =
-      eff.type === 'aoe_ring' &&
-      drawCombatEffectSprite(ctx, aoeEffId, progress, pos.x, pos.y, layout.radius * 2.5, 3);
-    if (!fxDrawn) {
-      const rad = layout.radius * (0.7 + progress * 1.15);
-      drawHexPath(ctx, pos.x, pos.y, rad);
-      ctx.strokeStyle = eff.type === 'taunt_ring' ? '#F5C542' : color;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
-  } else if (eff.type === 'flower_aoe' && eff.team === 'ai') {
-    const isTier3Flower = eff.maxTtlTicks > 14;
-    const fxDrawn = drawCombatEffectSprite(
-      ctx,
-      isTier3Flower ? 'z4p_thunder_signal_t3' : 'z4p_thunder_signal',
-      progress,
-      pos.x,
-      pos.y,
-      layout.radius * 3.1,
-      3
-    );
-    if (!fxDrawn) {
-      for (const hex of getFlowerCluster(eff)) {
-        const tile = axialToPixel(hex.q, hex.r, layout.radius, layout.originX, layout.originY);
-        drawHexPath(ctx, tile.x, tile.y, layout.radius * 0.88);
-        ctx.fillStyle = 'rgba(167, 139, 250, 0.22)';
-        ctx.fill();
-        ctx.strokeStyle = '#B89DFF';
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-      }
-      if (eff.maxTtlTicks - eff.ttlTicks < 8) {
-        drawLightning(ctx, pos.x, pos.y - layout.radius * 2.60, pos.x, pos.y, '#F0E5FF');
-        drawLightning(ctx, pos.x + layout.radius * 0.20, pos.y - layout.radius * 2.40, pos.x, pos.y, '#B89DFF');
-      }
-    }
-  } else if (eff.type === 'flower_aoe') {
-    const isTier3Flower = eff.maxTtlTicks > 14;
-    const fxDrawn = drawCombatEffectSprite(
-      ctx,
-      isTier3Flower ? 'glacier_nova_t3' : 'glacier_nova_t1',
-      progress,
-      pos.x,
-      pos.y,
-      layout.radius * 3.1,
-      3
-    );
-    if (!fxDrawn) {
-      drawHexPath(ctx, pos.x, pos.y, layout.radius * (0.9 + progress * 0.95));
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
-      ctx.fill();
-      ctx.strokeStyle = '#7DD3FC';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    }
-  } else if (eff.type === 'cone_rays' && eff.rayAnglesRad && eff.rayLengths) {
-    const meanAngle =
-      eff.rayAnglesRad.length > 0
-        ? eff.rayAnglesRad[Math.floor(eff.rayAnglesRad.length / 2)]
-        : 0;
-    const isTier3Volley = eff.rayAnglesRad.length >= 5;
-    const coneEffId =
-      eff.team === 'ai'
-        ? isTier3Volley
-          ? 'strider_plasma_volley_t3'
-          : 'strider_plasma_volley'
-        : isTier3Volley
-          ? 'archer_lightning_volley_t3'
-          : 'archer_lightning_volley';
-    const fxDrawn = drawCombatEffectSprite(
-      ctx,
-      coneEffId,
-      progress,
-      pos.x,
-      pos.y,
-      layout.radius * 3.0,
-      meanAngle,
-      true
-    );
-    if (!fxDrawn) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = eff.team === 'ai' ? 3 : 2;
-      for (const [index, a] of eff.rayAnglesRad.entries()) {
-        const len = layout.radius * eff.rayLengths[index] * Math.min(1, progress * 2.2);
-        if (len < 1) continue;
-        const bx = pos.x + Math.cos(a) * len;
-        const by = pos.y + Math.sin(a) * len;
-        ctx.beginPath();
-        ctx.moveTo(pos.x + Math.cos(a) * len * 0.26, pos.y + Math.sin(a) * len * 0.26);
-        ctx.lineTo(bx, by);
-        ctx.stroke();
-
-        ctx.save();
-        ctx.translate(bx, by);
-        ctx.rotate(a);
-        ctx.fillStyle = '#F8FAFC';
-        if (eff.team === 'ai') {
-          ctx.fillRect(-Math.min(7, len), -1.5, Math.min(7, len), 3);
-        } else {
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(-Math.min(8, len), -3);
-          ctx.lineTo(-Math.min(8, len), 3);
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.restore();
-      }
-    }
-  } else if (eff.type === 'teleport' && eff.targetQ !== undefined && eff.targetR !== undefined) {
-    const dest = axialToPixel(eff.targetQ, eff.targetR, layout.radius, layout.originX, layout.originY);
-    ctx.strokeStyle = '#C084FC';
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([5, 4]);
-    ctx.beginPath();
-    ctx.moveTo(pos.x, pos.y);
-    ctx.lineTo(dest.x, dest.y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Blink departure & arrival rings
-    ctx.beginPath();
-    ctx.arc(pos.x, pos.y, layout.radius * 0.35 * (1 - progress * 0.5), 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(dest.x, dest.y, layout.radius * (0.25 + progress * 0.45), 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (eff.type === 'splash_arc' && eff.team === 'ai' && eff.targetQ !== undefined && eff.targetR !== undefined) {
-    const dest = axialToPixel(eff.targetQ, eff.targetR, layout.radius, layout.originX, layout.originY);
-    const fxId = eff.isCrit ? 'z4p_chain_lightning_t2' : 'z4p_chain_lightning_t1';
-    const fxDrawn = drawCombatEffectSprite(
-      ctx,
-      fxId,
-      progress,
-      dest.x,
-      dest.y,
-      layout.radius * 2.4,
-      Math.atan2(dest.y - pos.y, dest.x - pos.x),
-      true
-    );
-    if (!fxDrawn) {
-      drawLightning(ctx, pos.x, pos.y, dest.x, dest.y, '#DAC4FF');
-    }
-  } else if (eff.type === 'splash_arc' && eff.targetQ !== undefined && eff.targetR !== undefined) {
-    const dest = axialToPixel(eff.targetQ, eff.targetR, layout.radius, layout.originX, layout.originY);
-    const fxId = eff.isCrit ? 'fireball_cascade_t2' : 'fireball_cascade_t1';
-    const fxDrawn = drawCombatEffectSprite(
-      ctx,
-      fxId,
-      progress,
-      dest.x,
-      dest.y,
-      layout.radius * 2.4,
-      Math.atan2(dest.y - pos.y, dest.x - pos.x),
-      true
-    );
-    if (!fxDrawn) {
-      const midX = (pos.x + dest.x) / 2 + (dest.y - pos.y) * 0.14;
-      const midY = (pos.y + dest.y) / 2 - (dest.x - pos.x) * 0.14;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(pos.x, pos.y);
-      ctx.lineTo(midX, midY);
-      ctx.lineTo(dest.x, dest.y);
-      ctx.stroke();
-    }
-  } else if (eff.type === 'melee_swipe' && eff.targetQ !== undefined && eff.targetR !== undefined) {
-    const dest = axialToPixel(eff.targetQ, eff.targetR, layout.radius, layout.originX, layout.originY);
-    if (eff.team === 'ai' && eff.classId === 'assassin') {
-      for (const offset of [-5, 0, 5]) drawLightning(ctx, pos.x, pos.y + offset, dest.x, dest.y + offset, color);
-      ctx.restore();
-      return;
-    }
-    const angle = Math.atan2(dest.y - pos.y, dest.x - pos.x);
-    const jitter = hashEffectOffset(eff.id);
-    const flip = Math.round(jitter.dx) % 2 === 0 ? 1 : -1;
-    const sweepEase = easeOutCubic(Math.min(1, progress * 1.15));
-    const slashColor = eff.isCrit ? '#F5C542' : color;
-    const cx = pos.x + (dest.x - pos.x) * 0.62;
-    const cy = pos.y + (dest.y - pos.y) * 0.62;
-    const arcR = layout.radius * (eff.isCrit ? 0.62 : 0.52);
-
-    const span = 2.15;
-    const headAngle = angle + flip * (-span * 0.48 + sweepEase * span * 0.96);
-    const tailAngle = headAngle - flip * (1.25 * (1 - progress * 0.35));
-    const startA = Math.min(headAngle, tailAngle);
-    const endA = Math.max(headAngle, tailAngle);
+    pts.push({ x: tx, y: ty });
 
     ctx.save();
-    ctx.globalAlpha = Math.max(0, 1 - Math.pow(progress, 1.8));
     ctx.lineCap = 'round';
-    ctx.shadowColor = slashColor;
-    ctx.shadowBlur = eff.isCrit ? 12 : 8;
+    ctx.lineJoin = 'round';
 
-    // Outer team/crit energy arc
-    ctx.strokeStyle = slashColor;
-    ctx.lineWidth = eff.isCrit ? 6 : 4.5;
+    ctx.strokeStyle = 'rgba(59, 130, 246, 0.58)';
+    ctx.lineWidth = 5.4;
     ctx.beginPath();
-    ctx.arc(cx, cy, arcR, startA, endA);
+    pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
     ctx.stroke();
 
-    // Bright inner steel core
-    ctx.strokeStyle = eff.isCrit ? '#FEF08A' : '#F8FAFC';
-    ctx.lineWidth = eff.isCrit ? 2.6 : 2;
+    ctx.strokeStyle = headColor;
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.arc(cx, cy, arcR, startA, endA);
+    pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
     ctx.stroke();
 
-    // Sharp impact flash along the slash line at leading tip
-    const tipX = cx + Math.cos(headAngle) * arcR;
-    const tipY = cy + Math.sin(headAngle) * arcR;
-    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(tipX, tipY, eff.isCrit ? 3.2 : 2.3, 0, Math.PI * 2);
+    pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(tx, ty, 2.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-  } else if (eff.type === 'barbarian_cleave') {
-    const cleaveFxId = eff.team === 'ai' ? 'core_split_saw' : 'whirlwind_cleave';
-    const fxDrawn = drawCombatEffectSprite(
-      ctx,
-      cleaveFxId,
-      progress,
-      pos.x,
-      pos.y,
-      layout.radius * 3.1,
-      eff.directions?.[0] ?? 3
-    );
-    if (!fxDrawn) {
-      const spinEase = easeOutCubic(Math.min(1, progress * 1.05));
-      const baseDir = eff.directions?.[0] ?? 1;
-      const baseAngle = DIR_ANGLES_RAD[baseDir] ?? 0;
-      const headAngle = baseAngle + spinEase * Math.PI * 2.25;
-    const trailSpan = Math.PI * 1.35 * (1 - progress * 0.25);
-    const outerR = layout.radius * (1.18 + spinEase * 0.22);
-    const innerR = layout.radius * (0.78 + spinEase * 0.14);
-    const fade = Math.max(0, 1 - Math.pow(progress, 2));
-    const primaryCleave = eff.team === 'ai' ? '#D18DFF' : '#FB7185';
+  };
 
-    ctx.save();
-    // Subtle ground shockwave ring across the 6 surrounding hexes
-    ctx.globalAlpha = fade * 0.55;
-    drawHexPath(ctx, pos.x, pos.y, layout.radius * (0.9 + spinEase * 0.85));
-    ctx.strokeStyle = primaryCleave;
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    // Full-circle spinning cleave wave around the barbarian
-    ctx.globalAlpha = fade;
-    ctx.lineCap = 'round';
-    ctx.shadowColor = primaryCleave;
-    ctx.shadowBlur = 12;
-
-    // Outer wide crimson blade arc
-    ctx.strokeStyle = primaryCleave;
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.arc(pos.x, pos.y, outerR, headAngle - trailSpan, headAngle);
-    ctx.stroke();
-
-    // Secondary inner sweeping arc
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.arc(pos.x, pos.y, innerR, headAngle - trailSpan * 0.85, headAngle - 0.12);
-    ctx.stroke();
-
-    // Crisp hot-white blade edge
-    ctx.strokeStyle = '#FFF1F2';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(pos.x, pos.y, outerR + 1, headAngle - trailSpan * 0.55, headAngle);
-    ctx.stroke();
-
-    if (eff.team === 'ai') {
-      for (let tooth = 1; tooth <= 8; tooth++) {
-        const a = headAngle - tooth * trailSpan / 9;
-        ctx.beginPath();
-        ctx.moveTo(pos.x + Math.cos(a) * outerR, pos.y + Math.sin(a) * outerR);
-        ctx.lineTo(pos.x + Math.cos(a + 0.12) * (outerR + 4), pos.y + Math.sin(a + 0.12) * (outerR + 4));
-        ctx.stroke();
-      }
-    }
-    // Leading blade glint
-    const tipX = pos.x + Math.cos(headAngle) * outerR;
-    const tipY = pos.y + Math.sin(headAngle) * outerR;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(tipX, tipY, 3.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    }
-  } else if (eff.type === 'cleave_arc' && eff.targetQ !== undefined && eff.targetR !== undefined) {
-    const dest = axialToPixel(eff.targetQ, eff.targetR, layout.radius, layout.originX, layout.originY);
-    const angle = Math.atan2(dest.y - pos.y, dest.x - pos.x);
-    const cx = pos.x + (dest.x - pos.x) * 0.55;
-    const cy = pos.y + (dest.y - pos.y) * 0.55;
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = '#FB7185';
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.arc(cx, cy, layout.radius * 0.5, angle - 0.9, angle + 0.9);
-    ctx.stroke();
-    ctx.strokeStyle = '#FFF1F2';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, layout.radius * 0.5, angle - 0.65, angle + 0.65);
-    ctx.stroke();
-    ctx.restore();
-  } else if (eff.type === 'shatter' && eff.team === 'ai') {
-    for (const dir of DIR_ANGLES_RAD) {
-      const distance = layout.radius * (0.35 + progress * 0.65);
-      drawLightning(ctx, pos.x, pos.y, pos.x + Math.cos(dir) * distance, pos.y + Math.sin(dir) * distance, '#DAC4FF');
-    }
-  } else if (eff.type === 'shatter') {
-    drawHexPath(ctx, pos.x, pos.y, layout.radius * 0.75);
-    ctx.strokeStyle = '#BAE6FD';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-  } else if ((eff.type === 'damage' || eff.type === 'heal') && showDamageNumbers && eff.text) {
-    const jitter = hashEffectOffset(eff.id);
-    const rise = easeOutCubic(progress) * 26;
-    const xPos = pos.x + jitter.dx;
-    const yOff = -layout.radius * 0.58 - rise + jitter.dy;
-    ctx.font = eff.isCrit
-      ? `700 ${Math.round(layout.radius * 0.37)}px "JetBrains Mono", monospace`
-      : `600 ${Math.round(layout.radius * 0.28)}px "JetBrains Mono", monospace`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3.2;
-    ctx.strokeStyle = 'rgba(6, 9, 15, 0.94)';
-    ctx.strokeText(eff.text, xPos, pos.y + yOff);
-    ctx.fillStyle = eff.type === 'heal' ? '#34D399' : eff.isCrit ? '#F5C542' : '#F8FAFC';
-    ctx.fillText(eff.text, xPos, pos.y + yOff);
+  if (isTwin) {
+    drawSingleBolt(fromX - 10, fromY - 6, toX, toY);
+    drawSingleBolt(fromX + 10, fromY + 6, toX, toY);
+  } else {
+    drawSingleBolt(fromX, fromY, toX, toY);
   }
-
-  ctx.restore();
 }
 
-function drawTargetIndicator(
+function drawArenaTargetIndicator(
   ctx: CanvasRenderingContext2D,
-  layout: BoardLayout,
   fromCoord: AxialCoord,
   toCoord: AxialCoord,
   attackerTeam: Team,
@@ -1253,41 +349,36 @@ function drawTargetIndicator(
   fromPixelOverride?: { x: number; y: number },
   toPixelOverride?: { x: number; y: number }
 ) {
-  const p1 =
-    fromPixelOverride ??
-    axialToPixel(fromCoord.q, fromCoord.r, layout.radius, layout.originX, layout.originY);
-  const p2 =
-    toPixelOverride ??
-    axialToPixel(toCoord.q, toCoord.r, layout.radius, layout.originX, layout.originY);
+  const p1 = fromPixelOverride ?? gameAxialToArenaPixel(fromCoord.q, fromCoord.r, 'castle_west');
+  const p2 = toPixelOverride ?? gameAxialToArenaPixel(toCoord.q, toCoord.r, 'castle_west');
   const lineColor =
     attackerTeam === 'player'
       ? colorBlindMode
         ? '#56B4E9'
-        : '#38BDF8'
+        : '#34d399'
       : colorBlindMode
         ? '#E69F00'
-        : '#FB923C';
+        : '#fb7185';
   const reticleColor = colorBlindMode ? '#CC79A7' : '#F43F5E';
 
   ctx.save();
 
-  // Optional Assassin opening blink arc & landing ring
   if (blinkTo && (blinkTo.q !== fromCoord.q || blinkTo.r !== fromCoord.r)) {
-    const pb = axialToPixel(blinkTo.q, blinkTo.r, layout.radius, layout.originX, layout.originY);
+    const pb = gameAxialToArenaPixel(blinkTo.q, blinkTo.r, 'castle_west');
     const midX = (p1.x + pb.x) / 2 + (pb.y - p1.y) * 0.12;
     const midY = (p1.y + pb.y) / 2 - (pb.x - p1.x) * 0.12;
 
     ctx.strokeStyle = '#C084FC';
     ctx.lineWidth = 2;
-    ctx.setLineDash([3, 4]);
+    ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.moveTo(p1.x, p1.y);
     ctx.quadraticCurveTo(midX, midY, pb.x, pb.y);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const br = layout.radius * 0.36;
-    ctx.fillStyle = 'rgba(192, 132, 252, 0.16)';
+    const br = ARENA_HEX_RADIUS * 0.36;
+    ctx.fillStyle = 'rgba(192, 132, 252, 0.18)';
     ctx.strokeStyle = '#C084FC';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -1295,21 +386,20 @@ function drawTargetIndicator(
     ctx.fill();
     ctx.stroke();
 
-    ctx.font = '700 8px "JetBrains Mono", monospace';
+    ctx.font = '700 9px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#E9D5FF';
     ctx.fillText('BLINK', pb.x, pb.y);
   }
 
-  // Vector line from attacker center toward enemy perimeter
   const dx = p2.x - p1.x;
   const dy = p2.y - p1.y;
   const dist = Math.hypot(dx, dy);
   const ux = dist > 0.01 ? dx / dist : 0;
   const uy = dist > 0.01 ? dy / dist : -1;
-  const startPad = layout.radius * 0.42;
-  const endPad = layout.radius * 0.6;
+  const startPad = ARENA_HEX_RADIUS * 0.42;
+  const endPad = ARENA_HEX_RADIUS * 0.6;
   const sx = dist > startPad + endPad ? p1.x + ux * startPad : p1.x;
   const sy = dist > startPad + endPad ? p1.y + uy * startPad : p1.y;
   const ex = dist > startPad + endPad ? p2.x - ux * endPad : p2.x;
@@ -1326,7 +416,6 @@ function drawTargetIndicator(
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Sharp directional arrowhead
   const angle = Math.atan2(dy, dx);
   const headLen = 9;
   ctx.save();
@@ -1342,9 +431,8 @@ function drawTargetIndicator(
   ctx.fill();
   ctx.restore();
 
-  // Corner target reticle brackets around enemy unit
-  const rSize = layout.radius * 0.58;
-  const bLen = Math.max(6, layout.radius * 0.2);
+  const rSize = ARENA_HEX_RADIUS * 0.58;
+  const bLen = Math.max(6, ARENA_HEX_RADIUS * 0.2);
   ctx.shadowColor = reticleColor;
   ctx.shadowBlur = 8;
   ctx.strokeStyle = reticleColor;
@@ -1365,13 +453,12 @@ function drawTargetIndicator(
     ctx.stroke();
   }
 
-  // High-contrast micro label pill above targeted enemy
   ctx.shadowBlur = 0;
   ctx.font = '700 9px "JetBrains Mono", monospace';
   const labelW = ctx.measureText(badgeText).width + 10;
   const labelH = 14;
   const lx = p2.x - labelW / 2;
-  const ly = p2.y - layout.radius * 0.88 - labelH;
+  const ly = p2.y - ARENA_HEX_RADIUS * 0.88 - labelH;
   ctx.fillStyle = 'rgba(11, 15, 23, 0.94)';
   ctx.strokeStyle = reticleColor;
   ctx.lineWidth = 1.2;
@@ -1386,6 +473,569 @@ function drawTargetIndicator(
   ctx.fillText(badgeText, p2.x, ly + labelH / 2 + 0.5);
 
   ctx.restore();
+}
+
+function drawArenaVisualEffect(
+  ctx: CanvasRenderingContext2D,
+  eff: VisualEffect,
+  showDamageNumbers: boolean,
+  colorBlindMode: boolean,
+  reducedMotion: boolean,
+  unitPixelPos?: Map<string, { x: number; y: number }>,
+  liveUnits?: BattleUnitState[]
+) {
+  const effSize = Math.round(ARENA_HEX_RADIUS * 5.3);
+  const pos = gameAxialToArenaPixel(eff.q, eff.r, 'castle_west');
+  const frameDelta = Math.max(0, eff.maxTtlTicks - eff.ttlTicks);
+  const progress = Math.max(0, Math.min(0.999, 1 - eff.ttlTicks / Math.max(1, eff.maxTtlTicks)));
+  const frame12 = Math.min(11, Math.max(0, Math.floor(progress * 12)));
+  const frame8 = Math.min(7, Math.max(0, Math.floor(progress * 8)));
+
+  // 1. Assassin / .exe Shadow Slash multi-clone blink & board X-slash
+  if (eff.type === 'shadow_slash' && eff.shadowSlash) {
+    const cast = eff.shadowSlash;
+    const step = frameDelta;
+    const origin = gameAxialToArenaPixel(cast.origin.q, cast.origin.r, 'castle_west');
+    const suiteDef = getSpriteSuiteUnitDef(eff.team, 'assassin');
+    const totalSuperFrames = getUnitAnimFrameCount(suiteDef, 'super');
+    const scaledFrame = Math.min(
+      totalSuperFrames - 1,
+      Math.max(0, Math.floor((step / 7) * totalSuperFrames))
+    );
+    const originDir = facingAngleToDirection8(hexDirIndexToAngleRad(cast.originFacingDir));
+
+    if (!reducedMotion && step < 3) {
+      const sp = getArenaCombatSprite(suiteDef, originDir, 'super', scaledFrame, false, false, 0);
+      const dw = Math.round(sp.width * ARENA_UNIT_SPRITE_SCALE);
+      const dh = Math.round(sp.height * ARENA_UNIT_SPRITE_SCALE);
+      const dx = Math.round(origin.x - dw / 2);
+      const dy = Math.round(origin.y - dh * ARENA_UNIT_ANCHOR_Y);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      const toDraw = cast.initialVanishActive
+        ? eff.team === 'ai'
+          ? getExeVanishGhostSprite(sp, `ss_orig_${eff.team}_${originDir}_${scaledFrame}`, frame8)
+          : getAssassinStealthAuraSprite(sp, `ss_orig_${eff.team}_${originDir}_${scaledFrame}`, frame8)
+        : sp;
+      ctx.drawImage(toDraw, dx, dy, dw, dh);
+      ctx.restore();
+    }
+
+    for (const [index, clone] of cast.clones.entries()) {
+      const landing = gameAxialToArenaPixel(clone.landingHex.q, clone.landingHex.r, 'castle_west');
+      const targetPx = gameAxialToArenaPixel(clone.targetHex.q, clone.targetHex.r, 'castle_west');
+      const cloneDir = facingAngleToDirection8(hexDirIndexToAngleRad(clone.facingDir));
+
+      if (!reducedMotion && step >= 2 && step <= 4) {
+        ctx.save();
+        ctx.strokeStyle = eff.team === 'ai' ? '#2EE6D0' : '#C084FC';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(origin.x, origin.y);
+        ctx.lineTo(landing.x, landing.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      if (!reducedMotion && step >= 3 && step <= 6) {
+        const sp = getArenaCombatSprite(suiteDef, cloneDir, 'super', scaledFrame, false, false, 0);
+        const dw = Math.round(sp.width * ARENA_UNIT_SPRITE_SCALE);
+        const dh = Math.round(sp.height * ARENA_UNIT_SPRITE_SCALE);
+        const dx = Math.round(landing.x - dw / 2);
+        const dy = Math.round(landing.y - dh * ARENA_UNIT_ANCHOR_Y);
+        ctx.save();
+        ctx.globalAlpha = step === 6 && index !== cast.winningCloneIndex ? 0.35 : 0.78;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(sp, dx, dy, dw, dh);
+        ctx.restore();
+      }
+
+      const strikeFrame = reducedMotion ? 0 : 4;
+      if (step >= strikeFrame && step < strikeFrame + 4) {
+        const fxFrame = Math.min(11, Math.floor(((step - strikeFrame) / 4) * (eff.team === 'ai' ? 10 : 12)));
+        const effCanvas =
+          eff.team === 'ai'
+            ? drawExeCyberSlashBoardEffect(Math.min(9, fxFrame), cloneDir)
+            : drawAssassinShadowSlashBoardEffect(fxFrame, cloneDir);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(
+          effCanvas,
+          Math.round(targetPx.x - effSize / 2),
+          Math.round(targetPx.y - effSize / 2),
+          effSize,
+          effSize
+        );
+      }
+
+      if (step >= strikeFrame && showDamageNumbers) {
+        const damage = Number(clone.actualHPDamage.toFixed(2));
+        const ageF = step - strikeFrame;
+        const rise = easeOutCubic(Math.min(1, ageF / 8)) * 24;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - ageF / 9);
+        ctx.font = clone.critical ? 'bold 13px "JetBrains Mono", monospace' : 'bold 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        const txt = clone.critical ? `${damage}!` : String(damage);
+        ctx.fillStyle = '#000000';
+        ctx.fillText(txt, targetPx.x + 1, targetPx.y - 24 - rise + 1);
+        ctx.fillStyle = clone.critical ? '#F5C542' : '#f87171';
+        ctx.fillText(txt, targetPx.x, targetPx.y - 24 - rise);
+        ctx.restore();
+      }
+    }
+    return;
+  }
+
+  // 2. Barbarian Whirlwind / RZR Searing Saws (with body-behind mask!)
+  if (eff.type === 'barbarian_cleave') {
+    const dirIdx = eff.directions?.[0] ?? 3;
+    const facing8 = facingAngleToDirection8(hexDirIndexToAngleRad(dirIdx));
+    if (eff.team === 'ai') {
+      const rawEffCanvas = drawRzrSawstormBoardEffect(frame12, facing8);
+      const bodyMask = drawRzrBodyMask(facing8, 'super', frame12);
+      const dw = Math.round(bodyMask.width * ARENA_UNIT_SPRITE_SCALE);
+      const dh = Math.round(bodyMask.height * ARENA_UNIT_SPRITE_SCALE);
+      const bodyDrawX = Math.round(pos.x - dw / 2);
+      const bodyDrawY = Math.round(pos.y - dh * ARENA_UNIT_ANCHOR_Y);
+      const effDrawX = Math.round(pos.x - effSize / 2);
+      const effDrawY = Math.round(pos.y - effSize / 2);
+      const masked = maskBoardEffectBehindBody(
+        rawEffCanvas,
+        bodyMask,
+        effDrawX,
+        effDrawY,
+        effSize,
+        effSize,
+        bodyDrawX,
+        bodyDrawY,
+        dw,
+        dh
+      );
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(masked, effDrawX, effDrawY, effSize, effSize);
+    } else {
+      const effCanvas = drawBarbarianWhirlwindBoardEffect(frame12, facing8);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(
+        effCanvas,
+        Math.round(pos.x - effSize / 2),
+        Math.round(pos.y - effSize / 2),
+        effSize,
+        effSize
+      );
+    }
+    return;
+  }
+
+  // 3. Archer Piercing Barrage / Strider ==> Plasma Volley
+  if (eff.type === 'cone_rays' && eff.rayAnglesRad && eff.rayLengths) {
+    const meanAngle =
+      eff.rayAnglesRad.length > 0
+        ? eff.rayAnglesRad[Math.floor(eff.rayAnglesRad.length / 2)]
+        : eff.team === 'ai'
+          ? Math.PI
+          : 0;
+    const facing8 = vectorToDirection8(Math.cos(meanAngle), Math.sin(meanAngle));
+    const volleyEffSize = Math.round(ARENA_HEX_RADIUS * 6.4);
+    const tierLevel: 1 | 3 = eff.rayAnglesRad.length >= 5 ? 3 : 1;
+    let effX = pos.x + Math.cos(meanAngle) * ARENA_HEX_RADIUS * 2.8;
+    let effY = pos.y + Math.sin(meanAngle) * ARENA_HEX_RADIUS * 2.8;
+    if (eff.team === 'player') {
+      const bowOff = getArcherSuperBowTipOffset(
+        facing8,
+        frame12,
+        ARENA_UNIT_SPRITE_SCALE,
+        ARENA_UNIT_ANCHOR_Y
+      );
+      const bpShift = 23.5 * (volleyEffSize / BOARD_EFFECT_BLUEPRINT);
+      effX = pos.x + bowOff.dxPx + Math.cos(meanAngle) * bpShift;
+      effY = pos.y + bowOff.dyPx + Math.sin(meanAngle) * bpShift;
+    }
+    const effCanvas =
+      eff.team === 'ai'
+        ? drawStriderPlasmaVolleyBoardEffect(frame12, facing8, tierLevel)
+        : drawArcherLightningArrowsBoardEffect(frame12, facing8, tierLevel);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      effCanvas,
+      Math.round(effX - volleyEffSize / 2),
+      Math.round(effY - volleyEffSize / 2),
+      volleyEffSize,
+      volleyEffSize
+    );
+    return;
+  }
+
+  // 4. Mage Fireball Cascade / Z4P Chain Surge
+  if (eff.type === 'splash_arc' && eff.targetQ !== undefined && eff.targetR !== undefined) {
+    const dest = gameAxialToArenaPixel(eff.targetQ, eff.targetR, 'castle_west');
+    const dir8 = vectorToDirection8(dest.x - pos.x, dest.y - pos.y);
+    const tier: 1 | 2 = eff.isCrit ? 2 : 1;
+    const effCanvas =
+      eff.team === 'ai'
+        ? drawZ4pChainLightningBoardEffect(frame12, dir8, tier)
+        : drawFireballSpreadBoardEffect(frame12, dir8, tier);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      effCanvas,
+      Math.round(dest.x - effSize / 2),
+      Math.round(dest.y - effSize / 2),
+      effSize,
+      effSize
+    );
+    return;
+  }
+
+  // 5. Mage Glacial Nova + Falling Glacier / Z4P Thunder Signal + Sky Pillar + Caster Beam
+  if (eff.type === 'flower_aoe') {
+    const isTier3 = eff.maxTtlTicks > 14;
+    const tier: 1 | 3 = isTier3 ? 3 : 1;
+    const dir8: Direction8 = eff.team === 'ai' ? 'SW' : 'SE';
+    if (eff.team === 'ai') {
+      const effCanvas = drawZ4pThunderSignalBoardEffect(frame12, dir8, tier);
+      const drawX = Math.round(pos.x - effSize / 2);
+      const drawY = Math.round(pos.y - effSize / 2);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(effCanvas, drawX, drawY, effSize, effSize);
+
+      if (frame12 >= 4 && frame12 <= 8) {
+        const skySprite = drawZ4pSkyPillarExtension(frame12, tier);
+        const sw = Math.round(effSize * (32 / BOARD_EFFECT_BLUEPRINT));
+        const sh = Math.round(effSize * (56 / BOARD_EFFECT_BLUEPRINT));
+        ctx.drawImage(
+          skySprite,
+          Math.round(pos.x - sw / 2),
+          Math.round(drawY - sh + 3),
+          sw,
+          sh
+        );
+      }
+
+      if (liveUnits && unitPixelPos && frame12 >= 3 && frame12 <= 9) {
+        const caster = liveUnits.find(
+          (u) => u.alive && u.team === 'ai' && u.classId === 'mage' && u.energy === 0
+        );
+        const casterPx = caster ? unitPixelPos.get(caster.id) : undefined;
+        if (caster && casterPx) {
+          const cDir = facingAngleToDirection8(hexDirIndexToAngleRad(caster.facingDir));
+          const tipOff = getZ4pSuperTipOffset(
+            cDir,
+            frame12,
+            ARENA_UNIT_SPRITE_SCALE,
+            ARENA_UNIT_ANCHOR_Y
+          );
+          const beamCanvas = drawZ4pCasterSignalBeam(frame12);
+          const bw = Math.round(effSize * (24 / BOARD_EFFECT_BLUEPRINT));
+          const bh = Math.round(effSize * (48 / BOARD_EFFECT_BLUEPRINT));
+          ctx.drawImage(
+            beamCanvas,
+            Math.round(casterPx.x + tipOff.dxPx - bw / 2),
+            Math.round(casterPx.y + tipOff.dyPx - bh + 4),
+            bw,
+            bh
+          );
+        }
+      }
+    } else {
+      const isFalling = frame12 === 4 || frame12 === 5;
+      const effCanvas = drawGlacierImpactBoardEffect(frame12, tier, dir8, !isFalling);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(
+        effCanvas,
+        Math.round(pos.x - effSize / 2),
+        Math.round(pos.y - effSize / 2),
+        effSize,
+        effSize
+      );
+      if (isFalling) {
+        const fallingSprite = drawFallingGlacierSprite(dir8);
+        const fallDirRad = (DIRECTION_MAP[dir8].degrees * Math.PI) / 180;
+        const fallCos = Math.cos(fallDirRad);
+        const fallSide = Math.abs(fallCos) > 0.25 ? Math.sign(fallCos) : 1;
+        const fw = Math.round(effSize * (40 / BOARD_EFFECT_BLUEPRINT));
+        const fh = Math.round(effSize * (48 / BOARD_EFFECT_BLUEPRINT));
+        const skyLiftY = frame12 === 4 ? ARENA_HEX_RADIUS * 3.7 : ARENA_HEX_RADIUS * 1.75;
+        const skyShiftX =
+          -fallSide * (frame12 === 4 ? ARENA_HEX_RADIUS * 1.05 : ARENA_HEX_RADIUS * 0.45);
+        ctx.drawImage(
+          fallingSprite,
+          Math.round(pos.x + skyShiftX - fw / 2),
+          Math.round(pos.y - skyLiftY - fh * 0.85),
+          fw,
+          fh
+        );
+      }
+    }
+    return;
+  }
+
+  // 6. Ranged Projectiles (Hex Arena crisp pixel-art arrows, plasma lasers, firebolts, twin lightning)
+  if (eff.type === 'projectile' && eff.targetQ !== undefined && eff.targetR !== undefined) {
+    const dest = gameAxialToArenaPixel(eff.targetQ, eff.targetR, 'castle_west');
+    const t = Math.min(1, progress * 1.2);
+    const curX = pos.x + (dest.x - pos.x) * t;
+    const curY = pos.y + (dest.y - pos.y) * t;
+    const dx = dest.x - pos.x;
+    const dy = dest.y - pos.y;
+    const mag = Math.hypot(dx, dy) || 1;
+    const ux = dx / mag;
+    const uy = dy / mag;
+    const px = -uy;
+    const py = ux;
+
+    ctx.save();
+    if (
+      eff.projectileStyle === 'twin_lightning' ||
+      eff.projectileStyle === 'lightning_converge' ||
+      (eff.team === 'ai' && eff.classId === 'mage')
+    ) {
+      if (t < 0.75) {
+        const tx = curX - ux * 16;
+        const ty = curY - uy * 16;
+        const mx1 = tx + ux * 5.2 + px * 2.4;
+        const my1 = ty + uy * 5.2 + py * 2.4;
+        const mx2 = tx + ux * 10.6 - px * 2.2;
+        const my2 = ty + uy * 10.6 - py * 2.2;
+
+        const drawZ4pBolt = (ox: number, oy: number) => {
+          ctx.strokeStyle = 'rgba(59, 130, 246, 0.58)';
+          ctx.lineWidth = 5.4;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(tx + ox, ty + oy);
+          ctx.lineTo(mx1 + ox * 0.5, my1 + oy * 0.5);
+          ctx.lineTo(mx2 + ox * 0.25, my2 + oy * 0.25);
+          ctx.lineTo(curX, curY);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#93c5fd';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(tx + ox, ty + oy);
+          ctx.lineTo(mx1 + ox * 0.5, my1 + oy * 0.5);
+          ctx.lineTo(mx2 + ox * 0.25, my2 + oy * 0.25);
+          ctx.lineTo(curX, curY);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(mx1 + ox * 0.5, my1 + oy * 0.5);
+          ctx.lineTo(mx2 + ox * 0.25, my2 + oy * 0.25);
+          ctx.lineTo(curX, curY);
+          ctx.stroke();
+        };
+        drawZ4pBolt(px * 8, py * 8);
+        drawZ4pBolt(-px * 8, -py * 8);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(curX, curY, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        drawArenaLightning(ctx, curX - ux * 16, curY - uy * 16, dest.x, dest.y, '#93c5fd', true);
+      }
+    } else if (
+      eff.team === 'player' &&
+      (eff.classId === 'mage' || eff.projectileStyle === 'orb' || eff.projectileStyle === 'super_orb')
+    ) {
+      const fireTx = curX - ux * 16;
+      const fireTy = curY - uy * 16;
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.58)';
+      ctx.lineWidth = eff.projectileStyle === 'super_orb' ? 8.5 : 6.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(fireTx, fireTy);
+      ctx.lineTo(curX, curY);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(234, 88, 12, 0.38)';
+      ctx.beginPath();
+      ctx.arc(curX, curY, eff.projectileStyle === 'super_orb' ? 9 : 7.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.arc(curX, curY, eff.projectileStyle === 'super_orb' ? 7 : 5.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(curX, curY, eff.projectileStyle === 'super_orb' ? 3.8 : 2.9, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (eff.team === 'ai' || eff.projectileStyle === 'pulse') {
+      const laserLen = 17;
+      const ltx = curX - ux * laserLen;
+      const lty = curY - uy * laserLen;
+
+      ctx.strokeStyle = 'rgba(20, 184, 166, 0.45)';
+      ctx.lineWidth = 6.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ltx - ux * 4, lty - uy * 4);
+      ctx.lineTo(curX, curY);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#2dd4bf';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(ltx, lty);
+      ctx.lineTo(curX, curY);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(ltx + ux * 2.5, lty + uy * 2.5);
+      ctx.lineTo(curX + ux * 1.5, curY + uy * 1.5);
+      ctx.stroke();
+
+      const rx = curX - ux * 6.5;
+      const ry = curY - uy * 6.5;
+      ctx.strokeStyle = '#99f6e4';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(rx - px * 2.8, ry - py * 2.8);
+      ctx.lineTo(rx + px * 2.8, ry + py * 2.8);
+      ctx.stroke();
+    } else {
+      const tx = curX - ux * 13;
+      const ty = curY - uy * 13;
+      ctx.strokeStyle = eff.isCrit ? '#fbbf24' : '#d97706';
+      ctx.lineWidth = eff.isCrit ? 3.4 : 3.0;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(curX, curY);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - ux * 2.5 + px * 3.0, ty - uy * 2.5 + py * 3.0);
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - ux * 2.5 - px * 3.0, ty - uy * 2.5 - py * 3.0);
+      ctx.stroke();
+
+      ctx.fillStyle = eff.isCrit ? '#fef08a' : '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(curX + ux * 4.0, curY + uy * 4.0);
+      ctx.lineTo(curX - ux * 2.4 + px * 3.5, curY - uy * 2.4 + py * 3.5);
+      ctx.lineTo(curX - ux * 2.4 - px * 3.5, curY - uy * 2.4 - py * 3.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // 7. Melee Slash Swipe Arcs (exact Hex Arena 2-layer crisp arc)
+  if (eff.type === 'melee_swipe' && eff.targetQ !== undefined && eff.targetR !== undefined) {
+    const dest = gameAxialToArenaPixel(eff.targetQ, eff.targetR, 'castle_west');
+    const sx = pos.x + (dest.x - pos.x) * 0.56;
+    const sy = pos.y + (dest.y - pos.y) * 0.56;
+    const angle = Math.atan2(dest.y - pos.y, dest.x - pos.x);
+    const alpha = Math.max(0, 1 - progress * 0.9);
+    const sweepEnd = angle - 1.05 + Math.min(1, progress * 1.45) * 2.1;
+    const sweepStart = angle - 1.05 + Math.max(0, progress - 0.3) * 2.1;
+    if (sweepEnd > sweepStart) {
+      const baseColor =
+        eff.isCrit
+          ? '#F5C542'
+          : eff.team === 'ai'
+            ? eff.classId === 'assassin'
+              ? '#ef4444'
+              : '#fb7185'
+            : '#38bdf8';
+      const isRedSlash = baseColor === '#ef4444' || baseColor === '#fb7185';
+      ctx.save();
+      ctx.globalAlpha = alpha * (isRedSlash ? 0.8 : 0.65);
+      ctx.strokeStyle = baseColor;
+      ctx.lineWidth = eff.isCrit ? 5.5 : isRedSlash ? 4.2 : 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 17, sweepStart, sweepEnd);
+      ctx.stroke();
+
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = isRedSlash ? '#fecaca' : '#ffffff';
+      ctx.lineWidth = isRedSlash ? 2.2 : 3.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 18.2, sweepStart + 0.08, sweepEnd);
+      ctx.stroke();
+      ctx.restore();
+    }
+    return;
+  }
+
+  // 8. Teleport / Cleave Arc / Shatter / Taunt & Aoe rings
+  if (eff.type === 'teleport' && eff.targetQ !== undefined && eff.targetR !== undefined) {
+    const dest = gameAxialToArenaPixel(eff.targetQ, eff.targetR, 'castle_west');
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - progress * 0.85);
+    ctx.strokeStyle = eff.team === 'ai' ? '#2EE6D0' : '#C084FC';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pos.x, pos.y);
+    ctx.lineTo(dest.x, dest.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, ARENA_HEX_RADIUS * 0.35 * (1 - progress * 0.5), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(dest.x, dest.y, ARENA_HEX_RADIUS * (0.25 + progress * 0.45), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (eff.type === 'shatter') {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - progress * 0.85);
+    if (eff.team === 'ai') {
+      for (const dir of DIR_ANGLES_RAD) {
+        const d = ARENA_HEX_RADIUS * (0.35 + progress * 0.65);
+        drawArenaLightning(ctx, pos.x, pos.y, pos.x + Math.cos(dir) * d, pos.y + Math.sin(dir) * d, '#93c5fd');
+      }
+    } else {
+      traceHexPolygon(ctx, pos, ARENA_HEX_RADIUS * 0.75);
+      ctx.strokeStyle = '#BAE6FD';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if ((eff.type === 'damage' || eff.type === 'heal') && showDamageNumbers && eff.text) {
+    const jitter = hashEffectOffset(eff.id);
+    const rise = easeOutCubic(progress) * 26;
+    const xPos = pos.x + jitter.dx;
+    const yPos = pos.y - 24 - rise + jitter.dy;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - progress * 0.85);
+    ctx.font = eff.isCrit ? 'bold 13px "JetBrains Mono", monospace' : 'bold 11px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#000000';
+    ctx.fillText(eff.text, xPos + 1, yPos + 1);
+    ctx.fillStyle =
+      eff.type === 'heal'
+        ? '#34D399'
+        : eff.isCrit
+          ? '#F5C542'
+          : colorBlindMode
+            ? '#F8FAFC'
+            : '#f87171';
+    ctx.fillText(eff.text, xPos, yPos);
+    ctx.restore();
+  }
 }
 
 export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
@@ -1412,24 +1062,52 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     if (!selectedUnitId || !settings.showRangeOverlay || battleSnapshot?.isSuddenDeath) return null;
     let plan;
     if (battleSnapshot && phase === 'BATTLE') {
-      const unit = battleSnapshot.units.find((u) => u.id === selectedUnitId && u.classId === 'archer' && u.alive);
+      const unit = battleSnapshot.units.find(
+        (u) => u.id === selectedUnitId && u.classId === 'archer' && u.alive
+      );
       if (!unit) return null;
       plan = previewArcherBarrage(battleSnapshot.units, unit, playerWeights, aiWeights);
     } else {
-      const enemies = phase === 'PSO_TUNING' ? aiFormation : showLastAiOverlay ? lastKnownAiFormation : [];
-      if (!enemies.length || !playerFormation.length ||
-          ![...playerFormation, ...enemies].some((u) => u.id === selectedUnitId && u.classId === 'archer')) return null;
-      plan = previewOpeningArcherBarrage(selectedUnitId, playerFormation, enemies, playerWeights, aiWeights);
+      const enemies =
+        phase === 'PSO_TUNING' ? aiFormation : showLastAiOverlay ? lastKnownAiFormation : [];
+      if (
+        !enemies.length ||
+        !playerFormation.length ||
+        ![...playerFormation, ...enemies].some((u) => u.id === selectedUnitId && u.classId === 'archer')
+      ) {
+        return null;
+      }
+      plan = previewOpeningArcherBarrage(
+        selectedUnitId,
+        playerFormation,
+        enemies,
+        playerWeights,
+        aiWeights
+      );
     }
-    return plan ? {
-      origin: plan.origin, rays: plan.rays,
-      hexKeys: new Set(plan.rays.flatMap(({ hexes }) => hexes.map(({ q, r }) => hexKey(q, r)))),
-    } : null;
-  }, [selectedUnitId, settings.showRangeOverlay, battleSnapshot, phase, playerFormation,
-    aiFormation, lastKnownAiFormation, showLastAiOverlay, playerWeights, aiWeights]);
+    return plan
+      ? {
+          origin: plan.origin,
+          rays: plan.rays,
+          hexKeys: new Set(plan.rays.flatMap(({ hexes }) => hexes.map(({ q, r }) => hexKey(q, r)))),
+        }
+      : null;
+  }, [
+    selectedUnitId,
+    settings.showRangeOverlay,
+    battleSnapshot,
+    phase,
+    playerFormation,
+    aiFormation,
+    lastKnownAiFormation,
+    showLastAiOverlay,
+    playerWeights,
+    aiWeights,
+  ]);
+
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [size, setSize] = useState({ width: 640, height: 500 });
+  const [size, setSize] = useState({ width: 880, height: 500 });
   const [hoveredHex, setHoveredHex] = useState<AxialCoord | null>(null);
   const [draggingUnitId, setDraggingUnitId] = useState<string | null>(null);
   const [dragBenchActive, setDragBenchActive] = useState(false);
@@ -1439,55 +1117,86 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     y: number;
     overBench: boolean;
   } | null>(null);
+
+  const arenaAssets = useMemo(() => getArenaAssets(), []);
+  const barrierAssets = useMemo(() => getBarrierAssets(), []);
+  const ambienceRef = useRef(createArenaAmbienceState('castle_west'));
+  const portalIdleRef = useRef<PortalIdleState>({
+    mode: 'dormant',
+    frame: 0,
+    timer: 0,
+    nextEventIn: 2.8,
+    himCooldown: 10,
+    misfireCount: 0,
+  });
+
   const dragMetaRef = useRef<{
     unitId: string;
-    startX: number;
-    startY: number;
+    startClientX: number;
+    startClientY: number;
+    canvasX: number;
+    canvasY: number;
     moved: boolean;
+    animState: 'lift' | 'float';
+    frame: number;
+    timer: number;
+    isMachine: boolean;
+    unitX: number;
+    unitY: number;
+    ufoX: number;
+    ufoY: number;
+    ufoTilt: number;
+    ufoPropFrame: number;
+    ufoPropTimer: number;
   } | null>(null);
+
+  const dropAnimsRef = useRef<Map<string, { frame: number; timer: number }>>(new Map());
+  const levelUpAnimsRef = useRef<Map<string, { frame: number; timer: number }>>(new Map());
+  const prevTiersRef = useRef<Map<string, number>>(new Map());
+  const prevPlayerIdsRef = useRef<Set<string>>(new Set());
+
+  const deathRemnantsRef = useRef<DeathRemnant[]>([]);
+  const deathSoulsRef = useRef<DeathSoulEffect[]>([]);
+  const deathScrapsRef = useRef<DeathScrapPiece[]>([]);
+  const wispsRef = useRef<WispParticle[]>([]);
+  const hexPulsesRef = useRef<HexPulseWave[]>([]);
+  const seenEffectIdsRef = useRef<Set<string>>(new Set());
+  const battleIntroStartMsRef = useRef<number | null>(null);
 
   const animRef = useRef<{
     lastTick: number | null;
     tweens: Map<string, UnitVisualTween>;
-    strikes: TransientStrikeEffect[];
-    deathRings: TransientDeathRing[];
-    superBursts: TransientSuperBurst[];
   }>({
     lastTick: null,
     tweens: new Map(),
-    strikes: [],
-    deathRings: [],
-    superBursts: [],
   });
-  const renderFrameRef = useRef<(now: number) => boolean>(() => false);
 
   useEffect(() => {
-    let mounted = true;
-    void loadUnitSprites().then(() => {
-      if (mounted) renderFrameRef.current(performance.now());
-    });
-    const unsub = assetManager.subscribe(() => {
-      if (mounted) renderFrameRef.current(performance.now());
-    });
-    return () => {
-      mounted = false;
-      unsub();
-    };
+    void loadUnitSprites();
   }, []);
 
+  // Track placed unit drops (new units) and tier upgrades (level_up animation!)
   useEffect(() => {
-    const activeUnits: Array<{ team: Team; classId: UnitClassId }> = [
-      ...playerFormation.map((u) => ({ team: 'player' as const, classId: u.classId })),
-      ...aiFormation.map((u) => ({ team: 'ai' as const, classId: u.classId })),
-      ...lastKnownAiFormation.map((u) => ({ team: 'ai' as const, classId: u.classId })),
-      ...(battleSnapshot?.units.map((u) => ({ team: u.team, classId: u.classId })) ?? []),
-    ];
-    if (activeUnits.length > 0) {
-      void preloadMatchSprites(activeUnits).then(() => {
-        renderFrameRef.current(performance.now());
-      });
+    if (phase !== 'PLAN') {
+      prevPlayerIdsRef.current = new Set(playerFormation.map((u) => u.id));
+      prevTiersRef.current = new Map(playerFormation.map((u) => [u.id, u.tier]));
+      return;
     }
-  }, [playerFormation, aiFormation, lastKnownAiFormation, battleSnapshot]);
+    const nextIds = new Set<string>();
+    const nextTiers = new Map<string, number>();
+    for (const u of playerFormation) {
+      nextIds.add(u.id);
+      nextTiers.set(u.id, u.tier);
+      const oldTier = prevTiersRef.current.get(u.id);
+      if (oldTier !== undefined && u.tier > oldTier) {
+        levelUpAnimsRef.current.set(u.id, { frame: 0, timer: 0 });
+      } else if (!prevPlayerIdsRef.current.has(u.id) && prevPlayerIdsRef.current.size > 0) {
+        dropAnimsRef.current.set(u.id, { frame: 0, timer: 0 });
+      }
+    }
+    prevPlayerIdsRef.current = nextIds;
+    prevTiersRef.current = nextTiers;
+  }, [phase, playerFormation]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -1496,7 +1205,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       for (const entry of entries) {
         const w = Math.floor(entry.contentRect.width);
         const h = Math.floor(entry.contentRect.height);
-        if (w > 100 && h > 100) {
+        if (w > 60 && h > 60) {
           setSize({ width: w, height: h });
         }
       }
@@ -1505,18 +1214,39 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  const layout = computeBoardLayout(size.width, size.height);
+  const fitScale = Math.min(size.width / ARENA_CANVAS_W, size.height / ARENA_CANVAS_H);
+  const fitW = Math.max(1, Math.floor(ARENA_CANVAS_W * fitScale));
+  const fitH = Math.max(1, Math.floor(ARENA_CANVAS_H * fitScale));
 
-  // Sync visual tweens whenever a new battle snapshot arrives
+  const clientToCanvasCoords = (clientX: number, clientY: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return { px: 0, py: 0 };
+    const rect = canvas.getBoundingClientRect();
+    return {
+      px: ((clientX - rect.left) / Math.max(1, rect.width)) * ARENA_CANVAS_W,
+      py: ((clientY - rect.top) / Math.max(1, rect.height)) * ARENA_CANVAS_H,
+    };
+  };
+
+  const getHexFromPointer = (clientX: number, clientY: number): AxialCoord | null => {
+    const { px, py } = clientToCanvasCoords(clientX, clientY);
+    return arenaPixelToGameAxial(px, py, 'castle_west');
+  };
+
+  // Sync combat tweens, death VFX (souls & flying scraps), shield breaks, and hex pulse waves
   useEffect(() => {
     const isBattleView = (phase === 'BATTLE' || phase === 'RESULT') && battleSnapshot !== null;
     const anim = animRef.current;
     if (!isBattleView || !battleSnapshot) {
       anim.lastTick = null;
       anim.tweens.clear();
-      anim.strikes = [];
-      anim.deathRings = [];
-      anim.superBursts = [];
+      deathRemnantsRef.current = [];
+      deathSoulsRef.current = [];
+      deathScrapsRef.current = [];
+      wispsRef.current = [];
+      hexPulsesRef.current = [];
+      seenEffectIdsRef.current.clear();
+      battleIntroStartMsRef.current = null;
       return;
     }
 
@@ -1533,9 +1263,15 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
 
     if (resetAll) {
       anim.tweens.clear();
-      anim.strikes = [];
-      anim.deathRings = [];
-      anim.superBursts = [];
+      deathRemnantsRef.current = [];
+      deathSoulsRef.current = [];
+      deathScrapsRef.current = [];
+      wispsRef.current = [];
+      hexPulsesRef.current = [];
+      seenEffectIdsRef.current.clear();
+      if (battleSnapshot.tick <= 1) {
+        battleIntroStartMsRef.current = now;
+      }
       for (const u of battleSnapshot.units) {
         anim.tweens.set(u.id, {
           fromQ: u.q,
@@ -1547,6 +1283,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           hpGhostStart: u.hp,
           hpGhostDropMs: now,
           lastHp: u.hp,
+          lastShield: u.shield,
           lastAttackCount: u.attackCount,
           lastEnergy: u.energy,
           lastAlive: u.alive,
@@ -1554,6 +1291,31 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       }
       anim.lastTick = battleSnapshot.tick;
       return;
+    }
+
+    // Trigger hex pulse waves for new taunt / aegis / cleave effects
+    for (const eff of battleSnapshot.effects) {
+      if (seenEffectIdsRef.current.has(eff.id)) continue;
+      seenEffectIdsRef.current.add(eff.id);
+      if (eff.type === 'taunt_ring' || eff.type === 'aoe_ring') {
+        hexPulsesRef.current.push({
+          originQ: eff.q,
+          originR: eff.r,
+          age: 0,
+          duration: eff.type === 'aoe_ring' ? 0.65 : 0.72,
+          maxRing: 2,
+          color: eff.team === 'ai' ? 'red' : 'blue',
+        });
+      } else if (eff.type === 'barbarian_cleave') {
+        hexPulsesRef.current.push({
+          originQ: eff.q,
+          originR: eff.r,
+          age: 0,
+          duration: 0.56,
+          maxRing: 1,
+          color: 'orange',
+        });
+      }
     }
 
     for (const u of battleSnapshot.units) {
@@ -1569,6 +1331,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           hpGhostStart: u.hp,
           hpGhostDropMs: now,
           lastHp: u.hp,
+          lastShield: u.shield,
           lastAttackCount: u.attackCount,
           lastEnergy: u.energy,
           lastAlive: u.alive,
@@ -1576,7 +1339,6 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         continue;
       }
 
-      // Compute current visual axial pos before starting new tween
       let curQ = prev.toQ;
       let curR = prev.toR;
       if (prev.moveDurationMs > 0) {
@@ -1585,9 +1347,16 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         curR = prev.fromR + (prev.toR - prev.fromR) * mt;
       }
 
-      const shadowSlashCast = u.classId === 'assassin' && u.tier === 3 && battleSnapshot.effects.some(({ shadowSlash }) =>
-        shadowSlash?.assassinId === u.id && shadowSlash.timestampMs === battleSnapshot.elapsedMs);
+      const shadowSlashCast =
+        u.classId === 'assassin' &&
+        u.tier === 3 &&
+        battleSnapshot.effects.some(
+          ({ shadowSlash }) =>
+            shadowSlash?.assassinId === u.id &&
+            shadowSlash.timestampMs === battleSnapshot.elapsedMs
+        );
       if (shadowSlashCast) prev.lungeStartMs = undefined;
+
       if (!reduced && !shadowSlashCast && (u.q !== prev.toQ || u.r !== prev.toR)) {
         const stepDist = hexDistance({ q: prev.toQ, r: prev.toR }, { q: u.q, r: u.r });
         prev.fromQ = curQ;
@@ -1604,7 +1373,6 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         prev.moveDurationMs = 0;
       }
 
-      // Trailing HP ghost bar when damaged
       const currentGhost =
         prev.hpGhostStart > prev.lastHp
           ? prev.lastHp +
@@ -1619,735 +1387,114 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         prev.hpGhostDropMs = now;
       }
 
-      // Melee strike slash + lunge when a range-1 unit lands a basic attack
-      if (!reduced && u.alive && u.attackCount > prev.lastAttackCount) prev.attackStartMs = now;
-      if (!reduced && u.alive && u.range === 1 && u.attackCount > prev.lastAttackCount && u.targetId) {
-        const tgt = battleSnapshot.units.find((e) => e.id === u.targetId);
-        if (tgt) {
-          anim.strikes.push({
-            fromQ: u.q,
-            fromR: u.r,
-            toQ: tgt.q,
-            toR: tgt.r,
-            team: u.team,
-            startMs: now,
-            durationMs: 170,
-          });
-          prev.lungeToQ = tgt.q;
-          prev.lungeToR = tgt.r;
-          prev.lungeStartMs = now;
+      if (prev.lastShield > 0 && u.shield <= 0 && u.alive) {
+        prev.barrierBreakStartMs = now;
+      }
+
+      if (!reduced && u.alive && u.attackCount > prev.lastAttackCount) {
+        prev.attackStartMs = now;
+        if (u.range === 1 && u.targetId) {
+          const tgt = battleSnapshot.units.find((e) => e.id === u.targetId);
+          if (tgt) {
+            prev.lungeToQ = tgt.q;
+            prev.lungeToR = tgt.r;
+            prev.lungeStartMs = now;
+          }
         }
       }
 
-      // Super cast halo burst when energy drains to 0 from full
       if (!reduced && !shadowSlashCast && u.alive && prev.lastEnergy >= u.maxEnergy && u.energy === 0) {
-        anim.superBursts.push({
-          unitId: u.id,
-          q: u.q,
-          r: u.r,
-          startMs: now,
-          durationMs: 260,
-        });
+        const suiteDef = getSpriteSuiteUnitDef(u.team, u.classId);
+        const totalFrames = getUnitAnimFrameCount(suiteDef, 'super');
+        prev.superStartMs = now;
+        prev.superDurationMs = totalFrames >= 12 ? 780 : 540;
       }
 
-      // Eliminated pulse ring when unit falls (icon disappears cleanly)
+      // Death animation + Humanity Rising Pixel Soul / Machine Flying Scrap burst!
       if (!reduced && prev.lastAlive && !u.alive) {
-        anim.deathRings.push({
-          q: u.q,
-          r: u.r,
+        const pt = gameAxialToArenaPixel(u.q, u.r, 'castle_west');
+        const facing8 = facingAngleToDirection8(hexDirIndexToAngleRad(u.facingDir));
+        deathRemnantsRef.current.push({
+          id: u.id,
+          classId: u.classId,
           team: u.team,
+          x: pt.x,
+          y: pt.y,
+          facing: facing8,
           startMs: now,
-          durationMs: 280,
+          deathAnimDurMs: 640,
+          remnantDurMs: 500,
         });
+        if (u.team === 'player') {
+          deathSoulsRef.current.push({
+            x: pt.x,
+            y: pt.y - 8,
+            vx: (Math.random() - 0.5) * 10,
+            vy: -36,
+            age: 0,
+            maxAge: 1.45,
+            seed: Math.random() * 10,
+          });
+          const soulCols = ['#ffffff', '#e0f2fe', '#bae6fd', '#7dd3fc'];
+          for (let k = 0; k < 6; k++) {
+            wispsRef.current.push({
+              x: pt.x + (Math.random() - 0.5) * 14,
+              y: pt.y - 4 + (Math.random() - 0.5) * 8,
+              vx: (Math.random() - 0.5) * 16,
+              vy: -28 - Math.random() * 18,
+              size: 2.3,
+              life: 0.65 + Math.random() * 0.35,
+              maxLife: 1.0,
+              color: soulCols[k % soulCols.length],
+            });
+          }
+        } else {
+          const kinds: DeathScrapPiece['kind'][] = ['gear', 'plate', 'bolt', 'coil'];
+          for (let k = 0; k < 10; k++) {
+            const ang = (k / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+            const spd = 48 + Math.random() * 58;
+            deathScrapsRef.current.push({
+              kind: kinds[k % kinds.length],
+              x: pt.x + (Math.random() - 0.5) * 8,
+              y: pt.y - 6 + (Math.random() - 0.5) * 6,
+              vx: Math.cos(ang) * spd,
+              vy: -65 - Math.random() * 75,
+              groundY: pt.y + 10 + Math.random() * 9,
+              bounced: false,
+              angle: Math.random() * Math.PI * 2,
+              spin: (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 8),
+              age: 0,
+              maxAge: 1.35 + Math.random() * 0.45,
+            });
+          }
+          for (let k = 0; k < 6; k++) {
+            const ang = (k / 6) * Math.PI * 2;
+            wispsRef.current.push({
+              x: pt.x + (Math.random() - 0.5) * 8,
+              y: pt.y - 8,
+              vx: Math.cos(ang) * 46,
+              vy: -24 + Math.sin(ang) * 20,
+              size: 2.5,
+              life: 0.35,
+              maxLife: 0.35,
+              color: k % 2 === 0 ? '#2EE6D0' : '#D97706',
+            });
+          }
+        }
       }
 
       prev.lastHp = u.hp;
+      prev.lastShield = u.shield;
       prev.lastAttackCount = u.attackCount;
       prev.lastEnergy = u.energy;
       prev.lastAlive = u.alive;
     }
 
-    // Prune expired transient effects
-    anim.strikes = anim.strikes.filter((s) => now - s.startMs < s.durationMs);
-    anim.deathRings = anim.deathRings.filter((d) => now - d.startMs < d.durationMs);
-    anim.superBursts = anim.superBursts.filter((b) => now - b.startMs < b.durationMs);
     anim.lastTick = battleSnapshot.tick;
   }, [phase, battleSnapshot]);
 
-  // Define frame renderer (called both by prop changes and 60fps RAF without React setState)
-  renderFrameRef.current = (now: number): boolean => {
-    const canvas = canvasRef.current;
-    if (!canvas) return false;
-    const dpr = window.devicePixelRatio || 1;
-    const targetW = Math.floor(size.width * dpr);
-    const targetH = Math.floor(size.height * dpr);
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-    }
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return false;
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, size.width, size.height);
-
-    const reduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const isBattleView = (phase === 'BATTLE' || phase === 'RESULT') && battleSnapshot !== null;
-    const hasSuperReady =
-      isBattleView &&
-      Boolean(battleSnapshot?.units.some((u) => u.alive && u.energy >= u.maxEnergy));
-    const superPulse = hasSuperReady
-      ? reduced
-        ? 0.6
-        : 0.5 + 0.5 * Math.sin(now * 0.007)
-      : 0;
-    const allHexes = getAllHexes();
-
-    // Determine hovered or selected unit for range / front-rear overlays
-    let inspectUnit: { q: number; r: number; range: number; facingDir: number; team: Team } | null = null;
-    if (isBattleView && battleSnapshot) {
-      const target =
-        battleSnapshot.units.find((u) => u.alive && u.id === selectedUnitId) ??
-        (hoveredHex
-          ? battleSnapshot.units.find((u) => u.alive && u.q === hoveredHex.q && u.r === hoveredHex.r)
-          : undefined);
-      if (target) {
-        inspectUnit = {
-          q: target.q,
-          r: target.r,
-          range: target.range,
-          facingDir: target.facingDir,
-          team: target.team,
-        };
-      }
-    } else {
-      const pTarget =
-        playerFormation.find((u) => u.id === selectedUnitId) ??
-        (hoveredHex
-          ? playerFormation.find((u) => u.q === hoveredHex.q && u.r === hoveredHex.r)
-          : undefined);
-      const visibleAi =
-        phase === 'PLAN'
-          ? showLastAiOverlay
-            ? lastKnownAiFormation
-            : []
-          : phase === 'PSO_TUNING'
-            ? aiFormation
-            : [];
-      const aTarget = !pTarget
-        ? visibleAi.find((u) => u.id === selectedUnitId) ??
-          (hoveredHex ? visibleAi.find((u) => u.q === hoveredHex.q && u.r === hoveredHex.r) : undefined)
-        : undefined;
-      const found = pTarget ?? aTarget;
-      if (found) {
-        const team: Team = pTarget ? 'player' : 'ai';
-        inspectUnit = {
-          q: found.q,
-          r: found.r,
-          range: CLASS_DEFS[found.classId].range,
-          facingDir: defaultFacingDir(team),
-          team,
-        };
-      }
-    }
-
-    const frontHexKeys = new Set<string>();
-    const rearHexKeys = new Set<string>();
-    if (inspectUnit && settings.showFacingArcs) {
-      for (const d of getFrontDirs(inspectUnit.facingDir)) {
-        frontHexKeys.add(hexKey(inspectUnit.q + HEX_DIRS[d].q, inspectUnit.r + HEX_DIRS[d].r));
-      }
-      for (const d of getRearDirs(inspectUnit.facingDir)) {
-        rearHexKeys.add(hexKey(inspectUnit.q + HEX_DIRS[d].q, inspectUnit.r + HEX_DIRS[d].r));
-      }
-    }
-
-    // 1. Draw Hex Tiles with subtle bevel & hover lift
-    const isPlacing =
-      phase === 'PLAN' && (draggingUnitId !== null || armedBenchClass !== null || dragBenchActive);
-
-    for (const h of allHexes) {
-      const basePos = axialToPixel(h.q, h.r, layout.radius, layout.originX, layout.originY);
-      const zone = phase === 'PLAN' ? getZoneForHex(h.q, h.r) : null;
-      const isHovered = hoveredHex && hoveredHex.q === h.q && hoveredHex.r === h.r;
-      const x = basePos.x;
-      const y = isHovered && phase === 'PLAN' ? basePos.y - 1.5 : basePos.y;
-      const isDropHighlight = isPlacing && zone === 'player';
-      const isBlockedHover = isPlacing && !isDropHighlight && isHovered;
-
-      const tileRadius = layout.radius - (phase === 'PLAN' ? 0.8 : 2);
-      drawHexPath(ctx, x, y, tileRadius);
-
-      let fill =
-        zone === 'ai'
-          ? 'rgba(151, 106, 177, 0.11)'
-          : zone === 'player'
-            ? 'rgba(102, 150, 125, 0.13)'
-            : 'rgba(148, 127, 173, 0.07)';
-      if (phase === 'PLAN') {
-        fill = zone === 'player'
-          ? 'rgba(54, 89, 92, 0.50)'
-          : zone === 'ai' ? 'rgba(68, 43, 75, 0.47)' : 'rgba(36, 30, 52, 0.72)';
-      }
-      if (settings.colorBlindMode) {
-        fill =
-          zone === 'ai'
-            ? 'rgba(213, 94, 0, 0.1)'
-            : zone === 'player'
-              ? 'rgba(0, 114, 178, 0.1)'
-              : 'rgba(148, 163, 184, 0.09)';
-      }
-      ctx.fillStyle = fill;
-      ctx.fill();
-
-      // Subtle inner top bevel for hologram depth
-      if (phase !== 'PLAN') {
-        drawHexPath(ctx, x, y, layout.radius - 4.5);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-
-      drawHexPath(ctx, x, y, tileRadius);
-
-      // Range overlay
-      if (inspectUnit && settings.showRangeOverlay) {
-        const dist = hexDistance(inspectUnit, h);
-        if (dist > 0 && dist <= inspectUnit.range) {
-          ctx.fillStyle = 'rgba(169, 215, 226, 0.14)';
-          ctx.fill();
-        }
-      }
-
-      // Front / Rear arc overlay
-      const hk = hexKey(h.q, h.r);
-      if (barragePreview?.hexKeys.has(hk)) {
-        ctx.fillStyle = 'rgba(244, 201, 143, 0.18)';
-        ctx.fill();
-      }
-      if (frontHexKeys.has(hk)) {
-        ctx.fillStyle = 'rgba(130, 203, 176, 0.18)';
-        ctx.fill();
-      } else if (rearHexKeys.has(hk)) {
-        ctx.fillStyle = 'rgba(201, 156, 218, 0.18)';
-        ctx.fill();
-      }
-
-      // Valid drop highlight or blocked feedback
-      if (isDropHighlight) {
-        ctx.fillStyle = isHovered ? 'rgba(244, 201, 143, 0.28)' : 'rgba(244, 201, 143, 0.08)';
-        ctx.fill();
-      } else if (isBlockedHover) {
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.18)';
-        ctx.fill();
-      }
-
-      ctx.lineWidth = isHovered ? 2 : 1.1;
-      ctx.strokeStyle = isBlockedHover
-        ? '#F43F5E'
-        : isHovered
-          ? '#F4C98F'
-          : isDropHighlight
-            ? 'rgba(244, 201, 143, 0.45)'
-            : zone === 'ai'
-              ? settings.colorBlindMode
-                ? 'rgba(230, 159, 0, 0.28)'
-                : 'rgba(201, 156, 218, 0.34)'
-              : zone === 'player'
-                ? settings.colorBlindMode
-                  ? 'rgba(86, 180, 233, 0.28)'
-                  : 'rgba(169, 215, 226, 0.32)'
-                : 'rgba(174, 147, 204, 0.2)';
-      ctx.stroke();
-
-      // Blocked placement cross on hovered neutral/AI hex
-      if (isBlockedHover) {
-        const xr = layout.radius * 0.22;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(244, 63, 94, 0.88)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x - xr, y - xr);
-        ctx.lineTo(x + xr, y + xr);
-        ctx.moveTo(x + xr, y - xr);
-        ctx.lineTo(x - xr, y + xr);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Axial coordinates toggle
-      if (settings.showCoordinates) {
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
-        ctx.font = `500 ${Math.max(8, Math.round(layout.radius * 0.2))}px "JetBrains Mono", monospace`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText(`${h.q},${h.r}`, x, y + layout.radius * 0.78);
-      }
-    }
-
-    if (isBattleView && battleSnapshot?.isSuddenDeath) {
-      const sdLabel = 'TIME UP · SUDDEN DEATH HP DRAIN';
-      ctx.font = '700 11px "JetBrains Mono", monospace';
-      const w = ctx.measureText(sdLabel).width + 18;
-      const bx = (size.width - w) / 2;
-      const by = 10;
-      ctx.fillStyle = 'rgba(69, 10, 26, 0.9)';
-      ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.roundRect(bx, by, w, 20, 4);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#FFE4E6';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(sdLabel, size.width / 2, by + 10.5);
-    }
-    ctx.restore();
-
-    if (barragePreview) {
-      const origin = axialToPixel(barragePreview.origin.q, barragePreview.origin.r, layout.radius, layout.originX, layout.originY);
-      ctx.save();
-      ctx.strokeStyle = '#F4C98F';
-      ctx.globalAlpha = 0.75;
-      ctx.setLineDash([4, 4]);
-      ctx.lineWidth = 1.5;
-      for (const { angle, length } of barragePreview.rays) {
-        ctx.beginPath();
-        ctx.moveTo(origin.x, origin.y);
-        ctx.lineTo(origin.x + Math.cos(angle) * length * layout.radius, origin.y + Math.sin(angle) * length * layout.radius);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // 3. Draw Units
-    let needsMoreFrames = hasSuperReady && !reduced;
-    if (isBattleView && battleSnapshot) {
-      const anim = animRef.current;
-      const unitPixelPos = new Map<string, { x: number; y: number; hpGhost?: number }>();
-
-      for (const u of battleSnapshot.units) {
-        if (!u.alive) continue;
-        const tw = anim.tweens.get(u.id);
-        let vx: number;
-        let vy: number;
-        let hpGhost: number | undefined = undefined;
-
-        if (tw && !reduced) {
-          const base = axialToPixel(tw.toQ, tw.toR, layout.radius, layout.originX, layout.originY);
-          if (tw.moveDurationMs > 0 && now - tw.moveStartMs < tw.moveDurationMs) {
-            const mt = easeOutCubic((now - tw.moveStartMs) / tw.moveDurationMs);
-            const fromPx = axialToPixel(tw.fromQ, tw.fromR, layout.radius, layout.originX, layout.originY);
-            vx = fromPx.x + (base.x - fromPx.x) * mt;
-            vy = fromPx.y + (base.y - fromPx.y) * mt;
-            needsMoreFrames = true;
-          } else {
-            vx = base.x;
-            vy = base.y;
-          }
-
-          if (
-            tw.lungeStartMs !== undefined &&
-            tw.lungeToQ !== undefined &&
-            tw.lungeToR !== undefined &&
-            now - tw.lungeStartMs < 150
-          ) {
-            const lt = (now - tw.lungeStartMs) / 150;
-            const thrust = Math.sin(lt * Math.PI) * 5;
-            const tgtPx = axialToPixel(
-              tw.lungeToQ,
-              tw.lungeToR,
-              layout.radius,
-              layout.originX,
-              layout.originY
-            );
-            const dx = tgtPx.x - vx;
-            const dy = tgtPx.y - vy;
-            const d = Math.hypot(dx, dy);
-            if (d > 1) {
-              vx += (dx / d) * thrust;
-              vy += (dy / d) * thrust;
-            }
-            needsMoreFrames = true;
-          }
-
-          if (tw.hpGhostStart > u.hp && now - tw.hpGhostDropMs < 340) {
-            const gt = easeOutCubic((now - tw.hpGhostDropMs) / 340);
-            hpGhost = u.hp + (tw.hpGhostStart - u.hp) * (1 - gt);
-            needsMoreFrames = true;
-          }
-        } else {
-          const base = axialToPixel(u.q, u.r, layout.radius, layout.originX, layout.originY);
-          vx = base.x;
-          vy = base.y;
-        }
-
-        unitPixelPos.set(u.id, { x: vx, y: vy, hpGhost });
-      }
-
-      // Eliminated unit collapse rings (on empty hexes so dead icons stay gone)
-      anim.deathRings = anim.deathRings.filter((d) => now - d.startMs < d.durationMs);
-      for (const dr of anim.deathRings) {
-        const dp = (now - dr.startMs) / dr.durationMs;
-        const pos = axialToPixel(dr.q, dr.r, layout.radius, layout.originX, layout.originY);
-        const col =
-          dr.team === 'player'
-            ? settings.colorBlindMode
-              ? '#56B4E9'
-              : '#38BDF8'
-            : settings.colorBlindMode
-              ? '#E69F00'
-              : '#FB923C';
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, 1 - dp);
-        drawHexPath(ctx, pos.x, pos.y, layout.radius * (0.55 + dp * 0.45));
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 2.4 * (1 - dp * 0.5);
-        ctx.stroke();
-        ctx.restore();
-        needsMoreFrames = true;
-      }
-
-      // Draw only living units so hexes vacated by dead units appear unoccupied
-      for (const u of battleSnapshot.units) {
-        if (!u.alive) continue;
-        const shadowSlash = u.classId === 'assassin' && u.tier === 3
-          ? battleSnapshot.effects.find(({ shadowSlash: cast }) =>
-              cast?.assassinId === u.id && cast.finalPosition.q === u.q && cast.finalPosition.r === u.r)
-          : undefined;
-        if (!reduced && shadowSlash && shadowSlash.ttlTicks > 1) continue;
-        const vis = unitPixelPos.get(u.id) ?? {
-          ...axialToPixel(u.q, u.r, layout.radius, layout.originX, layout.originY),
-          hpGhost: undefined,
-        };
-        const ambushReady = u.classId === 'assassin' && u.vanishBonusReady;
-        const stealthed = u.classId === 'assassin' && u.vanishTicks > 0;
-        const frenzied = u.classId === 'barbarian' && u.frenzyTicks > 0;
-        const tween = anim.tweens.get(u.id);
-        const burst = anim.superBursts.find((entry) => entry.unitId === u.id && now - entry.startMs < entry.durationMs);
-        const attackElapsed = now - (tween?.attackStartMs ?? -Infinity);
-        const hopElapsed = now - (tween?.moveStartMs ?? -Infinity);
-        let spriteAnimation: SpriteAnimation = 'idle';
-        if (!reduced && shadowSlash?.ttlTicks === 1) {
-          spriteAnimation = 'super';
-        } else if (burst) {
-          spriteAnimation = 'super';
-        } else if (attackElapsed < 150) {
-          spriteAnimation = 'attack';
-        } else if (tween && hopElapsed < tween.moveDurationMs) {
-          spriteAnimation = 'move';
-        } else if (u.hitFlashTicks > 0) {
-          spriteAnimation = 'hit';
-        }
-
-        const animSpec = getUnitAnimationSpec(u.team, u.classId, spriteAnimation);
-        let spriteFrame: number;
-        if (!reduced && shadowSlash?.ttlTicks === 1) {
-          spriteFrame = Math.max(0, animSpec.frameCount - 1);
-        } else if (burst) {
-          spriteFrame = Math.min(
-            animSpec.frameCount - 1,
-            Math.floor(((now - burst.startMs) / Math.max(1, burst.durationMs)) * animSpec.frameCount)
-          );
-        } else if (attackElapsed < 150) {
-          spriteFrame = Math.min(
-            animSpec.frameCount - 1,
-            Math.floor((attackElapsed / 150) * animSpec.frameCount)
-          );
-        } else if (tween && hopElapsed < tween.moveDurationMs) {
-          spriteFrame = Math.min(
-            animSpec.frameCount - 1,
-            Math.floor((hopElapsed / Math.max(1, tween.moveDurationMs)) * animSpec.frameCount)
-          );
-        } else if (u.hitFlashTicks > 0) {
-          spriteFrame = Math.min(
-            animSpec.frameCount - 1,
-            Math.floor(((3 - u.hitFlashTicks) / 3) * animSpec.frameCount)
-          );
-        } else {
-          spriteFrame = reduced
-            ? 0
-            : Math.floor(((now / 1000) * animSpec.fps) % Math.max(1, animSpec.frameCount));
-          if (!reduced) needsMoreFrames = true;
-        }
-
-        drawUnitShape(ctx, vis.x, vis.y, layout.radius, u.classId, u.team, u.tier, u.facingDir, {
-          colorBlind: settings.colorBlindMode,
-          alive: true,
-          hitFlash: u.hitFlashTicks > 0,
-          frozen: u.freezeTicks > 0,
-          paralyzed: u.freezeTicks > 0 && u.freezeSourceTeam === 'ai',
-          stunned: u.stunTicks > 0,
-          taunted: u.tauntTicks > 0,
-          slowed: u.slowTicks > 0 || u.atkSlowTicks > 0 || u.moveSlowTicks > 0,
-          shield: u.shield,
-          selected: u.id === selectedUnitId,
-          hp: u.hp,
-          hpGhost: vis.hpGhost,
-          maxHp: u.maxHp,
-          energy: u.energy,
-          maxEnergy: u.maxEnergy,
-          atkSpeedStacks: u.atkSpeedStacks,
-          attackCount: u.attackCount,
-          frenzied,
-          ambushReady,
-          stealthed,
-          isBattle: true,
-          superPulse,
-          spriteAnimation,
-          spriteFrame,
-          nowMs: now,
-        });
-      }
-
-      // Prune transient melee strike records (melee swipe visuals now render deterministically via battleSnapshot.effects)
-      anim.strikes = [];
-
-      // Super cast golden activation halo
-      anim.superBursts = anim.superBursts.filter((b) => now - b.startMs < b.durationMs);
-      for (const sb of anim.superBursts) {
-        const bp = (now - sb.startMs) / sb.durationMs;
-        const pos = axialToPixel(sb.q, sb.r, layout.radius, layout.originX, layout.originY);
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, 1 - bp);
-        ctx.strokeStyle = '#F5C542';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, layout.radius * (0.45 + bp * 0.65), 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-        needsMoreFrames = true;
-      }
-
-      // Selected unit's target indicator (current target mid-battle, or first target at tick 0)
-      if (selectedUnitId) {
-        const sel = battleSnapshot.units.find((u) => u.alive && u.id === selectedUnitId);
-        if (sel) {
-          const selPx = unitPixelPos.get(sel.id);
-          const liveTgt = sel.targetId
-            ? battleSnapshot.units.find((u) => u.alive && u.id === sel.targetId)
-            : null;
-          if (liveTgt) {
-            const tgtPx = unitPixelPos.get(liveTgt.id);
-            drawTargetIndicator(
-              ctx,
-              layout,
-              { q: sel.q, r: sel.r },
-              { q: liveTgt.q, r: liveTgt.r },
-              sel.team,
-              battleSnapshot.tick <= 1 ? '1ST TARGET' : 'TARGET',
-              settings.colorBlindMode,
-              undefined,
-              selPx,
-              tgtPx
-            );
-          } else {
-            const pUnits: PlacedUnit[] = battleSnapshot.units
-              .filter((u) => u.alive && u.team === 'player')
-              .map((u) => ({ id: u.id, classId: u.classId, tier: u.tier, q: u.q, r: u.r }));
-            const aUnits: PlacedUnit[] = battleSnapshot.units
-              .filter((u) => u.alive && u.team === 'ai')
-              .map((u) => ({ id: u.id, classId: u.classId, tier: u.tier, q: u.q, r: u.r }));
-            const pred = predictFirstTarget(sel.id, pUnits, aUnits, playerWeights, aiWeights);
-            if (pred) {
-              const tgtPx = unitPixelPos.get(pred.targetId);
-              drawTargetIndicator(
-                ctx,
-                layout,
-                { q: sel.q, r: sel.r },
-                { q: pred.targetQ, r: pred.targetR },
-                sel.team,
-                '1ST TARGET',
-                settings.colorBlindMode,
-                pred.blinkTo,
-                selPx,
-                tgtPx
-              );
-            }
-          }
-        }
-      }
-
-      for (const eff of battleSnapshot.effects) {
-        drawVisualEffect(ctx, eff, layout, settings.showDamageNumbers, settings.colorBlindMode, reduced);
-      }
-    } else {
-      // Planning / AI Preparing / PSO Tuning view
-      if (phase === 'PLAN' && showLastAiOverlay && lastKnownAiFormation.length > 0) {
-        for (const u of lastKnownAiFormation) {
-          const pos = axialToPixel(u.q, u.r, layout.radius, layout.originX, layout.originY);
-          const st = CLASS_DEFS[u.classId];
-          const maxHp = st.hp + (u.tier === 2 ? 6 : u.tier === 3 ? 12 : 0);
-          const idleSpec = getUnitAnimationSpec('ai', u.classId, 'idle');
-          const idleFrame = reduced
-            ? 0
-            : Math.floor(((now / 1000) * idleSpec.fps) % Math.max(1, idleSpec.frameCount));
-          drawUnitShape(ctx, pos.x, pos.y, layout.radius, u.classId, 'ai', u.tier, defaultFacingDir('ai'), {
-            colorBlind: settings.colorBlindMode,
-            ghostOverlay: true,
-            prepPortrait: true,
-            selected: u.id === selectedUnitId,
-            hp: maxHp,
-            maxHp,
-            energy: 0,
-            maxEnergy: st.energyCost,
-            spriteAnimation: 'idle',
-            spriteFrame: idleFrame,
-            nowMs: now,
-          });
-        }
-        if (!reduced) needsMoreFrames = true;
-      }
-
-      if (phase === 'PSO_TUNING') {
-        for (const u of aiFormation) {
-          const pos = axialToPixel(u.q, u.r, layout.radius, layout.originX, layout.originY);
-          const st = CLASS_DEFS[u.classId];
-          const maxHp = st.hp + (u.tier === 2 ? 6 : u.tier === 3 ? 12 : 0);
-          const idleSpec = getUnitAnimationSpec('ai', u.classId, 'idle');
-          const idleFrame = reduced
-            ? 0
-            : Math.floor(((now / 1000) * idleSpec.fps) % Math.max(1, idleSpec.frameCount));
-          drawUnitShape(ctx, pos.x, pos.y, layout.radius, u.classId, 'ai', u.tier, defaultFacingDir('ai'), {
-            colorBlind: settings.colorBlindMode,
-            selected: u.id === selectedUnitId,
-            hp: maxHp,
-            maxHp,
-            energy: 0,
-            maxEnergy: st.energyCost,
-            spriteAnimation: 'idle',
-            spriteFrame: idleFrame,
-            nowMs: now,
-          });
-        }
-        if (!reduced && aiFormation.length > 0) needsMoreFrames = true;
-      }
-
-      // Draw player's placed units
-      for (const u of playerFormation) {
-        const pos = axialToPixel(u.q, u.r, layout.radius, layout.originX, layout.originY);
-        const st = CLASS_DEFS[u.classId];
-        const maxHp = st.hp + (u.tier === 2 ? 6 : u.tier === 3 ? 12 : 0);
-        const animName: SpriteAnimation = draggingUnitId === u.id ? 'float' : 'idle';
-        const idleSpec = getUnitAnimationSpec('player', u.classId, animName);
-        const idleFrame = reduced
-          ? 0
-          : Math.floor(((now / 1000) * idleSpec.fps) % Math.max(1, idleSpec.frameCount));
-        drawUnitShape(ctx, pos.x, pos.y, layout.radius, u.classId, 'player', u.tier, defaultFacingDir('player'), {
-          colorBlind: settings.colorBlindMode,
-          selected: u.id === selectedUnitId,
-          warning: warningUnitIds.has(u.id),
-          prepPortrait: phase === 'PLAN',
-          hp: maxHp,
-          maxHp,
-          energy: 0,
-          maxEnergy: st.energyCost,
-          spriteAnimation: animName,
-          spriteFrame: idleFrame,
-          nowMs: now,
-        });
-      }
-      if (!reduced && playerFormation.length > 0) needsMoreFrames = true;
-
-      // First-target indicator for selected player OR AI unit during PLAN / PSO_TUNING
-      if (selectedUnitId) {
-        const visibleAi =
-          phase === 'PLAN'
-            ? showLastAiOverlay
-              ? lastKnownAiFormation
-              : []
-            : phase === 'PSO_TUNING'
-              ? aiFormation
-              : [];
-        const selPlayer = playerFormation.find((u) => u.id === selectedUnitId);
-        const selAi = visibleAi.find((u) => u.id === selectedUnitId);
-        const selUnit = selPlayer ?? selAi;
-        if (selUnit && visibleAi.length > 0 && playerFormation.length > 0) {
-          const pred = predictFirstTarget(
-            selUnit.id,
-            playerFormation,
-            visibleAi,
-            playerWeights,
-            aiWeights
-          );
-          if (pred) {
-            drawTargetIndicator(
-              ctx,
-              layout,
-              { q: selUnit.q, r: selUnit.r },
-              { q: pred.targetQ, r: pred.targetR },
-              pred.unitTeam,
-              '1ST TARGET',
-              settings.colorBlindMode,
-              pred.blinkTo
-            );
-          }
-        }
-      }
-
-      // Placement Ghost Token on hovered valid player hex
-      if (phase === 'PLAN' && hoveredHex && isHexInTeamZone(hoveredHex.q, hoveredHex.r, 'player')) {
-        const occupied = playerFormation.some((u) => u.q === hoveredHex.q && u.r === hoveredHex.r);
-        const draggedUnit = draggingUnitId
-          ? playerFormation.find((u) => u.id === draggingUnitId)
-          : null;
-        const ghostClass = draggedUnit?.classId ?? armedBenchClass ?? getActiveBenchDragClass();
-        const ghostTier = draggedUnit?.tier ?? 1;
-
-        if (ghostClass && !occupied) {
-          const pos = axialToPixel(
-            hoveredHex.q,
-            hoveredHex.r,
-            layout.radius,
-            layout.originX,
-            layout.originY
-          );
-          drawUnitShape(
-            ctx,
-            pos.x,
-            pos.y - 1.5,
-            layout.radius,
-            ghostClass,
-            'player',
-            ghostTier,
-            defaultFacingDir('player'),
-            {
-              colorBlind: settings.colorBlindMode,
-              placementGhost: true,
-              prepPortrait: true,
-            }
-          );
-        }
-      }
-    }
-
-    return needsMoreFrames;
-  };
-
-  // Drive canvas rendering and 60fps tweening without React state updates
-  useEffect(() => {
-    let rafId = 0;
-    const step = (now: number) => {
-      const keepGoing = renderFrameRef.current(now);
-      if (keepGoing) {
-        rafId = requestAnimationFrame(step);
-      }
-    };
-    const keepGoing = renderFrameRef.current(performance.now());
-    if (keepGoing) {
-      rafId = requestAnimationFrame(step);
-    }
-    return () => {
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }, [
-    size,
-    layout,
+  // Keep latest reactive state accessible to the 60fps RAF loop without restarting RAF
+  const stateRef = useRef({
     phase,
     playerFormation,
     aiFormation,
@@ -2356,24 +1503,1650 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     battleSnapshot,
     selectedUnitId,
     armedBenchClass,
-    hoveredHex,
-    draggingUnitId,
-    dragBenchActive,
     warningUnitIds,
     settings,
     barragePreview,
     playerWeights,
     aiWeights,
-  ]);
-
-  const getHexFromPointer = (clientX: number, clientY: number): AxialCoord | null => {
-    const canvas = canvasRef.current;
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    const px = clientX - rect.left;
-    const py = clientY - rect.top;
-    return pixelToAxial(px, py, layout.radius, layout.originX, layout.originY);
+    hoveredHex,
+    draggingUnitId,
+    dragBenchActive,
+  });
+  stateRef.current = {
+    phase,
+    playerFormation,
+    aiFormation,
+    lastKnownAiFormation,
+    showLastAiOverlay,
+    battleSnapshot,
+    selectedUnitId,
+    armedBenchClass,
+    warningUnitIds,
+    settings,
+    barragePreview,
+    playerWeights,
+    aiWeights,
+    hoveredHex,
+    draggingUnitId,
+    dragBenchActive,
   };
+
+  // Continuous 60fps Hex Arena render loop (runs ambient critters, weather, portal, idle breathing & FX)
+  useEffect(() => {
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const step = (now: number) => {
+      const rawDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+      lastTime = now;
+      const st = stateRef.current;
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const isBattleView =
+        (st.phase === 'BATTLE' || st.phase === 'RESULT') && st.battleSnapshot !== null;
+      const isCombatActive =
+        st.phase === 'BATTLE' &&
+        st.battleSnapshot !== null &&
+        st.battleSnapshot.units.some((u) => u.alive);
+
+      if (!reduced) {
+        stepArenaAmbience(ambienceRef.current, rawDt, 'castle_west', isCombatActive);
+
+        // Step drag / drop / level_up animations
+        if (st.phase === 'PLAN') {
+          const drag = dragMetaRef.current;
+          if (drag) {
+            drag.timer += rawDt;
+            drag.ufoPropTimer += rawDt;
+            if (drag.ufoPropTimer >= 0.055) {
+              drag.ufoPropTimer = 0;
+              drag.ufoPropFrame = (drag.ufoPropFrame + 1) % 5;
+            }
+            const stepTime = drag.animState === 'lift' ? 0.055 : 0.09;
+            if (drag.timer >= stepTime) {
+              drag.timer = 0;
+              if (drag.animState === 'lift') {
+                if (drag.frame < 7) drag.frame++;
+                else {
+                  drag.animState = 'float';
+                  drag.frame = 0;
+                }
+              } else {
+                drag.frame = (drag.frame + 1) % 8;
+              }
+            }
+            if (drag.isMachine && drag.moved) {
+              const beamEngaged = drag.animState === 'float' || drag.frame >= 2;
+              const targetUfoX = beamEngaged ? drag.canvasX : drag.unitX;
+              const targetUfoY = beamEngaged
+                ? drag.canvasY - 34
+                : drag.unitY - (drag.frame === 0 ? 40 : 35);
+              const prevUfoX = drag.ufoX;
+              const ufoFollow = 1 - Math.exp(-(beamEngaged ? 26 : 18) * rawDt);
+              drag.ufoX += (targetUfoX - drag.ufoX) * ufoFollow;
+              drag.ufoY += (targetUfoY - drag.ufoY) * ufoFollow;
+              const ufoVx = rawDt > 0.001 ? (drag.ufoX - prevUfoX) / rawDt : 0;
+              const desiredTilt = Math.max(-1, Math.min(1, ufoVx / 240));
+              drag.ufoTilt += (desiredTilt - drag.ufoTilt) * (1 - Math.exp(-14 * rawDt));
+              if (beamEngaged) {
+                const targetBotX = drag.ufoX;
+                const targetBotY = drag.ufoY + 34;
+                const unitFollow =
+                  1 - Math.exp(-(drag.animState === 'float' ? 8.5 : 6.5) * rawDt);
+                drag.unitX += (targetBotX - drag.unitX) * unitFollow;
+                drag.unitY += (targetBotY - drag.unitY) * unitFollow;
+                const dxLag = drag.unitX - targetBotX;
+                const dyLag = drag.unitY - targetBotY;
+                const distLag = Math.hypot(dxLag, dyLag);
+                if (distLag > 30) {
+                  drag.unitX = targetBotX + (dxLag / distLag) * 30;
+                  drag.unitY = targetBotY + (dyLag / distLag) * 30;
+                }
+              }
+            } else if (drag.moved) {
+              drag.unitX = drag.canvasX;
+              drag.unitY = drag.canvasY;
+            }
+          }
+
+          for (const [uid, drop] of dropAnimsRef.current.entries()) {
+            drop.timer += rawDt;
+            if (drop.timer >= 0.065) {
+              drop.timer = 0;
+              if (drop.frame < 7) drop.frame++;
+              else dropAnimsRef.current.delete(uid);
+            }
+          }
+          for (const [uid, lvl] of levelUpAnimsRef.current.entries()) {
+            lvl.timer += rawDt;
+            if (lvl.timer >= 0.085) {
+              lvl.timer = 0;
+              if (lvl.frame < 7) lvl.frame++;
+              else levelUpAnimsRef.current.delete(uid);
+            }
+          }
+        }
+
+        // Step Portal Idle (dormant / misfire / rare H.I.M. crimson eyes)
+        const pIdle = portalIdleRef.current;
+        if (pIdle.himCooldown > 0) pIdle.himCooldown = Math.max(0, pIdle.himCooldown - rawDt);
+        if (pIdle.mode === 'dormant') {
+          pIdle.nextEventIn -= rawDt;
+          if (pIdle.nextEventIn <= 0) {
+            const triggerHimEyes =
+              pIdle.misfireCount >= 1 && pIdle.himCooldown <= 0 && Math.random() < 0.14;
+            if (triggerHimEyes) {
+              pIdle.mode = 'him_eyes';
+              pIdle.himCooldown = 22;
+            } else {
+              pIdle.mode = 'misfire';
+              pIdle.misfireCount++;
+            }
+            pIdle.frame = 0;
+            pIdle.timer = 0;
+          }
+        } else {
+          const stepSec = pIdle.mode === 'him_eyes' ? 0.17 : 0.105;
+          pIdle.timer += rawDt;
+          if (pIdle.timer >= stepSec) {
+            pIdle.timer -= stepSec;
+            pIdle.frame++;
+            if (pIdle.frame >= PORTAL_FRAMES) {
+              pIdle.mode = 'dormant';
+              pIdle.frame = 0;
+              pIdle.timer = 0;
+              pIdle.nextEventIn = 3.2 + Math.random() * 3.4;
+            }
+          }
+        }
+
+        // Step Hex Pulses, Death Remnants, Souls, Scraps, Wisps
+        hexPulsesRef.current = hexPulsesRef.current
+          .map((hp) => ({ ...hp, age: hp.age + rawDt }))
+          .filter((hp) => hp.age < hp.duration);
+
+        deathRemnantsRef.current = deathRemnantsRef.current.filter(
+          (r) => now - r.startMs < r.deathAnimDurMs + r.remnantDurMs
+        );
+
+        deathSoulsRef.current = deathSoulsRef.current
+          .map((s) => ({
+            ...s,
+            x: s.x + s.vx * rawDt,
+            y: s.y + s.vy * rawDt,
+            age: s.age + rawDt,
+          }))
+          .filter((s) => s.age < s.maxAge);
+
+        deathScrapsRef.current = deathScrapsRef.current
+          .map((p) => {
+            const age = p.age + rawDt;
+            let vy = p.vy + 330 * rawDt;
+            const x = p.x + p.vx * rawDt;
+            let y = p.y + vy * rawDt;
+            let vx = p.vx;
+            let bounced = p.bounced;
+            let spin = p.spin;
+            if (y >= p.groundY) {
+              y = p.groundY;
+              if (!bounced && Math.abs(vy) > 35) {
+                vy = -vy * 0.36;
+                vx *= 0.62;
+                bounced = true;
+              } else {
+                vy = 0;
+                vx *= Math.pow(0.05, rawDt);
+                spin *= Math.pow(0.05, rawDt);
+              }
+            }
+            return {
+              ...p,
+              x,
+              y,
+              vx,
+              vy,
+              bounced,
+              spin,
+              angle: p.angle + spin * rawDt,
+              age,
+            };
+          })
+          .filter((p) => p.age < p.maxAge);
+
+        wispsRef.current = wispsRef.current
+          .map((w) => ({
+            ...w,
+            x: w.x + w.vx * rawDt,
+            y: w.y + w.vy * rawDt,
+            vx: w.vx * Math.pow(w.groundDust ? 0.18 : 0.25, rawDt),
+            vy: w.groundDust ? w.vy * Math.pow(0.18, rawDt) : w.vy - 18 * rawDt,
+            life: w.life - rawDt,
+          }))
+          .filter((w) => w.life > 0);
+      }
+
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext('2d');
+      if (canvas && ctx) {
+        if (canvas.width !== ARENA_CANVAS_W || canvas.height !== ARENA_CANVAS_H) {
+          canvas.width = ARENA_CANVAS_W;
+          canvas.height = ARENA_CANVAS_H;
+        }
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        ctx.fillStyle = '#0D0E14';
+        ctx.fillRect(0, 0, ARENA_CANVAS_W, ARENA_CANVAS_H);
+
+        // Determine Gatehouse & Time Portal states seamlessly per phase
+        let portalMode: PortalAnimMode = 'dormant';
+        let portalFrameIdx = reduced ? 0 : Math.floor(now / 180) % PORTAL_FRAMES;
+        let gateMode: GatehouseAnimMode = 'closed';
+        let gateFrameIdx = reduced ? 0 : Math.floor(now / 210) % 4;
+
+        if (st.phase === 'AI_PREPARING' || st.phase === 'PSO_TUNING') {
+          portalMode = st.phase === 'AI_PREPARING' ? 'activating' : 'active';
+          portalFrameIdx = reduced ? 0 : Math.floor(now / 110) % PORTAL_FRAMES;
+        } else if (st.phase === 'BATTLE' && battleIntroStartMsRef.current !== null) {
+          const elapsedSec = (now - battleIntroStartMsRef.current) / 1000;
+          if (elapsedSec < 0.55) {
+            const f = Math.min(7, Math.floor((elapsedSec / 0.55) * 8));
+            portalMode = 'activating';
+            portalFrameIdx = f;
+            gateMode = 'opening';
+            gateFrameIdx = f;
+          } else if (elapsedSec < 1.25) {
+            const f = Math.floor((elapsedSec - 0.55) / 0.08) % 8;
+            portalMode = 'active';
+            portalFrameIdx = f;
+            gateMode = 'open';
+            gateFrameIdx = f;
+          } else if (elapsedSec < 1.8) {
+            const f = Math.min(7, Math.floor(((elapsedSec - 1.25) / 0.55) * 8));
+            portalMode = 'deactivating';
+            portalFrameIdx = f;
+            gateMode = 'closing';
+            gateFrameIdx = f;
+          } else if (portalIdleRef.current.mode !== 'dormant') {
+            portalMode = portalIdleRef.current.mode;
+            portalFrameIdx = Math.min(PORTAL_FRAMES - 1, portalIdleRef.current.frame);
+          }
+        } else if (st.phase === 'BATTLE' && portalIdleRef.current.mode !== 'dormant') {
+          portalMode = portalIdleRef.current.mode;
+          portalFrameIdx = Math.min(PORTAL_FRAMES - 1, portalIdleRef.current.frame);
+        } else if (st.phase === 'RESULT' && st.battleSnapshot) {
+          const pAlive = st.battleSnapshot.units.some((u) => u.alive && u.team === 'player');
+          const aAlive = st.battleSnapshot.units.some((u) => u.alive && u.team === 'ai');
+          if (aAlive && !pAlive) {
+            portalMode = 'him_eyes';
+            portalFrameIdx = reduced ? 4 : Math.floor(now / 170) % PORTAL_FRAMES;
+          }
+        }
+
+        // 0. Unified Battlefield Outer Terrain + Wreck Lights + Back Keep & Crash Perimeter
+        ctx.drawImage(
+          arenaAssets.outerTerrainByLayout.castle_west,
+          0,
+          0,
+          ARENA_CANVAS_W,
+          ARENA_CANVAS_H
+        );
+        drawOuterWreckFlickerLights(ctx, now, ARENA_SCALE, 'castle_west');
+        drawArenaKeepLayer(ctx, arenaAssets, 'castle_west', 'back', now, gateMode, gateFrameIdx);
+        drawArenaCrashLayer(ctx, arenaAssets, 'castle_west', 'back', now);
+
+        // Determine inspect unit for tactical overlays (Range, Mage Cluster, Facing Arcs, 1st Target)
+        let inspectUnit: {
+          id: string;
+          q: number;
+          r: number;
+          range: number;
+          facingDir: number;
+          team: Team;
+          classId: UnitClassId;
+        } | null = null;
+        const visibleAiForInspect =
+          st.phase === 'PLAN'
+            ? st.showLastAiOverlay
+              ? st.lastKnownAiFormation
+              : []
+            : st.phase === 'PSO_TUNING'
+              ? st.aiFormation
+              : [];
+
+        if (isBattleView && st.battleSnapshot) {
+          const target =
+            st.battleSnapshot.units.find((u) => u.alive && u.id === st.selectedUnitId) ??
+            (st.hoveredHex
+              ? st.battleSnapshot.units.find(
+                  (u) => u.alive && u.q === st.hoveredHex!.q && u.r === st.hoveredHex!.r
+                )
+              : undefined);
+          if (target) {
+            inspectUnit = {
+              id: target.id,
+              q: target.q,
+              r: target.r,
+              range: target.range,
+              facingDir: target.facingDir,
+              team: target.team,
+              classId: target.classId,
+            };
+          }
+        } else {
+          const pTarget =
+            st.playerFormation.find((u) => u.id === st.selectedUnitId) ??
+            (st.hoveredHex
+              ? st.playerFormation.find(
+                  (u) => u.q === st.hoveredHex!.q && u.r === st.hoveredHex!.r
+                )
+              : undefined);
+          const aTarget = !pTarget
+            ? visibleAiForInspect.find((u) => u.id === st.selectedUnitId) ??
+              (st.hoveredHex
+                ? visibleAiForInspect.find(
+                    (u) => u.q === st.hoveredHex!.q && u.r === st.hoveredHex!.r
+                  )
+                : undefined)
+            : undefined;
+          const found = pTarget ?? aTarget;
+          if (found) {
+            const team: Team = pTarget ? 'player' : 'ai';
+            inspectUnit = {
+              id: found.id,
+              q: found.q,
+              r: found.r,
+              range: CLASS_DEFS[found.classId].range,
+              facingDir: defaultFacingDir(team),
+              team,
+              classId: found.classId,
+            };
+          }
+        }
+
+        const frontHexKeys = new Set<string>();
+        const rearHexKeys = new Set<string>();
+        if (inspectUnit && st.settings.showFacingArcs) {
+          for (const d of getFrontDirs(inspectUnit.facingDir)) {
+            frontHexKeys.add(hexKey(inspectUnit.q + HEX_DIRS[d].q, inspectUnit.r + HEX_DIRS[d].r));
+          }
+          for (const d of getRearDirs(inspectUnit.facingDir)) {
+            rearHexKeys.add(hexKey(inspectUnit.q + HEX_DIRS[d].q, inspectUnit.r + HEX_DIRS[d].r));
+          }
+        }
+
+        const selectedHexKey =
+          inspectUnit && inspectUnit.id === st.selectedUnitId
+            ? hexKey(inspectUnit.q, inspectUnit.r)
+            : null;
+        const ghostHexKeys = new Set(
+          st.phase === 'PLAN' && st.showLastAiOverlay
+            ? st.lastKnownAiFormation.map((u) => hexKey(u.q, u.r))
+            : []
+        );
+
+        let targetHexKey: string | null = null;
+        const mageClusterKeys = new Set<string>();
+        if (isBattleView && st.battleSnapshot && inspectUnit) {
+          const liveSrc = st.battleSnapshot.units.find(
+            (u) => u.alive && u.id === inspectUnit!.id
+          );
+          const liveTgt = liveSrc?.targetId
+            ? st.battleSnapshot.units.find((u) => u.alive && u.id === liveSrc.targetId)
+            : null;
+          const pUnits = st.battleSnapshot.units
+            .filter((u) => u.alive && u.team === 'player')
+            .map((u) => ({ id: u.id, classId: u.classId, tier: u.tier, q: u.q, r: u.r }));
+          const aUnits = st.battleSnapshot.units
+            .filter((u) => u.alive && u.team === 'ai')
+            .map((u) => ({ id: u.id, classId: u.classId, tier: u.tier, q: u.q, r: u.r }));
+          const pred = !liveTgt
+            ? predictFirstTarget(inspectUnit.id, pUnits, aUnits, st.playerWeights, st.aiWeights)
+            : null;
+          const tgtCoord = liveTgt
+            ? { q: liveTgt.q, r: liveTgt.r }
+            : pred
+              ? { q: pred.targetQ, r: pred.targetR }
+              : null;
+          if (tgtCoord) {
+            if (inspectUnit.id === st.selectedUnitId) {
+              targetHexKey = hexKey(tgtCoord.q, tgtCoord.r);
+            }
+            if (inspectUnit.classId === 'mage' && st.settings.showRangeOverlay) {
+              for (const fh of getFlowerCluster(tgtCoord)) {
+                mageClusterKeys.add(hexKey(fh.q, fh.r));
+              }
+            }
+          }
+        } else if (
+          !isBattleView &&
+          inspectUnit &&
+          visibleAiForInspect.length > 0 &&
+          st.playerFormation.length > 0
+        ) {
+          const pred = predictFirstTarget(
+            inspectUnit.id,
+            st.playerFormation,
+            visibleAiForInspect,
+            st.playerWeights,
+            st.aiWeights
+          );
+          if (pred) {
+            if (inspectUnit.id === st.selectedUnitId) {
+              targetHexKey = hexKey(pred.targetQ, pred.targetR);
+            }
+            if (inspectUnit.classId === 'mage' && st.settings.showRangeOverlay) {
+              for (const fh of getFlowerCluster({ q: pred.targetQ, r: pred.targetR })) {
+                mageClusterKeys.add(hexKey(fh.q, fh.r));
+              }
+            }
+          }
+        }
+
+        // 1. Exact 7x9 Hex Tiles + Overlays + Combat Hex Pulse Waves
+        const allHexes = getAllHexes();
+        const isPlan = st.phase === 'PLAN';
+        const isPlacing =
+          isPlan &&
+          (st.draggingUnitId !== null || st.armedBenchClass !== null || st.dragBenchActive);
+        const activeDrag = dragMetaRef.current;
+        const tileW = ENV_TILE_SIZE * ARENA_SCALE;
+        const tileH = ENV_TILE_SIZE * ARENA_SCALE;
+
+        for (const h of allHexes) {
+          const { col, row } = axialToOffset(h.q, h.r);
+          const visualRow = ARENA_BOARD_ROWS - 1 - row;
+          const tl = gameAxialToArenaTileTopLeft(h.q, h.r, 'castle_west');
+          const tileId = getArenaBattlefieldTileId(col, visualRow);
+          const tileCanvas = arenaAssets.tilesByLayout.castle_west[tileId];
+          if (tileCanvas) {
+            ctx.drawImage(tileCanvas, tl.x, tl.y, tileW, tileH);
+          }
+
+          const center = gameAxialToArenaPixel(h.q, h.r, 'castle_west');
+          const hk = hexKey(h.q, h.r);
+          const zone = getZoneForHex(h.q, h.r);
+          const neutral = isNeutralHex(h.q, h.r);
+          const isHovered = Boolean(st.hoveredHex && st.hoveredHex.q === h.q && st.hoveredHex.r === h.r);
+          const isDropHighlight = isPlacing && zone === 'player';
+          const isBlockedHover = isPlacing && zone !== 'player' && isHovered;
+
+          if (st.settings.colorBlindMode) {
+            traceHexPolygon(ctx, center, ARENA_HEX_RADIUS - 1.5);
+            ctx.fillStyle =
+              zone === 'ai'
+                ? 'rgba(213, 94, 0, 0.14)'
+                : zone === 'player'
+                  ? 'rgba(0, 114, 178, 0.14)'
+                  : 'rgba(148, 163, 184, 0.06)';
+            ctx.fill();
+          }
+
+          if (isPlan) {
+            if (zone === 'player') {
+              const ov = arenaAssets.overlays.overlay_valid_move;
+              if (ov) {
+                ctx.save();
+                ctx.globalAlpha =
+                  isDropHighlight && isHovered ? 0.9 : isPlacing ? 0.55 : 0.34;
+                ctx.drawImage(ov, tl.x, tl.y, tileW, tileH);
+                ctx.restore();
+              }
+            } else if (zone === 'ai') {
+              if (isBlockedHover) {
+                const ov = arenaAssets.overlays.overlay_danger_blocked;
+                if (ov) ctx.drawImage(ov, tl.x, tl.y, tileW, tileH);
+              } else {
+                const ov =
+                  targetHexKey === hk
+                    ? arenaAssets.overlays.overlay_attack_target
+                    : arenaAssets.overlays.overlay_attack_range;
+                if (ov) {
+                  ctx.save();
+                  ctx.globalAlpha = targetHexKey === hk ? 0.9 : 0.42;
+                  ctx.drawImage(ov, tl.x, tl.y, tileW, tileH);
+                  ctx.restore();
+                }
+              }
+            } else if (neutral && isBlockedHover) {
+              const ov = arenaAssets.overlays.overlay_danger_blocked;
+              if (ov) ctx.drawImage(ov, tl.x, tl.y, tileW, tileH);
+            }
+          }
+
+          if (ghostHexKeys.has(hk) && arenaAssets.overlays.overlay_attack_range) {
+            ctx.save();
+            ctx.globalAlpha = 0.65;
+            ctx.drawImage(arenaAssets.overlays.overlay_attack_range, tl.x, tl.y, tileW, tileH);
+            ctx.restore();
+          }
+
+          if (inspectUnit && st.settings.showRangeOverlay) {
+            const dist = hexDistance(inspectUnit, h);
+            if (dist > 0 && dist <= inspectUnit.range) {
+              traceHexPolygon(ctx, center, ARENA_HEX_RADIUS - 2);
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(125, 211, 252, 0.38)';
+              ctx.lineWidth = 1.2;
+              ctx.stroke();
+            }
+          }
+
+          if (st.barragePreview?.hexKeys.has(hk)) {
+            traceHexPolygon(ctx, center, ARENA_HEX_RADIUS - 2);
+            ctx.fillStyle = 'rgba(244, 201, 143, 0.2)';
+            ctx.fill();
+          }
+
+          if (mageClusterKeys.has(hk)) {
+            traceHexPolygon(ctx, center, ARENA_HEX_RADIUS - 2);
+            ctx.fillStyle =
+              inspectUnit?.team === 'ai'
+                ? 'rgba(201, 156, 218, 0.24)'
+                : 'rgba(125, 211, 252, 0.22)';
+            ctx.fill();
+          }
+
+          if (frontHexKeys.has(hk)) {
+            traceHexPolygon(ctx, center, ARENA_HEX_RADIUS - 2);
+            ctx.fillStyle = 'rgba(52, 211, 153, 0.22)';
+            ctx.fill();
+          } else if (rearHexKeys.has(hk)) {
+            traceHexPolygon(ctx, center, ARENA_HEX_RADIUS - 2);
+            ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
+            ctx.fill();
+          }
+
+          if (selectedHexKey === hk && arenaAssets.overlays.overlay_selected_unit) {
+            ctx.drawImage(arenaAssets.overlays.overlay_selected_unit, tl.x, tl.y, tileW, tileH);
+          } else if (targetHexKey === hk && arenaAssets.overlays.overlay_attack_target) {
+            ctx.save();
+            ctx.globalAlpha = 0.88;
+            ctx.drawImage(arenaAssets.overlays.overlay_attack_target, tl.x, tl.y, tileW, tileH);
+            ctx.restore();
+          } else if (
+            isHovered &&
+            !isBlockedHover &&
+            (!isPlan || !neutral) &&
+            arenaAssets.overlays.overlay_hover
+          ) {
+            ctx.save();
+            ctx.globalAlpha = isDropHighlight || (activeDrag?.moved && zone === 'player') ? 0.95 : 0.7;
+            ctx.drawImage(arenaAssets.overlays.overlay_hover, tl.x, tl.y, tileW, tileH);
+            ctx.restore();
+          }
+
+          if (isBlockedHover) {
+            const xr = ARENA_HEX_RADIUS * 0.22;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(244, 63, 94, 0.92)';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(center.x - xr, center.y - xr);
+            ctx.lineTo(center.x + xr, center.y + xr);
+            ctx.moveTo(center.x + xr, center.y - xr);
+            ctx.lineTo(center.x - xr, center.y + xr);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          if (st.settings.showCoordinates) {
+            ctx.fillStyle = 'rgba(226, 232, 240, 0.75)';
+            ctx.font = '600 9px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(`${h.q},${h.r}`, center.x, center.y + ARENA_HEX_RADIUS * 0.76);
+          }
+
+          // Outward color pulse across ground hexes from Knight / E-403 / Barbarian abilities
+          if (isBattleView && hexPulsesRef.current.length > 0) {
+            let bestPulse = 0;
+            let bestScale = 0.72;
+            let bestColor: 'blue' | 'red' | 'orange' = 'blue';
+            for (const hp of hexPulsesRef.current) {
+              const d = hexDistance({ q: hp.originQ, r: hp.originR }, h);
+              if (d > hp.maxRing) continue;
+              const waveR = (hp.age / hp.duration) * (hp.maxRing + 0.9);
+              const diff = Math.abs(waveR - d);
+              if (diff < 1.05) {
+                const fade = 1 - Math.max(0, hp.age / hp.duration - 0.55) / 0.45;
+                const strength = (1 - diff / 1.05) * Math.max(0, fade);
+                if (strength > bestPulse) {
+                  bestPulse = strength;
+                  bestScale = 0.56 + (1 - diff / 1.05) * 0.34;
+                  bestColor = hp.color;
+                }
+              }
+            }
+            if (bestPulse > 0.04) {
+              const fillRgba =
+                bestColor === 'red'
+                  ? `rgba(239, 68, 68, ${(bestPulse * 0.36).toFixed(2)})`
+                  : bestColor === 'orange'
+                    ? `rgba(249, 115, 22, ${(bestPulse * 0.34).toFixed(2)})`
+                    : `rgba(56, 189, 248, ${(bestPulse * 0.36).toFixed(2)})`;
+              const strokeRgba =
+                bestColor === 'red'
+                  ? `rgba(254, 202, 202, ${(bestPulse * 0.85).toFixed(2)})`
+                  : bestColor === 'orange'
+                    ? `rgba(253, 186, 116, ${(bestPulse * 0.85).toFixed(2)})`
+                    : `rgba(186, 230, 253, ${(bestPulse * 0.85).toFixed(2)})`;
+              const innerRgba =
+                bestColor === 'red'
+                  ? `rgba(248, 113, 113, ${(bestPulse * 0.72).toFixed(2)})`
+                  : bestColor === 'orange'
+                    ? `rgba(251, 146, 60, ${(bestPulse * 0.7).toFixed(2)})`
+                    : `rgba(224, 242, 254, ${(bestPulse * 0.65).toFixed(2)})`;
+
+              ctx.save();
+              traceHexPolygon(ctx, center, ARENA_HEX_RADIUS - 1.5);
+              ctx.fillStyle = fillRgba;
+              ctx.fill();
+              ctx.lineWidth = 1.6 + bestPulse * 1.4;
+              ctx.strokeStyle = strokeRgba;
+              ctx.stroke();
+
+              traceHexPolygon(ctx, center, (ARENA_HEX_RADIUS - 1.5) * bestScale);
+              ctx.lineWidth = 1.4;
+              ctx.strokeStyle = innerRgba;
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+        }
+
+        // 1b. Flank Castle Keep Wall, Flank Crash Pieces, & Animated Time Portal
+        drawArenaKeepLayer(ctx, arenaAssets, 'castle_west', 'flank', now, gateMode, gateFrameIdx);
+        drawArenaCrashLayer(ctx, arenaAssets, 'castle_west', 'flank', now);
+        drawArenaTimePortal(ctx, arenaAssets, 'castle_west', portalMode, portalFrameIdx);
+
+        // Barrage dashed preview rays
+        if (st.barragePreview) {
+          const origin = gameAxialToArenaPixel(
+            st.barragePreview.origin.q,
+            st.barragePreview.origin.r,
+            'castle_west'
+          );
+          ctx.save();
+          ctx.strokeStyle = '#F4C98F';
+          ctx.globalAlpha = 0.78;
+          ctx.setLineDash([5, 5]);
+          ctx.lineWidth = 1.8;
+          for (const { angle, length } of st.barragePreview.rays) {
+            ctx.beginPath();
+            ctx.moveTo(origin.x, origin.y);
+            ctx.lineTo(
+              origin.x + Math.cos(angle) * length * ARENA_HEX_RADIUS,
+              origin.y + Math.sin(angle) * length * ARENA_HEX_RADIUS
+            );
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 2. Build renderable unit list (living + dying remnants, sorted back-to-front by Y)
+        interface RenderUnitEntry {
+          id: string;
+          classId: UnitClassId;
+          team: Team;
+          tier: 1 | 2 | 3;
+          q: number;
+          r: number;
+          visualX: number;
+          visualY: number;
+          glideLiftY: number;
+          facing: Direction8;
+          animState: AnimState;
+          animFrame: number;
+          alive: boolean;
+          renderAlpha: number;
+          hp: number;
+          hpGhost?: number;
+          maxHp: number;
+          shield: number;
+          maxShield: number;
+          energy: number;
+          maxEnergy: number;
+          frenzied: boolean;
+          atkSpeedStacks: number;
+          attackCount: number;
+          stealthed: boolean;
+          ambushReady: boolean;
+          frozen: boolean;
+          paralyzed: boolean;
+          stunned: boolean;
+          taunted: boolean;
+          slowed: boolean;
+          barrierBroken: boolean;
+          isLiveUfoDrag: boolean;
+          isPlacementGhost?: boolean;
+          qPos?: { q: number; r: number };
+        }
+
+        const renderEntries: RenderUnitEntry[] = [];
+        const unitPixelPos = new Map<string, { x: number; y: number }>();
+
+        if (isBattleView && st.battleSnapshot) {
+          const anim = animRef.current;
+          const pAliveCount = st.battleSnapshot.units.filter(
+            (u) => u.alive && u.team === 'player'
+          ).length;
+          const aAliveCount = st.battleSnapshot.units.filter(
+            (u) => u.alive && u.team === 'ai'
+          ).length;
+          const battleWinner: Team | null =
+            st.phase === 'RESULT'
+              ? pAliveCount > 0 && aAliveCount === 0
+                ? 'player'
+                : aAliveCount > 0 && pAliveCount === 0
+                  ? 'ai'
+                  : null
+              : null;
+
+          for (const rem of deathRemnantsRef.current) {
+            const age = now - rem.startMs;
+            const deadDone = age >= rem.deathAnimDurMs;
+            const remnantAlpha = deadDone
+              ? Math.max(0, 1 - (age - rem.deathAnimDurMs) / rem.remnantDurMs)
+              : 1;
+            if (remnantAlpha <= 0.02) continue;
+            const suiteDef = getSpriteSuiteUnitDef(rem.team, rem.classId);
+            const totalD = getUnitAnimFrameCount(suiteDef, 'death');
+            const fIdx = Math.min(
+              totalD - 1,
+              Math.floor((Math.min(age, rem.deathAnimDurMs) / rem.deathAnimDurMs) * totalD)
+            );
+            renderEntries.push({
+              id: `rem_${rem.id}`,
+              classId: rem.classId,
+              team: rem.team,
+              tier: 1,
+              q: 0,
+              r: 0,
+              visualX: rem.x,
+              visualY: rem.y,
+              glideLiftY: 0,
+              facing: rem.facing,
+              animState: 'death',
+              animFrame: fIdx,
+              alive: false,
+              renderAlpha: remnantAlpha,
+              hp: 0,
+              maxHp: 1,
+              shield: 0,
+              maxShield: 1,
+              energy: 0,
+              maxEnergy: 1,
+              frenzied: false,
+              atkSpeedStacks: 0,
+              attackCount: 0,
+              stealthed: false,
+              ambushReady: false,
+              frozen: false,
+              paralyzed: false,
+              stunned: false,
+              taunted: false,
+              slowed: false,
+              barrierBroken: false,
+              isLiveUfoDrag: false,
+            });
+          }
+
+          for (const u of st.battleSnapshot.units) {
+            if (!u.alive) continue;
+            const shadowSlash =
+              u.classId === 'assassin' && u.tier === 3
+                ? st.battleSnapshot.effects.find(
+                    ({ shadowSlash: cast }) =>
+                      cast?.assassinId === u.id &&
+                      cast.finalPosition.q === u.q &&
+                      cast.finalPosition.r === u.r
+                  )
+                : undefined;
+            const hideForShadowSlash = Boolean(!reduced && shadowSlash && shadowSlash.ttlTicks > 1);
+
+            const tw = anim.tweens.get(u.id);
+            let vx: number;
+            let vy: number;
+            let glideLiftY = 0;
+            let hpGhost: number | undefined = undefined;
+            const suiteDef = getSpriteSuiteUnitDef(u.team, u.classId);
+
+            if (tw && !reduced) {
+              const base = gameAxialToArenaPixel(tw.toQ, tw.toR, 'castle_west');
+              if (tw.moveDurationMs > 0 && now - tw.moveStartMs < tw.moveDurationMs) {
+                const mt = easeOutCubic((now - tw.moveStartMs) / tw.moveDurationMs);
+                const fromPx = gameAxialToArenaPixel(tw.fromQ, tw.fromR, 'castle_west');
+                vx = fromPx.x + (base.x - fromPx.x) * mt;
+                vy = fromPx.y + (base.y - fromPx.y) * mt;
+                glideLiftY = isSpriteSuiteFloatingUnit(suiteDef.id)
+                  ? -Math.sin(mt * Math.PI) * 5
+                  : -Math.sin(mt * Math.PI) * 2.5;
+              } else {
+                vx = base.x;
+                vy = base.y;
+              }
+
+              if (
+                tw.lungeStartMs !== undefined &&
+                tw.lungeToQ !== undefined &&
+                tw.lungeToR !== undefined &&
+                now - tw.lungeStartMs < 150
+              ) {
+                const lt = (now - tw.lungeStartMs) / 150;
+                const thrust = Math.sin(lt * Math.PI) * 5;
+                const tgtPx = gameAxialToArenaPixel(tw.lungeToQ, tw.lungeToR, 'castle_west');
+                const dx = tgtPx.x - vx;
+                const dy = tgtPx.y - vy;
+                const d = Math.hypot(dx, dy);
+                if (d > 1) {
+                  vx += (dx / d) * thrust;
+                  vy += (dy / d) * thrust;
+                }
+              }
+
+              if (tw.hpGhostStart > u.hp && now - tw.hpGhostDropMs < 340) {
+                const gt = easeOutCubic((now - tw.hpGhostDropMs) / 340);
+                hpGhost = u.hp + (tw.hpGhostStart - u.hp) * (1 - gt);
+              }
+            } else {
+              const base = gameAxialToArenaPixel(u.q, u.r, 'castle_west');
+              vx = base.x;
+              vy = base.y;
+            }
+
+            unitPixelPos.set(u.id, { x: vx, y: vy });
+            if (hideForShadowSlash) continue;
+
+            let animState: AnimState = 'idle';
+            let animFrame = reduced ? 0 : Math.floor(now / 135) % 8;
+            const attackElapsed = now - (tw?.attackStartMs ?? -Infinity);
+            const superElapsed = now - (tw?.superStartMs ?? -Infinity);
+            const superDur = tw?.superDurationMs ?? 600;
+            const hopElapsed = now - (tw?.moveStartMs ?? -Infinity);
+
+            if (battleWinner && u.team === battleWinner) {
+              animState = 'victory';
+              const fc = getUnitAnimFrameCount(suiteDef, 'victory');
+              animFrame = reduced ? 0 : Math.floor(now / 130) % fc;
+            } else if (!reduced && shadowSlash?.ttlTicks === 1) {
+              animState = 'super';
+              animFrame = Math.max(0, getUnitAnimFrameCount(suiteDef, 'super') - 1);
+            } else if (!reduced && superElapsed >= 0 && superElapsed < superDur) {
+              animState = 'super';
+              const fc = getUnitAnimFrameCount(suiteDef, 'super');
+              animFrame = Math.min(fc - 1, Math.floor((superElapsed / superDur) * fc));
+            } else if (!reduced && attackElapsed >= 0 && attackElapsed < 240) {
+              animState = 'attack';
+              const fc = getUnitAnimFrameCount(suiteDef, 'attack');
+              animFrame = Math.min(fc - 1, Math.floor((attackElapsed / 240) * fc));
+            } else if (tw && !reduced && hopElapsed >= 0 && hopElapsed < tw.moveDurationMs) {
+              animState = 'move';
+              const fc = getUnitAnimFrameCount(suiteDef, 'move');
+              animFrame = Math.min(fc - 1, Math.floor((hopElapsed / Math.max(1, tw.moveDurationMs)) * fc));
+            } else if (u.hitFlashTicks > 0) {
+              animState = 'hit';
+              const fc = getUnitAnimFrameCount(suiteDef, 'hit');
+              animFrame = Math.min(fc - 1, Math.floor(((3 - u.hitFlashTicks) / 3) * fc));
+            }
+
+            const facing8 = facingAngleToDirection8(hexDirIndexToAngleRad(u.facingDir));
+            const barrierBroken = Boolean(
+              tw?.barrierBreakStartMs !== undefined && now - tw.barrierBreakStartMs < 450
+            );
+
+            renderEntries.push({
+              id: u.id,
+              classId: u.classId,
+              team: u.team,
+              tier: u.tier,
+              q: u.q,
+              r: u.r,
+              visualX: vx,
+              visualY: vy,
+              glideLiftY,
+              facing: facing8,
+              animState,
+              animFrame,
+              alive: true,
+              renderAlpha: 1,
+              hp: u.hp,
+              hpGhost,
+              maxHp: u.maxHp,
+              shield: u.shield,
+              maxShield: Math.max(20, u.maxHp * 0.45),
+              energy: u.energy,
+              maxEnergy: u.maxEnergy,
+              frenzied: u.classId === 'barbarian' && u.frenzyTicks > 0,
+              atkSpeedStacks: u.atkSpeedStacks,
+              attackCount: u.attackCount,
+              stealthed: u.classId === 'assassin' && u.vanishTicks > 0,
+              ambushReady: u.classId === 'assassin' && u.vanishBonusReady,
+              frozen: u.freezeTicks > 0 && u.freezeSourceTeam !== 'ai',
+              paralyzed: u.freezeTicks > 0 && u.freezeSourceTeam === 'ai',
+              stunned: u.stunTicks > 0,
+              taunted: u.tauntTicks > 0,
+              slowed: u.slowTicks > 0 || u.atkSlowTicks > 0 || u.moveSlowTicks > 0,
+              barrierBroken,
+              isLiveUfoDrag: false,
+            });
+          }
+        } else {
+          // PLAN / AI_PREPARING / PSO_TUNING
+          const addPlanUnits = (
+            list: PlacedUnit[],
+            team: Team,
+            isGhostOverlay = false
+          ) => {
+            for (const u of list) {
+              const def = CLASS_DEFS[u.classId];
+              const pt = gameAxialToArenaPixel(u.q, u.r, 'castle_west');
+              const isDragged = Boolean(activeDrag?.moved && activeDrag.unitId === u.id);
+              const dropAnim = dropAnimsRef.current.get(u.id);
+              const levelAnim = levelUpAnimsRef.current.get(u.id);
+              let animState: AnimState = 'idle';
+              let animFrame = reduced ? 0 : Math.floor(now / 140) % 8;
+              let facing: Direction8 = team === 'ai' ? 'SW' : 'SE';
+
+              if (isDragged && activeDrag) {
+                animState = activeDrag.animState;
+                animFrame = activeDrag.frame;
+                facing = 'S';
+              } else if (levelAnim) {
+                animState = 'level_up';
+                animFrame = levelAnim.frame;
+                facing = 'SE';
+              } else if (dropAnim) {
+                animState = 'drop';
+                animFrame = dropAnim.frame;
+                facing = 'N';
+              }
+
+              const maxHp = def.hp + (u.tier === 2 ? 6 : u.tier === 3 ? 12 : 0);
+              const vx = isDragged && activeDrag ? activeDrag.unitX : pt.x;
+              const vy = isDragged && activeDrag ? activeDrag.unitY : pt.y;
+              unitPixelPos.set(u.id, { x: vx, y: vy });
+
+              renderEntries.push({
+                id: u.id,
+                classId: u.classId,
+                team,
+                tier: u.tier,
+                q: u.q,
+                r: u.r,
+                visualX: vx,
+                visualY: vy,
+                glideLiftY: isDragged ? -4 : 0,
+                facing,
+                animState,
+                animFrame,
+                alive: true,
+                renderAlpha: isGhostOverlay ? 0.56 : 1,
+                hp: maxHp,
+                maxHp,
+                shield: 0,
+                maxShield: maxHp,
+                energy: 0,
+                maxEnergy: def.energyCost,
+                frenzied: false,
+                atkSpeedStacks: 0,
+                attackCount: 0,
+                stealthed: false,
+                ambushReady: false,
+                frozen: false,
+                paralyzed: false,
+                stunned: false,
+                taunted: false,
+                slowed: false,
+                barrierBroken: false,
+                isLiveUfoDrag: Boolean(isDragged && activeDrag?.isMachine),
+                isPlacementGhost: isGhostOverlay,
+              });
+            }
+          };
+
+          if (isPlan && st.showLastAiOverlay && st.lastKnownAiFormation.length > 0) {
+            addPlanUnits(st.lastKnownAiFormation, 'ai', true);
+          } else if (st.phase === 'PSO_TUNING' && st.aiFormation.length > 0) {
+            addPlanUnits(st.aiFormation, 'ai', false);
+          }
+          addPlanUnits(st.playerFormation, 'player', false);
+
+          // Placement Ghost on hovered legal player hex
+          if (
+            isPlan &&
+            st.hoveredHex &&
+            isHexInTeamZone(st.hoveredHex.q, st.hoveredHex.r, 'player')
+          ) {
+            const occupied = st.playerFormation.some(
+              (u) => u.q === st.hoveredHex!.q && u.r === st.hoveredHex!.r
+            );
+            const draggedPlaced = st.draggingUnitId
+              ? st.playerFormation.find((u) => u.id === st.draggingUnitId)
+              : null;
+            const ghostClass =
+              draggedPlaced?.classId ?? st.armedBenchClass ?? getActiveBenchDragClass();
+            if (ghostClass && !occupied) {
+              const gPt = gameAxialToArenaPixel(st.hoveredHex.q, st.hoveredHex.r, 'castle_west');
+              const def = CLASS_DEFS[ghostClass];
+              renderEntries.push({
+                id: '__ghost_preview__',
+                classId: ghostClass,
+                team: 'player',
+                tier: draggedPlaced?.tier ?? 1,
+                q: st.hoveredHex.q,
+                r: st.hoveredHex.r,
+                visualX: gPt.x,
+                visualY: gPt.y - 2,
+                glideLiftY: 0,
+                facing: 'SE',
+                animState: 'float',
+                animFrame: reduced ? 0 : Math.floor(now / 120) % 8,
+                alive: true,
+                renderAlpha: 0.52,
+                hp: def.hp,
+                maxHp: def.hp,
+                shield: 0,
+                maxShield: def.hp,
+                energy: 0,
+                maxEnergy: def.energyCost,
+                frenzied: false,
+                atkSpeedStacks: 0,
+                attackCount: 0,
+                stealthed: false,
+                ambushReady: false,
+                frozen: false,
+                paralyzed: false,
+                stunned: false,
+                taunted: false,
+                slowed: false,
+                barrierBroken: false,
+                isLiveUfoDrag: false,
+                isPlacementGhost: true,
+              });
+            }
+          }
+        }
+
+        // Back-to-front Y sort (dragged unit always on top, dead remnants behind living)
+        renderEntries.sort((a, b) => {
+          if (activeDrag?.moved) {
+            if (a.id === activeDrag.unitId) return 1;
+            if (b.id === activeDrag.unitId) return -1;
+          }
+          if (a.alive !== b.alive) return a.alive ? 1 : -1;
+          return a.visualY - b.visualY;
+        });
+
+        for (const u of renderEntries) {
+          const suiteDef = getSpriteSuiteUnitDef(u.team, u.classId);
+          const isSelected = u.id === st.selectedUnitId;
+          const isWarning = st.warningUnitIds.has(u.id);
+
+          if (u.renderAlpha < 1) {
+            ctx.save();
+            ctx.globalAlpha = u.renderAlpha;
+          }
+
+          if (u.alive && !u.isPlacementGhost) {
+            if (isSelected) {
+              ctx.beginPath();
+              ctx.ellipse(u.visualX, u.visualY + 10, 22, 10, 0, 0, Math.PI * 2);
+              ctx.strokeStyle =
+                u.team === 'player'
+                  ? st.settings.colorBlindMode
+                    ? '#56B4E9'
+                    : '#34d399'
+                  : st.settings.colorBlindMode
+                    ? '#E69F00'
+                    : '#fb7185';
+              ctx.lineWidth = 2.2;
+              ctx.stroke();
+            }
+
+            if (isWarning) {
+              ctx.beginPath();
+              ctx.ellipse(u.visualX, u.visualY + 10, 24, 11, 0, 0, Math.PI * 2);
+              ctx.strokeStyle = '#F43F5E';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([4, 3]);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+
+            if (u.taunted) {
+              ctx.beginPath();
+              ctx.ellipse(u.visualX, u.visualY + 11, 19, 7.5, 0, 0, Math.PI * 2);
+              ctx.strokeStyle = 'rgba(251, 191, 36, 0.78)';
+              ctx.lineWidth = 1.6;
+              ctx.stroke();
+            }
+
+            if (u.tier >= 2) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.ellipse(u.visualX, u.visualY + 11, 18.5, 7.5, 0, 0, Math.PI * 2);
+              ctx.strokeStyle =
+                u.tier === 3 ? 'rgba(245, 197, 66, 0.9)' : 'rgba(245, 197, 66, 0.55)';
+              ctx.lineWidth = u.tier === 3 ? 2 : 1.2;
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            const liftRatio = Math.min(1, Math.abs(u.glideLiftY) / 4);
+            ctx.beginPath();
+            ctx.ellipse(
+              u.visualX,
+              u.visualY + 12,
+              16 - liftRatio * 1.8,
+              6 - liftRatio * 0.7,
+              0,
+              0,
+              Math.PI * 2
+            );
+            const baseRingAlpha = (0.25 - liftRatio * 0.06).toFixed(2);
+            ctx.fillStyle =
+              u.team === 'player'
+                ? st.settings.colorBlindMode
+                  ? `rgba(86, 180, 233, ${baseRingAlpha})`
+                  : `rgba(52, 211, 153, ${baseRingAlpha})`
+                : st.settings.colorBlindMode
+                  ? `rgba(230, 159, 0, ${baseRingAlpha})`
+                  : `rgba(244, 63, 94, ${baseRingAlpha})`;
+            ctx.fill();
+          }
+
+          const sprite = getArenaCombatSprite(
+            suiteDef,
+            u.facing,
+            u.animState,
+            u.animFrame,
+            suiteDef.id === 'e403' && u.shield > 0 && u.animState !== 'super',
+            u.isLiveUfoDrag,
+            suiteDef.id === 'strider' ? u.atkSpeedStacks : 0
+          );
+          const scale = ARENA_UNIT_SPRITE_SCALE;
+          const dw = Math.round(sprite.width * scale);
+          const dh = Math.round(sprite.height * scale);
+          const drawX = Math.round(u.visualX - dw / 2);
+          const drawY = Math.round(u.visualY - dh * ARENA_UNIT_ANCHOR_Y + u.glideLiftY);
+
+          const ufoBeamStrength =
+            u.isLiveUfoDrag && activeDrag
+              ? activeDrag.animState === 'float'
+                ? 1
+                : activeDrag.frame === 0
+                  ? 0
+                  : activeDrag.frame === 1
+                    ? 0.45
+                    : 1
+              : 0;
+
+          if (u.isLiveUfoDrag && activeDrag && ufoBeamStrength > 0.05) {
+            const beamTopX = activeDrag.ufoX;
+            const beamTopY = activeDrag.ufoY + 3;
+            const beamBotX = u.visualX;
+            const beamBotY = u.visualY + 8;
+            ctx.save();
+            const grad = ctx.createLinearGradient(beamTopX, beamTopY, beamBotX, beamBotY);
+            grad.addColorStop(0, `rgba(204, 251, 241, ${(0.36 * ufoBeamStrength).toFixed(2)})`);
+            grad.addColorStop(0.55, `rgba(94, 234, 212, ${(0.24 * ufoBeamStrength).toFixed(2)})`);
+            grad.addColorStop(1, `rgba(45, 212, 191, ${(0.1 * ufoBeamStrength).toFixed(2)})`);
+            ctx.beginPath();
+            ctx.moveTo(beamTopX - 4, beamTopY);
+            ctx.lineTo(beamTopX + 4, beamTopY);
+            ctx.lineTo(beamBotX + 20, beamBotY);
+            ctx.lineTo(beamBotX - 20, beamBotY);
+            ctx.closePath();
+            ctx.fillStyle = grad;
+            ctx.fill();
+            ctx.restore();
+          }
+
+          const rageFlameSprites =
+            u.alive &&
+            suiteDef.id === 'barbarian' &&
+            u.frenzied &&
+            u.animState !== 'passive' &&
+            u.animState !== 'lift' &&
+            u.animState !== 'float' &&
+            u.animState !== 'drop'
+              ? drawBarbarianRageFlameSprites(Math.floor(now / 95) % 8)
+              : null;
+
+          const archerWispSprites =
+            u.alive &&
+            suiteDef.id === 'archer' &&
+            u.atkSpeedStacks > 0 &&
+            u.animState !== 'passive' &&
+            u.animState !== 'lift' &&
+            u.animState !== 'float' &&
+            u.animState !== 'drop'
+              ? drawArcherRapidWispSprites(u.atkSpeedStacks, Math.floor(now / 85) % 8)
+              : null;
+
+          const frozenSprites =
+            u.alive && u.frozen
+              ? drawFrozenStatusSprites(Math.floor(now / 120) % 8)
+              : null;
+          const paralyzedSprites =
+            u.alive && u.paralyzed
+              ? drawParalyzedStatusSprites(Math.floor(now / 75) % 8)
+              : null;
+          const stunnedSprites =
+            u.alive && u.stunned
+              ? drawStunnedStatusSprites(Math.floor(now / 100) % 8)
+              : null;
+          const statusJitterX =
+            paralyzedSprites && Math.floor(now / 55) % 2 === 0 ? 1 : paralyzedSprites ? -1 : 0;
+
+          ctx.imageSmoothingEnabled = false;
+          if (rageFlameSprites) ctx.drawImage(rageFlameSprites.bg, drawX, drawY, dw, dh);
+          if (archerWispSprites) ctx.drawImage(archerWispSprites.bg, drawX, drawY, dw, dh);
+          if (frozenSprites) ctx.drawImage(frozenSprites.bg, drawX, drawY, dw, dh);
+          if (paralyzedSprites) ctx.drawImage(paralyzedSprites.bg, drawX, drawY, dw, dh);
+          if (stunnedSprites) ctx.drawImage(stunnedSprites.bg, drawX, drawY, dw, dh);
+
+          const isStealthInvisible =
+            u.alive &&
+            (suiteDef.id === 'assassin' || suiteDef.id === 'exe') &&
+            u.stealthed &&
+            u.animState !== 'passive' &&
+            u.animState !== 'super';
+          if (isStealthInvisible) {
+            const stealthSprite =
+              suiteDef.id === 'exe'
+                ? getExeVanishGhostSprite(
+                    sprite,
+                    `${suiteDef.id}_${u.facing}_${u.animState}_${u.animFrame}`,
+                    Math.floor(now / 95) % 8
+                  )
+                : getAssassinStealthAuraSprite(
+                    sprite,
+                    `${suiteDef.id}_${u.facing}_${u.animState}_${u.animFrame}`,
+                    Math.floor(now / 95) % 8
+                  );
+            ctx.drawImage(stealthSprite, drawX + statusJitterX, drawY, dw, dh);
+          } else {
+            ctx.drawImage(sprite, drawX + statusJitterX, drawY, dw, dh);
+          }
+
+          if (rageFlameSprites) ctx.drawImage(rageFlameSprites.fg, drawX, drawY, dw, dh);
+          if (archerWispSprites) ctx.drawImage(archerWispSprites.fg, drawX, drawY, dw, dh);
+          if (frozenSprites) ctx.drawImage(frozenSprites.fg, drawX, drawY, dw, dh);
+          if (paralyzedSprites) ctx.drawImage(paralyzedSprites.fg, drawX, drawY, dw, dh);
+          if (stunnedSprites) ctx.drawImage(stunnedSprites.fg, drawX, drawY, dw, dh);
+
+          if (
+            u.alive &&
+            u.shield > 0 &&
+            !(u.animState === 'super' && u.animFrame >= (suiteDef.id === 'e403' ? 6 : 7))
+          ) {
+            const frames =
+              suiteDef.id === 'e403' ? barrierAssets.redBubbleFrames : barrierAssets.blueBubbleFrames;
+            const bubble = frames[Math.floor(now / 200) % frames.length];
+            ctx.drawImage(bubble, drawX, drawY, dw, dh);
+          }
+
+          if (u.barrierBroken) {
+            ctx.drawImage(
+              suiteDef.id === 'e403' ? barrierAssets.redBreakSprite : barrierAssets.blueBreakSprite,
+              drawX,
+              drawY,
+              dw,
+              dh
+            );
+          }
+
+          if (u.isLiveUfoDrag && activeDrag) {
+            if (ufoBeamStrength > 0.35) {
+              const beamTopX = activeDrag.ufoX;
+              const beamTopY = activeDrag.ufoY + 4;
+              const beamBotX = u.visualX;
+              const beamBotY = u.visualY - 8;
+              ctx.save();
+              for (let r = 0; r < 2; r++) {
+                const ph = (now / 520 + r * 0.5) % 1;
+                const t = 1 - ph;
+                const rx = 4 + 10 * t;
+                const ry = 1.6 + 2.6 * t;
+                const ringX = beamTopX + (beamBotX - beamTopX) * t;
+                const ringY = beamTopY + (beamBotY - beamTopY) * t;
+                const rAlpha = Math.sin(ph * Math.PI) * 0.55 * ufoBeamStrength;
+                ctx.beginPath();
+                ctx.ellipse(ringX, ringY, rx, ry, 0, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(153, 246, 228, ${rAlpha.toFixed(2)})`;
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+            const tiltQuant = Math.round(activeDrag.ufoTilt * 2);
+            const tiltStep = Math.max(-2, Math.min(2, tiltQuant)) as -2 | -1 | 0 | 1 | 2;
+            const ufoSprite = drawStandaloneMachineUfo(
+              activeDrag.ufoPropFrame,
+              tiltStep,
+              ufoBeamStrength > 0.05
+            );
+            const uw = Math.round(ufoSprite.width * scale);
+            const uh = Math.round(ufoSprite.height * scale);
+            ctx.drawImage(
+              ufoSprite,
+              Math.round(activeDrag.ufoX - uw / 2),
+              Math.round(activeDrag.ufoY - uh / 2),
+              uw,
+              uh
+            );
+          }
+
+          if (u.renderAlpha < 1) {
+            ctx.restore();
+          }
+        }
+
+        // 2b. Multi-Hex Board Skill Effects (Barbarian Whirlwind, RZR Sawstorm, Mage Fireball/Glacier, Z4P Chain/Thunder, Archer/Strider Volley, Assassin/EXE X-Slash)
+        if (isBattleView && st.battleSnapshot) {
+          for (const eff of st.battleSnapshot.effects) {
+            if (eff.type === 'damage' || eff.type === 'heal' || eff.type === 'projectile' || eff.type === 'melee_swipe') {
+              continue;
+            }
+            drawArenaVisualEffect(
+              ctx,
+              eff,
+              st.settings.showDamageNumbers,
+              st.settings.colorBlindMode,
+              reduced,
+              unitPixelPos,
+              st.battleSnapshot.units
+            );
+          }
+        }
+
+        // 2c. Foreground South Keep Wall & Front Crash Debris (2.5D occlusion over lower edge)
+        drawArenaKeepLayer(ctx, arenaAssets, 'castle_west', 'front', now, gateMode, gateFrameIdx);
+        drawArenaCrashLayer(ctx, arenaAssets, 'castle_west', 'front', now);
+
+        // 2c-2. Garden/Crash critters (butterflies, bees, Lex, micro-drones) & wind particles
+        drawArenaEasterEggCritters(ctx, ambienceRef.current, now, ARENA_SCALE);
+        drawArenaAmbientParticles(ctx, ambienceRef.current, ARENA_SCALE);
+
+        // 2d. HP, Shield, Mana Bars, Tier Pips, Callouts, and Target Indicators (above walls for 100% legibility)
+        for (const u of renderEntries) {
+          if (!u.alive || u.isPlacementGhost) continue;
+          const dh = Math.round(SPRITE_SIZE * ARENA_UNIT_SPRITE_SCALE);
+          const drawY = Math.round(u.visualY - dh * ARENA_UNIT_ANCHOR_Y + u.glideLiftY);
+          const barW = 44;
+          const bx = Math.round(u.visualX - barW / 2);
+          const topAnchorY =
+            u.isLiveUfoDrag && activeDrag ? Math.min(drawY, activeDrag.ufoY - 16) : drawY;
+          const by = Math.round(topAnchorY - 6);
+
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(bx - 1, by - 1, barW + 2, 8);
+
+          const hpPct = Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp)));
+          if (u.hpGhost !== undefined && u.hpGhost > u.hp) {
+            const ghostPct = Math.max(hpPct, Math.min(1, u.hpGhost / Math.max(1, u.maxHp)));
+            ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
+            ctx.fillRect(bx, by, Math.round(barW * ghostPct), 4);
+          }
+          ctx.fillStyle = st.settings.colorBlindMode
+            ? u.team === 'player'
+              ? '#56B4E9'
+              : '#E69F00'
+            : u.team === 'player'
+              ? '#10b981'
+              : '#ef4444';
+          ctx.fillRect(bx, by, Math.round(barW * hpPct), 4);
+
+          if (u.shield > 0) {
+            const shPct = Math.min(1, u.shield / Math.max(1, u.maxShield));
+            ctx.fillStyle = u.team === 'ai' ? '#fca5a5' : '#7dd3fc';
+            ctx.fillRect(bx, by, Math.round(barW * shPct), 2);
+          }
+
+          const manaPct = Math.max(0, Math.min(1, u.energy / Math.max(1, u.maxEnergy)));
+          const superReady = isBattleView && u.energy >= u.maxEnergy && u.maxEnergy > 0;
+          ctx.fillStyle = superReady ? '#F5C542' : '#38bdf8';
+          ctx.fillRect(bx, by + 5, Math.round(barW * manaPct), 2);
+
+          // Tier gold pips beside HP bar for Tier 2 & Tier 3
+          if (u.tier >= 2) {
+            for (let p = 0; p < u.tier; p++) {
+              ctx.fillStyle = '#F5C542';
+              ctx.fillRect(bx + barW + 3 + p * 3, by, 2, 4);
+            }
+          }
+
+          // Taunted / Angry callout bubbles anchored cleanly above head
+          if (isBattleView) {
+            if (u.taunted) {
+              const callout = drawTauntedCalloutEffect(Math.floor(now / 110) % 8);
+              const tipX = Math.round(u.visualX + 10);
+              const tipY = Math.round(u.visualY - 30);
+              ctx.drawImage(callout, tipX - CALLOUT_TIP_ANCHOR.x, tipY - CALLOUT_TIP_ANCHOR.y);
+            } else if (u.frenzied) {
+              const callout = drawAngryCalloutEffect(Math.floor(now / 100) % 8);
+              const tipX = Math.round(u.visualX + 10);
+              const tipY = Math.round(u.visualY - 31);
+              ctx.drawImage(callout, tipX - CALLOUT_TIP_ANCHOR.x, tipY - CALLOUT_TIP_ANCHOR.y);
+            }
+          }
+        }
+
+        // Selected unit 1ST TARGET / TARGET reticle
+        if (st.selectedUnitId) {
+          if (isBattleView && st.battleSnapshot) {
+            const sel = st.battleSnapshot.units.find(
+              (u) => u.alive && u.id === st.selectedUnitId
+            );
+            if (sel) {
+              const selPx = unitPixelPos.get(sel.id);
+              const liveTgt = sel.targetId
+                ? st.battleSnapshot.units.find((u) => u.alive && u.id === sel.targetId)
+                : null;
+              if (liveTgt) {
+                const tgtPx = unitPixelPos.get(liveTgt.id);
+                drawArenaTargetIndicator(
+                  ctx,
+                  { q: sel.q, r: sel.r },
+                  { q: liveTgt.q, r: liveTgt.r },
+                  sel.team,
+                  st.battleSnapshot.tick <= 1 ? '1ST TARGET' : 'TARGET',
+                  st.settings.colorBlindMode,
+                  undefined,
+                  selPx,
+                  tgtPx
+                );
+              }
+            }
+          } else if (visibleAiForInspect.length > 0 && st.playerFormation.length > 0) {
+            const selUnit =
+              st.playerFormation.find((u) => u.id === st.selectedUnitId) ??
+              visibleAiForInspect.find((u) => u.id === st.selectedUnitId);
+            if (selUnit) {
+              const pred = predictFirstTarget(
+                selUnit.id,
+                st.playerFormation,
+                visibleAiForInspect,
+                st.playerWeights,
+                st.aiWeights
+              );
+              if (pred) {
+                drawArenaTargetIndicator(
+                  ctx,
+                  { q: selUnit.q, r: selUnit.r },
+                  { q: pred.targetQ, r: pred.targetR },
+                  pred.unitTeam,
+                  '1ST TARGET',
+                  st.settings.colorBlindMode,
+                  pred.blinkTo
+                );
+              }
+            }
+          }
+        }
+
+        // 3 & 4. Melee Slash Swipes, Ranged Projectiles, & Floating Damage/Heal numbers
+        if (isBattleView && st.battleSnapshot) {
+          for (const eff of st.battleSnapshot.effects) {
+            if (eff.type === 'melee_swipe' || eff.type === 'projectile') {
+              drawArenaVisualEffect(
+                ctx,
+                eff,
+                st.settings.showDamageNumbers,
+                st.settings.colorBlindMode,
+                reduced,
+                unitPixelPos,
+                st.battleSnapshot.units
+              );
+            }
+          }
+        }
+
+        // 5a. Deflection Sparks & Dust Puffs
+        for (const w of wispsRef.current) {
+          const t = Math.max(0, w.life / w.maxLife);
+          const sz = Math.max(1, Math.round(w.size * (w.groundDust ? 0.55 + t * 0.65 : t)));
+          ctx.save();
+          ctx.globalAlpha = t * (w.groundDust ? 0.78 : 0.88);
+          ctx.fillStyle = w.color;
+          if (w.groundDust) {
+            ctx.beginPath();
+            ctx.ellipse(Math.round(w.x), Math.round(w.y), sz * 1.2, sz * 0.75, 0, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillRect(Math.round(w.x - sz / 2), Math.round(w.y - sz / 2), sz, sz);
+            ctx.fillStyle = '#fecaca';
+            ctx.fillRect(Math.round(w.x), Math.round(w.y - sz / 2), 1, 1);
+          }
+          ctx.restore();
+        }
+
+        // 5b. Machine Death Flying Scrap Parts
+        for (const sc of deathScrapsRef.current) {
+          const t = sc.age / sc.maxAge;
+          const alpha = t > 0.72 ? Math.max(0, (1 - t) / 0.28) : 1;
+          if (alpha <= 0.03) continue;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(Math.round(sc.x), Math.round(sc.y));
+          ctx.rotate(sc.angle);
+          if (sc.kind === 'gear') {
+            ctx.fillStyle = '#64748B';
+            ctx.fillRect(-3, -3, 6, 6);
+            ctx.fillStyle = '#94A3B8';
+            ctx.fillRect(-4, -1, 8, 2);
+            ctx.fillRect(-1, -4, 2, 8);
+            ctx.fillStyle = '#16142A';
+            ctx.fillRect(-1, -1, 2, 2);
+          } else if (sc.kind === 'plate') {
+            ctx.fillStyle = '#234C5D';
+            ctx.fillRect(-4, -3, 8, 5);
+            ctx.fillStyle = '#4F8FA3';
+            ctx.fillRect(-4, -3, 6, 2);
+            ctx.fillStyle = '#2EE6D0';
+            ctx.fillRect(1, 0, 2, 1);
+          } else if (sc.kind === 'coil') {
+            ctx.fillStyle = '#92400E';
+            ctx.fillRect(-3, -2, 6, 4);
+            ctx.fillStyle = '#D97706';
+            ctx.fillRect(-2, -2, 2, 4);
+            ctx.fillRect(1, -2, 2, 4);
+          } else {
+            ctx.fillStyle = '#94A3B8';
+            ctx.fillRect(-2, -1, 4, 3);
+            ctx.fillStyle = '#73B7C4';
+            ctx.fillRect(-2, -1, 2, 1);
+          }
+          ctx.restore();
+        }
+
+        // 5c. Human Hero Death Rising Pixel-Art Soul
+        for (const s of deathSoulsRef.current) {
+          const t = s.age / s.maxAge;
+          const fadeIn = Math.min(1, s.age / 0.18);
+          const fadeOut = Math.max(0, 1 - Math.max(0, (t - 0.55) / 0.45));
+          const alpha = fadeIn * fadeOut * 0.9;
+          if (alpha <= 0.03) continue;
+          const swayX = Math.sin(s.age * 6.5 + s.seed) * 4.5;
+          const sx = Math.round(s.x + swayX);
+          const sy = Math.round(s.y);
+          ctx.save();
+          ctx.globalAlpha = alpha * 0.32;
+          ctx.fillStyle = '#7dd3fc';
+          ctx.beginPath();
+          ctx.ellipse(sx, sy - 4, 9, 11, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = '#bae6fd';
+          ctx.fillRect(sx - 4, sy - 11, 8, 9);
+          ctx.fillRect(sx - 5, sy - 9, 10, 6);
+          ctx.fillRect(sx - 3, sy - 13, 6, 2);
+          ctx.fillStyle = '#f0f9ff';
+          ctx.fillRect(sx - 3, sy - 10, 6, 7);
+          ctx.fillRect(sx - 2, sy - 12, 4, 2);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(sx - 2, sy - 9, 1, 2);
+          ctx.fillRect(sx + 1, sy - 9, 1, 2);
+          const tailFlip = Math.floor(s.age * 8) % 2 === 0 ? 1 : -1;
+          ctx.fillStyle = '#bae6fd';
+          ctx.fillRect(sx - 2 + tailFlip, sy - 2, 4, 3);
+          ctx.fillStyle = '#7dd3fc';
+          ctx.fillRect(sx - 1 - tailFlip, sy + 1, 2, 3);
+          ctx.fillRect(sx - tailFlip, sy + 4, 1, 2);
+          ctx.restore();
+        }
+
+        // 5d. Floating Damage & Heal Numbers
+        if (isBattleView && st.battleSnapshot) {
+          for (const eff of st.battleSnapshot.effects) {
+            if (eff.type === 'damage' || eff.type === 'heal') {
+              drawArenaVisualEffect(
+                ctx,
+                eff,
+                st.settings.showDamageNumbers,
+                st.settings.colorBlindMode,
+                reduced,
+                unitPixelPos,
+                st.battleSnapshot.units
+              );
+            }
+          }
+        }
+
+        // 6. Sudden Death banner (when combat enters overtime HP drain)
+        if (isBattleView && st.battleSnapshot?.isSuddenDeath) {
+          const sdLabel = 'TIME UP · SUDDEN DEATH HP DRAIN';
+          ctx.save();
+          ctx.font = '700 12px "JetBrains Mono", monospace';
+          const w = ctx.measureText(sdLabel).width + 20;
+          const bx = (ARENA_CANVAS_W - w) / 2;
+          const by = 18;
+          ctx.fillStyle = 'rgba(69, 10, 26, 0.92)';
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, w, 24, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#FFE4E6';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(sdLabel, ARENA_CANVAS_W / 2, by + 12.5);
+          ctx.restore();
+        }
+      }
+
+      rafId = requestAnimationFrame(step);
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [arenaAssets, barrierAssets]);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const hex = getHexFromPointer(e.clientX, e.clientY);
@@ -2492,11 +3265,25 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     if (existing) {
       onSelectUnit(existing.id);
       setDraggingUnitId(existing.id);
+      const unitPt = gameAxialToArenaPixel(existing.q, existing.r, 'castle_west');
       dragMetaRef.current = {
         unitId: existing.id,
-        startX: e.clientX,
-        startY: e.clientY,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        canvasX: unitPt.x,
+        canvasY: unitPt.y,
         moved: false,
+        animState: 'lift',
+        frame: 0,
+        timer: 0,
+        isMachine: false,
+        unitX: unitPt.x,
+        unitY: unitPt.y,
+        ufoX: unitPt.x,
+        ufoY: unitPt.y - 42,
+        ufoTilt: 0,
+        ufoPropFrame: 0,
+        ufoPropTimer: 0,
       };
     } else if (showLastAiOverlay) {
       const aiGhost = lastKnownAiFormation.find((u) => u.q === hex.q && u.r === hex.r);
@@ -2520,6 +3307,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     onRecallUnit,
     onDragUnitStateChange,
     getHexFromPointer,
+    clientToCanvasCoords,
   });
   dragCallbacksRef.current = {
     playerFormation,
@@ -2527,6 +3315,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     onRecallUnit,
     onDragUnitStateChange,
     getHexFromPointer,
+    clientToCanvasCoords,
   };
 
   useEffect(() => {
@@ -2556,8 +3345,12 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       const meta = dragMetaRef.current;
       if (!meta) return;
       const moved =
-        meta.moved || Math.hypot(ev.clientX - meta.startX, ev.clientY - meta.startY) > 5;
+        meta.moved ||
+        Math.hypot(ev.clientX - meta.startClientX, ev.clientY - meta.startClientY) > 5;
       meta.moved = moved;
+      const coords = dragCallbacksRef.current.clientToCanvasCoords(ev.clientX, ev.clientY);
+      meta.canvasX = Math.max(0, Math.min(ARENA_CANVAS_W, coords.px));
+      meta.canvasY = Math.max(0, Math.min(ARENA_CANVAS_H, coords.py));
       if (!moved) return;
 
       const overBench = isPointOverBench(ev.clientX, ev.clientY);
@@ -2587,6 +3380,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           );
           if (dragged && (dragged.q !== hex.q || dragged.r !== hex.r)) {
             dragCallbacksRef.current.onMoveUnit(draggingUnitId, hex.q, hex.r);
+            dropAnimsRef.current.set(draggingUnitId, { frame: 0, timer: 0 });
           }
         }
       }
@@ -2594,9 +3388,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     };
 
     const handleWindowKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') {
-        cleanup();
-      }
+      if (ev.key === 'Escape') cleanup();
     };
 
     window.addEventListener('pointermove', handleWindowPointerMove);
@@ -2685,7 +3477,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     <div
       ref={containerRef}
       data-tutorial-target="board-canvas"
-      className="relative w-full h-full min-h-[340px] select-none"
+      className="relative w-full h-full min-h-[260px] flex items-center justify-center bg-[#0D0E14] select-none overflow-hidden"
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -2693,8 +3485,10 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     >
       <canvas
         ref={canvasRef}
-        style={{ width: size.width, height: size.height }}
-        className={`block w-full h-full ${
+        width={ARENA_CANVAS_W}
+        height={ARENA_CANVAS_H}
+        style={{ width: fitW, height: fitH, imageRendering: 'pixelated' }}
+        className={`block pixelated ${
           phase === 'PLAN' && (draggingUnitId || armedBenchClass) ? 'cursor-crosshair' : 'cursor-pointer'
         }`}
         onPointerMove={handlePointerMove}

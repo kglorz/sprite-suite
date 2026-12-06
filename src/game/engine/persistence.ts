@@ -89,9 +89,15 @@ export function saveCampaignState(state: CampaignState): void {
 
 const LEGACY_BATTLEFIELD = { version: 1, columns: 7, playerFront: 2, aiFront: 5, depth: 3 };
 const PREVIOUS_BATTLEFIELD = { version: 2, aiFront: 6, playerFront: 2, depth: 3 };
+const V3_BATTLEFIELD = { version: 3, columns: 10, aiFront: 7, playerFront: 2, depth: 3 };
 
 function supportsDeployment(version: number): boolean {
-  return version === LEGACY_BATTLEFIELD.version || version === PREVIOUS_BATTLEFIELD.version || version === BATTLEFIELD_CONFIG.version;
+  return (
+    version === LEGACY_BATTLEFIELD.version ||
+    version === PREVIOUS_BATTLEFIELD.version ||
+    version === V3_BATTLEFIELD.version ||
+    version === BATTLEFIELD_CONFIG.version
+  );
 }
 
 function archiveBattleUnit(unit: BattleUnitState & { overdriveTicks?: number }): BattleUnitState {
@@ -119,6 +125,11 @@ function migrateFormation(units: readonly PlacedUnit[], team: Team, sourceVersio
       const { col, row } = axialToOffset(unit.q, unit.r);
       const depth = team === 'player' ? PREVIOUS_BATTLEFIELD.playerFront - col : col - PREVIOUS_BATTLEFIELD.aiFront;
       if (row < 0 || row >= BATTLEFIELD_CONFIG.rows || depth < 0 || depth >= PREVIOUS_BATTLEFIELD.depth) return null;
+      migrated.push({ ...unit, ...deploymentHex(team, depth, row) });
+    } else if (sourceVersion === V3_BATTLEFIELD.version) {
+      const { col, row } = axialToOffset(unit.q, unit.r);
+      const depth = team === 'player' ? V3_BATTLEFIELD.playerFront - col : col - V3_BATTLEFIELD.aiFront;
+      if (row < 0 || row >= BATTLEFIELD_CONFIG.rows || depth < 0 || depth >= V3_BATTLEFIELD.depth) return null;
       migrated.push({ ...unit, ...deploymentHex(team, depth, row) });
     } else {
       if (!isHexInTeamZone(unit.q, unit.r, team)) return null;

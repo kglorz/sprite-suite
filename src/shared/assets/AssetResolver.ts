@@ -3,6 +3,7 @@ import {
   DEFAULT_DIRECTION_ORDER,
   UNIT_ASSET_FOLDERS,
   normalizeRelativeAssetPath,
+  type BattlefieldAssetName,
   type PortraitVariant,
   type ResolvedAsset,
   type SpriteSheetAssetMetadata,
@@ -255,19 +256,7 @@ export class AssetResolver {
     return this.resolveByPath(`ui/${name}.png`);
   }
 
-  resolveBattlefield(
-    name:
-      | 'castle_grounds'
-      | 'robot_crash_site'
-      | 'ashen_clearing'
-      | 'hex_overlays'
-      | 'castle_keep_pieces'
-      | 'robot_crash_pieces'
-      | 'time_portal_dormant'
-      | 'time_portal_active'
-      | 'time_portal_activating'
-      | 'time_portal_him_eyes'
-  ): ResolvedAsset | null {
+  resolveBattlefield(name: BattlefieldAssetName): ResolvedAsset | null {
     return this.resolveByPath(`battlefield/${name}.png`);
   }
 

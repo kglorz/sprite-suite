@@ -2,6 +2,7 @@ import React from 'react';
 import { BarChart3, Check, HelpCircle, Home, Settings, Sparkles } from 'lucide-react';
 import { YEAR_SCHEDULE, getInvestedValor, getSpaceCapForYear, getUsedSpace } from '../engine/economy';
 import { CampaignState, Difficulty, GamePhase } from '../engine/types';
+import { FactionEmblemIcon, SplitLogoIcon } from './ApprovedAssetIcons';
 
 interface TopHudProps {
   campaign: CampaignState;
@@ -59,6 +60,7 @@ export const TopHud: React.FC<TopHudProps> = ({
             title="Return to Title Screen"
             aria-label="Return to Title Screen"
           >
+            <SplitLogoIcon variant="icon_16" size={16} decorative />
             <Home className="w-3.5 h-3.5 text-[var(--player-bright)]" />
             MAGIC&amp;MACHINES
           </button>
@@ -75,6 +77,7 @@ export const TopHud: React.FC<TopHudProps> = ({
               className="flex items-center gap-1.5 war-subpanel px-2 py-1"
               title="Best of 5 Years — first to 3 Year wins claims the Epoch"
             >
+              <FactionEmblemIcon faction="humanity" variant="badge_16" size={14} />
               <span className="text-[11px] font-semibold text-[var(--player-bright)]">
                 YOU {campaign.playerWins}
               </span>
@@ -110,6 +113,7 @@ export const TopHud: React.FC<TopHudProps> = ({
               <span className="text-[11px] font-semibold text-[var(--ai-bright)]">
                 AI {campaign.aiWins}
               </span>
+              <FactionEmblemIcon faction="machines" variant="badge_16" size={14} />
             </div>
 
             {/* Difficulty Indicator */}

@@ -52,15 +52,15 @@ for (const tier of [1, 2, 3] as const) {
   });
 }
 
-for (const [tier, seed] of [[1, 86], [2, 33], [3, 7]] as const) {
+for (const [tier, seed] of [[1, 1], [2, 13], [3, 7]] as const) {
   test(`T${tier} Barrage casts beyond basic range with matching preview, damage and replay rays`, () => {
     const playerFormation = [
       unit('p0', 'archer', tier, 0, 0), unit('p1', 'knight', 3, 2, 2), unit('p2', 'assassin', 3, 1, 0),
-      unit('p3', 'mage', 3, 2, 3), unit('p4', 'archer', tier, 1, 5), unit('p5', 'barbarian', 3, 2, 5),
+      unit('p3', 'mage', 3, 2, 3), unit('p4', 'archer', tier, 0, 5), unit('p5', 'barbarian', 3, 2, 5),
     ];
     const aiFormation = [
-      unit('a0', 'archer', 3, 9, 0), unit('a1', 'knight', 3, 7, 2), unit('a2', 'assassin', 3, 8, 0),
-      unit('a3', 'mage', 3, 7, 3), unit('a4', 'archer', 3, 8, 5), unit('a5', 'barbarian', 3, 7, 5),
+      unit('a0', 'archer', 3, 8, 0), unit('a1', 'knight', 3, 6, 2), unit('a2', 'assassin', 3, 7, 0),
+      unit('a3', 'mage', 3, 6, 3), unit('a4', 'archer', 3, 8, 5), unit('a5', 'barbarian', 3, 6, 5),
     ];
     const options = { playerFormation, aiFormation, seed, isOverclock: true, recordSnapshots: true, recordLogs: true };
     const result = runBattleSimulation(options);
@@ -120,18 +120,17 @@ for (const [tier, seed] of [[1, 86], [2, 33], [3, 7]] as const) {
 
 test('barrage preview uses the bounded hex geometry and rejects an out-of-range or invisible firing target', () => {
   const archer = unit('p', 'archer', 3, 2, 3);
-  for (const col of [7, 8, 9]) {
+  for (const col of [6, 7, 8]) {
     const enemy = unit('a', 'knight', 3, col, 3);
     const plan = previewOpeningArcherBarrage(archer.id, [archer], [enemy]);
-    if (col === 9) assert.equal(plan, null);
-    else {
-      assert.ok(plan);
-      assert.ok(plan.rayHits.some((ray) => ray.includes(plan.target)));
-      assert.ok(plan.rays.flatMap((ray) => ray.hexes).every((hex) => hexDistance(archer, hex) <= 6));
-    }
+    assert.ok(plan);
+    assert.ok(plan.rayHits.some((ray) => ray.includes(plan.target)));
+    assert.ok(plan.rays.flatMap((ray) => ray.hexes).every((hex) => hexDistance(archer, hex) <= 6));
   }
+  const farArcher = unit('p', 'archer', 3, 1, 3);
+  assert.equal(previewOpeningArcherBarrage(farArcher.id, [farArcher], [unit('a', 'knight', 3, 8, 3)]), null);
   assert.equal(previewOpeningArcherBarrage(archer.id, [archer], [unit('a', 'assassin', 3, 7, 3)]), null);
-  const edge = offsetToAxial(9, 3);
+  const edge = offsetToAxial(8, 3);
   const [ray] = getArcherBarrageRays(edge, 0, undefined, 1);
   assert.equal(ray.hexes.length, 0);
   const { x, y } = axialToUnitXY(edge.q, edge.r);
@@ -161,7 +160,7 @@ test('an Archer holds full Mana and cannot force a cast after patience expires a
   def.moveSpeed = 0;
   try {
     const result = runBattleSimulation({
-      playerFormation: [unit('p', 'archer', 3, 0, 3)], aiFormation: [unit('a', 'archer', 3, 9, 3)],
+      playerFormation: [unit('p', 'archer', 3, 0, 0)], aiFormation: [unit('a', 'archer', 3, 8, 6)],
       seed: 1, isOverclock: true, recordSnapshots: true, recordLogs: true,
     });
     assert.ok(result.snapshots!.some((snapshot) => snapshot.units.every((u) =>

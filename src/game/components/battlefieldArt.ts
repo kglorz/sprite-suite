@@ -1,10 +1,12 @@
-import { assetManager, type BattlefieldAssetName, type SpriteFrameRect, type StaticImageMetadata } from '../../shared/assets';
 import { makeBattlefieldOuterTerrainCanvas } from '../../engine/battlefieldOuterTerrain';
-import { BATTLEFIELD_CONFIG, axialToOffset, axialToPixel, getAllHexes, getZoneForHex } from '../engine/hex';
+import { assetManager, type BattlefieldAssetName, type SpriteFrameRect, type StaticImageMetadata } from '../../shared/assets';
+import { BATTLEFIELD_CONFIG, GRID_COLS, GRID_ROWS, axialToOffset, axialToPixel, getAllHexes, getZoneForHex } from '../engine/hex';
 import type { AxialCoord, GamePhase } from '../engine/types';
 import type { computeBoardLayout } from './battlefieldLayout';
 
 type BoardLayout = ReturnType<typeof computeBoardLayout>;
+
+const SQRT3 = Math.sqrt(3);
 
 const OVERLAY_CELLS = {
   deployment: 0,
@@ -24,10 +26,31 @@ interface LoadedBattlefieldArt {
   metadata?: StaticImageMetadata;
 }
 
+const requestedLoads = new Set<string>();
+
 function getArt(name: BattlefieldAssetName): LoadedBattlefieldArt | null {
   const asset = assetManager.resolver.resolveBattlefield(name);
+  if (!asset) return null;
   const image = assetManager.getImageSync(asset);
-  return image ? { image, metadata: asset?.staticMetadata } : null;
+  if (image) {
+    requestedLoads.delete(name);
+    return { image, metadata: asset.staticMetadata };
+  }
+  if (!requestedLoads.has(name)) {
+    requestedLoads.add(name);
+    void assetManager.loadImage(asset);
+  }
+  return null;
+}
+
+export function getBoardPixelBounds(layout: BoardLayout) {
+  const spanWidth = (GRID_COLS + 0.5) * SQRT3;
+  const spanHeight = 1.5 * (GRID_ROWS - 1) + 2;
+  const boardLeft = layout.originX - (SQRT3 / 2) * layout.radius;
+  const boardRight = boardLeft + spanWidth * layout.radius;
+  const boardTop = layout.originY - (1.5 * (GRID_ROWS - 1) + 1) * layout.radius;
+  const boardBottom = boardTop + spanHeight * layout.radius;
+  return { boardLeft, boardRight, boardTop, boardBottom, spanWidth, spanHeight };
 }
 
 export function battlefieldAtlasFrame(metadata: StaticImageMetadata | undefined, cell: number): SpriteFrameRect | null {
@@ -89,8 +112,22 @@ export function drawBattlefieldBackdrop(ctx: CanvasRenderingContext2D, layout: B
   ctx.fillStyle = '#100c19';
   ctx.fillRect(0, 0, width, height);
   if (!outerTerrain) outerTerrain = makeBattlefieldOuterTerrainCanvas();
+  const { boardLeft, boardRight } = getBoardPixelBounds(layout);
+  const boardW = Math.max(1, boardRight - boardLeft);
+  // Align outer terrain's 3 biome bands (0..200 castle, 200..362 ashen, 362..616 crash site)
+  // to Humanity (cols 0-2), Neutral (cols 3-5), and Machines (cols 6-8).
+  const splitLeftX = Math.max(0, Math.min(width, Math.round(boardLeft + (3 / 9.5) * boardW)));
+  const splitRightX = Math.max(splitLeftX, Math.min(width, Math.round(boardLeft + (6 / 9.5) * boardW)));
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(outerTerrain, 0, 0, width, height);
+  if (splitLeftX > 0) {
+    ctx.drawImage(outerTerrain, 0, 0, 200, outerTerrain.height, 0, 0, splitLeftX, height);
+  }
+  if (splitRightX > splitLeftX) {
+    ctx.drawImage(outerTerrain, 200, 0, 162, outerTerrain.height, splitLeftX, 0, splitRightX - splitLeftX, height);
+  }
+  if (width > splitRightX) {
+    ctx.drawImage(outerTerrain, 362, 0, outerTerrain.width - 362, outerTerrain.height, splitRightX, 0, width - splitRightX, height);
+  }
 }
 
 export function drawBattlefieldDecorations(
@@ -98,42 +135,70 @@ export function drawBattlefieldDecorations(
   layout: BoardLayout,
   phase: GamePhase,
   frame: number,
-) {
-  const { width, height, radius, originX, originY } = layout;
-  const gutterX = originX - Math.sqrt(3) * radius / 2;
-  const gutterY = height - originY - radius;
-  const side = gutterX >= gutterY;
-  const size = Math.min(radius * 1.6, (side ? gutterX : gutterY) - 8);
-  if (size < 19) return;
+): { portalAnimated: boolean } {
+  const { width, height, radius } = layout;
+  const { boardLeft, boardRight } = getBoardPixelBounds(layout);
+  const safeTop = phase === 'PLAN' ? 6 : 30;
+  const safeBottom = height - (phase === 'PLAN' ? 6 : 30);
+  const leftGutter = boardLeft - 6;
+  const rightGutter = width - boardRight - 6;
+  const availableGutter = Math.min(leftGutter, rightGutter);
+  const maxBandHeight = safeBottom - safeTop;
+  if (availableGutter < 22 || maxBandHeight < 48) {
+    return { portalAnimated: false };
+  }
+
+  const size = Math.min(radius * 1.4, availableGutter - 4, maxBandHeight * 0.28);
+  if (size < 18) {
+    return { portalAnimated: false };
+  }
 
   const keep = getArt('castle_keep_pieces');
   const wreck = getArt('robot_crash_pieces');
   const portalName = phase === 'PLAN' ? 'time_portal_dormant'
     : phase === 'AI_PREPARING' || phase === 'PSO_TUNING' ? 'time_portal_activating' : 'time_portal_active';
   const portal = getArt(portalName) ?? getArt('time_portal_dormant');
-  const portalHeight = Math.min(size * 1.35, (side ? gutterX : gutterY) - 8);
-  const left = side ? gutterX / 2 : width * 0.25;
-  const right = side ? width - gutterX / 2 : width * 0.75;
-  const top = side ? height * 0.25 : gutterY / 2;
-  const bottom = side ? height * 0.75 : height - gutterY / 2;
+  const portalHeight = Math.min(size * 1.25, availableGutter - 2, maxBandHeight * 0.34);
+  const portalCols = portal?.metadata?.atlas?.columns ?? 1;
+
+  // Center pieces inside the left and right perimeter gutters strictly outside the playable hex grid.
+  const leftX = Math.max(4 + size / 2, Math.min(boardLeft - 4 - size / 2, boardLeft / 2));
+  const rightX = Math.min(width - 4 - size / 2, Math.max(boardRight + 4 + size / 2, (boardRight + width) / 2));
+  const topY = safeTop + Math.max(size / 2 + 2, maxBandHeight * 0.26);
+  const midY = (safeTop + safeBottom) / 2;
+  const bottomY = safeBottom - Math.max(size / 2 + 2, maxBandHeight * 0.26);
+
   ctx.save();
-  ctx.globalAlpha = 0.80;
-  drawAtlasCell(ctx, keep, 7, left, top, size); // Blue Banners
-  drawAtlasCell(ctx, keep, 5, left, bottom, size); // Round Turret
-  drawAtlasCell(ctx, wreck, 1, right, bottom, size); // Smashed Gear
-  drawAtlasCell(ctx, portal, frame % (portal?.metadata?.atlas?.columns ?? 1), right, top, portalHeight);
+  ctx.globalAlpha = 0.84;
+  drawAtlasCell(ctx, keep, 7, leftX, topY, size); // Blue Banners
+  if (maxBandHeight >= size * 3.4) {
+    drawAtlasCell(ctx, keep, 1, leftX, midY, size * 0.92); // Castle Keep Wall
+  }
+  drawAtlasCell(ctx, keep, 5, leftX, bottomY, size); // Round Turret
+  drawAtlasCell(ctx, portal, Math.floor(frame) % portalCols, rightX, topY, portalHeight);
+  drawAtlasCell(ctx, wreck, 1, rightX, bottomY, size); // Smashed Gear
   ctx.restore();
+
+  return { portalAnimated: Boolean(portal && portalCols > 1) };
 }
 
-export function drawBattlefieldGround(ctx: CanvasRenderingContext2D, layout: BoardLayout, tileRadius: number) {
+export function drawBattlefieldGround(
+  ctx: CanvasRenderingContext2D,
+  layout: BoardLayout,
+  tileRadius: number,
+  hoveredHex: AxialCoord | null = null,
+  isPlan = false,
+): boolean[] {
   const atlases = {
     castle_grounds: getArt('castle_grounds'),
     ashen_clearing: getArt('ashen_clearing'),
     robot_crash_site: getArt('robot_crash_site'),
   };
   return TERRAIN_TILES.map(({ q, r, atlas, cell }) => {
-    const { x, y } = axialToPixel(q, r, layout.radius, layout.originX, layout.originY);
-    return drawAtlasCell(ctx, atlases[atlas], cell, x, y, tileRadius * 2);
+    const basePos = axialToPixel(q, r, layout.radius, layout.originX, layout.originY);
+    const lifted = isPlan && hoveredHex && hoveredHex.q === q && hoveredHex.r === r;
+    const y = lifted ? basePos.y - 1.5 : basePos.y;
+    return drawAtlasCell(ctx, atlases[atlas], cell, basePos.x, y, tileRadius * 2);
   });
 }
 
@@ -146,4 +211,29 @@ export function getBattlefieldOverlayPainter(ctx: CanvasRenderingContext2D, radi
     ctx.restore();
     return rendered;
   };
+}
+
+export function drawUnitShadow(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  hexR: number,
+  sizeScale: number,
+  opts?: { floating?: boolean; ghost?: boolean },
+) {
+  const scale = (0.78 + sizeScale * 0.24) * (opts?.floating ? 0.86 : 1);
+  const rx = Math.max(8, hexR * 0.35 * scale);
+  const ry = Math.max(3.5, hexR * 0.14 * scale);
+  const sy = cy + hexR * (opts?.floating ? 0.45 : 0.39);
+  ctx.save();
+  ctx.globalAlpha = opts?.ghost ? 0.22 : opts?.floating ? 0.28 : 0.44;
+  ctx.fillStyle = '#060810';
+  ctx.beginPath();
+  ctx.ellipse(cx, sy, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha *= 0.65;
+  ctx.beginPath();
+  ctx.ellipse(cx, sy, rx * 0.65, ry * 0.62, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }

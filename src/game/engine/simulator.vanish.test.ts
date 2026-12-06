@@ -472,17 +472,17 @@ test('an equal-damage, equal-distance tie uses target ID even when only the othe
       unit('player_4', 'archer', 1, 1, 4), unit('player_5', 'knight', 3, 1, 5),
     ],
     ai: [
-      unit('ai_0', 'assassin', 2, 7, 0), unit('ai_1', 'archer', 3, 7, 6), unit('ai_2', 'mage', 3, 8, 4),
-      unit('ai_3', 'knight', 2, 9, 5), unit('ai_4', 'knight', 1, 9, 2), unit('ai_5', 'archer', 3, 8, 3),
+      unit('ai_0', 'assassin', 2, 6, 0), unit('ai_1', 'archer', 3, 6, 6), unit('ai_2', 'mage', 3, 7, 4),
+      unit('ai_3', 'knight', 2, 8, 5), unit('ai_4', 'knight', 1, 8, 2), unit('ai_5', 'archer', 3, 7, 3),
     ],
-    seed: 1719, overclock: true,
+    seed: 128, overclock: true,
   });
-  const log = result.logs.find((entry) => entry.tick === 69 && entry.sourceId === 'player_0' && entry.shadowSlash);
+  const log = result.logs.find((entry) => entry.tick === 80 && entry.sourceId === 'player_0' && entry.shadowSlash);
   assert.ok(log?.shadowSlash);
   const cast = log.shadowSlash;
-  assert.deepEqual(cast.clones.slice(0, 2).map(({ targetId, targetDistance, actualHPDamage, killed }) =>
-    [targetId, targetDistance, actualHPDamage, killed]), [['ai_1', 4, 21, false], ['ai_2', 4, 21, true]]);
-  assert.equal(cast.winningCloneIndex, 0);
+  assert.deepEqual(cast.clones.slice(1, 3).map(({ targetId, targetDistance, actualHPDamage, killed }) =>
+    [targetId, targetDistance, actualHPDamage, killed]), [['ai_1', 2, 21, false], ['ai_2', 2, 21, true]]);
+  assert.equal(cast.winningCloneIndex, 1);
 });
 
 test('the terminal clone animation advances without advancing combat state or changing unit counts', () => {

@@ -1,17 +1,28 @@
 import { useState } from 'react';
 import { BarChart3, ChevronDown, CircleHelp, Coins, Eye, EyeOff, Menu, Settings, Wand2 } from 'lucide-react';
 import { CLASS_DEFS, UNIT_CLASS_IDS, getUnitStatsForTier } from '../engine/classes';
-import { getUpgradeCostToNextTier, setActiveBenchDragClass } from '../engine/economy';
+import { getUpgradeCostToNextTier } from '../engine/economy';
 import { axialToOffset } from '../engine/hex';
 import type { ClassPSOProfile, GameSettings, PSOWeights, PlacedUnit, Team, UnitClassId, ValidationIssue } from '../engine/types';
+import {
+  ApprovedSynergyIcon,
+  FactionEmblemIcon,
+  HimCrestIcon,
+  SplitLogoIcon,
+  TierRankIcon,
+} from './ApprovedAssetIcons';
 import type { HoverUnitInfo } from './HexBoardCanvas';
+import { SpriteBench } from './SpriteBench';
 import { UnitPortrait } from './UnitPortrait';
 
-const FIELD_NAME = 'The Ashen Clearing';
+type BoardSetting = 'showCoordinates' | 'showRangeOverlay' | 'showFacingArcs';
 
 interface ArmyPrepHudProps {
   epoch: number;
   year: number;
+  usedSpace: number;
+  spaceCap: number;
+  availableValor: number;
   onGoTitle: () => void;
   onOpenSettings: () => void;
   onOpenBalance: () => void;
@@ -20,111 +31,87 @@ interface ArmyPrepHudProps {
 }
 
 export function ArmyPrepHud(props: ArmyPrepHudProps) {
+  const spaceLeft = props.spaceCap - props.usedSpace;
   return (
     <header className="prep-topbar" data-tutorial-target="phase-stepper">
       <div className="prep-identity">
-        <button onClick={props.onGoTitle} aria-label="Return to main menu" title="Return to main menu">M&amp;M</button>
-        <span>Army Prep</span>
+        <button onClick={props.onGoTitle} aria-label="Return to main menu" title="Return to main menu" className="inline-flex items-center gap-1.5">
+          <SplitLogoIcon variant="icon_16" size={16} decorative />
+          <span>M&amp;M</span>
+        </button>
       </div>
       <div className="prep-campaign">
         <span>Epoch {String(props.epoch).padStart(2, '0')}</span>
         <span aria-hidden="true">·</span>
         <span>Year {String(props.year).padStart(2, '0')}</span>
       </div>
-      <details className="prep-utility">
-        <summary aria-label="Game menu" title="Game menu"><Menu size={16} /></summary>
-        <div className="prep-utility-menu">
-          {([
-            [Settings, 'Settings', props.onOpenSettings],
-            [BarChart3, 'Balance report', props.onOpenBalance],
-            [CircleHelp, 'How to play', props.onOpenHelp],
-            [CircleHelp, 'Replay tutorial', props.onReplayTutorial],
-          ] as const).map(([Icon, label, action]) => (
-            <button key={label} onClick={(event) => {
-              event.currentTarget.closest('details')?.removeAttribute('open');
-              action();
-            }}>
-              <Icon size={14} />{label}
-            </button>
-          ))}
+      <div className="prep-topbar-right">
+        <div className="prep-budgets" data-tutorial-target="top-budget">
+          <div className="prep-budget" data-over={spaceLeft < 0} title={spaceLeft < 0 ? 'Over capacity' : spaceLeft > 0 ? `${spaceLeft} space left` : 'At capacity'}>
+            <span className="prep-label">Space</span>
+            <div className="prep-space">
+              <strong>{props.usedSpace}/{props.spaceCap}</strong>
+              <meter aria-label="Army space used" min={0} max={props.spaceCap} value={Math.min(props.usedSpace, props.spaceCap)} />
+            </div>
+          </div>
+          <div className="prep-budget prep-valor" data-over={props.availableValor < 0}>
+            <span className="prep-label">Valor</span>
+            <strong><Coins size={14} aria-hidden="true" />{String(props.availableValor).padStart(2, '0')}</strong>
+          </div>
         </div>
-      </details>
+        <details className="prep-utility">
+          <summary aria-label="Game menu" title="Game menu"><Menu size={16} /></summary>
+          <div className="prep-utility-menu">
+            {([
+              [Settings, 'Settings', props.onOpenSettings],
+              [BarChart3, 'Balance report', props.onOpenBalance],
+              [CircleHelp, 'How to play', props.onOpenHelp],
+              [CircleHelp, 'Replay tutorial', props.onReplayTutorial],
+            ] as const).map(([Icon, label, action]) => (
+              <button key={label} onClick={(event) => {
+                event.currentTarget.closest('details')?.removeAttribute('open');
+                action();
+              }}>
+                <Icon size={14} />{label}
+              </button>
+            ))}
+          </div>
+        </details>
+      </div>
     </header>
   );
 }
 
-interface ArmyPrepHeadingProps {
-  usedSpace: number;
-  spaceCap: number;
-  availableValor: number;
-}
-
-export function ArmyPrepHeading({ usedSpace, spaceCap, availableValor }: ArmyPrepHeadingProps) {
-  const spaceLeft = spaceCap - usedSpace;
-  return (
-    <div className="prep-heading">
-      <div className="prep-heading-copy">
-        <p className="prep-label prep-location">Deployment <span aria-hidden="true">·</span> {FIELD_NAME}</p>
-        <h1 className="pixel-title">Army Prep</h1>
-        <p>Drag units from the bench into your deployment zone.</p>
-      </div>
-      <div className="prep-budgets" data-tutorial-target="top-budget">
-        <div className="prep-budget" data-over={spaceLeft < 0}>
-          <span className="prep-label">Army Space</span>
-          <div className="prep-space">
-            <strong>{usedSpace}/{spaceCap}</strong>
-            <div>
-              <meter aria-label="Army space used" min={0} max={spaceCap} value={Math.min(usedSpace, spaceCap)} />
-              <small>{spaceLeft < 0 ? 'Over capacity' : spaceLeft > 0 ? `${spaceLeft} space left` : 'At capacity'}</small>
-            </div>
-          </div>
-        </div>
-        <div className="prep-budget prep-valor" data-over={availableValor < 0}>
-          <span className="prep-label">Valor</span>
-          <strong><Coins size={17} aria-hidden="true" />{String(availableValor).padStart(2, '0')}</strong>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 interface PrepBoardHeadProps {
-  hexCount: number;
   lastAiCount: number;
   showLastAiOverlay: boolean;
   aiEvolutionSummary: string | null;
+  settings: GameSettings;
   onToggleLastAiOverlay: () => void;
+  onToggleSetting: (key: BoardSetting) => void;
 }
 
-export function PrepBoardHead({ hexCount, lastAiCount, showLastAiOverlay, aiEvolutionSummary, onToggleLastAiOverlay }: PrepBoardHeadProps) {
+export function PrepBoardHead({
+  lastAiCount, showLastAiOverlay, aiEvolutionSummary, settings, onToggleLastAiOverlay, onToggleSetting,
+}: PrepBoardHeadProps) {
   const overlayOn = lastAiCount > 0 && showLastAiOverlay;
   return (
     <div className="prep-board-head prep-label">
-      <span>{FIELD_NAME} <span aria-hidden="true">·</span> {hexCount} hexes</span>
-      <button
-        className="prep-overlay-toggle"
-        type="button"
-        aria-pressed={overlayOn}
-        disabled={lastAiCount === 0}
-        title={lastAiCount === 0 ? 'Previous enemy formation appears after the first battle' : aiEvolutionSummary ?? 'Toggle previous enemy formation'}
-        onClick={onToggleLastAiOverlay}
-      >
-        {overlayOn ? <Eye size={12} /> : <EyeOff size={12} />}
-        Last Year’s Enemy{lastAiCount > 0 && ` · ${lastAiCount}`}
-      </button>
-    </div>
-  );
-}
-
-type BoardSetting = 'showCoordinates' | 'showRangeOverlay' | 'showFacingArcs';
-
-export function PrepBoardFoot({ settings, onToggleSetting }: {
-  settings: GameSettings;
-  onToggleSetting: (key: BoardSetting) => void;
-}) {
-  return (
-    <div className="prep-board-foot prep-label">
-      <span className="prep-zone-key"><i aria-hidden="true" /> Deployment zone</span>
+      <div className="prep-board-head-left">
+        <button
+          className="prep-overlay-toggle"
+          type="button"
+          aria-pressed={overlayOn}
+          disabled={lastAiCount === 0}
+          title={lastAiCount === 0 ? 'Previous enemy formation appears after the first battle' : aiEvolutionSummary ?? 'Toggle previous enemy formation'}
+          onClick={onToggleLastAiOverlay}
+        >
+          <FactionEmblemIcon faction="machines" variant="badge_16" size={13} />
+          {overlayOn ? <Eye size={12} /> : <EyeOff size={12} />}
+          Last Year’s Enemy{lastAiCount > 0 && ` · ${lastAiCount}`}
+        </button>
+        <span className="prep-zone-key"><i aria-hidden="true" /> Deployment zone</span>
+      </div>
       <div className="prep-view-controls" aria-label="Battlefield overlays">
         {([
           ['showCoordinates', 'Coords', 'Show hex coordinates'],
@@ -189,8 +176,6 @@ export function ArmyPrepActions({
 }
 
 
-const BENCH_ORDER: readonly UnitClassId[] = ['knight', 'archer', 'mage', 'assassin', 'barbarian'];
-
 interface LeftBenchPanelProps {
   spaceLeft: number;
   armedBenchClass: UnitClassId | null;
@@ -207,54 +192,32 @@ export function LeftBenchPanel({
   onToggleCollapse, onArmBenchClass, onHoverBench,
 }: LeftBenchPanelProps) {
   return (
-    <aside className="prep-bench prep-panel" data-tutorial-target="left-bench" data-recalling={boardDragOverBench}>
-      <div className="prep-bench-head">
-        <h2 className="prep-label">Unit Bench</h2>
-        <span className="prep-label">{boardDragOverBench ? 'Release to recall' : isDraggingBoardUnit ? 'Drag here to recall' : 'Drag to deploy'}</span>
-        <button aria-label={collapsed ? 'Expand Unit Bench' : 'Collapse Unit Bench'} aria-expanded={!collapsed} onClick={onToggleCollapse}>
-          <ChevronDown size={14} />
-        </button>
-      </div>
-      {!collapsed && (
-        <div className="prep-bench-units">
-          {BENCH_ORDER.map((cls) => {
-            const def = CLASS_DEFS[cls];
-            const armed = armedBenchClass === cls;
-            return (
-              <button
-                key={cls}
-                type="button"
-                aria-pressed={armed}
-                data-fits={spaceLeft >= def.space}
-                className="bench-unit-card"
-                draggable
-                onDragStart={(event) => {
-                  setActiveBenchDragClass(cls);
-                  event.dataTransfer.effectAllowed = 'copy';
-                  try {
-                    event.dataTransfer.setData('text/plain', cls);
-                    event.dataTransfer.setData('application/epoch-class', cls);
-                  } catch {
-                    // The board can read the active class if the browser rejects the payload.
-                  }
-                }}
-                onDragEnd={() => setActiveBenchDragClass(null)}
-                onClick={() => onArmBenchClass(armed ? null : cls)}
-                onMouseEnter={(event) => onHoverBench({
-                  team: 'player', classId: cls, tier: 1, q: 0, r: 0,
-                  screenX: event.clientX, screenY: event.clientY,
-                })}
-                onMouseLeave={() => onHoverBench(null)}
-              >
-                <UnitPortrait classId={cls} team="player" variant="icon" size={28} className="prep-portrait" />
-                <span>
-                  <strong>{def.playerName}</strong>
-                  <small>{def.space} Space</small>
-                </span>
-              </button>
-            );
-          })}
+    <aside className="prep-bench" data-tutorial-target="left-bench" data-recalling={boardDragOverBench} data-collapsed={collapsed}>
+      {(isDraggingBoardUnit || collapsed) && (
+        <div className="prep-bench-head">
+          <span className="prep-label">
+            {boardDragOverBench ? 'Release to recall (100% Valor refund)' : isDraggingBoardUnit ? 'Drop on bench to recall' : 'Unit Bench'}
+          </span>
         </div>
+      )}
+      <button
+        type="button"
+        className="prep-bench-toggle"
+        aria-label={collapsed ? 'Expand Unit Bench' : 'Collapse Unit Bench'}
+        aria-expanded={!collapsed}
+        onClick={onToggleCollapse}
+      >
+        <ChevronDown size={14} />
+      </button>
+      {!collapsed && (
+        <SpriteBench
+          spaceLeft={spaceLeft}
+          armedBenchClass={armedBenchClass}
+          isDraggingBoardUnit={isDraggingBoardUnit}
+          boardDragOverBench={boardDragOverBench}
+          onArmBenchClass={onArmBenchClass}
+          onHoverBench={onHoverBench}
+        />
       )}
     </aside>
   );
@@ -324,8 +287,30 @@ export function RightInspectorPanel({
               <div className="prep-unit-identity">
                 <div className="prep-unit-portrait"><UnitPortrait classId={unit.classId} team={team} tier={unit.tier} variant="bust" size={48} className="prep-portrait" /></div>
                 <div>
-                  <h3 className="pixel-title">{team === 'player' ? def.playerName : def.aiName}</h3>
-                  <p className="prep-label">Tier {unit.tier} · {def.role} · {def.space} Space</p>
+                  <h3 className="pixel-title flex items-center gap-1.5">
+                    <FactionEmblemIcon faction={team === 'player' ? 'humanity' : 'machines'} variant="badge_16" size={14} />
+                    <span>{team === 'player' ? def.playerName : def.aiName}</span>
+                  </h3>
+                  <p className="prep-label flex items-center gap-1.5">
+                    <TierRankIcon faction={team === 'player' ? 'humanity' : 'machines'} tier={unit.tier} size={14} />
+                    <span>Tier {unit.tier} · {def.role} · {def.space} Space</span>
+                  </p>
+                  <div className="flex items-center gap-1.5 mt-1.5" aria-label="Unit synergies">
+                    {def.tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[#3a2d4d] bg-[#1e162b] text-[10px] font-mono uppercase text-[#cab3e2]"
+                      >
+                        <ApprovedSynergyIcon
+                          faction={team === 'player' ? 'humanity' : 'machines'}
+                          synergyId={tag}
+                          tier="lv1"
+                          size={14}
+                        />
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </div>
               <dl className="prep-unit-stats">
@@ -358,7 +343,12 @@ export function RightInspectorPanel({
                   {upgradeDeltas.length > 0 && <p className="prep-upgrade-deltas">{upgradeDeltas.join(' · ')}</p>}
                 </section>
               )}
-              {team === 'ai' && <p className="prep-inspector-hint">Previous enemy formation</p>}
+              {team === 'ai' && (
+                <p className="prep-inspector-hint flex items-center gap-1.5">
+                  <HimCrestIcon variant="mini_16" size={14} decorative />
+                  <span>Previous enemy formation</span>
+                </p>
+              )}
             </>
           ) : (
             <p className="prep-inspector-hint">Select a deployed unit to inspect its stats and abilities.</p>

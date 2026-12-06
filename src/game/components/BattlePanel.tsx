@@ -14,6 +14,7 @@ import {
 import { CLASS_DEFS } from '../engine/classes';
 import { getUnitLiveSkillStatus } from '../engine/skillIndicators';
 import { BattleSnapshot, ClassPSOProfile, CombatLogEntry, Team } from '../engine/types';
+import { ApprovedStatusIcon, FactionEmblemIcon, TierRankIcon } from './ApprovedAssetIcons';
 import { UnitPortrait } from './UnitPortrait';
 import { formatUnitShortName, predictFirstTarget } from './targetingPreview';
 
@@ -159,7 +160,8 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
         {/* Player Team HP */}
         <div className="space-y-1">
           <div className="flex justify-between text-xs">
-            <span className="font-medium text-[var(--player-bright)]">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--player-bright)]">
+              <FactionEmblemIcon faction="humanity" variant="badge_16" size={14} />
               You ({playerAlive}/{playerUnits.length} alive)
             </span>
             <span className="font-mono text-[var(--text-primary)]">
@@ -180,7 +182,8 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
         {/* AI Team HP */}
         <div className="space-y-1">
           <div className="flex justify-between text-xs">
-            <span className="font-medium text-[var(--ai-bright)]">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ai-bright)]">
+              <FactionEmblemIcon faction="machines" variant="badge_16" size={14} />
               AI ({aiAlive}/{aiUnits.length} alive)
             </span>
             <span className="font-mono text-[var(--text-primary)]">
@@ -368,10 +371,17 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
                     size={32}
                     colorBlindMode={colorBlindMode}
                   />
-                  <span className="font-semibold text-[var(--text-primary)]">
-                    {followed.team === 'player'
-                      ? CLASS_DEFS[followed.classId].playerName
-                      : CLASS_DEFS[followed.classId].aiName}{' '}
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                    <span>
+                      {followed.team === 'player'
+                        ? CLASS_DEFS[followed.classId].playerName
+                        : CLASS_DEFS[followed.classId].aiName}
+                    </span>
+                    <TierRankIcon
+                      faction={followed.team === 'player' ? 'humanity' : 'machines'}
+                      tier={followed.tier}
+                      size={14}
+                    />
                     <span className="text-[var(--gold)] font-mono">T{followed.tier}</span>
                   </span>
                 </div>
@@ -482,7 +492,7 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
                   {skillStatus.activeTags.map((tag, i) => (
                     <span
                       key={i}
-                      className="px-1.5 py-0.5 rounded-[3px] border border-[var(--border-subtle)] bg-slate-950/70"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] border border-[var(--border-subtle)] bg-slate-950/70"
                       style={{
                         color:
                           tag.tone === 'cyan'
@@ -496,7 +506,8 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
                                   : 'var(--ai-bright)',
                       }}
                     >
-                      {tag.label}
+                      <ApprovedStatusIcon label={tag.label} size={12} />
+                      <span>{tag.label}</span>
                     </span>
                   ))}
                 </div>

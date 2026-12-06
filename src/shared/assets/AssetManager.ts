@@ -30,7 +30,9 @@ export class AssetManager {
   readonly storage = new AssetStorage();
   readonly registry = new AssetRegistry(this.storage, this.cache);
   readonly resolver = new AssetResolver(this.registry);
-  readonly loader = new AssetLoader(this.storage, this.cache, this.registry, this.resolver);
+  readonly loader = new AssetLoader(this.storage, this.cache, this.registry, this.resolver, () =>
+    this.notifyListeners()
+  );
 
   private listeners = new Set<() => void>();
   private unsubStorage: (() => void) | null = null;

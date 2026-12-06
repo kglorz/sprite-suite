@@ -11,23 +11,29 @@ import {
 } from './types';
 
 // Explicitly include dot-directories like `.exe` so Vite never excludes Machine Assassin assets.
-const BUNDLED_IMAGE_URLS = import.meta.glob<string>(
-  [
-    '../../assets/**/*.{png,webp,jpg,jpeg}',
-    '../../assets/units/machines/.exe/**/*.{png,webp,jpg,jpeg}',
-    '../../assets/**/.exe/**/*.{png,webp,jpg,jpeg}',
-  ],
-  { eager: true, query: '?url', import: 'default' }
-);
+const BUNDLED_IMAGE_URLS: Record<string, string> =
+  typeof import.meta.glob === 'function'
+    ? import.meta.glob<string>(
+        [
+          '../../assets/**/*.{png,webp,jpg,jpeg}',
+          '../../assets/units/machines/.exe/**/*.{png,webp,jpg,jpeg}',
+          '../../assets/**/.exe/**/*.{png,webp,jpg,jpeg}',
+        ],
+        { eager: true, query: '?url', import: 'default' }
+      )
+    : {};
 
-const BUNDLED_MANIFEST_JSONS = import.meta.glob<Record<string, unknown>>(
-  [
-    '../../assets/**/manifest.json',
-    '../../assets/units/machines/.exe/manifest.json',
-    '../../assets/**/.exe/manifest.json',
-  ],
-  { eager: true, import: 'default' }
-);
+const BUNDLED_MANIFEST_JSONS: Record<string, Record<string, unknown>> =
+  typeof import.meta.glob === 'function'
+    ? import.meta.glob<Record<string, unknown>>(
+        [
+          '../../assets/**/manifest.json',
+          '../../assets/units/machines/.exe/manifest.json',
+          '../../assets/**/.exe/manifest.json',
+        ],
+        { eager: true, import: 'default' }
+      )
+    : {};
 
 export class AssetRegistry {
   private bundled = new Map<string, AssetRegistryEntry>();

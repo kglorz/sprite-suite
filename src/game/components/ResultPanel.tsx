@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronUp, Eye, RotateCcw, Shield, Trophy } from 'lucide-react';
 import { CLASS_DEFS } from '../engine/classes';
 import { canReplayBattle } from './battlePlayback';
+import { FactionEmblemIcon, HimCrestIcon, TierRankIcon } from './ApprovedAssetIcons';
 import { UnitPortrait } from './UnitPortrait';
 import {
   BattleExplanation,
   BattleResult,
   GAResultPayload,
+  PlacedUnit,
   PSOResultPayload,
 } from '../engine/types';
 
@@ -20,6 +22,7 @@ interface ResultPanelProps {
   explanation: BattleExplanation | null;
   gaStats: GAResultPayload | null;
   psoStats: PSOResultPayload | null;
+  aiFormation?: PlacedUnit[];
   isEpochFinished: boolean;
   onWatchAgain: () => void;
   onNextStep: () => void;
@@ -36,6 +39,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
   explanation,
   gaStats,
   psoStats,
+  aiFormation = [],
   isEpochFinished,
   onWatchAgain,
   onNextStep,
@@ -56,6 +60,11 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-display text-lg font-bold tracking-wide uppercase">
+            <FactionEmblemIcon
+              faction={playerWon ? 'humanity' : 'machines'}
+              variant="badge_32"
+              size={22}
+            />
             {playerWon ? (
               <Trophy className="w-5 h-5 text-[var(--player-bright)]" />
             ) : (
@@ -117,13 +126,29 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
       {explanation && (
         <div className="war-subpanel p-3 space-y-3 text-xs">
           <div>
-            <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--ai-bright)]">
-              Why the AI Picked This
+            <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[var(--ai-bright)]">
+              <HimCrestIcon variant="mini_16" size={14} decorative />
+              <span>H.I.M. Debrief · Why the AI Picked This</span>
             </div>
             <div className="font-display font-bold text-sm text-[var(--text-primary)] mt-0.5">
               {explanation.headline}
             </div>
           </div>
+
+          {aiFormation.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[var(--border-subtle)]" aria-label="H.I.M. fielded Machine units">
+              {aiFormation.map((unit) => (
+                <span
+                  key={unit.id}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] border border-[var(--ai-border)] bg-slate-950/70 font-mono text-[10px] text-[var(--ai-bright)]"
+                >
+                  <UnitPortrait classId={unit.classId} team="ai" tier={unit.tier} variant="icon" size={16} />
+                  <span>{CLASS_DEFS[unit.classId].aiName}</span>
+                  <TierRankIcon faction="machines" tier={unit.tier} size={12} />
+                </span>
+              ))}
+            </div>
+          )}
 
           <div className="space-y-1.5 text-[var(--text-secondary)]">
             {explanation.compositionReasons.map((r, i) => (

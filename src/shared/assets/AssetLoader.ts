@@ -11,6 +11,19 @@ import {
 
 export type ScreenPreloadTarget = 'TITLE' | 'PLAN' | 'BATTLE' | 'ALL';
 
+export const BATTLEFIELD_PRELOAD_ASSETS = [
+  'castle_grounds',
+  'robot_crash_site',
+  'ashen_clearing',
+  'hex_overlays',
+  'castle_keep_pieces',
+  'robot_crash_pieces',
+  'time_portal_dormant',
+  'time_portal_active',
+  'time_portal_activating',
+  'time_portal_him_eyes',
+] as const;
+
 export class AssetLoader {
   private storageInitDone = false;
 
@@ -18,7 +31,8 @@ export class AssetLoader {
     private readonly storage: AssetStorage,
     private readonly cache: AssetCache,
     private readonly registry: AssetRegistry,
-    private readonly resolver: AssetResolver
+    private readonly resolver: AssetResolver,
+    private readonly onImageLoaded?: () => void
   ) {}
 
   private cacheKey(resolved: ResolvedAsset): string {
@@ -63,6 +77,7 @@ export class AssetLoader {
         this.cache.clearInFlight(key);
         if (img.naturalWidth > 0 && img.naturalHeight > 0) {
           this.cache.setImage(key, img);
+          this.onImageLoaded?.();
           resolve(img);
         } else {
           this.cache.markFailed(key);
@@ -121,8 +136,22 @@ export class AssetLoader {
     const tasks: Array<Promise<unknown>> = [];
 
     if (screen === 'TITLE' || screen === 'ALL') {
-      for (const name of ['title_logo', 'split_logo', 'him_logo'] as const) {
+      for (const name of [
+        'title_logo',
+        'title_logo_magic',
+        'title_logo_machines',
+        'split_logo',
+        'him_logo',
+      ] as const) {
         const res = this.resolver.resolveBranding(name);
+        if (res) tasks.push(this.loadImage(res));
+      }
+      for (const faction of ['humanity', 'machines'] as const) {
+        const emblem = this.resolver.resolveFactionEmblem(faction);
+        if (emblem) tasks.push(this.loadImage(emblem));
+      }
+      for (const uiName of ['icons', 'synergy_humanity', 'synergy_machines'] as const) {
+        const res = this.resolver.resolveUi(uiName);
         if (res) tasks.push(this.loadImage(res));
       }
       for (const cls of Object.keys(UNIT_ASSET_FOLDERS.humanity) as UnitClassKey[]) {
@@ -134,18 +163,44 @@ export class AssetLoader {
     }
 
     if (screen === 'PLAN' || screen === 'ALL') {
+      for (const name of ['split_logo', 'him_logo'] as const) {
+        const res = this.resolver.resolveBranding(name);
+        if (res) tasks.push(this.loadImage(res));
+      }
       for (const faction of ['humanity', 'machines'] as const) {
+        const emblem = this.resolver.resolveFactionEmblem(faction);
+        if (emblem) tasks.push(this.loadImage(emblem));
         for (const cls of Object.keys(UNIT_ASSET_FOLDERS[faction]) as UnitClassKey[]) {
           tasks.push(this.preloadUnit(faction, cls, ['idle', 'lift', 'float', 'drop'], ['icon', 'bust', 'full_body']));
         }
       }
-      for (const bf of ['hex_overlays', 'castle_grounds', 'robot_crash_site', 'ashen_clearing'] as const) {
+      for (const uiName of ['icons', 'synergy_humanity', 'synergy_machines'] as const) {
+        const res = this.resolver.resolveUi(uiName);
+        if (res) tasks.push(this.loadImage(res));
+      }
+      for (const bf of BATTLEFIELD_PRELOAD_ASSETS) {
         const res = this.resolver.resolveBattlefield(bf);
         if (res) tasks.push(this.loadImage(res));
       }
     }
 
     if (screen === 'BATTLE' || screen === 'ALL') {
+      for (const name of ['split_logo', 'him_logo'] as const) {
+        const res = this.resolver.resolveBranding(name);
+        if (res) tasks.push(this.loadImage(res));
+      }
+      for (const faction of ['humanity', 'machines'] as const) {
+        const emblem = this.resolver.resolveFactionEmblem(faction);
+        if (emblem) tasks.push(this.loadImage(emblem));
+      }
+      for (const uiName of ['icons', 'synergy_humanity', 'synergy_machines'] as const) {
+        const res = this.resolver.resolveUi(uiName);
+        if (res) tasks.push(this.loadImage(res));
+      }
+      for (const bf of BATTLEFIELD_PRELOAD_ASSETS) {
+        const res = this.resolver.resolveBattlefield(bf);
+        if (res) tasks.push(this.loadImage(res));
+      }
       for (const faction of ['humanity', 'machines'] as const) {
         for (const cls of Object.keys(UNIT_ASSET_FOLDERS[faction]) as UnitClassKey[]) {
           tasks.push(
