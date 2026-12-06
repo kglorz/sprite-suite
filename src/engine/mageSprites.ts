@@ -2332,32 +2332,49 @@ export function drawMageDirectional(
       fg.set(8.8, 24.7, p.goldLit);
       drawBroomMageStaff(fg, 19.6, 25.7, 0.92, 0.25, 2.8, 2.3, 'lavender', false, 'full', 0.72);
     } else if (frame === 4) {
-      fg.ellipse(15.5, 26.1, 5.8, 2.1, p.purpleDark);
-      fg.line(12.8, 26.2, 18.2, 26.2, p.creamMid);
-      fg.ellipse(11.8, 25.2, 2.9, 2.2, p.hairMid);
-      fg.ellipse(9.6, 25.9, 2.8, 1.15, p.purpleDark);
-      fg.set(9.8, 25.7, p.goldDark);
-      fg.ellipse(16.6, 26.3, 1.4, 0.85, p.broomMid);
-      fg.line(17.9, 26.5, 21.6, 26.6, p.staffMid);
-      fg.ellipse(22.0, 26.6, 0.85, 0.85, p.orbMid);
+      // Robe and hair dissolving into arcane lavender sparkles
+      fg.ellipse(15.5, 26.1, 4.8, 1.8, p.purpleDark);
+      fg.ellipse(12.0, 25.4, 2.5, 1.8, p.hairMid);
+      fg.ellipse(10.5, 25.5, 2.8, 1.2, p.creamLit);
+      fg.scaleAlpha(0.85);
     } else if (frame === 5) {
-      fg.ellipse(15.5, 26.5, 5.2, 1.9, p.purpleDark);
-      fg.ellipse(12.4, 25.9, 2.2, 1.6, p.hairMid);
-      fg.ellipse(15.5, 26.4, 2.5, 0.9, p.creamMid);
-      fg.ellipse(21.2, 26.7, 0.75, 0.75, p.orbDark);
+      // Body dissolves completely into purple motes; witch hat drops to center ground
+      fg.ellipse(16.0, 26.3, 6.0, 2.0, p.creamLit);
+      fg.ellipse(16.0, 25.9, 4.8, 1.6, p.purpleMid);
+      fg.ellipse(15.5, 24.5, 3.0, 2.0, p.purpleLit);
+      fg.line(13.2, 25.2, 18.0, 25.2, p.goldLit);
+      fg.ellipse(16, 27.2, 4.2, 1.4, [12, 14, 20, 80]);
     } else if (frame === 6) {
-      fg.ellipse(15.5, 26.8, 4.6, 1.7, p.purpleDeep);
-      fg.ellipse(13.0, 26.1, 2.0, 1.4, p.hairDark);
+      // Hat settling on ground with sparkle
+      fg.ellipse(16.0, 26.5, 6.5, 2.1, p.creamLit);
+      fg.ellipse(16.0, 26.1, 5.3, 1.6, p.purpleMid);
+      fg.ellipse(16.0, 26.8, 5.6, 1.1, p.purpleDark);
+      // Pointed cone crown
+      fg.ellipse(15.6, 24.4, 3.3, 2.2, p.purpleLit);
+      fg.ellipse(15.2, 23.0, 2.4, 1.8, p.purpleMid);
+      fg.set(13.8, 21.8, p.purpleLit);
+      fg.set(13.0, 22.2, p.purpleDark);
+      // Gold star band
+      fg.line(13.2, 25.1, 18.2, 25.1, p.goldLit);
+      fg.set(15.5, 25.1, p.goldHi);
     } else {
-      fg.ellipse(15.5, 27.0, 4.0, 1.5, p.purpleDeep);
-      fg.ellipse(13.8, 26.3, 1.8, 1.1, p.hairDeep);
+      // Frame 7: Remnant state - ONLY the mage's witch/wizard hat resting on the ground
+      // Round wide cream brim
+      fg.ellipse(16.0, 26.5, 6.6, 2.2, p.creamLit);
+      fg.ellipse(15.6, 26.1, 5.5, 1.6, p.purpleMid);
+      fg.ellipse(16.0, 26.9, 5.8, 1.1, p.purpleDark);
+      // Conical crown with crooked witch tip
+      fg.ellipse(15.8, 24.3, 3.4, 2.3, p.purpleLit);
+      fg.ellipse(15.2, 22.8, 2.5, 1.8, p.purpleMid);
+      fg.set(14.0, 21.6, p.purpleLit);
+      fg.set(13.2, 22.0, p.purpleDark);
+      // Gold band around crown base with star clasp
+      fg.line(13.2, 25.0, 18.2, 25.0, p.goldLit);
+      fg.set(15.4, 25.0, p.goldHi);
+      fg.set(16.0, 25.0, p.creamHi);
     }
 
     fg.outline(p.outline);
-    if (frame === 5) fg.scaleAlpha(0.88);
-    else if (frame === 6) fg.scaleAlpha(0.75);
-    else if (frame === 7) fg.scaleAlpha(0.6);
-
     const out = shadowGrid.toCanvas();
     out.getContext('2d')?.drawImage(fg.toCanvas(), 0, 0);
     return (dir === 'W' || info.isFlippedX) && frame >= 3 ? mirrorCanvasX(out) : out;

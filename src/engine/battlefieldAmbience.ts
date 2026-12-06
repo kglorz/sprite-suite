@@ -280,6 +280,7 @@ export interface GoblinVisitor {
   escapeY: number;
   phase: 'sneak' | 'scared' | 'flee';
   dir: Direction8;
+  facingLeft?: boolean;
   animState: AnimState;
   pauseTimer: number;
   timer: number;
@@ -862,6 +863,31 @@ export function drawOuterWreckFlickerLights(
     ctx.fillStyle = tick % 4 === 0 ? '#2EE6D0' : '#14B8A6';
     ctx.fillRect(fx(457, 1), 304 * scale, scale, scale);
   }
+  // North Tech Building Pinnacle Warning Beacon
+  if (Math.floor(nowMs / 600) % 2 === 0) {
+    ctx.fillStyle = '#EF4444';
+    ctx.fillRect(fx(573, 3), 2 * scale, 3 * scale, 3 * scale);
+    ctx.fillStyle = '#FECACA';
+    ctx.fillRect(fx(574, 1), 3 * scale, scale, scale);
+  }
+  // North Tech Building Server Telemetry Activity
+  if (tick % 3 === 0) {
+    ctx.fillStyle = tick % 6 === 0 ? '#2EE6D0' : '#14B8A6';
+    ctx.fillRect(fx(518, 1), 36 * scale, scale, scale);
+    ctx.fillRect(fx(540, 1), 38 * scale, scale, scale);
+    ctx.fillRect(fx(566, 1), 37 * scale, scale, scale);
+  }
+  // South Reactor Core Breach Cyan Plasma Pulse
+  const pulsePhase = Math.sin(nowMs * 0.005);
+  if (pulsePhase > 0) {
+    ctx.fillStyle = pulsePhase > 0.65 ? '#2EE6D0' : '#14B8A6';
+    ctx.fillRect(fx(536, 4), 308 * scale, 4 * scale, 2 * scale);
+  }
+  // East Flank Pipeline Conduit Spark
+  if (tick % 7 === 2) {
+    ctx.fillStyle = '#2EE6D0';
+    ctx.fillRect(fx(570, 1), 172 * scale, scale, scale);
+  }
 }
 
 /** Renders the random moving butterflies/bees (Castle), micro-drones/spark-flies (Crash), and Ashen Goblin */
@@ -990,7 +1016,8 @@ export function drawArenaEasterEggCritters(
     const gy = Math.round((gob.y + hopY) * scale - gh * 0.72);
     ctx.save();
     ctx.translate(gx, gy);
-    if (gob.facingLeft) {
+    const isFacingLeft = gob.facingLeft ?? (gob.dir === 'W' || gob.dir === 'NW' || gob.dir === 'SW');
+    if (isFacingLeft) {
       ctx.scale(-1, 1);
     }
     ctx.drawImage(frame, -gw / 2, 0, gw, gh);

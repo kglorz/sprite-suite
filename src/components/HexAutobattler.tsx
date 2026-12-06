@@ -146,12 +146,16 @@ const CRASH_PIECE_PLACEMENTS: Array<{
   id: string;
   x: number;
   y: number;
-  layer: 'back' | 'front';
+  layer: 'back' | 'flank' | 'front';
 }> = [
   { id: 'crash_crater_rim', x: 382, y: 4, layer: 'back' },
   { id: 'crash_broken_antenna', x: 452, y: 6, layer: 'back' },
   { id: 'crash_hull_plate', x: 490, y: 36, layer: 'back' },
   { id: 'crash_smashed_gear', x: 534, y: 58, layer: 'back' },
+  { id: 'crash_wall_panel', x: 540, y: 72, layer: 'flank' },
+  { id: 'crash_scrap_pile', x: 544, y: 128, layer: 'flank' },
+  { id: 'crash_pipes_cables', x: 542, y: 178, layer: 'flank' },
+  { id: 'crash_hull_plate', x: 538, y: 222, layer: 'flank' },
   { id: 'crash_cockpit_fragment', x: 478, y: 224, layer: 'front' },
   { id: 'crash_wall_panel', x: 532, y: 230, layer: 'front' },
   { id: 'crash_pipes_cables', x: 482, y: 268, layer: 'front' },
@@ -368,6 +372,7 @@ interface CombatUnit extends PlacedUnit {
   animTimer: number;
   atkCooldown: number;
   deathDone: boolean;
+  deathRemnantTimer: number;
   barrierBreakTimer: number;
   rageActive: boolean;
   angryCalloutTimer: number;
@@ -963,6 +968,7 @@ export const HexAutobattler: React.FC = () => {
             ? 0.72
             : 0.25 + Math.random() * 0.25,
         deathDone: false,
+        deathRemnantTimer: 0.5,
         barrierBreakTimer: 0,
         rageActive: false,
         angryCalloutTimer: 0,
@@ -1704,7 +1710,7 @@ export const HexAutobattler: React.FC = () => {
           u.barrierBreakTimer = Math.max(0, u.barrierBreakTimer - dt);
         }
 
-        // Handle DEATH 8-frame sequence
+        // Handle DEATH 8-frame sequence & 0.5s remnant persistence
         if (!u.alive) {
           if (!u.deathDone) {
             u.animTimer += dt;
@@ -1714,8 +1720,11 @@ export const HexAutobattler: React.FC = () => {
                 u.animFrame++;
               } else {
                 u.deathDone = true;
+                u.deathRemnantTimer = 0.5;
               }
             }
+          } else {
+            u.deathRemnantTimer = Math.max(0, u.deathRemnantTimer - dt);
           }
           continue;
         }
@@ -2959,6 +2968,10 @@ export const HexAutobattler: React.FC = () => {
           return { ...eff, frame: nextFrame, timer: nextTimer };
         })
         .filter((eff) => eff.frame < (eff.kind === 'exe_bsod' ? 10 : 12));
+
+      combatUnitsRef.current = combatUnitsRef.current.filter(
+        (u) => u.alive || !u.deathDone || u.deathRemnantTimer > 0
+      );
     };
 
     const stepDeathVfx = (dt: number) => {
@@ -3204,7 +3217,7 @@ export const HexAutobattler: React.FC = () => {
             }
           };
 
-          const drawCrashLayer = (layer: 'back' | 'front') => {
+          const drawCrashLayer = (layer: 'back' | 'flank' | 'front') => {
             CRASH_PIECE_PLACEMENTS.forEach((cp, idx) => {
               if (cp.layer !== layer) return;
               const frames = arenaAssets.crashPieceFramesByLayout[layout][cp.id];
@@ -3368,6 +3381,7 @@ export const HexAutobattler: React.FC = () => {
 
           // 1b. Flank Castle Keep Wall & Animated Half-Broken Time Portal
           drawKeepLayer('flank');
+          drawCrashLayer('flank');
           const portalFrame = arenaAssets.portalFramesByLayout[layout][portalMode][portalFrameIdx];
           if (portalFrame) {
             const portalDrawX =
@@ -3435,6 +3449,7 @@ export const HexAutobattler: React.FC = () => {
                     animTimer: 0,
                     atkCooldown: 0,
                     deathDone: false,
+                    deathRemnantTimer: 0.5,
                     barrierBreakTimer: 0,
                     rageActive: false,
                     angryCalloutTimer: 0,
@@ -3491,14 +3506,17 @@ export const HexAutobattler: React.FC = () => {
           });
 
           for (const u of drawUnits) {
+            const deadAlpha = !u.alive && u.deathDone ? Math.max(0, u.deathRemnantTimer / 0.5) : 1;
+            if (deadAlpha <= 0) continue;
             const introSched = activeIntro ? activeIntro.schedules.get(u.uid) : undefined;
             const introAlpha =
               activeIntro && introSched && activeIntro.elapsed < introSched.startTime + 0.1
                 ? Math.max(0.25, Math.min(1, (activeIntro.elapsed - introSched.startTime) / 0.1))
                 : 1;
-            if (introAlpha < 1) {
+            const renderAlpha = introAlpha * deadAlpha;
+            if (renderAlpha < 1) {
               ctx.save();
-              ctx.globalAlpha = introAlpha;
+              ctx.globalAlpha = renderAlpha;
             }
             if (u.alive) {
               if (phaseRef.current === 'PREP' && u.uid === selectedUid) {
@@ -3750,7 +3768,7 @@ export const HexAutobattler: React.FC = () => {
               );
             }
 
-            if (introAlpha < 1) {
+            if (renderAlpha < 1) {
               ctx.restore();
             }
           }

@@ -1026,36 +1026,47 @@ export function drawKnightDirectional(
       drawKnightShield(fg, 20, 25, 'front');
       drawKnightSword(fg, 19, 27, 1, 0, 5);
     } else if (frame === 4) {
-      fg.ellipse(16, 27, 7.2, 2.6, k.capeDark);
-      fg.ellipse(15, 26, 5.5, 2.0, k.capeMid);
-      fg.rect(13, 25, 5, 3, k.armorDark);
-      fg.ellipse(10, 26, 2.8, 2.4, k.helmetMid);
-      fg.set(10, 25, k.helmetHi);
-      drawKnightShield(fg, 21, 26, 'side');
-      drawKnightSword(fg, 17, 28, 1, 0, 4);
+      // Body & cape dissolving into royal blue sparkles
+      fg.ellipse(16, 27, 5.5, 2.0, k.capeDark);
+      fg.rect(13, 25, 4, 3, k.armorDark);
+      fg.ellipse(12, 25.5, 3.0, 2.5, k.helmetMid);
+      fg.set(12, 24.5, k.helmetHi);
+      fg.scaleAlpha(0.85);
     } else if (frame === 5) {
-      fg.ellipse(16, 27, 6.2, 2.4, k.capeDark);
-      fg.ellipse(15, 26.5, 4.8, 1.9, k.capeMid);
-      fg.ellipse(12, 26, 2.6, 2.2, k.helmetMid);
-      fg.set(12, 25, k.helmetHi);
-      fg.rect(18, 25.5, 3, 2.5, k.shieldRimDark);
-      fg.scaleAlpha(0.9);
+      // Body completely dissolves; helmet rolls to center ground
+      fg.ellipse(14.5, 25.8, 3.3, 2.7, k.helmetLit);
+      fg.set(13.5, 24.5, k.helmetHi);
+      fg.line(13.2, 25.5, 16.5, 25.5, k.visorSlit);
+      fg.set(13.0, 23.2, k.plumeLit);
+      fg.ellipse(16, 27.2, 3.8, 1.4, [12, 14, 20, 80]);
     } else if (frame === 6) {
-      fg.ellipse(16, 27, 5.5, 2.2, k.capeDark);
-      fg.ellipse(15, 26, 4.2, 1.8, k.capeMid);
-      fg.ellipse(13, 26, 2.5, 2.0, k.helmetMid);
-      fg.set(13, 25, k.helmetHi);
-      fg.rect(17, 25, 3, 3, k.shieldRimDark);
-      fg.set(18, 26, k.bucklerTanLit);
-      fg.scaleAlpha(0.8);
+      // Helmet settling on the ground with blue plume
+      fg.ellipse(16.0, 25.6, 3.5, 2.8, k.helmetLit);
+      fg.ellipse(15.2, 24.6, 2.4, 1.8, k.helmetHi);
+      fg.line(14, 26.6, 18, 26.6, k.helmetDark);
+      fg.line(14, 25.4, 18, 25.4, k.visorSlit);
+      fg.set(15, 25.4, k.visorEye);
+      // Royal blue feather plume
+      fg.ellipse(13.6, 23.2, 2.0, 1.3, k.plumeLit);
+      fg.set(12.8, 22.6, k.plumeHi);
+      fg.set(14.5, 23.6, k.plumeDark);
     } else {
-      fg.ellipse(16, 27, 4.8, 1.9, k.capeDark);
-      fg.ellipse(15, 27, 3.5, 1.4, k.capeMid);
-      fg.ellipse(14, 26, 2.2, 1.8, k.helmetDark);
-      fg.set(14, 25, k.helmetLit);
-      fg.rect(17, 26, 2, 2, k.shieldRimDark);
-      fg.set(18, 26, k.bucklerTanLit);
-      fg.scaleAlpha(0.68);
+      // Frame 7: Remnant state - ONLY the knight's steel helmet with prominent T-visor and royal blue plume resting on ground
+      fg.ellipse(16.0, 25.5, 3.6, 2.8, k.helmetLit);
+      fg.ellipse(15.0, 24.4, 2.3, 1.7, k.helmetHi);
+      fg.line(13.8, 26.6, 18.2, 26.6, k.helmetDark);
+      // Prominent T-Visor (horizontal eye slit + vertical nasal bar)
+      fg.line(13.8, 25.0, 18.2, 25.0, k.visorSlit);
+      fg.line(16.0, 25.0, 16.0, 26.4, k.visorSlit);
+      fg.set(15.0, 25.0, k.visorEye);
+      fg.set(17.0, 25.0, k.visorEye);
+      fg.set(16.0, 25.5, k.visorEyeHi);
+      // Steel ridge and flowing blue plume crest arching back
+      fg.line(16.0, 23.2, 16.0, 24.6, k.ridgeShade);
+      fg.ellipse(13.5, 23.0, 2.1, 1.3, k.plumeLit);
+      fg.set(12.6, 22.4, k.plumeHi);
+      fg.set(14.4, 23.4, k.plumeDark);
+      fg.set(12.0, 22.0, k.plumeHi);
     }
 
     fg.outline(k.outline);

@@ -2018,28 +2018,54 @@ export function drawArcherDirectional(
       fg.line(13.5, 25.0, 17.5, 25.0, p.creamLit);
       drawWoodenLongbow(fg, 19.5, 26.2, 0.4, 0.9, 19.5, 26.2, { bowScale: 0.85 });
     } else if (frame === 4) {
-      fg.ellipse(15.5, 26.1, 5.8, 2.1, p.greenDark);
-      fg.ellipse(11.8, 25.2, 3.2, 2.4, p.hairLit);
-      fg.set(10.8, 24.3, p.leafMid);
-      fg.line(14, 26.2, 17.5, 26.2, p.creamMid);
+      // Cloak and hair dissolving into green leaves & golden motes
+      fg.ellipse(15.5, 26.1, 4.8, 1.8, p.greenDark);
+      fg.ellipse(12.0, 25.4, 2.6, 1.8, p.hairMid);
+      fg.line(10, 26.2, 22, 26.2, p.bowMid);
+      fg.scaleAlpha(0.85);
     } else if (frame === 5) {
-      fg.ellipse(15.5, 26.5, 5.2, 1.9, p.greenDark);
-      fg.ellipse(12.4, 25.9, 2.3, 1.7, p.hairMid);
-      fg.ellipse(15.5, 26.4, 2.5, 0.9, p.creamMid);
+      // Body dissolves completely; three arrows drop and implant into the ground
+      fg.line(13, 23, 12, 27, p.arrowShaft);
+      fg.line(16, 22, 16, 27, p.arrowShaft);
+      fg.line(19, 23, 20, 27, p.arrowShaft);
+      fg.ellipse(16, 27.2, 4.2, 1.4, [12, 14, 20, 80]);
     } else if (frame === 6) {
-      fg.ellipse(15.5, 26.8, 4.6, 1.7, p.cloakDeep);
-      fg.ellipse(13.0, 26.1, 2.1, 1.5, p.hairMid);
+      // Three arrows settling implanted into the ground with fletching
+      // Left arrow
+      fg.line(12.5, 22.5, 12.0, 27.0, p.arrowShaft);
+      fg.set(12.0, 27.0, p.arrowTipHi);
+      fg.set(12.5, 22.5, p.leafLit);
+      // Center arrow
+      fg.line(16.0, 21.5, 16.0, 27.0, p.arrowShaft);
+      fg.set(16.0, 27.0, p.arrowTipHi);
+      fg.set(16.0, 21.5, p.leafLit);
+      // Right arrow
+      fg.line(19.5, 22.5, 20.0, 27.0, p.arrowShaft);
+      fg.set(20.0, 27.0, p.arrowTipHi);
+      fg.set(19.5, 22.5, p.leafLit);
     } else {
-      fg.ellipse(15.5, 27.0, 4.0, 1.5, p.cloakDeep);
-      fg.ellipse(13.8, 26.3, 1.8, 1.2, p.hairDark);
-      fg.set(17.5, 26.5, p.bowMid);
+      // Frame 7: Remnant state - ONLY three arrows implanted firmly in the ground
+      // Left arrow (angled left)
+      fg.line(12.2, 22.2, 11.8, 27.2, p.arrowShaft);
+      fg.set(11.8, 27.2, p.arrowTipHi);
+      fg.set(12.1, 22.4, p.arrowTipMid);
+      fg.set(12.2, 22.0, p.leafLit);
+      fg.set(12.4, 21.8, p.leafHi);
+      // Center arrow (upright-slight tilt)
+      fg.line(16.0, 21.0, 16.0, 27.2, p.arrowShaft);
+      fg.set(16.0, 27.2, p.arrowTipHi);
+      fg.set(16.0, 21.2, p.arrowTipMid);
+      fg.set(16.0, 20.8, p.leafLit);
+      fg.set(16.2, 20.6, p.leafHi);
+      // Right arrow (angled right)
+      fg.line(19.8, 22.2, 20.2, 27.2, p.arrowShaft);
+      fg.set(20.2, 27.2, p.arrowTipHi);
+      fg.set(19.9, 22.4, p.arrowTipMid);
+      fg.set(19.8, 22.0, p.leafLit);
+      fg.set(19.6, 21.8, p.leafHi);
     }
 
     fg.outline(p.outline);
-    if (frame === 5) fg.scaleAlpha(0.88);
-    else if (frame === 6) fg.scaleAlpha(0.75);
-    else if (frame === 7) fg.scaleAlpha(0.6);
-
     const out = shadowGrid.toCanvas();
     out.getContext('2d')?.drawImage(fg.toCanvas(), 0, 0);
     return (dir === 'W' || info.isFlippedX) && frame >= 3 ? mirrorCanvasX(out) : out;

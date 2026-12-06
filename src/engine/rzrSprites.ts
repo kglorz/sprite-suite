@@ -577,33 +577,95 @@ export function drawRzrDirectional(
 
   // DEATH ANIMATION (8 frames): thruster sputters out and sphere drops onto the floor
   if (state === 'death') {
+    const teal = getTealTone(0.08);
     const flipLookX = dir === 'SW' || dir === 'NW';
     const willMirrorDeath = dir === 'W' || info.isFlippedX;
     const staggerBack = (delta: number) => (dir === 'W' || flipLookX ? 16 + delta : 16 - delta);
     shadowGrid.ellipse(16, GROUND_Y, frame >= 3 ? 8.2 : 6.4, 2.2, [10, 16, 22, 92], true);
 
     if (frame === 0) {
-      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(0.6), BASE_CY + 0.8, { leanBack: 0.5, hoverFlame: 0.4, tealPulse: 0.3 }, flipLookX);
+      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(0.6), BASE_CY + 0.8, { leanBack: 0.5, hoverFlame: 0.4, tealPulse: 0.3, splitGap: 0.4 }, flipLookX);
     } else if (frame === 1) {
-      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(1.2), BASE_CY + 2.4, { leanBack: 0.9, squash: true, hoverFlame: 0.15, tealPulse: 0.15 }, flipLookX);
+      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(1.2), BASE_CY + 2.4, { leanBack: 0.9, squash: true, hoverFlame: 0.15, tealPulse: 0.15, splitGap: 1.2 }, flipLookX);
     } else if (frame === 2) {
-      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(1.8), BASE_CY + 4.4, { squash: true, hoverFlame: 0, tealPulse: 0.05 }, flipLookX);
+      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(1.8), BASE_CY + 4.4, { squash: true, hoverFlame: 0, tealPulse: 0.05, splitGap: 2.2 }, flipLookX);
     } else if (frame === 3) {
-      // Sphere lands heavily on the ground, dimmed with dormant dark-red alarm dome
-      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 21.6, { squash: true, hoverFlame: 0, tealPulse: 0.08, sawRadius: 5.9, mirrorEtch: willMirrorDeath }, flipLookX);
-      fx.ellipse(8.8, GROUND_Y - 1, 2.4, 1.3, p.dustLit, true);
-      fx.ellipse(23.2, GROUND_Y - 1, 2.4, 1.3, p.dustLit, true);
+      // Split open like an egg: left and right shell halves cracking open on floor, horizontal spiked sawblade revealed
+      const sx = staggerBack(2.0);
+      // Left egg shell half
+      fg.ellipse(sx - 4.2, 26.0, 3.2, 2.5, p.shellMid);
+      fg.ellipse(sx - 4.8, 25.5, 2.2, 1.8, p.shellLit);
+      // Right egg shell half
+      fg.ellipse(sx + 4.2, 26.0, 3.2, 2.5, p.shellMid);
+      fg.ellipse(sx + 4.8, 25.5, 2.2, 1.8, p.shellDark);
+      // Horizontal spiked sawblade lying flat on ground
+      fg.ellipse(sx, 26.5, 4.6, 1.8, p.sawDark);
+      fg.ellipse(sx, 26.4, 3.2, 1.2, p.sawLit);
+      fg.ellipse(sx, 26.4, 1.4, 0.6, p.shellDeep);
+      // Protruding spikes radiating flat
+      fg.set(sx, 24.2, p.tealCore);
+      fg.line(sx, 24.4, sx, 26.2, p.sawLit);
+      fg.set(sx, 28.5, p.tealLit);
+      fg.line(sx, 26.8, sx, 28.3, p.sawDark);
+      fg.line(sx - 4.6, 26.5, sx - 7.0, 26.5, p.sawLit);
+      fg.set(sx - 7.2, 26.5, p.tealCore);
+      fg.line(sx + 4.6, 26.5, sx + 7.0, 26.5, p.sawLit);
+      fg.set(sx + 7.2, 26.5, p.tealCore);
+      fx.ellipse(sx, GROUND_Y - 1, 3.2, 1.4, p.dustLit, true);
     } else if (frame === 4) {
-      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 22.0, { squash: true, hoverFlame: 0, tealPulse: 0.02, sawRadius: 5.7, mirrorEtch: willMirrorDeath }, flipLookX);
+      // Egg shells dissolving; flat spiked sawblade prominent
+      const sx = staggerBack(2.0);
+      fg.scaleAlpha(0.65);
+      fg.ellipse(sx - 4.8, 26.2, 2.8, 2.2, p.shellMid);
+      fg.ellipse(sx + 4.8, 26.2, 2.8, 2.2, p.shellDark);
+      fg.scaleAlpha(1.0);
+      fg.ellipse(sx, 26.5, 4.8, 1.8, p.sawDark);
+      fg.ellipse(sx, 26.4, 3.4, 1.2, p.sawLit);
+      fg.set(sx, 24.2, p.tealBright);
+      fg.line(sx, 24.4, sx, 26.2, p.sawLit);
+      fg.line(sx - 4.8, 26.5, sx - 7.2, 26.5, p.sawLit);
+      fg.line(sx + 4.8, 26.5, sx + 7.2, 26.5, p.sawLit);
     } else if (frame === 5) {
-      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 22.2, { squash: true, hoverFlame: 0, tealPulse: 0, sawRadius: 5.5, mirrorEtch: willMirrorDeath }, flipLookX);
-      fg.scaleAlpha(0.85);
+      // Egg shells almost gone; flat spiked sawblade on ground
+      const sx = staggerBack(2.0);
+      fg.scaleAlpha(0.3);
+      fg.ellipse(sx - 5.2, 26.4, 2.2, 1.8, p.shellDark);
+      fg.ellipse(sx + 5.2, 26.4, 2.2, 1.8, p.shellDark);
+      fg.scaleAlpha(1.0);
+      fg.ellipse(sx, 26.5, 4.8, 1.8, p.sawDark);
+      fg.ellipse(sx, 26.4, 3.4, 1.2, p.sawLit);
+      fg.set(sx, 24.2, p.tealBright);
+      fg.line(sx, 24.4, sx, 26.2, p.sawLit);
+      fg.line(sx - 4.8, 26.5, sx - 7.0, 26.5, p.sawLit);
+      fg.line(sx + 4.8, 26.5, sx + 7.0, 26.5, p.sawLit);
     } else if (frame === 6) {
-      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 22.4, { squash: true, hoverFlame: 0, tealPulse: 0, sawRadius: 5.4, mirrorEtch: willMirrorDeath }, flipLookX);
-      fg.scaleAlpha(0.7);
+      // Egg shells completely gone - ONLY flat spiked sawblade lying on ground
+      const sx = staggerBack(2.0);
+      fg.ellipse(sx, 26.5, 4.8, 1.8, p.sawDark);
+      fg.ellipse(sx, 26.4, 3.4, 1.2, p.sawLit);
+      fg.ellipse(sx, 26.4, 1.4, 0.6, p.shellDeep);
+      fg.set(sx, 24.0, p.tealBright);
+      fg.line(sx, 24.2, sx, 26.2, p.sawLit);
+      fg.line(sx, 26.8, sx, 28.5, p.sawDark);
+      fg.set(sx, 28.7, p.tealLit);
+      fg.line(sx - 4.8, 26.5, sx - 7.2, 26.5, p.sawLit);
+      fg.set(sx - 7.4, 26.5, p.tealCore);
+      fg.line(sx + 4.8, 26.5, sx + 7.2, 26.5, p.sawLit);
+      fg.set(sx + 7.4, 26.5, p.tealCore);
     } else {
-      drawFloatingRzr(fg, fx, bgFx, base, staggerBack(2.0), 22.6, { squash: true, hoverFlame: 0, tealPulse: 0, sawRadius: 5.3, mirrorEtch: willMirrorDeath }, flipLookX);
-      fg.scaleAlpha(0.55);
+      // Frame 7: Remnant state - ONLY the flat spiked sawblade lying on the ground
+      const sx = staggerBack(2.0);
+      fg.ellipse(sx, 26.5, 5.0, 1.8, p.sawDark);
+      fg.ellipse(sx, 26.4, 3.6, 1.2, p.sawLit);
+      fg.ellipse(sx, 26.4, 1.5, 0.6, p.shellDeep);
+      fg.set(sx, 23.8, p.tealCore);
+      fg.line(sx, 24.0, sx, 26.2, p.sawLit);
+      fg.line(sx, 26.8, sx, 28.7, p.sawDark);
+      fg.set(sx, 28.9, p.tealLit);
+      fg.line(sx - 5.0, 26.5, sx - 7.4, 26.5, p.sawLit);
+      fg.set(sx - 7.6, 26.5, p.tealCore);
+      fg.line(sx + 5.0, 26.5, sx + 7.4, 26.5, p.sawLit);
+      fg.set(sx + 7.6, 26.5, p.tealCore);
     }
 
     fg.outline(p.outline);

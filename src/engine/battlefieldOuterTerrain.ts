@@ -286,6 +286,348 @@ function drawBrokenStriderWreck(g: PixelGrid, x: number, y: number): void {
   g.rect(x + 10, y + 7, 3, 2, CRASH_PIECE_PAL.copperLit); // coil pod
 }
 
+const TECH_PAL = {
+  concreteDark: hex('#18202A'),
+  concreteMid: hex('#24303F'),
+  concreteLit: hex('#334358'),
+  concreteHi: hex('#475B76'),
+  steelDark: hex('#142630'),
+  steelMid: hex('#1F3947'),
+  steelLit: hex('#2D5063'),
+  steelHi: hex('#41738D'),
+  steelRim: hex('#6BB2C4'),
+  girdSteel: hex('#64748B'),
+  girdBright: hex('#94A3B8'),
+  hazardAmber: hex('#D97706'),
+  hazardDark: hex('#181E24'),
+  voidWindow: hex('#10121C'),
+  serverLedCyan: hex('#2EE6D0'),
+  serverLedTeal: hex('#14B8A6'),
+  serverLedDim: hex('#0F766E'),
+  beaconRed: hex('#EF4444'),
+  beaconDim: hex('#7F1D1D'),
+  copperWire: hex('#B45309'),
+  copperBright: hex('#F59E0B'),
+  pipeDark: hex('#192A33'),
+  pipeLit: hex('#3E5A69'),
+};
+
+/**
+ * 2.5D North-East Tech Building & Factory Bastion
+ * Mirrors the Castle NW Corner Tower & North Rampart Wall
+ * Footprint: x = 480..594, y = 14..68 with connected concrete blast rampart x = 378..484, y = 34..52
+ */
+function drawNorthTechBuildingBastion(g: PixelGrid): void {
+  // 1. Connected North Concrete Blast Rampart (x = 378..484, y = 36..52, safely north of hexes y >= 65)
+  // Mirrors keep_straight_wall & ramparts on castle side
+  for (let x = 378; x <= 484; x++) {
+    g.rect(x, 48, 1, 4, TECH_PAL.concreteDark);
+    g.rect(x, 44, 1, 4, TECH_PAL.concreteMid);
+    g.rect(x, 40, 1, 4, TECH_PAL.concreteLit);
+    g.set(x, 39, TECH_PAL.concreteHi);
+    if (x % 18 < 3) {
+      g.rect(x, 38, 2, 13, TECH_PAL.steelDark);
+      g.rect(x, 37, 2, 2, TECH_PAL.steelRim);
+      g.set(x + 1, 44, TECH_PAL.steelHi);
+    } else if (x % 6 === 0) {
+      g.set(x, 41, TECH_PAL.girdSteel);
+      g.set(x, 46, TECH_PAL.steelDark);
+    }
+  }
+
+  // 2. Main 2.5D Factory Monolith / Relay Building (x = 484..592, y = 14..68)
+  const bx = 484;
+  const bw = 108; // spans to 592
+
+  // Ground contact scorch & concrete plinth
+  g.rect(bx - 2, 60, bw + 6, 8, CRASH_PIECE_PAL.scorchDark);
+  g.rect(bx, 52, bw + 2, 10, TECH_PAL.concreteDark);
+  g.rect(bx + 2, 48, bw - 2, 5, TECH_PAL.concreteMid);
+  g.rect(bx + 4, 46, bw - 6, 2, TECH_PAL.concreteLit);
+
+  // 2.5D Slanted Industrial Roof Deck (y = 16..30)
+  for (let y = 16; y <= 30; y++) {
+    const t = (y - 16) / 14;
+    const rx0 = Math.round(bx + 8 + t * 4);
+    const rx1 = Math.round(bx + bw - 4);
+    for (let x = rx0; x <= rx1; x++) {
+      let col = TECH_PAL.steelLit;
+      if (y === 16 || x === rx0) col = TECH_PAL.steelRim;
+      else if (y <= 20) col = TECH_PAL.steelHi;
+      else if ((x - bx) % 12 === 0) col = TECH_PAL.steelDark;
+      g.set(x, y, col);
+    }
+  }
+
+  // Industrial Exhaust Turbine Housing on roof (x = 512..532, y = 10..22)
+  g.rect(512, 12, 20, 10, TECH_PAL.steelMid);
+  g.rect(514, 10, 16, 3, TECH_PAL.steelHi);
+  g.rect(516, 14, 12, 6, TECH_PAL.voidWindow);
+  g.line(518, 16, 526, 18, TECH_PAL.girdSteel);
+  g.line(526, 16, 518, 18, TECH_PAL.girdSteel);
+  g.set(522, 17, TECH_PAL.serverLedCyan);
+
+  // Primary Vertical Building Drop Face (y = 30..48, x = 490..590)
+  g.rect(bx + 6, 30, bw - 8, 18, TECH_PAL.steelMid);
+  g.rect(bx + 8, 30, bw - 12, 3, TECH_PAL.steelLit);
+
+  // Recessed Server Banks & Void Windows with cyan/teal telemetry dots
+  const serverBays = [
+    { x: bx + 12, w: 14 },
+    { x: bx + 32, w: 16 },
+    { x: bx + 54, w: 18 },
+    { x: bx + 78, w: 18 },
+  ];
+  for (const bay of serverBays) {
+    g.rect(bay.x, 34, bay.w, 10, TECH_PAL.voidWindow);
+    g.rect(bay.x + 1, 33, bay.w - 2, 1, TECH_PAL.steelDark);
+    for (let colX = bay.x + 2; colX < bay.x + bay.w - 2; colX += 3) {
+      g.set(colX, 36, TECH_PAL.serverLedCyan);
+      g.set(colX, 39, TECH_PAL.serverLedTeal);
+      g.set(colX, 41, TECH_PAL.serverLedDim);
+    }
+  }
+
+  // Hazard stripe loading bay lintel (x = 556..584, y = 44..47)
+  for (let x = 556; x <= 584; x++) {
+    const isAmber = (x + 44) % 6 < 3;
+    g.rect(x, 44, 1, 3, isAmber ? TECH_PAL.hazardAmber : TECH_PAL.hazardDark);
+  }
+
+  // Broken / Sheared Western Wall with dangling copper conduits (x = 482..492, y = 22..46)
+  g.rect(482, 26, 6, 18, TECH_PAL.steelDark);
+  g.line(484, 28, 478, 36, TECH_PAL.girdSteel);
+  g.line(485, 29, 479, 37, TECH_PAL.girdBright);
+  g.line(486, 32, 480, 42, TECH_PAL.copperWire);
+  g.set(479, 43, TECH_PAL.copperBright);
+  g.set(481, 41, TECH_PAL.serverLedCyan);
+
+  // Heavy Communications & Radar Lattice Mast (x = 572..576, y = 4..20)
+  g.line(574, 4, 574, 20, TECH_PAL.girdBright);
+  g.line(572, 10, 576, 10, TECH_PAL.girdSteel);
+  g.line(572, 15, 576, 15, TECH_PAL.girdSteel);
+  g.line(572, 10, 576, 15, TECH_PAL.girdSteel);
+  g.line(576, 10, 572, 15, TECH_PAL.girdSteel);
+  g.rect(573, 2, 3, 3, TECH_PAL.beaconRed);
+  g.set(574, 1, TECH_PAL.serverLedCyan);
+}
+
+/**
+ * 2.5D South-East Heavy Reactor Silo & Power Complex
+ * Mirrors the Castle SW Corner Tower & South Rampart Wall
+ * Footprint: x = 496..594, y = 264..334 with connected concrete blast rampart x = 378..496, y = 296..322
+ */
+function drawSouthReactorSiloComplex(g: PixelGrid): void {
+  // 1. Connected South Concrete Blast Rampart (x = 378..496, y = 296..322, safely south of hexes y <= 294)
+  // Mirrors keep_straight_wall & ramparts on castle side
+  for (let x = 378; x <= 496; x++) {
+    g.rect(x, 298, 1, 4, TECH_PAL.concreteDark);
+    g.rect(x, 302, 1, 4, TECH_PAL.concreteMid);
+    g.rect(x, 306, 1, 4, TECH_PAL.concreteLit);
+    g.set(x, 297, TECH_PAL.concreteHi);
+    if (x % 18 < 3) {
+      g.rect(x, 296, 2, 14, TECH_PAL.steelDark);
+      g.rect(x, 295, 2, 2, TECH_PAL.steelRim);
+      g.set(x + 1, 304, TECH_PAL.steelHi);
+    } else if (x % 6 === 0) {
+      g.set(x, 300, TECH_PAL.girdSteel);
+      g.set(x, 308, TECH_PAL.steelDark);
+    }
+  }
+
+  // 2. Attached Generator Substation & Crumpled Bulkhead (x = 496..526, y = 278..328)
+  g.rect(494, 282, 34, 42, TECH_PAL.steelMid);
+  g.rect(496, 280, 30, 3, TECH_PAL.steelHi);
+  g.rect(494, 280, 2, 44, TECH_PAL.steelRim);
+  g.rect(502, 292, 18, 26, TECH_PAL.voidWindow);
+  for (let dy = 0; dy < 20; dy++) {
+    const dx = Math.round(dy * 0.4);
+    g.rect(500 + dx, 296 + dy, 4, 2, TECH_PAL.steelLit);
+    g.set(500 + dx, 296 + dy, TECH_PAL.steelRim);
+  }
+  g.rect(496, 318, 24, 3, TECH_PAL.pipeDark);
+  g.rect(496, 319, 22, 1, TECH_PAL.pipeLit);
+  g.set(514, 321, TECH_PAL.serverLedCyan);
+
+  // 3. Massive 2.5D Cylindrical Coolant Reactor Silo (x = 524..588, y = 268..332)
+  const scx = 556;
+  const srx = 32;
+
+  g.ellipse(scx, 326, srx + 4, 7, CRASH_PIECE_PAL.scorchDark, true);
+
+  for (let y = 278; y <= 324; y++) {
+    for (let dx = -srx; dx <= srx; dx++) {
+      const rel = dx / srx;
+      const x = scx + dx;
+      let col = TECH_PAL.steelMid;
+      if (rel < -0.85) col = TECH_PAL.steelDark;
+      else if (rel < -0.45) col = TECH_PAL.steelLit;
+      else if (rel < -0.15) col = TECH_PAL.steelHi;
+      else if (rel > 0.45) col = TECH_PAL.steelDark;
+      g.set(x, y, col);
+    }
+  }
+
+  for (const ry of [288, 302, 316]) {
+    for (let dx = -srx; dx <= srx; dx++) {
+      const x = scx + dx;
+      const isRivet = (dx + srx) % 7 === 0;
+      g.set(x, ry, isRivet ? TECH_PAL.steelRim : TECH_PAL.steelDark);
+      g.set(x, ry + 1, TECH_PAL.steelMid);
+    }
+  }
+
+  for (let dy = -6; dy <= 4; dy++) {
+    for (let dx = -srx + 1; dx <= srx - 1; dx++) {
+      const dist = (dx / (srx - 1)) ** 2 + (dy / 5) ** 2;
+      if (dist <= 1.0) {
+        let col = TECH_PAL.steelLit;
+        if (dy < -2) col = TECH_PAL.steelRim;
+        else if (dy < 1 && dx < 0) col = TECH_PAL.steelHi;
+        else if (dist > 0.8) col = TECH_PAL.steelDark;
+        g.set(scx + dx, 274 + dy, col);
+      }
+    }
+  }
+  g.ellipse(scx - 4, 273, 7, 3, TECH_PAL.steelDark);
+  g.set(scx - 4, 273, TECH_PAL.steelRim);
+
+  for (let x = 522; x <= 590; x++) {
+    const isAmber = (x + 294) % 6 < 3;
+    g.set(x, 294, TECH_PAL.girdBright);
+    g.set(x, 295, TECH_PAL.steelDark);
+    g.set(x, 296, isAmber ? TECH_PAL.hazardAmber : TECH_PAL.hazardDark);
+    g.set(x, 297, TECH_PAL.steelDark);
+  }
+
+  g.rect(532, 304, 12, 10, TECH_PAL.voidWindow);
+  g.rect(534, 306, 8, 6, TECH_PAL.serverLedDim);
+  g.line(535, 308, 541, 308, TECH_PAL.serverLedCyan);
+  g.line(536, 310, 540, 310, TECH_PAL.serverLedTeal);
+  g.set(533, 305, TECH_PAL.copperBright);
+  g.set(543, 313, TECH_PAL.copperWire);
+}
+
+/**
+ * Massive Continuous Machine Scraps Dump & Industrial Flank Wall
+ * Runs along the entire East flank (x = 528..596, y = 56..276)
+ * Frames the Time Portal (x = 475..603, y = 108..236)
+ * Creates an unbroken, solid, concrete-like technological fortress flank mirroring the Castle Keep Wall
+ */
+function drawEastFlankMachineDumpWall(g: PixelGrid): void {
+  // 1. Upper Sector Scrap Bastion (y = 54..114, connecting North Building down to Time Portal)
+  for (let y = 56; y <= 112; y++) {
+    const x0 = 532 + Math.round(Math.sin(y * 0.15) * 4);
+    for (let x = x0; x <= 594; x++) {
+      const h = detHash(x, y, 99);
+      let col = TECH_PAL.concreteMid;
+      if (y === 56 || x === x0) col = TECH_PAL.steelRim;
+      else if (x < x0 + 4) col = TECH_PAL.steelHi;
+      else if ((x + y) % 14 === 0) col = TECH_PAL.steelDark;
+      else if (h % 13 === 0) col = TECH_PAL.concreteLit;
+      else if (h % 17 === 0) col = TECH_PAL.girdSteel;
+      else if (h % 37 === 0) col = TECH_PAL.copperWire;
+      g.set(x, y, col);
+    }
+  }
+
+  // Giant industrial cogwheel in upper scrap dump (x = 546, y = 84, radius 8)
+  for (let dy = -8; dy <= 8; dy++) {
+    for (let dx = -8; dx <= 8; dx++) {
+      const dist = dx * dx + dy * dy;
+      if (dist <= 64) {
+        let col = dist > 45 ? CRASH_PIECE_PAL.sawBright : CRASH_PIECE_PAL.sawSteel;
+        if (dist < 12) col = CRASH_PIECE_PAL.voidCore;
+        else if (dx === 0 || dy === 0 || Math.abs(dx) === Math.abs(dy)) {
+          if (dist > 12 && dist < 45) col = CRASH_PIECE_PAL.sawSteel;
+        }
+        g.set(546 + dx, 84 + dy, col);
+      }
+    }
+  }
+
+  // Steel retaining I-beams driving into ground
+  for (const bx of [534, 552, 574]) {
+    g.rect(bx, 62, 3, 44, TECH_PAL.steelDark);
+    g.rect(bx + 1, 62, 1, 44, TECH_PAL.girdBright);
+    g.rect(bx - 1, 102, 5, 4, TECH_PAL.concreteLit);
+  }
+
+  // 2. Retaining Bulkhead Wall behind & flanking the Time Portal (x = 560..596, y = 108..236)
+  for (let y = 108; y <= 236; y++) {
+    for (let x = 562; x <= 594; x++) {
+      const isSeamY = y % 16 === 0;
+      const isSeamX = (x - 562) % 12 === 0;
+      if (isSeamY || isSeamX) {
+        g.set(x, y, TECH_PAL.steelDark);
+      } else {
+        const h = detHash(x, y, 143);
+        let col = TECH_PAL.steelMid;
+        if (x === 563) col = TECH_PAL.steelRim;
+        else if (x <= 566) col = TECH_PAL.steelHi;
+        else if (h % 9 === 0) col = TECH_PAL.steelLit;
+        else if (h % 23 === 0) col = TECH_PAL.concreteLit;
+        else if (h % 41 === 0) col = TECH_PAL.copperWire;
+        g.set(x, y, col);
+      }
+    }
+  }
+
+  // Massive vertical conduit line running down portal retaining wall (x = 568..571, y = 112..232)
+  g.rect(568, 112, 4, 120, TECH_PAL.pipeDark);
+  g.rect(569, 112, 2, 120, TECH_PAL.pipeLit);
+  for (let py = 118; py < 232; py += 18) {
+    g.rect(567, py, 6, 2, TECH_PAL.steelRim);
+    g.set(570, py + 3, TECH_PAL.serverLedCyan);
+  }
+
+  // 3. Lower Sector Scrap Dump (y = 222..278, connecting Time Portal down to South Reactor)
+  for (let y = 222; y <= 276; y++) {
+    const x0 = 530 + Math.round(Math.cos(y * 0.12) * 4);
+    for (let x = x0; x <= 594; x++) {
+      const h = detHash(x, y, 187);
+      let col = TECH_PAL.steelMid;
+      if (y === 276 || x === x0) col = TECH_PAL.steelRim;
+      else if (x < x0 + 4) col = TECH_PAL.steelHi;
+      else if ((x - y) % 11 === 0) col = TECH_PAL.steelDark;
+      else if (h % 11 === 0) col = TECH_PAL.concreteLit;
+      else if (h % 19 === 0) col = TECH_PAL.girdSteel;
+      else if (h % 29 === 0) col = TECH_PAL.copperWire;
+      g.set(x, y, col);
+    }
+  }
+
+  // Colossal industrial gear in lower dump (x = 544, y = 246, radius 10)
+  for (let dy = -10; dy <= 10; dy++) {
+    for (let dx = -10; dx <= 10; dx++) {
+      const dist = dx * dx + dy * dy;
+      if (dist <= 100) {
+        let col = dist > 70 ? CRASH_PIECE_PAL.sawBright : CRASH_PIECE_PAL.sawSteel;
+        if (dist < 18) col = CRASH_PIECE_PAL.voidCore;
+        else if (dx === 0 || dy === 0 || Math.abs(dx) === Math.abs(dy)) {
+          if (dist > 18 && dist < 70) col = CRASH_PIECE_PAL.sawSteel;
+        }
+        g.set(544 + dx, 246 + dy, col);
+      }
+    }
+  }
+
+  // Overturned mech torso shell with exposed void ribcage (x = 556..586, y = 230..254)
+  g.rect(556, 232, 28, 20, TECH_PAL.concreteDark);
+  g.rect(558, 230, 24, 4, TECH_PAL.steelRim);
+  g.rect(560, 234, 20, 14, TECH_PAL.voidWindow);
+  for (let ribX = 562; ribX <= 578; ribX += 4) {
+    g.line(ribX, 235, ribX, 247, TECH_PAL.girdBright);
+    g.set(ribX + 1, 241, TECH_PAL.copperBright);
+  }
+
+  for (const bx of [532, 550, 572]) {
+    g.rect(bx, 224, 3, 48, TECH_PAL.steelDark);
+    g.rect(bx + 1, 224, 1, 48, TECH_PAL.girdBright);
+    g.rect(bx - 1, 268, 5, 4, TECH_PAL.concreteLit);
+  }
+}
+
 /**
  * Renders the unified 598×340 connected outer terrain canvas (behind the 7×9 hex board & keep).
  * Compact north & south borders hug the playable hex board without covering any hexes.
@@ -497,7 +839,12 @@ export function buildBattlefieldOuterTerrainGrid(): PixelGrid {
     g.set(ax + 6, ay + 1, ASH_PAL.emberDot);
   }
 
-  // 5. Compact Robot Crash Site Outer Perimeter + Scattered Machine-Unit Scraps (zero hex overlap!)
+  // 5. Massive Machine Scraps Dump, Broken Tech Buildings & Concrete Industrial Bastions
+  // Frames the entire East Crash Site edge, mirroring the West Castle Keep Walls in scale & concrete permanence
+  drawNorthTechBuildingBastion(g);
+  drawSouthReactorSiloComplex(g);
+  drawEastFlankMachineDumpWall(g);
+
   // Scattered Machine-Unit Robot Scraps lying around the Crash Site ground (north, east, south banks)
   // North crash ground scraps (y = 34..56, safely north of row 0 top hex y = 65)
   drawScrapE403Petal(g, 366, 44, false);

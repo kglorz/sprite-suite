@@ -1591,68 +1591,28 @@ export const EnvironmentStudio: React.FC = () => {
   const isUnifiedTileset = isKeep || isGatehouse || isCrashPieces || isPortal;
 
   return (
-    <div className="max-w-[1440px] mx-auto px-6 py-8 space-y-8">
-      {/* Section Header + Biome Tileset Switcher */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <div className={`flex items-center gap-2 text-xs font-mono uppercase tracking-wider mb-1 ${cfg.accentTextClass}`}>
-            <Hexagon className="w-3.5 h-3.5" />
-            <span>{cfg.badgeText}</span>
-          </div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">{cfg.heading}</h1>
-          <p className="text-sm text-[#94a3b8] mt-1 max-w-2xl">{cfg.subtitle}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {/* Tileset Biome Switcher */}
-          <div
-            role="group"
-            aria-label="Environment Tileset Theme"
-            className="flex flex-wrap items-center bg-[#12161f] border border-[#262e40] rounded-lg p-0.5 text-xs"
-          >
-            {(
-              [
-                { id: 'castle_keep_pieces', label: 'Castle Keep Wall' },
-                { id: 'castle_gatehouse', label: 'Castle Gatehouse (8f)' },
-                { id: 'crash_pieces', label: 'Crash Site Pieces' },
-                { id: 'time_portal', label: 'Time Portal (8f)' },
-                { id: 'hex_overlays', label: 'Hex Overlays' },
-                { id: 'ashen_clearing', label: 'Ashen Clearing' },
-                { id: 'crash_site', label: 'Robot Crash Site' },
-                { id: 'castle_grounds', label: 'Castle Grounds' },
-              ] as const
-            ).map((opt) => {
-              const active = tilesetId === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => handleSelectTileset(opt.id)}
-                  className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                    active
-                      ? opt.id === 'castle_keep_pieces' || opt.id === 'castle_gatehouse'
-                        ? 'bg-[#3d3527] text-[#E0B050] border border-[#E0B050]/45'
-                        : opt.id === 'hex_overlays'
-                          ? 'bg-[#1c2638] text-sky-300 border border-sky-400/45'
-                          : opt.id === 'ashen_clearing'
-                            ? 'bg-[#3A3A42] text-amber-300 border border-amber-400/45'
-                            : opt.id === 'crash_site' || opt.id === 'crash_pieces' || opt.id === 'time_portal'
-                              ? 'bg-[#1F3A40] text-[#2EE6D0] border border-[#2EE6D0]/45'
-                              : 'bg-[#2C3325] text-lime-300 border border-lime-400/45'
-                      : 'text-[#94a3b8] hover:text-white border border-transparent'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+    <div className="max-w-[1440px] mx-auto px-6 py-8 space-y-6">
+      {/* Studio Header + Biome Tileset Switcher */}
+      <div className="space-y-4 border-b border-[#262e40] pb-6">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className={`flex items-center gap-2 text-xs font-mono uppercase tracking-wider mb-1 ${cfg.accentTextClass}`}>
+              <Hexagon className="w-3.5 h-3.5 shrink-0" />
+              <span>{cfg.badgeText}</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+              {cfg.heading}
+            </h1>
+            <p className="text-sm text-[#94a3b8] mt-1 max-w-3xl leading-relaxed">
+              {cfg.subtitle}
+            </p>
           </div>
 
           <button
             type="button"
             onClick={handleExportTilesetZip}
             disabled={packingZip}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors cursor-pointer shrink-0 self-start sm:self-center whitespace-nowrap shadow-xs ${
               isKeep || isGatehouse
                 ? 'bg-[#E0B050] hover:bg-[#efc870]'
                 : isOverlays
@@ -1667,6 +1627,52 @@ export const EnvironmentStudio: React.FC = () => {
             <Download className="w-3.5 h-3.5" />
             <span>{packingZip ? 'Packing ZIP...' : `Export ${cfg.shortName} ZIP`}</span>
           </button>
+        </div>
+
+        {/* Full-Width Biome / Piece Tileset Switcher */}
+        <div
+          role="tablist"
+          aria-label="Environment Tileset Theme"
+          className="flex flex-wrap items-center gap-1.5 bg-[#181d29] border border-[#262e40] rounded-xl p-1.5 text-xs"
+        >
+          {(
+            [
+              { id: 'castle_keep_pieces', label: 'Castle Keep Wall' },
+              { id: 'castle_gatehouse', label: 'Castle Gatehouse (8f)' },
+              { id: 'crash_pieces', label: 'Crash Site Pieces' },
+              { id: 'time_portal', label: 'Time Portal (8f)' },
+              { id: 'hex_overlays', label: 'Hex Overlays' },
+              { id: 'ashen_clearing', label: 'Ashen Clearing' },
+              { id: 'crash_site', label: 'Robot Crash Site' },
+              { id: 'castle_grounds', label: 'Castle Grounds' },
+            ] as const
+          ).map((opt) => {
+            const active = tilesetId === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => handleSelectTileset(opt.id)}
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? opt.id === 'castle_keep_pieces' || opt.id === 'castle_gatehouse'
+                      ? 'bg-[#3d3527] text-[#E0B050] border border-[#E0B050]/45 shadow-xs'
+                      : opt.id === 'hex_overlays'
+                        ? 'bg-[#1c2638] text-sky-300 border border-sky-400/45 shadow-xs'
+                        : opt.id === 'ashen_clearing'
+                          ? 'bg-[#3A3A42] text-amber-300 border border-amber-400/45 shadow-xs'
+                          : opt.id === 'crash_site' || opt.id === 'crash_pieces' || opt.id === 'time_portal'
+                            ? 'bg-[#1F3A40] text-[#2EE6D0] border border-[#2EE6D0]/45 shadow-xs'
+                            : 'bg-[#2C3325] text-lime-300 border border-lime-400/45 shadow-xs'
+                    : 'text-[#94a3b8] hover:text-white border border-transparent'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 

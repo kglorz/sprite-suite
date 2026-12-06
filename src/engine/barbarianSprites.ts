@@ -2134,26 +2134,81 @@ export function drawBarbarianDirectional(
       fg.rect(17, 24, 3, 2, b.furLit);
       drawBarbarianAxe(fg, 19, 27, 1, 0, 6);
     } else if (frame === 4) {
-      fg.ellipse(15, 26, 6.5, 2.4, b.skinDark);
+      // Body & muscular chest dissolving into dust motes
+      fg.ellipse(15, 26, 5.5, 2.2, b.skinDark);
       fg.rect(13, 25, 4, 2, b.beltDark);
-      fg.ellipse(10, 26, 3.3, 2.8, b.wolfMid);
-      fg.set(10, 27, b.beardMid);
-      drawBarbarianAxe(fg, 17, 28, 1, 0, 5);
+      fg.ellipse(12, 25.5, 3.8, 2.6, b.wolfMid);
+      fg.scaleAlpha(0.85);
     } else if (frame === 5) {
-      fg.ellipse(15, 26.5, 5.8, 2.2, b.skinDark);
-      fg.ellipse(12, 26, 2.7, 2.2, b.wolfMid);
-      fg.rect(16, 26, 3, 2, b.furMid);
-      fg.scaleAlpha(0.9);
+      // Body dissolves completely; wolf-head pelt drops and settles to center
+      fg.ellipse(15.0, 25.4, 4.6, 2.8, b.wolfMid);
+      fg.ellipse(14.5, 24.5, 3.6, 2.0, b.wolfLit);
+      fg.set(12.5, 22.8, b.wolfLit);
+      fg.set(17.5, 22.8, b.wolfLit);
+      fg.set(13.5, 26.5, b.fangWhite);
+      fg.set(16.5, 26.5, b.fangWhite);
+      fg.ellipse(16, 27.2, 4.0, 1.4, [12, 14, 20, 80]);
     } else if (frame === 6) {
-      fg.ellipse(15, 27, 5.2, 2.0, b.wolfDark);
-      fg.ellipse(13, 26, 2.6, 2.0, b.wolfMid);
-      fg.rect(16, 26, 3, 2, b.furMid);
-      fg.scaleAlpha(0.8);
+      // Wolf helmet settling on the ground with distinct wolf snout, pointed ears, and two fangs
+      fg.ellipse(16.0, 25.5, 5.4, 3.2, b.wolfMid);
+      fg.ellipse(15.5, 24.5, 4.2, 2.2, b.wolfLit);
+      fg.ellipse(16.0, 26.6, 4.8, 1.4, b.wolfDark);
+      // Pointed wolf ears
+      fg.set(12, 21.5, b.wolfLit);
+      fg.set(13, 22.0, b.wolfMid);
+      fg.set(13, 23.0, b.wolfDark);
+      fg.set(19, 21.5, b.wolfLit);
+      fg.set(18, 22.0, b.wolfMid);
+      fg.set(18, 23.0, b.wolfDark);
+      // Wolf eyes / brow
+      fg.set(14, 23.8, b.wolfDark);
+      fg.set(17, 23.8, b.wolfDark);
+      // Snout and black nose tip
+      fg.rect(14.5, 24.5, 3, 2.0, b.wolfLit);
+      fg.set(15, 26.2, b.wolfNose);
+      fg.set(16, 26.2, b.wolfNose);
+      fg.set(17, 26.2, b.wolfNose);
+      // Two white fangs pointing down
+      fg.set(14, 26.8, b.fangWhite);
+      fg.set(14, 27.6, b.fangShade);
+      fg.set(18, 26.8, b.fangWhite);
+      fg.set(18, 27.6, b.fangShade);
+      // War scar
+      fg.set(14, 23.5, b.scarRed);
     } else {
-      fg.ellipse(15, 27, 4.4, 1.8, b.wolfDark);
-      fg.ellipse(14, 26, 2.2, 1.6, b.wolfMid);
-      fg.set(17, 26, b.axeMid);
-      fg.scaleAlpha(0.68);
+      // Frame 7: Remnant state - ONLY the barbarian's distinct wolf head helmet resting on the ground
+      fg.ellipse(16.0, 25.4, 5.6, 3.2, b.wolfMid);
+      fg.ellipse(15.5, 24.3, 4.4, 2.2, b.wolfLit);
+      fg.line(13.8, 23.6, 17.2, 23.6, b.wolfHi);
+      fg.ellipse(16.0, 26.7, 5.0, 1.4, b.wolfDark);
+      // Pointed wolf ears
+      fg.set(12, 21.2, b.wolfLit);
+      fg.set(13, 21.8, b.wolfMid);
+      fg.set(13, 22.8, b.wolfDark);
+      fg.set(19, 21.2, b.wolfLit);
+      fg.set(18, 21.8, b.wolfMid);
+      fg.set(18, 22.8, b.wolfDark);
+      // Wolf eyes / brow
+      fg.set(14, 23.6, b.wolfDark);
+      fg.set(17, 23.6, b.wolfDark);
+      // Snout & black nose tip
+      fg.rect(14.5, 24.3, 3, 2.0, b.wolfLit);
+      fg.set(15, 26.0, b.wolfNose);
+      fg.set(16, 26.0, b.wolfNose);
+      fg.set(17, 26.0, b.wolfNose);
+      // Two ivory fangs
+      fg.set(14, 26.7, b.fangWhite);
+      fg.set(14, 27.5, b.fangShade);
+      fg.set(18, 26.7, b.fangWhite);
+      fg.set(18, 27.5, b.fangShade);
+      // Red war scar
+      fg.set(14, 23.6, b.scarRed);
+      fg.set(15, 24.1, b.scarHi);
+      // Bushy short spikes at base
+      fg.set(10, 26.0, b.wolfDark);
+      fg.set(11, 26.6, b.wolfMid);
+      fg.set(20, 26.6, b.wolfMid);
+      fg.set(21, 26.0, b.wolfDark);
     }
 
     fg.outline(b.outline);

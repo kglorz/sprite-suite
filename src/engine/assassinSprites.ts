@@ -2386,30 +2386,79 @@ export function drawAssassinDirectional(
       drawAssassinDagger(fg, 20, 26.6, 0.9, 0.25, 4.8, false);
       drawAssassinDagger(fg, 8.5, 26.8, -0.8, 0.3, 4.4, false);
     } else if (frame === 4) {
-      fg.ellipse(15.5, 26.1, 6.0, 2.2, a.navyBase);
-      fg.ellipse(11.8, 25.2, 3.2, 2.3, a.navyLit);
-      fg.line(10.0, 24.0, 13.0, 24.0, a.navyHi);
-      fg.ellipse(15.2, 25.8, 3.4, 1.2, a.redMid);
-      drawAssassinDagger(fg, 19.5, 27.0, 1, 0, 4.2, false);
+      // Body & red scarf dissolving into dark shadow smoke
+      fg.ellipse(15.5, 26.0, 4.6, 1.8, a.navyDark);
+      fg.ellipse(14.5, 25.0, 2.5, 1.0, a.redMid);
+      drawAssassinDagger(fg, 13.0, 24.5, 0.4, 1.0, 4.8, false);
+      drawAssassinDagger(fg, 19.0, 24.5, -0.4, 1.0, 4.8, false);
+      fg.scaleAlpha(0.85);
     } else if (frame === 5) {
-      fg.ellipse(15.5, 26.5, 5.4, 2.0, a.navyDark);
-      fg.ellipse(12.4, 25.9, 2.4, 1.8, a.navyBase);
-      fg.ellipse(15.2, 26.1, 2.8, 1.0, a.redMid);
+      // Body completely vanishes into dark smoke; dual blades plunge into ground
+      fg.ellipse(16.0, 26.5, 4.2, 1.4, a.navyDark);
+      fg.scaleAlpha(0.65);
+      // Left dagger stuck in ground
+      fg.line(11.0, 22.8, 12.8, 27.0, a.bladeEdge);
+      fg.line(11.5, 23.0, 13.2, 27.0, a.bladeDark);
+      fg.line(11.0, 22.8, 9.8, 20.2, a.daggerHilt);
+      fg.set(9.4, 19.4, a.daggerPommel);
+      // Right dagger stuck in ground
+      fg.line(21.0, 22.8, 19.2, 27.0, a.bladeEdge);
+      fg.line(20.5, 23.0, 18.8, 27.0, a.bladeDark);
+      fg.line(21.0, 22.8, 22.2, 20.2, a.daggerHilt);
+      fg.set(22.6, 19.4, a.daggerPommel);
     } else if (frame === 6) {
-      fg.ellipse(15.5, 26.8, 4.8, 1.8, a.navyDark);
-      fg.ellipse(13.0, 26.1, 2.2, 1.6, a.navyBase);
-      fg.ellipse(15.2, 26.4, 2.4, 0.9, a.redDark);
+      // Dual blades stuck into ground with fading shadow wisps
+      // Left blade
+      fg.line(10.6, 22.4, 12.8, 27.0, a.bladeEdge);
+      fg.line(11.2, 22.6, 13.4, 27.0, a.bladeDark);
+      fg.line(10.9, 22.5, 13.1, 27.0, a.bladeLit);
+      fg.set(9.8, 22.8, a.bladeLit);
+      fg.set(11.4, 22.0, a.bladeDark);
+      fg.line(10.6, 22.4, 9.4, 19.8, a.daggerHilt);
+      fg.set(10.0, 21.1, a.redLit);
+      fg.set(9.0, 19.0, a.daggerPommel);
+      fg.set(12.0, 27.2, a.navyDark);
+      fg.set(13.6, 27.2, a.navyDark);
+      // Right blade
+      fg.line(21.4, 22.4, 19.2, 27.0, a.bladeEdge);
+      fg.line(20.8, 22.6, 18.6, 27.0, a.bladeDark);
+      fg.line(21.1, 22.5, 18.9, 27.0, a.bladeLit);
+      fg.set(20.6, 22.0, a.bladeDark);
+      fg.set(22.2, 22.8, a.bladeLit);
+      fg.line(21.4, 22.4, 22.6, 19.8, a.daggerHilt);
+      fg.set(22.0, 21.1, a.redLit);
+      fg.set(23.0, 19.0, a.daggerPommel);
+      fg.set(18.4, 27.2, a.navyDark);
+      fg.set(20.0, 27.2, a.navyDark);
+      // Faint smoke wisp between them
+      fg.ellipse(16.0, 26.2, 2.8, 1.0, [27, 31, 53, 90]);
     } else {
-      fg.ellipse(15.5, 27.0, 4.2, 1.6, a.navyDark);
-      fg.ellipse(13.8, 26.3, 1.9, 1.3, a.navyBase);
-      fg.set(17.5, 26.5, a.bladeMid);
+      // Frame 7: Remnant state - ONLY the dual blades left stuck on the ground
+      // Left blade stuck diagonally into ground
+      fg.line(10.6, 22.4, 12.8, 27.0, a.bladeEdge);
+      fg.line(11.2, 22.6, 13.4, 27.0, a.bladeDark);
+      fg.line(10.9, 22.5, 13.1, 27.0, a.bladeLit);
+      fg.set(9.8, 22.8, a.bladeLit);
+      fg.set(11.4, 22.0, a.bladeDark);
+      fg.line(10.6, 22.4, 9.4, 19.8, a.daggerHilt);
+      fg.set(10.0, 21.1, a.redBright);
+      fg.set(9.0, 19.0, a.daggerPommel);
+      fg.set(12.0, 27.2, a.navyDark);
+      fg.set(13.6, 27.2, a.navyDark);
+      // Right blade stuck diagonally into ground
+      fg.line(21.4, 22.4, 19.2, 27.0, a.bladeEdge);
+      fg.line(20.8, 22.6, 18.6, 27.0, a.bladeDark);
+      fg.line(21.1, 22.5, 18.9, 27.0, a.bladeLit);
+      fg.set(20.6, 22.0, a.bladeDark);
+      fg.set(22.2, 22.8, a.bladeLit);
+      fg.line(21.4, 22.4, 22.6, 19.8, a.daggerHilt);
+      fg.set(22.0, 21.1, a.redBright);
+      fg.set(23.0, 19.0, a.daggerPommel);
+      fg.set(18.4, 27.2, a.navyDark);
+      fg.set(20.0, 27.2, a.navyDark);
     }
 
     fg.outline(a.outline);
-    if (frame === 5) fg.scaleAlpha(0.88);
-    else if (frame === 6) fg.scaleAlpha(0.75);
-    else if (frame === 7) fg.scaleAlpha(0.6);
-
     const out = shadowGrid.toCanvas();
     out.getContext('2d')?.drawImage(fg.toCanvas(), 0, 0);
     return (dir === 'W' || info.isFlippedX) && frame >= 3 ? mirrorCanvasX(out) : out;
