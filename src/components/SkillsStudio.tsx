@@ -705,6 +705,65 @@ function getSkillMeta(
     };
   }
 
+  if (unitId === 'lex') {
+    if (skillKind === 'passive') {
+      return {
+        title: 'Ashen Crossing',
+        tierLabel: 'Neutral NPC',
+        rangeText: 'Ashen Grounds',
+        outputText: 'Scavenge (0 Dmg)',
+        durationText: 'Peaceful Crossing',
+        damageType: 'Scavenger (0 Dmg)',
+        description:
+          'When there is no match, Lex tiptoes across the Ashen Grounds searching for dropped coins and machine bolts. If combat starts or rages nearby, he gets scared before stepping onto the hexes and bolts away.',
+        tierUpgradeTitle: 'Scavenger Instincts',
+        tierUpgradeDesc:
+          '8-directional locomotion allows Lex to cross and escape the Ashen Grounds across multiple diagonal angles.',
+        stepLabels: [
+          'Crouch Peek',
+          'Tiptoe Step L',
+          'Glance West',
+          'Tiptoe Step R',
+          'Sniff Ash',
+          'Scurry Step L',
+          'Glance East',
+          'Crouch Hold',
+          'Tiptoe Step',
+          'Scavenge Bolt',
+          'Scurry Edge',
+          'Exit Safe',
+        ],
+      };
+    }
+    return {
+      title: 'Panic Bolt',
+      tierLabel: 'Neutral NPC',
+      rangeText: 'Off-Map Trajectory',
+      outputText: 'Flee (0 Dmg)',
+      durationText: '8-Direction Sprint',
+      damageType: 'Flee (0 Dmg)',
+      description:
+        'Flings both green arms overhead with wide terrified eyes, drops into a startled shudder, and sprints away at maximum speed along an 8-directional escape angle back off the map.',
+      tierUpgradeTitle: 'Terrified Sprint',
+      tierUpgradeDesc:
+        'Instantly disengages and flees away from the hex board before any weapon can touch him.',
+      stepLabels: [
+        'Startle Jump!',
+        'Arms Up',
+        'Sprint Stride 1',
+        'Sweat Panic',
+        'Sprint Stride 2',
+        'Dust Burst',
+        'Sprint Stride 3',
+        'High Knee',
+        'Panic Dash',
+        'Escape Edge',
+        'Off Map',
+        'Gone Safe',
+      ],
+    };
+  }
+
   // Arcane Mage
   if (skillKind === 'passive') {
     return {
@@ -2746,7 +2805,11 @@ export const SkillsStudio: React.FC = () => {
                     <div className="px-2 pt-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">
                       <span
                         className={
-                          faction.id === 'Machines' ? 'text-orange-400' : 'text-sky-300'
+                          faction.id === 'Machines'
+                            ? 'text-orange-400'
+                            : faction.id === 'NPC'
+                            ? 'text-lime-400'
+                            : 'text-sky-300'
                         }
                       >
                         {faction.label}

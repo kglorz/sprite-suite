@@ -31,15 +31,15 @@ import { ColorRGBA, PixelGrid, hex } from './pixel';
 
 // Exact 15-color calm Robot Crash Site tile palette (+ #000000 sheet background = 16 <= 16)
 export const CRASH_PAL = {
-  outline: hex('#1B1830'),       // 1. Thick dark navy outer hex border (NOT pure black)
-  scorchRimDark: hex('#16272C'), // 2. Deeper scorched edge rim & blast center
-  tealDark: hex('#1F3A40'),      // 3. Dark steel-teal ground shade & SE bevel
+  outline: hex('#1E363C'),       // 1. Subtle 1px muted dark steel-teal outer hex border
+  scorchRimDark: hex('#16272C'), // 2. Blast scorch center speck
+  tealDark: hex('#1F3A40'),      // 3. Dark steel-teal ground shade patch
   tealMid: hex('#25464C'),       // 4. Primary calm dark steel-teal ground fill
-  tealLight: hex('#2C5258'),     // 5. Light steel-teal ground shade & NW bevel
+  tealLight: hex('#2C5258'),     // 5. Light steel-teal ground shade patch
   tealEdgeHi: hex('#356168'),    // 6. Subtle 2px steel-teal crest catchlight
-  ashDark: hex('#2D2E36'),       // 7. Dark neutral ash shade & SE bevel
+  ashDark: hex('#2E2F37'),       // 7. Dark neutral ash outline & shade
   ashMid: hex('#3A3A42'),        // 8. Neutral ash gray ground (middle-board blend)
-  ashLight: hex('#494A54'),      // 9. Light neutral ash NW bevel
+  ashLight: hex('#494A54'),      // 9. Light neutral ash patch
   metalDark: hex('#2A343E'),     // 10. Scrap plate / bolt shadow & cable insulation
   metalMid: hex('#455360'),      // 11. Small metal plate & bolt body
   metalLight: hex('#627382'),    // 12. Metal plate & bolt top-left glint
@@ -50,15 +50,15 @@ export const CRASH_PAL = {
 } as const;
 
 export const CRASH_PALETTE_SWATCHES: EnvPaletteSwatch[] = [
-  { name: 'Navy Outline', hex: '#1B1830', role: 'Thick outer hex perimeter outline' },
-  { name: 'Deep Scorch Rim', hex: '#16272C', role: 'Row 3 darker edge rim & blast scorch core' },
-  { name: 'Steel Teal Dark', hex: '#1F3A40', role: 'Dark steel-teal ground shade & SE bevel' },
+  { name: 'Muted Steel Border', hex: '#1E363C', role: 'Subtle 1px outer hex perimeter outline' },
+  { name: 'Deep Scorch Core', hex: '#16272C', role: 'Small scorch mark & blast core' },
+  { name: 'Steel Teal Dark', hex: '#1F3A40', role: 'Dark steel-teal ground patch' },
   { name: 'Steel Teal Mid', hex: '#25464C', role: 'Primary scorched steel-teal ground fill' },
-  { name: 'Steel Teal Light', hex: '#2C5258', role: 'Light steel-teal shade & NW bevel' },
+  { name: 'Steel Teal Light', hex: '#2C5258', role: 'Light steel-teal ground patch' },
   { name: 'Steel Teal Crest', hex: '#356168', role: 'Subtle 2px flat steel ground catchlight' },
-  { name: 'Ash Gray Dark', hex: '#2D2E36', role: 'Ash blend SE bevel & recessed seam' },
+  { name: 'Ash Gray Dark', hex: '#2E2F37', role: 'Ash blend border & recessed seam' },
   { name: 'Neutral Ash Gray', hex: '#3A3A42', role: 'Middle-board blend target shade' },
-  { name: 'Ash Gray Light', hex: '#494A54', role: 'Ash blend NW bevel & bridge highlight' },
+  { name: 'Ash Gray Light', hex: '#494A54', role: 'Ash blend patch & highlight' },
   { name: 'Scrap Iron Dark', hex: '#2A343E', role: 'Metal underside & cable sheath' },
   { name: 'Scrap Iron Mid', hex: '#455360', role: 'Tiny sunken plate & bolt flat face' },
   { name: 'Scrap Iron Light', hex: '#627382', role: 'Tiny plate & bolt top-left glint' },
@@ -110,8 +110,8 @@ function drawTinyCableScrap(grid: PixelGrid, x: number, y: number): void {
   fillHexPatch(grid, x + 3, y + 1, 1, 1, CRASH_PAL.glowTealDim);
 }
 
-/** Builds base 48×48 pointy-top hex tile with thick #1B1830 outline & 3/4 top-left bevel */
-function createBaseCrashHex(variant: number, darkerRim = false): PixelGrid {
+/** Builds base 48×48 pointy-top hex tile with subtle 1px border & flat scorched floor */
+function createBaseCrashHex(variant: number, _darkerRim = false): PixelGrid {
   const g = new PixelGrid(ENV_TILE_SIZE, ENV_TILE_SIZE);
 
   for (let y = 0; y < ENV_TILE_SIZE; y++) {
@@ -122,14 +122,7 @@ function createBaseCrashHex(variant: number, darkerRim = false): PixelGrid {
         continue;
       }
 
-      let col: ColorRGBA = CRASH_PAL.tealMid;
-      if (HEX_MASK.topLeftBevel[y][x]) {
-        col = darkerRim ? CRASH_PAL.tealMid : CRASH_PAL.tealLight;
-      } else if (HEX_MASK.botRightBevel[y][x]) {
-        col = darkerRim ? CRASH_PAL.scorchRimDark : CRASH_PAL.tealDark;
-      }
-
-      g.set(x, y, col);
+      g.set(x, y, CRASH_PAL.tealMid);
     }
   }
 
@@ -183,18 +176,18 @@ function drawCrashAshFadeTile(stage: 1 | 2 | 3 | 4): PixelGrid {
   for (let y = 0; y < ENV_TILE_SIZE; y++) {
     const seamX = buildLeftAshThreshold(y, stage);
     for (let x = 0; x < ENV_TILE_SIZE; x++) {
-      if (!HEX_MASK.fill[y][x]) continue;
+      if (!HEX_MASK.outer[y][x]) continue;
+      if (!HEX_MASK.fill[y][x]) {
+        if (x <= seamX) {
+          g.set(x, y, CRASH_PAL.ashDark);
+        }
+        continue;
+      }
 
       if (x <= seamX) {
-        let col: ColorRGBA = CRASH_PAL.ashMid;
-        if (HEX_MASK.topLeftBevel[y][x]) {
-          col = CRASH_PAL.ashLight;
-        } else if (HEX_MASK.botRightBevel[y][x]) {
-          col = CRASH_PAL.ashDark;
-        }
-        g.set(x, y, col);
+        g.set(x, y, CRASH_PAL.ashMid);
       } else if (x <= seamX + 2 && (y % 5 === 1 || y % 7 === 2)) {
-        // Chunky 2px flat steel-teal scorch transition rim (zero dithering)
+        // Chunky 2px flat steel-teal scorch transition seam (zero dithering)
         g.set(x, y, CRASH_PAL.tealDark);
       }
     }
@@ -286,48 +279,24 @@ function drawCrashTileById(id: string): PixelGrid {
       return g;
     }
 
-    // ── ROW 3: 4 Edge Variations with Darker Scorched Rim ─────────────────
+    // ── ROW 3: 4 Clean Perimeter Variations (shadow-free hex edges) ───────
     case 'crash_edge_full_rim': {
-      const g = createBaseCrashHex(0, true);
-      for (let y = 0; y < ENV_TILE_SIZE; y++) {
-        for (let x = 0; x < ENV_TILE_SIZE; x++) {
-          if (!HEX_MASK.fill[y][x] || !HEX_MASK.deepRim[y][x]) continue;
-          g.set(x, y, x + y >= 47 ? CRASH_PAL.scorchRimDark : CRASH_PAL.tealDark);
-        }
-      }
+      const g = createBaseCrashHex(0);
       drawTinyScorchSpeck(g, 22, 23);
       return g;
     }
     case 'crash_edge_east_flank': {
-      const g = createBaseCrashHex(1, true);
-      for (let y = 0; y < ENV_TILE_SIZE; y++) {
-        for (let x = 0; x < ENV_TILE_SIZE; x++) {
-          if (!HEX_MASK.fill[y][x] || !HEX_MASK.deepRim[y][x]) continue;
-          g.set(x, y, x >= 26 ? CRASH_PAL.scorchRimDark : CRASH_PAL.tealDark);
-        }
-      }
+      const g = createBaseCrashHex(1);
       drawTinyBolt(g, 17, 23);
       return g;
     }
     case 'crash_edge_north_wall': {
-      const g = createBaseCrashHex(2, true);
-      for (let y = 0; y < ENV_TILE_SIZE; y++) {
-        for (let x = 0; x < ENV_TILE_SIZE; x++) {
-          if (!HEX_MASK.fill[y][x] || !HEX_MASK.deepRim[y][x]) continue;
-          g.set(x, y, y <= 23 ? CRASH_PAL.scorchRimDark : CRASH_PAL.tealDark);
-        }
-      }
+      const g = createBaseCrashHex(2);
       drawTinyMetalPlate(g, 22, 27);
       return g;
     }
     case 'crash_edge_south_step': {
-      const g = createBaseCrashHex(3, true);
-      for (let y = 0; y < ENV_TILE_SIZE; y++) {
-        for (let x = 0; x < ENV_TILE_SIZE; x++) {
-          if (!HEX_MASK.fill[y][x] || !HEX_MASK.deepRim[y][x]) continue;
-          g.set(x, y, y >= 24 ? CRASH_PAL.scorchRimDark : CRASH_PAL.tealDark);
-        }
-      }
+      const g = createBaseCrashHex(3);
       drawTinyTealCrack(g, 21, 20);
       return g;
     }
@@ -594,7 +563,7 @@ export function buildCrashSiteMetadata() {
     style: {
       projection: '3/4 top-down, light from top-left',
       hexOrientation: 'pointy-top',
-      outlineHex: '#1B1830',
+      outlineHex: '#1E363C',
       groundRangeHex: ['#1F3A40', '#2C5258'],
       crackAccentHex: '#2EE6D0',
       ashTargetHex: '#3A3A42',

@@ -33,12 +33,12 @@ export const ASH_SHEET_H =
 
 // Calm low-contrast 13-color Ashen Clearing palette (+ #000000 sheet background = 14 <= 16)
 export const ASH_PAL = {
-  outline: hex('#1B1830'),     // 1. Thick dark navy outer hex border (NOT pure black)
+  outline: hex('#2E2F37'),     // 1. Subtle 1px muted ash-slate outer hex border
   sootDark: hex('#262730'),    // 2. Tiny dark soot / cinder speck
-  ashDark: hex('#2D2E36'),     // 3. Dark ash shade & bottom-right bevel
+  ashDark: hex('#2D2E36'),     // 3. Dark ash ground shade
   ashSoftDark: hex('#34353D'), // 4. Very subtle recessed ash shade patch
   ashMid: hex('#3A3A42'),      // 5. Primary neutral ash gray ground
-  ashLight: hex('#44454E'),    // 6. Subtle light ash patch & top-left bevel
+  ashLight: hex('#44454E'),    // 6. Subtle light ash drift patch
   ashPale: hex('#525460'),     // 7. Tiny pale ash speck
   ashFlake: hex('#60626E'),    // 8. Rare faint pale ash flake highlight
   stoneDark: hex('#32333B'),   // 9. Small pebble underside shadow
@@ -50,12 +50,12 @@ export const ASH_PAL = {
 } as const;
 
 export const ASH_PALETTE_SWATCHES: EnvPaletteSwatch[] = [
-  { name: 'Navy Outline', hex: '#1B1830', role: 'Thick outer hex perimeter outline' },
+  { name: 'Muted Ash Border', hex: '#2E2F37', role: 'Subtle 1px outer hex perimeter outline' },
   { name: 'Dark Soot Speck', hex: '#262730', role: 'Tiny 1px charred soot & cinder specks' },
-  { name: 'Ash Gray Dark', hex: '#2D2E36', role: 'Bottom-right hex bevel & dark ash shade' },
+  { name: 'Ash Gray Dark', hex: '#2D2E36', role: 'Dark ash shade' },
   { name: 'Ash Shadow Soft', hex: '#34353D', role: 'Ultra-subtle flat ground variation patch' },
   { name: 'Neutral Ash Gray', hex: '#3A3A42', role: 'Primary calm ground base fill' },
-  { name: 'Ash Gray Light', hex: '#44454E', role: 'Top-left hex bevel & faint ash drift' },
+  { name: 'Ash Gray Light', hex: '#44454E', role: 'Faint ash drift patch' },
   { name: 'Pale Ash Speck', hex: '#525460', role: 'Tiny 1px pale ash flecks' },
   { name: 'Light Ash Flake', hex: '#60626E', role: 'Subtle 1px settled ash flake dot' },
   { name: 'Ash Pebble Dark', hex: '#32333B', role: 'Small pebble underside shadow' },
@@ -100,7 +100,7 @@ function drawSmallPebble(grid: PixelGrid, x: number, y: number, wide = false): v
   }
 }
 
-/** Builds base 48×48 pointy-top neutral ash hex tile (#3A3A42) with #1B1830 outline & 3/4 bevel */
+/** Builds base 48×48 pointy-top neutral ash hex tile (#3A3A42) with subtle 1px border */
 function createBaseAshHex(variant: number): PixelGrid {
   const g = new PixelGrid(ENV_TILE_SIZE, ENV_TILE_SIZE);
 
@@ -112,14 +112,7 @@ function createBaseAshHex(variant: number): PixelGrid {
         continue;
       }
 
-      let col: ColorRGBA = ASH_PAL.ashMid;
-      if (HEX_MASK.topLeftBevel[y][x]) {
-        col = ASH_PAL.ashLight;
-      } else if (HEX_MASK.botRightBevel[y][x]) {
-        col = ASH_PAL.ashDark;
-      }
-
-      g.set(x, y, col);
+      g.set(x, y, ASH_PAL.ashMid);
     }
   }
 
@@ -388,7 +381,7 @@ export function buildAshenClearingMetadata() {
     style: {
       projection: '3/4 top-down, light from top-left',
       hexOrientation: 'pointy-top',
-      outlineHex: '#1B1830',
+      outlineHex: '#2E2F37',
       groundHex: '#3A3A42',
       groundRangeHex: ['#2D2E36', '#44454E'],
       emberAccentHex: '#AE562C',

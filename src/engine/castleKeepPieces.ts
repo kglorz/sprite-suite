@@ -36,6 +36,12 @@ export const KEEP_SHEET_W =
 export const KEEP_SHEET_H =
   ENV_SHEET_MARGIN * 2 + KEEP_PIECE_SIZE * KEEP_ROWS + ENV_SHEET_GAP * (KEEP_ROWS - 1); // 216px
 
+export const GATEHOUSE_FRAMES = 8;
+export const GATEHOUSE_SHEET_W = KEEP_PIECE_SIZE * GATEHOUSE_FRAMES; // 512px
+export const GATEHOUSE_SHEET_H = KEEP_PIECE_SIZE; // 64px
+
+export type GatehouseAnimMode = 'closed' | 'opening' | 'open' | 'closing';
+
 // Shared horizontal-wall elevation inside 64x64 cells (used by NW/SW towers, straight wall, turret, rampart)
 const H_TOP_Y = 18;    // Top of 2.5D walkway deck
 const H_BROW_Y = 29;   // Front parapet brow
@@ -279,9 +285,11 @@ function drawRoyalBlueBanner(
   y: number,
   w: number,
   h: number,
-  withPoleTip = false
+  withPoleTip = false,
+  animFrame = 0
 ): void {
   const cx = x + Math.floor(w / 2);
+  const f = ((animFrame % 4) + 4) % 4;
 
   if (withPoleTip) {
     g.rect(cx - 1, y - 4, 2, 4, KEEP_PAL.goldMid);
@@ -297,6 +305,17 @@ function drawRoyalBlueBanner(
   const clothBot = y + h;
   for (let yy = clothTop; yy <= clothBot; yy++) {
     const t = (yy - clothTop) / Math.max(1, clothBot - clothTop);
+    // Subtle wind sway on lower half of hanging banner
+    const sway =
+      f === 0
+        ? 0
+        : t > 0.45
+          ? f === 1
+            ? 1
+            : f === 3 && t > 0.72
+              ? -1
+              : 0
+          : 0;
     for (let xx = x; xx < x + w; xx++) {
       const distCenter = Math.abs(xx - (x + (w - 1) / 2));
       if (t > 0.72 && distCenter < (t - 0.72) * (w * 1.4)) continue;
@@ -305,24 +324,37 @@ function drawRoyalBlueBanner(
       if (xx <= x + 1) col = KEEP_PAL.blueLight;
       else if (xx >= x + w - 2) col = KEEP_PAL.blueDark;
       else if (yy === clothTop) col = KEEP_PAL.blueDark;
-      g.set(xx, yy, col);
+      else if (f > 0 && Math.abs((yy - clothTop + f * 2) % 6 - 2) === 0 && t > 0.25) {
+        col = xx < cx ? KEEP_PAL.blueLight : KEEP_PAL.blueDark;
+      }
+      g.set(xx + sway, yy, col);
     }
   }
 
   const midY = clothTop + Math.floor((clothBot - clothTop) * 0.42);
-  g.rect(cx - 1, midY - 1, 2, 2, KEEP_PAL.goldMid);
-  g.set(cx - 1, midY - 1, KEEP_PAL.goldHi);
-  g.rect(x + 1, clothTop + Math.floor((clothBot - clothTop) * 0.68), w - 2, 1, KEEP_PAL.goldMid);
+  const crestSway = f === 1 ? 1 : 0;
+  g.rect(cx - 1 + crestSway, midY - 1, 2, 2, KEEP_PAL.goldMid);
+  g.set(cx - 1 + crestSway, midY - 1, KEEP_PAL.goldHi);
+  g.rect(x + 1 + crestSway, clothTop + Math.floor((clothBot - clothTop) * 0.68), w - 2, 1, KEEP_PAL.goldMid);
 }
 
 /** Draws a glowing wall-sconce torch facing the board */
-function drawWallTorch(g: PixelGrid, x: number, y: number): void {
+function drawWallTorch(g: PixelGrid, x: number, y: number, animFrame = 0): void {
+  const f = ((animFrame % 4) + 4) % 4;
   g.rect(x - 1, y + 5, 4, 2, KEEP_PAL.stoneRecess);
   g.rect(x, y + 1, 2, 5, KEEP_PAL.woodMid);
   g.rect(x - 1, y, 4, 2, KEEP_PAL.goldMid);
+  // Flickering orange flame body & dancing gold core
+  const shiftX = f === 1 ? 1 : f === 3 ? -1 : 0;
+  const tall = f === 1 || f === 2 ? 1 : 0;
   g.rect(x - 1, y - 4, 4, 4, KEEP_PAL.torchFlame);
-  g.rect(x, y - 5, 2, 1, KEEP_PAL.torchFlame);
-  g.rect(x, y - 3, 2, 2, KEEP_PAL.goldHi);
+  g.rect(x + (f === 3 ? 0 : 0), y - 5 - tall, 2, 1 + tall, KEEP_PAL.torchFlame);
+  g.rect(x + Math.max(0, shiftX), y - 3 - (f === 2 ? 1 : 0), 2, 2, KEEP_PAL.goldHi);
+  if (f === 1) {
+    g.set(x + 1, y - 7, KEEP_PAL.goldHi);
+  } else if (f === 3) {
+    g.set(x, y - 6, KEEP_PAL.torchFlame);
+  }
 }
 
 /**
@@ -331,25 +363,50 @@ function drawWallTorch(g: PixelGrid, x: number, y: number): void {
  */
 function drawCornerTower25D(
   corner: 'nw' | 'sw',
-  joints: KeepJointOpenings = {}
+  joints: KeepJointOpenings = {},
+  animFrame = 0
 ): PixelGrid {
   const g = new PixelGrid(KEEP_PIECE_SIZE, KEEP_PIECE_SIZE);
 
   // Connecting East arm + Vertical arm matching Straight Wall & Vertical Wall bands
   const hEnd = joints.right ? 63 : 61;
-  drawHorizontalWallBand(g, 34, hEnd, {
-    merlons: true,
-    crestStud: false,
-    openRight: Boolean(joints.right),
-    merlonStepStart: 46,
-  });
   if (corner === 'nw') {
     const vEnd = joints.bottom ? 63 : 61;
-    drawVerticalWallBand(g, 34, vEnd, {
+    // Connect the vertical castle wall directly up to the top part of the NW corner tower (y = 25)
+    drawVerticalWallBand(g, 25, vEnd, {
       archNiche: false,
       maxMerlonBottom: joints.bottom ? 51 : vEnd - 2,
     });
+    // Seamlessly join the vertical walkway into the horizontal wall walkway below the roof deck
+    g.rect(27, 26, 6, 3, KEEP_PAL.stoneLight);
+
+    // Draw East horizontal wall arm and miter-blend at the inner L-corner (x = 33..45, y = 34..54)
+    const hg = new PixelGrid(KEEP_PIECE_SIZE, KEEP_PIECE_SIZE);
+    drawHorizontalWallBand(hg, 33, hEnd, {
+      merlons: true,
+      crestStud: false,
+      openLeft: true,
+      openRight: Boolean(joints.right),
+      merlonStepStart: 46,
+    });
+    for (let y = 0; y < KEEP_PIECE_SIZE; y++) {
+      const startX = y < 34 ? 33 : Math.min(45, 33 + Math.round(((y - 34) / 19) * 12));
+      for (let x = startX; x <= hEnd; x++) {
+        const idx = (y * KEEP_PIECE_SIZE + x) * 4;
+        if (hg.data[idx + 3] === 0) continue;
+        g.set(x, y, [hg.data[idx], hg.data[idx + 1], hg.data[idx + 2], hg.data[idx + 3]]);
+      }
+      if (y >= 34 && y <= 50) {
+        g.set(startX, y, KEEP_PAL.stoneShadow);
+      }
+    }
   } else {
+    drawHorizontalWallBand(g, 34, hEnd, {
+      merlons: true,
+      crestStud: false,
+      openRight: Boolean(joints.right),
+      merlonStepStart: 46,
+    });
     const vStart = joints.top ? 0 : 2;
     drawVerticalWallBand(g, vStart, 28, { archNiche: false });
   }
@@ -362,18 +419,14 @@ function drawCornerTower25D(
   const deckBot = deckTop + 13;
   const wallBot = corner === 'nw' ? 53 : 56;
 
-  g.rect(bx0, deckBot, bw, wallBot - deckBot + 1, KEEP_PAL.stoneMid);
-  drawStoneCourses(g, bx0 + 1, deckBot + 4, bx1 - 1, wallBot - 4, 5);
-  g.rect(bx0, deckBot, 4, wallBot - deckBot + 1, KEEP_PAL.stoneLight);
-  g.rect(bx1 - 7, deckBot, 8, wallBot - deckBot + 1, KEEP_PAL.stoneShadow);
-  g.rect(bx1 - 2, deckBot, 3, wallBot - deckBot + 1, KEEP_PAL.stoneRecess);
-
-  if (corner === 'nw' && joints.bottom) {
-    // Clean stone plinth foot meeting the vertical curtain wall without painting grass across the joint
-    g.rect(bx0, wallBot - 3, bw, 2, KEEP_PAL.stoneShadow);
-    g.rect(bx0, wallBot - 1, bw, 2, KEEP_PAL.stoneRecess);
-    g.rect(bx0, wallBot - 1, 3, 2, KEEP_PAL.mossDark);
-  } else {
+  // For the SW corner tower, draw the front tower body; for the NW corner tower, keep the body hidden
+  // so the castle wall connects directly up to the top battlement deck.
+  if (corner === 'sw') {
+    g.rect(bx0, deckBot, bw, wallBot - deckBot + 1, KEEP_PAL.stoneMid);
+    drawStoneCourses(g, bx0 + 1, deckBot + 4, bx1 - 1, wallBot - 4, 5);
+    g.rect(bx0, deckBot, 4, wallBot - deckBot + 1, KEEP_PAL.stoneLight);
+    g.rect(bx1 - 7, deckBot, 8, wallBot - deckBot + 1, KEEP_PAL.stoneShadow);
+    g.rect(bx1 - 2, deckBot, 3, wallBot - deckBot + 1, KEEP_PAL.stoneRecess);
     drawHorizontalMossApron(g, bx0, bx1, wallBot);
   }
 
@@ -397,22 +450,42 @@ function drawCornerTower25D(
     drawMerlon25D(g, mx, deckBot - 6, 7, 5);
   }
 
-  g.rect(bx0 + 16, deckBot + 9, 3, 9, KEEP_PAL.stoneRecess);
-  g.rect(bx0 + 15, deckBot + 8, 5, 1, KEEP_PAL.goldMid);
-  g.rect(bx1 - 5, deckBot + 10, 2, 8, KEEP_PAL.stoneRecess);
+  if (corner === 'sw') {
+    g.rect(bx0 + 16, deckBot + 9, 3, 9, KEEP_PAL.stoneRecess);
+    g.rect(bx0 + 15, deckBot + 8, 5, 1, KEEP_PAL.goldMid);
+    g.rect(bx1 - 5, deckBot + 10, 2, 8, KEEP_PAL.stoneRecess);
+  }
 
-  // Tall Royal Blue Banner Pennant Flag
+  // Tall Royal Blue Banner Pennant Flag (subtle 4-frame wind flutter when animated)
   const poleX = bx0 + 10;
   const poleTop = Math.max(2, deckTop - 7);
+  const f = ((animFrame % 4) + 4) % 4;
   g.rect(poleX, poleTop + 1, 2, deckTop - poleTop + 3, KEEP_PAL.woodMid);
   g.rect(poleX, poleTop - 1, 2, 2, KEEP_PAL.goldMid);
   g.set(poleX, poleTop - 1, KEEP_PAL.goldHi);
   for (let i = 0; i < 11; i++) {
     const fx = poleX + 2 + i;
-    g.set(fx, poleTop + 1, i < 4 ? KEEP_PAL.blueLight : KEEP_PAL.blueMid);
-    g.set(fx, poleTop + 2, KEEP_PAL.blueMid);
-    if (i < 8) g.set(fx, poleTop + 3, i > 5 ? KEEP_PAL.blueDark : KEEP_PAL.blueMid);
-    if (i < 5) g.set(fx, poleTop + 4, KEEP_PAL.blueDark);
+    const waveY =
+      f === 0
+        ? 0
+        : f === 1
+          ? i >= 5
+            ? 1
+            : 0
+          : f === 2
+            ? i >= 3 && i <= 7
+              ? -1
+              : i >= 8
+                ? 1
+                : 0
+            : i >= 7
+              ? -1
+              : 0;
+    const rippleLight = f !== 0 && ((i + f * 3) % 5 === 0);
+    g.set(fx, poleTop + 1 + waveY, i < 4 || rippleLight ? KEEP_PAL.blueLight : KEEP_PAL.blueMid);
+    g.set(fx, poleTop + 2 + waveY, KEEP_PAL.blueMid);
+    if (i < 8) g.set(fx, poleTop + 3 + waveY, i > 5 ? KEEP_PAL.blueDark : KEEP_PAL.blueMid);
+    if (i < 5) g.set(fx, poleTop + 4 + waveY, KEEP_PAL.blueDark);
   }
   g.set(poleX + 2, poleTop + 2, KEEP_PAL.goldMid);
 
@@ -424,11 +497,37 @@ function drawCornerTower25D(
  * Connects into Vertical Wall at top & bottom; double wooden gate & torches face right onto
  * the cobble gate road without covering adjacent hexes.
  */
-function drawGatehouse25D(joints: KeepJointOpenings = {}): PixelGrid {
+function drawGatehouse25D(
+  joints: KeepJointOpenings = {},
+  animFrame = 0,
+  gateMode: GatehouseAnimMode = 'closed'
+): PixelGrid {
   const g = new PixelGrid(KEEP_PIECE_SIZE, KEEP_PIECE_SIZE);
+  const gf = ((animFrame % GATEHOUSE_FRAMES) + GATEHOUSE_FRAMES) % GATEHOUSE_FRAMES;
 
   drawVerticalWallBand(g, joints.top ? 0 : 2, 12, { archNiche: false });
   drawVerticalWallBand(g, 52, joints.bottom ? 63 : 61, { archNiche: false });
+
+  // Determine door openness (0 = closed, 1 = wide open) & dust/glow factors
+  let openAmt = 0;
+  let warmGlow = 0;
+  let dustBurst = 0;
+  let portcullisY = 0; // 0 = raised hidden, >0 = bars visible
+  if (gateMode === 'open') {
+    openAmt = 1;
+    warmGlow = 0.85 + 0.15 * Math.sin((gf / GATEHOUSE_FRAMES) * Math.PI * 2);
+  } else if (gateMode === 'opening') {
+    const curve = [0, 0.04, 0.22, 0.48, 0.76, 0.92, 1.0, 1.0][gf];
+    openAmt = curve;
+    warmGlow = [0, 0.25, 0.45, 0.68, 0.85, 0.95, 1.0, 0.88][gf];
+    portcullisY = gf >= 1 && gf <= 4 ? 5 - gf : 0;
+  } else if (gateMode === 'closing') {
+    const curve = [1.0, 0.84, 0.58, 0.28, 0.08, 0, 0, 0][gf];
+    openAmt = curve;
+    warmGlow = [0.85, 0.65, 0.42, 0.2, 0.08, 0, 0, 0][gf];
+    portcullisY = gf >= 1 && gf <= 4 ? gf + 1 : 0;
+    dustBurst = gf === 5 ? 2 : gf === 6 ? 1 : 0;
+  }
 
   // Short stone causeway apron stepping out onto the gatehouse road (x = 42..57, y = 24..41)
   g.rect(42, 24, 15, 18, KEEP_PAL.mossDark);
@@ -441,6 +540,18 @@ function drawGatehouse25D(joints: KeepJointOpenings = {}): PixelGrid {
     g.rect(cx, 29, 1, 8, KEEP_PAL.stoneShadow);
   }
   g.rect(43, 33, 12, 1, KEEP_PAL.stoneShadow);
+
+  // Warm golden courtyard torchlight spilling across the causeway apron when gate is open/opening
+  if (warmGlow > 0.3) {
+    const spillLen = Math.round(3 + warmGlow * 10);
+    for (let x = 43; x <= Math.min(55, 43 + spillLen); x++) {
+      const fade = (x - 43) / Math.max(1, spillLen);
+      for (let y = 29; y <= 36; y++) {
+        if (fade > 0.72 && (y === 29 || y === 36)) continue;
+        g.set(x, y, fade < 0.42 ? KEEP_PAL.goldHi : KEEP_PAL.goldMid);
+      }
+    }
+  }
 
   // Recessed Central Gatehouse Bridge & EAST-FACING Double Wooden Gate (y = 18..47)
   g.rect(12, 18, 22, 27, KEEP_PAL.stoneLight);
@@ -462,23 +573,95 @@ function drawGatehouse25D(joints: KeepJointOpenings = {}): PixelGrid {
   g.rect(38, 23, 3, 20, KEEP_PAL.goldHi);
   g.rect(44, 24, 2, 19, KEEP_PAL.stoneShadow);
 
-  // Closed Warm Brown Wooden Double Gate facing East
+  // Doorway Aperture (`x = 39..45, y = 24..41`)
   g.rect(39, 24, 6, 18, KEEP_PAL.stoneRecess);
-  for (let dy = 0; dy < 16; dy++) {
-    const y = 25 + dy;
-    const xStart = dy < 2 || dy > 13 ? 41 : 40;
-    g.rect(xStart, y, 6, 1, KEEP_PAL.woodMid);
-    g.set(xStart + 2, y, KEEP_PAL.woodDark);
-    g.set(xStart + 4, y, KEEP_PAL.woodDark);
-  }
-  g.rect(40, 33, 6, 1, KEEP_PAL.stoneRecess);
-  g.rect(40, 28, 5, 1, KEEP_PAL.goldMid);
-  g.rect(40, 38, 5, 1, KEEP_PAL.goldMid);
-  g.rect(42, 31, 2, 2, KEEP_PAL.goldHi);
-  g.rect(42, 34, 2, 2, KEEP_PAL.goldMid);
 
-  // Royal Blue Banner above gate
-  drawRoyalBlueBanner(g, 22, 25, 11, 13, false);
+  if (openAmt > 0.02) {
+    // Glowing golden interior passage inside open gatehouse
+    const gapHalf = Math.max(1, Math.round(openAmt * 7));
+    const yMidTop = Math.max(25, 33 - gapHalf);
+    const yMidBot = Math.min(40, 33 + gapHalf);
+    for (let y = yMidTop; y <= yMidBot; y++) {
+      for (let x = 39; x <= 44; x++) {
+        const isCore = Math.abs(y - 33) <= Math.max(1, gapHalf - 2) && x <= 42;
+        g.set(
+          x,
+          y,
+          warmGlow > 0.65 && isCore
+            ? KEEP_PAL.torchFlame
+            : warmGlow > 0.35
+              ? KEEP_PAL.goldHi
+              : KEEP_PAL.goldMid
+        );
+      }
+    }
+
+    // Iron portcullis spikes raising/lowering at top edge of opening
+    if (portcullisY > 0 || openAmt > 0.75) {
+      const teethRow = 24 + portcullisY;
+      for (let px = 40; px <= 44; px += 2) {
+        g.rect(px, 24, 1, Math.max(1, teethRow - 23), KEEP_PAL.stoneShadow);
+        g.set(px, teethRow, KEEP_PAL.stoneLight);
+      }
+    }
+
+    // Retracted / angled oak door leaves tucked against North & South jambs
+    const leafThick = Math.max(1, Math.round((1 - openAmt) * 5) + 1);
+    const wingOut = Math.round(openAmt * 4);
+    // North wing
+    g.rect(40, 24, 5 + Math.floor(wingOut / 2), leafThick, KEEP_PAL.woodMid);
+    g.rect(40, 24, 5 + Math.floor(wingOut / 2), 1, KEEP_PAL.woodDark);
+    if (wingOut >= 2) g.set(44 + Math.floor(wingOut / 2), 25, KEEP_PAL.goldMid);
+    // South wing
+    g.rect(40, 42 - leafThick, 5 + Math.floor(wingOut / 2), leafThick, KEEP_PAL.woodMid);
+    g.rect(40, 41, 5 + Math.floor(wingOut / 2), 1, KEEP_PAL.woodDark);
+    if (wingOut >= 2) g.set(44 + Math.floor(wingOut / 2), 40, KEEP_PAL.goldMid);
+  } else {
+    // Closed Warm Brown Wooden Double Gate facing East
+    for (let dy = 0; dy < 16; dy++) {
+      const y = 25 + dy;
+      const xStart = dy < 2 || dy > 13 ? 41 : 40;
+      g.rect(xStart, y, 6, 1, KEEP_PAL.woodMid);
+      g.set(xStart + 2, y, KEEP_PAL.woodDark);
+      g.set(xStart + 4, y, KEEP_PAL.woodDark);
+    }
+    if (warmGlow > 0.15) {
+      // Frame 2 opening crack glow before doors separate
+      g.rect(40, 32, 5, 2, KEEP_PAL.goldHi);
+    } else {
+      g.rect(40, 33, 6, 1, KEEP_PAL.stoneRecess);
+    }
+    g.rect(40, 28, 5, 1, KEEP_PAL.goldMid);
+    g.rect(40, 38, 5, 1, KEEP_PAL.goldMid);
+    if (warmGlow < 0.15) {
+      g.rect(42, 31, 2, 2, KEEP_PAL.goldHi);
+      g.rect(42, 34, 2, 2, KEEP_PAL.goldMid);
+    } else {
+      g.set(41, 31, KEEP_PAL.goldHi);
+      g.set(41, 35, KEEP_PAL.goldMid);
+    }
+  }
+
+  // Closing slam stone-dust puffs & open shimmer motes
+  if (dustBurst > 0) {
+    const dxOff = dustBurst === 1 ? 2 : 0;
+    for (const [px, py, col] of [
+      [47 + dxOff, 27, KEEP_PAL.stoneLight],
+      [49 + dxOff, 30, KEEP_PAL.stoneMid],
+      [48 + dxOff, 36, KEEP_PAL.stoneLight],
+      [50 + dxOff, 39, KEEP_PAL.stoneMid],
+    ] as const) {
+      g.rect(px, py, 2, 2, col);
+    }
+  } else if (gateMode === 'open') {
+    const moteX = 45 + (gf % 5) * 2;
+    const moteY = 30 + ((gf * 3) % 7);
+    g.set(moteX, moteY, KEEP_PAL.torchFlame);
+    g.set(47 + ((gf + 2) % 4) * 2, 35 - (gf % 4), KEEP_PAL.goldHi);
+  }
+
+  // Royal Blue Banner above gate (flutters faster when open)
+  drawRoyalBlueBanner(g, 22, 25, 11, 13, false, gateMode === 'closed' ? animFrame : animFrame * 2);
 
   // Twin 2.5D Flanking Bastion Towers + 2 Torches
   for (const isSouth of [false, true]) {
@@ -508,10 +691,26 @@ function drawGatehouse25D(joints: KeepJointOpenings = {}): PixelGrid {
       drawMerlon25D(g, mx, frontTop - 4, 6, 4);
     }
 
-    drawWallTorch(g, 46, isSouth ? 47 : 18);
+    drawWallTorch(g, 46, isSouth ? 47 : 18, (animFrame + (isSouth ? 2 : 0)) % 4);
   }
 
   return g;
+}
+
+export function drawGatehouseStateGrid(
+  mode: GatehouseAnimMode,
+  frameIdx: number,
+  joints: KeepJointOpenings = { top: true, bottom: true }
+): PixelGrid {
+  return drawGatehouse25D(joints, frameIdx, mode);
+}
+
+export function drawGatehouseStateCanvas(
+  mode: GatehouseAnimMode,
+  frameIdx: number,
+  joints: KeepJointOpenings = { top: true, bottom: true }
+): HTMLCanvasElement {
+  return drawGatehouseStateGrid(mode, frameIdx, joints).toCanvas();
 }
 
 /** Piece 4: 2.5D Straight Horizontal Wall Segment with Crenellations */
@@ -534,7 +733,7 @@ function drawVerticalWall25D(joints: KeepJointOpenings = {}): PixelGrid {
 }
 
 /** Piece 6: 2.5D Small Round Turret with horizontal wall wings & royal blue spire */
-function drawRoundTurret25D(joints: KeepJointOpenings = {}): PixelGrid {
+function drawRoundTurret25D(joints: KeepJointOpenings = {}, animFrame = 0): PixelGrid {
   const g = new PixelGrid(KEEP_PIECE_SIZE, KEEP_PIECE_SIZE);
   const cx = 31.5;
 
@@ -610,6 +809,16 @@ function drawRoundTurret25D(joints: KeepJointOpenings = {}): PixelGrid {
 
   g.rect(30, 33, 3, 8, KEEP_PAL.stoneRecess);
   g.rect(29, 32, 5, 1, KEEP_PAL.goldMid);
+  // Subtle warm torchlight flicker inside turret arrow-slit during ambient animation
+  if (animFrame > 0) {
+    const f = ((animFrame % 4) + 4) % 4;
+    if (f === 1 || f === 2) {
+      g.set(31, 36, KEEP_PAL.torchFlame);
+      if (f === 2) g.set(31, 37, KEEP_PAL.goldHi);
+    } else if (f === 3) {
+      g.set(31, 37, KEEP_PAL.torchFlame);
+    }
+  }
 
   drawHorizontalMossApron(g, 16, 47, H_BASE_Y + 1);
   return g;
@@ -810,20 +1019,25 @@ function drawGroundSouthValleys(): PixelGrid {
   return g;
 }
 
-function drawKeepPieceById(id: string, joints: KeepJointOpenings = {}): PixelGrid {
+function drawKeepPieceById(
+  id: string,
+  joints: KeepJointOpenings = {},
+  animFrame = 0,
+  gateMode: GatehouseAnimMode = 'closed'
+): PixelGrid {
   switch (id) {
     case 'keep_corner_tower_a':
-      return drawCornerTower25D('nw', joints);
+      return drawCornerTower25D('nw', joints, animFrame);
     case 'keep_corner_tower_b':
-      return drawCornerTower25D('sw', joints);
+      return drawCornerTower25D('sw', joints, animFrame);
     case 'keep_gatehouse':
-      return drawGatehouse25D(joints);
+      return drawGatehouse25D(joints, animFrame, gateMode);
     case 'keep_straight_wall':
       return drawStraightWall25D(joints);
     case 'keep_vertical_wall':
       return drawVerticalWall25D(joints);
     case 'keep_round_turret':
-      return drawRoundTurret25D(joints);
+      return drawRoundTurret25D(joints, animFrame);
     case 'keep_rampart_edge':
       return drawRampartEdge25D(joints);
     case 'keep_blue_banners':
@@ -840,8 +1054,13 @@ function drawKeepPieceById(id: string, joints: KeepJointOpenings = {}): PixelGri
   }
 }
 
-export function drawKeepPieceForBoard(id: string, joints: KeepJointOpenings = {}): HTMLCanvasElement {
-  return drawKeepPieceById(id, joints).toCanvas();
+export function drawKeepPieceForBoard(
+  id: string,
+  joints: KeepJointOpenings = {},
+  animFrame = 0,
+  gateMode: GatehouseAnimMode = 'closed'
+): HTMLCanvasElement {
+  return drawKeepPieceById(id, joints, animFrame, gateMode).toCanvas();
 }
 
 const RAW_KEEP_PIECES: Array<
@@ -1074,6 +1293,7 @@ export function buildKeepPiecesMetadata() {
       gap: ENV_SHEET_GAP,
       backgroundHex: '#000000',
     },
+    frames: undefined,
     pieces: ENV_KEEP_PIECES.map((t) => ({
       index: t.index,
       id: t.id,
@@ -1086,6 +1306,125 @@ export function buildKeepPiecesMetadata() {
       width: t.width,
       height: t.height,
       accentHex: t.accentHex,
+    })),
+  };
+}
+
+export function getGatehouseFramesForMode(mode: GatehouseAnimMode): EnvTileDef[] {
+  const effMode: GatehouseAnimMode = mode === 'closed' ? 'opening' : mode;
+  const labelMap: Record<Exclude<GatehouseAnimMode, 'closed'>, string> = {
+    opening: 'Gate Opening',
+    open: 'Open Active Loop',
+    closing: 'Gate Closing',
+  };
+  const descMap: Record<Exclude<GatehouseAnimMode, 'closed'>, string[]> = {
+    opening: [
+      'Frame 1/8: Closed warm brown double oak gate before units muster.',
+      'Frame 2/8: Iron-gold gate bolts retract as warm amber torchlight leaks through the seam.',
+      'Frame 3/8: Double oak doors part slightly and the iron portcullis starts lifting.',
+      'Frame 4/8: Gate wings swing open halfway, pouring golden courtyard glow onto the cobble road.',
+      'Frame 5/8: Oak leaves tuck wide (~75% open), illuminating the causeway cobblestones.',
+      'Frame 6/8: Doors ~92% open; banner snaps upward in the draft across the lit threshold.',
+      'Frame 7/8: Gatehouse wide open with raised portcullis tips and blazing amber entryway.',
+      'Frame 8/8: Fully open ready state for allied units to march out into formation.',
+    ],
+    open: Array.from(
+      { length: 8 },
+      (_, i) =>
+        `Frame ${i + 1}/8: Open Gate Loop — retracted oak doors, raised portcullis teeth, pulsing golden interior hall, spilling threshold light & shimmering embers.`
+    ),
+    closing: [
+      'Frame 1/8: Fully open gatehouse with glowing golden courtyard threshold.',
+      'Frame 2/8: Iron portcullis begins lowering as oak doors swing inward.',
+      'Frame 3/8: Double doors ~40% closed, portcullis teeth descending across arch.',
+      'Frame 4/8: Doors ~70% closed, narrowing golden hall light to a thin corridor strip.',
+      'Frame 5/8: Doors ~90% shut with a final hairline amber gleam at the center seam.',
+      'Frame 6/8: Slam impact! Oak doors lock shut as sandstone dust puffs rise off the step.',
+      'Frame 7/8: Dust puffs drift over the causeway road as twin wall torches settle.',
+      'Frame 8/8: Back to the closed dormant gatehouse with locked gold cross-latch.',
+    ],
+  };
+
+  return Array.from({ length: GATEHOUSE_FRAMES }, (_, idx) => {
+    const num = idx + 1;
+    return {
+      id: `castle_gate_${effMode}_f0${num}`,
+      index: num,
+      row: 0,
+      col: idx,
+      sheetX: idx * KEEP_PIECE_SIZE,
+      sheetY: 0,
+      width: KEEP_PIECE_SIZE,
+      height: KEEP_PIECE_SIZE,
+      group: 'plain',
+      groupLabel: `Row 1 · Castle Gatehouse ${labelMap[effMode]} (Frames 1–8)`,
+      name: `0${num} · Castle Gatehouse (${labelMap[effMode]}) ${num}/8`,
+      shortLabel: `Frame ${num}`,
+      ashRatio: 0,
+      accentHex: '#E0B050',
+      description: descMap[effMode][idx],
+      drawFn: () => drawGatehouseStateCanvas(effMode, idx),
+    };
+  });
+}
+
+export function makeGatehouseStateSheet(
+  mode: GatehouseAnimMode,
+  bgMode: EnvSheetBgMode = 'black'
+): HTMLCanvasElement {
+  const effMode: GatehouseAnimMode = mode === 'closed' ? 'opening' : mode;
+  const sheet = new PixelGrid(GATEHOUSE_SHEET_W, GATEHOUSE_SHEET_H);
+  if (bgMode === 'black') {
+    sheet.fill(KEEP_PAL.sheetBlack);
+  } else if (bgMode === 'night') {
+    sheet.fill(hex('#14102A'));
+  }
+
+  for (let idx = 0; idx < GATEHOUSE_FRAMES; idx++) {
+    const pg = drawGatehouseStateGrid(effMode, idx);
+    const ox = idx * KEEP_PIECE_SIZE;
+    for (let y = 0; y < KEEP_PIECE_SIZE; y++) {
+      for (let x = 0; x < KEEP_PIECE_SIZE; x++) {
+        const i = (y * KEEP_PIECE_SIZE + x) * 4;
+        if (pg.data[i + 3] === 0) continue;
+        sheet.set(ox + x, y, [pg.data[i], pg.data[i + 1], pg.data[i + 2], pg.data[i + 3]]);
+      }
+    }
+  }
+  return sheet.toCanvas();
+}
+
+export function buildGatehouseMetadata(mode: GatehouseAnimMode = 'opening') {
+  const effMode: GatehouseAnimMode = mode === 'closed' ? 'opening' : mode;
+  const frames = getGatehouseFramesForMode(effMode);
+  return {
+    pack: `MAGIC & MACHINES — Castle Keep Gatehouse Animation Sheet (${effMode} · 8×1)`,
+    version: '1.0.0',
+    object: `2.5D East-Facing Castle Gatehouse (${effMode})`,
+    animation: {
+      mode: effMode,
+      loopType: effMode === 'open' ? 'seamless open loop' : `${effMode} transition`,
+      frames: GATEHOUSE_FRAMES,
+      layout: '8x1 single row left-to-right',
+      fpsRecommended: 8,
+    },
+    sheet: {
+      width: GATEHOUSE_SHEET_W,
+      height: GATEHOUSE_SHEET_H,
+      layout: '8x1',
+      cellSize: { width: KEEP_PIECE_SIZE, height: KEEP_PIECE_SIZE },
+      margin: 0,
+      gap: 0,
+      backgroundHex: '#000000',
+    },
+    frames: frames.map((f) => ({
+      index: f.index,
+      id: f.id,
+      name: f.name,
+      x: f.sheetX,
+      y: f.sheetY,
+      width: f.width,
+      height: f.height,
     })),
   };
 }

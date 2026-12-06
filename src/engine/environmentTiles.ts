@@ -29,15 +29,15 @@ export const ENV_SHEET_H =
 
 // Exact 14-color calm Castle Grounds tile palette (+ #000000 sheet background = 15 <= 16)
 export const ENV_PAL = {
-  outline: hex('#1B1830'),      // 1. Thick dark navy outer hex border (NOT pure black)
-  oliveRimDark: hex('#2E3028'), // 2. Deeper castle-edge rim & fissure crack recess
-  oliveDark: hex('#3D3F2F'),    // 3. Dark olive-moss shade & bottom-right bevel
+  outline: hex('#36382C'),      // 1. Subtle 1px muted olive-slate outer hex border
+  oliveRimDark: hex('#2E3028'), // 2. Fissure crack recess & deep moss accent
+  oliveDark: hex('#3D3F2F'),    // 3. Dark olive-moss shade patch
   oliveMid: hex('#464935'),     // 4. Primary dusky warm olive-moss ground
-  oliveLight: hex('#4E5239'),   // 5. Light olive-moss shade & top-left bevel
+  oliveLight: hex('#4E5239'),   // 5. Light olive-moss shade patch
   oliveTuft: hex('#5A5E42'),    // 6. Faint 2px grass tuft tip highlight
-  ashDark: hex('#2D2E36'),      // 7. Dark neutral ash shade & bottom-right bevel
+  ashDark: hex('#2E2F37'),      // 7. Dark neutral ash outline & shade
   ashMid: hex('#3A3A42'),       // 8. Neutral ash gray ground (board center blend)
-  ashLight: hex('#494A54'),     // 9. Light neutral ash top-left bevel
+  ashLight: hex('#494A54'),     // 9. Light neutral ash patch
   stoneDark: hex('#35353B'),    // 10. Worn cobble / pebble underside
   stoneMid: hex('#4B4B52'),     // 11. Worn cobble / pebble flat stone
   stoneLight: hex('#5C5C64'),   // 12. Worn cobble / pebble top-left glint
@@ -53,15 +53,15 @@ export interface EnvPaletteSwatch {
 }
 
 export const ENV_PALETTE_SWATCHES: EnvPaletteSwatch[] = [
-  { name: 'Navy Outline', hex: '#1B1830', role: 'Thick outer hex perimeter outline' },
-  { name: 'Deep Moss Rim', hex: '#2E3028', role: 'Row 3 darker edge rim & crack recess' },
-  { name: 'Olive Moss Dark', hex: '#3D3F2F', role: 'Dark olive-moss shade & SE bevel' },
+  { name: 'Muted Olive Border', hex: '#36382C', role: 'Subtle 1px outer hex perimeter outline' },
+  { name: 'Deep Moss Shade', hex: '#2E3028', role: 'Earth crack recess & deep moss accent' },
+  { name: 'Olive Moss Dark', hex: '#3D3F2F', role: 'Dark olive-moss ground patch' },
   { name: 'Olive Moss Mid', hex: '#464935', role: 'Primary calm castle grounds fill' },
-  { name: 'Olive Moss Light', hex: '#4E5239', role: 'Light olive-moss shade & NW bevel' },
+  { name: 'Olive Moss Light', hex: '#4E5239', role: 'Light olive-moss ground patch' },
   { name: 'Faint Grass Tuft', hex: '#5A5E42', role: 'Subtle 2px grass blade highlight' },
-  { name: 'Ash Gray Dark', hex: '#2D2E36', role: 'Ash transition SE bevel' },
+  { name: 'Ash Gray Dark', hex: '#2E2F37', role: 'Ash transition border & shade' },
   { name: 'Neutral Ash Gray', hex: '#3A3A42', role: 'Middle-board blend target shade' },
-  { name: 'Ash Gray Light', hex: '#494A54', role: 'Ash transition NW bevel' },
+  { name: 'Ash Gray Light', hex: '#494A54', role: 'Ash transition ground patch' },
   { name: 'Worn Stone Dark', hex: '#35353B', role: 'Cobble & pebble shadow' },
   { name: 'Worn Stone Mid', hex: '#4B4B52', role: 'Buried cobblestone flat face' },
   { name: 'Worn Stone Light', hex: '#5C5C64', role: 'Pebble & cobble top-left catch' },
@@ -145,7 +145,7 @@ export const HEX_MASK: {
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       if (!outer[y][x]) continue;
-      fill[y][x] = !isWithinOuterDist(x, y, 4.15); // >= 2px continuous dark navy outline
+      fill[y][x] = !isWithinOuterDist(x, y, 1.1); // Subtle continuous 1px outline
     }
   }
 
@@ -234,8 +234,8 @@ function drawWornCobble(grid: PixelGrid, x: number, y: number, w: number, h: num
   fillPatch(grid, x + w - 1, y, 1, h, ENV_PAL.stoneDark);
 }
 
-/** Builds base 48×48 pointy-top hex tile with thick #1B1830 border & 3/4 top-left bevel */
-function createBaseOliveHex(variant: number, darkerRim = false): PixelGrid {
+/** Builds base 48×48 pointy-top hex tile with subtle 1px perimeter border and flat ground fill */
+function createBaseOliveHex(variant: number, _darkerRim = false): PixelGrid {
   const g = new PixelGrid(ENV_TILE_SIZE, ENV_TILE_SIZE);
 
   for (let y = 0; y < ENV_TILE_SIZE; y++) {
@@ -246,14 +246,7 @@ function createBaseOliveHex(variant: number, darkerRim = false): PixelGrid {
         continue;
       }
 
-      let col: ColorRGBA = ENV_PAL.oliveMid;
-      if (HEX_MASK.topLeftBevel[y][x]) {
-        col = darkerRim ? ENV_PAL.oliveMid : ENV_PAL.oliveLight;
-      } else if (HEX_MASK.botRightBevel[y][x]) {
-        col = darkerRim ? ENV_PAL.oliveRimDark : ENV_PAL.oliveDark;
-      }
-
-      g.set(x, y, col);
+      g.set(x, y, ENV_PAL.oliveMid);
     }
   }
 
@@ -307,18 +300,18 @@ function drawAshFadeTile(stage: 1 | 2 | 3 | 4): PixelGrid {
   for (let y = 0; y < ENV_TILE_SIZE; y++) {
     const seamX = buildAshThreshold(y, stage);
     for (let x = 0; x < ENV_TILE_SIZE; x++) {
-      if (!HEX_MASK.fill[y][x]) continue;
+      if (!HEX_MASK.outer[y][x]) continue;
+      if (!HEX_MASK.fill[y][x]) {
+        if (x >= seamX) {
+          g.set(x, y, ENV_PAL.ashDark);
+        }
+        continue;
+      }
 
       if (x >= seamX) {
-        let col: ColorRGBA = ENV_PAL.ashMid;
-        if (HEX_MASK.topLeftBevel[y][x]) {
-          col = ENV_PAL.ashLight;
-        } else if (HEX_MASK.botRightBevel[y][x]) {
-          col = ENV_PAL.ashDark;
-        }
-        g.set(x, y, col);
+        g.set(x, y, ENV_PAL.ashMid);
       } else if (x >= seamX - 2 && (y % 5 === 1 || y % 7 === 2)) {
-        // Chunky 2px flat olive-dark transition rim between moss and ash (no dithering)
+        // Chunky 2px flat olive-dark transition seam between moss and ash (no dithering)
         g.set(x, y, ENV_PAL.oliveDark);
       }
     }
@@ -438,50 +431,26 @@ function drawCastleTileById(id: string): PixelGrid {
       return g;
     }
 
-    // ── ROW 3: 4 Edge Variations with Darker Rim ──────────────────────────
+    // ── ROW 3: 4 Clean Perimeter Variations (shadow-free hex edges) ───────
     case 'edge_full_rim': {
-      const g = createBaseOliveHex(0, true);
-      for (let y = 0; y < ENV_TILE_SIZE; y++) {
-        for (let x = 0; x < ENV_TILE_SIZE; x++) {
-          if (!HEX_MASK.fill[y][x] || !HEX_MASK.deepRim[y][x]) continue;
-          g.set(x, y, x + y >= 47 ? ENV_PAL.oliveRimDark : ENV_PAL.oliveDark);
-        }
-      }
+      const g = createBaseOliveHex(0);
       drawGrassTuft(g, 22, 24);
       return g;
     }
     case 'edge_west_flank': {
-      const g = createBaseOliveHex(1, true);
-      for (let y = 0; y < ENV_TILE_SIZE; y++) {
-        for (let x = 0; x < ENV_TILE_SIZE; x++) {
-          if (!HEX_MASK.fill[y][x] || !HEX_MASK.deepRim[y][x]) continue;
-          g.set(x, y, x <= 21 ? ENV_PAL.oliveRimDark : ENV_PAL.oliveDark);
-        }
-      }
+      const g = createBaseOliveHex(1);
       drawWornCobble(g, 13, 22, 3, 2);
       drawGrassTuft(g, 27, 25, true);
       return g;
     }
     case 'edge_north_wall': {
-      const g = createBaseOliveHex(2, true);
-      for (let y = 0; y < ENV_TILE_SIZE; y++) {
-        for (let x = 0; x < ENV_TILE_SIZE; x++) {
-          if (!HEX_MASK.fill[y][x] || !HEX_MASK.deepRim[y][x]) continue;
-          g.set(x, y, y <= 23 ? ENV_PAL.oliveRimDark : ENV_PAL.oliveDark);
-        }
-      }
+      const g = createBaseOliveHex(2);
       drawTinyPebble(g, 22, 16, true);
       drawGrassTuft(g, 19, 29);
       return g;
     }
     case 'edge_south_step': {
-      const g = createBaseOliveHex(3, true);
-      for (let y = 0; y < ENV_TILE_SIZE; y++) {
-        for (let x = 0; x < ENV_TILE_SIZE; x++) {
-          if (!HEX_MASK.fill[y][x] || !HEX_MASK.deepRim[y][x]) continue;
-          g.set(x, y, y >= 24 ? ENV_PAL.oliveRimDark : ENV_PAL.oliveDark);
-        }
-      }
+      const g = createBaseOliveHex(3);
       drawGrassTuft(g, 18, 20);
       drawTinyPebble(g, 26, 27, false);
       return g;
@@ -752,7 +721,7 @@ export function buildCastleGroundsMetadata() {
     style: {
       projection: '3/4 top-down, light from top-left',
       hexOrientation: 'pointy-top',
-      outlineHex: '#1B1830',
+      outlineHex: '#36382C',
       groundRangeHex: ['#3D3F2F', '#4E5239'],
       ashTargetHex: '#3A3A42',
       maxColors: 16,

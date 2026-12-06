@@ -38,6 +38,7 @@ import { drawRzrDirectional } from './rzrSprites';
 import { drawExeDirectional } from './exeSprites';
 import { drawStriderDirectional } from './striderSprites';
 import { drawZ4pDirectional } from './z4pSprites';
+import { drawGoblinLexDirectional } from './goblinLexSprites';
 
 export {
   drawArcherDirectional,
@@ -45,6 +46,7 @@ export {
   drawBarbarianDirectional,
   drawE403Directional,
   drawExeDirectional,
+  drawGoblinLexDirectional,
   drawMageDirectional,
   drawRzrDirectional,
   drawStriderDirectional,
@@ -266,7 +268,7 @@ export const ANIM_STATE_META: {
   },
 ];
 
-export type UnitFaction = 'Humanity' | 'Machines';
+export type UnitFaction = 'Humanity' | 'Machines' | 'NPC';
 
 export const UNIT_FACTIONS: {
   id: UnitFaction;
@@ -282,6 +284,11 @@ export const UNIT_FACTIONS: {
     id: 'Machines',
     label: 'Machines',
     subtitle: 'Dark slate-teal armored biomimetic machines with glowing teal seams and integrated systems.',
+  },
+  {
+    id: 'NPC',
+    label: 'NPCs',
+    subtitle: 'Neutral non-combatant creatures & roaming characters on the battlefield.',
   },
 ];
 
@@ -2799,7 +2806,66 @@ export const BATTLER_UNITS: UnitDef[] = [
     ],
     drawFn: drawZ4pDirectional,
   },
+  {
+    id: 'lex',
+    name: 'Lex',
+    title: 'Ashen Scavenger · NPC Goblin',
+    faction: 'NPC',
+    role: 'Assassin',
+    traits: ['NPC', 'Scavenger'],
+    cost: 0,
+    cellW: SPRITE_SIZE,
+    cellH: SPRITE_SIZE,
+    framesPerAnim: 8,
+    animFrameCounts: { super: 8 },
+    maxHp: 180,
+    maxMana: 0,
+    attackDmg: 12,
+    attackSpeed: 1.0,
+    attackRange: 1,
+    armor: 5,
+    attackName: 'Rusty Shiv Poke',
+    attackDesc:
+      'Scrappy defensive jab with a scavenged iron shiv if cornered — though Lex would much rather bolt for safety.',
+    passiveName: 'Ashen Crossing',
+    passiveDesc:
+      'When no battle is active, Lex sneaks diagonally across the Ashen Clearing searching for dropped coins and machine bolts. If combat starts or rages nearby, he panics at the edge without stepping onto the hexes.',
+    passiveFrameLabels: [
+      'Crouch Peek',
+      'Tiptoe Step L',
+      'Glance West',
+      'Tiptoe Step R',
+      'Sniff Ash',
+      'Scurry Step L',
+      'Glance East',
+      'Crouch Hold',
+    ],
+    frontalReductionPct: 0,
+    superName: 'Panic Bolt',
+    superDesc:
+      'Flings both arms overhead with wide terrified eyes and sprints away along the nearest Ashen Clearing angle back off the map.',
+    superFrameLabels: [
+      'Startle Jump!',
+      'Arms Up',
+      'Sprint Stride 1',
+      'Sweat Panic',
+      'Sprint Stride 2',
+      'Dust Burst',
+      'Sprint Stride 3',
+      'Escape Edge',
+    ],
+    designSpecs: [
+      '100×100 mossy-green goblin scavenger with long bat-like pointed ears and a single gold earring',
+      'Scruffy patched leather tunic, dark belt with brass buckle, and overstuffed loot satchel gleaming with coins & bolts',
+      'Full 8-directional locomotion (N, NE, E, SE, S, SW, W, NW) supporting diagonal Ashen Clearing entry & escape angles',
+      'Neutral NPC behavior: crosses the Ashen Clearing between battles, panics when combat begins, and never steps onto hexes during an active fight',
+      'Dramatic startled expression with wide saucer eyes, sweat droplets, and overhead alert exclamation when startled',
+    ],
+    drawFn: drawGoblinLexDirectional,
+  },
 ];
+
+export const PLAYABLE_BATTLER_UNITS: UnitDef[] = BATTLER_UNITS.filter((u) => u.faction !== 'NPC');
 
 /**
  * Generates an 8-direction directional sprite sheet (800x800 for 8f, 1200x800 for 12f supers)

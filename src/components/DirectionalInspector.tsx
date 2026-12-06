@@ -211,7 +211,11 @@ export const DirectionalInspector: React.FC = () => {
                     <div className="px-2 pt-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">
                       <span
                         className={
-                          faction.id === 'Machines' ? 'text-orange-400' : 'text-sky-300'
+                          faction.id === 'Machines'
+                            ? 'text-orange-400'
+                            : faction.id === 'NPC'
+                            ? 'text-lime-400'
+                            : 'text-sky-300'
                         }
                       >
                         {faction.label}
@@ -737,7 +741,7 @@ const UnitRosterRow: React.FC<{
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold truncate">{unit.name}</span>
           <span className="text-[11px] font-mono tabular-nums text-amber-400 shrink-0">
-            {unit.cost}g
+            {unit.cost === 0 ? 'NPC' : `${unit.cost}g`}
           </span>
         </div>
         <div className="text-[11px] text-[#64748b] truncate">

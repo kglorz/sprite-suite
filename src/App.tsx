@@ -26,6 +26,7 @@ import {
 import { BOARD_EFFECTS, makeBoardEffectSheet } from './engine/boardEffects';
 import { CALLOUT_EFFECTS, makeCalloutEffectSheet } from './engine/calloutEffects';
 import { STATUS_EFFECTS, makeStatusEffectSheet } from './engine/statusEffects';
+import { PARTICLE_EFFECTS, makeParticleEffectSheet } from './engine/particleEffects';
 import {
   GAME_UI_PANELS,
   UI_SHEET_H,
@@ -199,9 +200,20 @@ export default function App() {
       const calloutsSvg = isSvg ? zip.folder('callouts_svg') : null;
       const callouts1x = !isSvg ? zip.folder('callouts_1x') : null;
       const callouts4x = !isSvg ? zip.folder('callouts_4x') : null;
+      const particlesSvg = isSvg ? zip.folder('particles_svg') : null;
+      const particles1x = !isSvg ? zip.folder('particles_1x') : null;
+      const particles4x = !isSvg ? zip.folder('particles_4x') : null;
 
       const manifest: Array<{
-        category: 'unit' | 'projectile' | 'effect' | 'status' | 'callout' | 'ui' | 'environment';
+        category:
+          | 'unit'
+          | 'projectile'
+          | 'effect'
+          | 'status'
+          | 'callout'
+          | 'particle'
+          | 'ui'
+          | 'environment';
         format: ExportFormat;
         id: string;
         name: string;
@@ -374,6 +386,38 @@ export default function App() {
           framesPerAnim: callout.framesPerAnim,
           cellW: callout.cellW,
           cellH: callout.cellH,
+        });
+      }
+
+      for (const particle of PARTICLE_EFFECTS) {
+        const sheet = makeParticleEffectSheet(particle);
+        if (isSvg && particlesSvg) {
+          particlesSvg.file(
+            `${particle.id}_${particle.framesPerAnim}f.svg`,
+            canvasToSvgBlob(sheet, 1)
+          );
+        } else {
+          const blob1x = await canvasToPngBlob(sheet, 1);
+          const blob4x = await canvasToPngBlob(sheet, 4);
+
+          if (blob1x && particles1x) {
+            particles1x.file(`${particle.id}_${particle.framesPerAnim}f_1x.png`, blob1x);
+          }
+          if (blob4x && particles4x) {
+            particles4x.file(`${particle.id}_${particle.framesPerAnim}f_4x.png`, blob4x);
+          }
+        }
+
+        manifest.push({
+          category: 'particle',
+          format: exportFormat,
+          id: particle.id,
+          name: particle.name,
+          animation: particle.abilityName,
+          directions: ['AMBIENT_BOARD'],
+          framesPerAnim: particle.framesPerAnim,
+          cellW: particle.cellW,
+          cellH: particle.cellH,
         });
       }
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import {
+  ArrowLeftRight,
   Check,
   Copy,
   Download,
@@ -49,6 +50,10 @@ import {
 } from '../engine/hexOverlayTiles';
 import {
   ENV_KEEP_PIECES,
+  GATEHOUSE_FRAMES,
+  GATEHOUSE_SHEET_H,
+  GATEHOUSE_SHEET_W,
+  GatehouseAnimMode,
   KEEP_COLS,
   KEEP_PALETTE_SWATCHES,
   KEEP_PIECE_SIZE,
@@ -56,16 +61,23 @@ import {
   KEEP_SHEET_H,
   KEEP_SHEET_W,
   KeepJointOpenings,
+  buildGatehouseMetadata,
   buildKeepPiecesMetadata,
+  drawGatehouseStateCanvas,
   drawKeepPieceForBoard,
+  getGatehouseFramesForMode,
+  makeGatehouseStateSheet,
   makeKeepPiecesSheet,
 } from '../engine/castleKeepPieces';
 import {
   BATTLEFIELD_H,
+  BATTLEFIELD_MIRROR_SUM,
   BATTLEFIELD_ORIGIN_X,
   BATTLEFIELD_ORIGIN_Y,
   BATTLEFIELD_W,
+  MapSideLayout,
   makeBattlefieldOuterTerrainCanvas,
+  mirrorCanvasHorizontal,
 } from '../engine/battlefieldOuterTerrain';
 import {
   CRASH_PALETTE_SWATCHES,
@@ -82,8 +94,10 @@ import {
   CRASH_PIECE_SIZE,
   ENV_CRASH_PIECES,
   buildCrashPiecesMetadata,
+  drawCrashPieceForBoard,
   makeCrashPiecesSheet,
 } from '../engine/robotCrashPieces';
+import { drawOuterWreckFlickerLights } from '../engine/battlefieldAmbience';
 import {
   PORTAL_COLS,
   PORTAL_FRAMES,
@@ -92,9 +106,13 @@ import {
   PORTAL_ROWS,
   PORTAL_SHEET_H,
   PORTAL_SHEET_W,
+  PortalAnimMode,
   TIME_PORTAL_FRAMES,
   buildTimePortalMetadata,
+  drawTimePortalStateFrameCanvas,
+  getTimePortalFramesForMode,
   makeTimePortalSheet,
+  makeTimePortalStateSheet,
 } from '../engine/timePortalSprite';
 import { extractPaletteColors } from '../engine/pixel';
 import { canvasToPngBlob, canvasToSvgBlob, downloadBlob } from '../engine/svgExport';
@@ -102,6 +120,7 @@ import { DirectCanvas, downloadCanvasPng, downloadCanvasSvg } from './SpriteCanv
 
 export type EnvTilesetId =
   | 'castle_keep_pieces'
+  | 'castle_gatehouse'
   | 'crash_pieces'
   | 'time_portal'
   | 'hex_overlays'
@@ -135,6 +154,7 @@ interface TilesetConfig {
   makeSheet: (bg: EnvSheetBgMode) => HTMLCanvasElement;
   buildMetadata: () =>
     | ReturnType<typeof buildKeepPiecesMetadata>
+    | ReturnType<typeof buildGatehouseMetadata>
     | ReturnType<typeof buildCrashPiecesMetadata>
     | ReturnType<typeof buildTimePortalMetadata>
     | ReturnType<typeof buildHexOverlaysMetadata>
@@ -195,6 +215,45 @@ const TILESET_CONFIGS: Record<EnvTilesetId, TilesetConfig> = {
         row: 2,
         title: 'Row 3 · Hex-Gap Ground Connectors (Just Ground, Zero Hex Cover)',
         subtitle: '9 Left Pocket · 10 Gate Apron · 11 North Valleys · 12 South Valleys',
+      },
+    ],
+  },
+  castle_gatehouse: {
+    id: 'castle_gatehouse',
+    shortName: 'Castle Gatehouse',
+    badgeText: 'Animated Object Sprite Sheet · Gatehouse Sequence',
+    heading: '2.5D Castle Gatehouse Animation Sheet (8×1 · 8 Frames)',
+    subtitle: (
+      <>
+        2.5D twin-bastion East-facing Castle Gatehouse (64×64, outline-free) cycling through
+        Opening, Active Open Loop, and Closing sequences as allied units march onto the battlefield.
+      </>
+    ),
+    accentTextClass: 'text-[#E0B050]',
+    accentBgActiveClass: 'bg-[#E0B050]/15 border-[#E0B050]/45 text-[#E0B050]',
+    guideStrokeRgba: 'rgba(224, 176, 80, 0.95)',
+    zipFileName: 'castle-gatehouse-8x1.zip',
+    filePrefix: 'castle_gatehouse',
+    cols: GATEHOUSE_FRAMES,
+    rows: 1,
+    cellW: KEEP_PIECE_SIZE,
+    cellH: KEEP_PIECE_SIZE,
+    sheetW: GATEHOUSE_SHEET_W,
+    sheetH: GATEHOUSE_SHEET_H,
+    layoutTag: '8x1',
+    layoutLabel: '8×1',
+    allowsSampleUnits: false,
+    boardPreviewSubtitle:
+      'Live Castle Gatehouse mounted in the connected battlefield keep wall, animating in Opening, Open Loop, or Closing sequence',
+    tiles: getGatehouseFramesForMode('opening'),
+    swatches: KEEP_PALETTE_SWATCHES,
+    makeSheet: (bg) => makeGatehouseStateSheet('opening', bg),
+    buildMetadata: () => buildGatehouseMetadata('opening'),
+    rowHeaders: [
+      {
+        row: 0,
+        title: 'Single-Row Gatehouse Sequence · Frames 1–8 Left to Right (64×64 Cells)',
+        subtitle: 'Opening oak doors & lifting portcullis · Golden courtyard light · Closing slam',
       },
     ],
   },
@@ -340,8 +399,8 @@ const TILESET_CONFIGS: Record<EnvTilesetId, TilesetConfig> = {
     heading: 'Ashen Clearing Hex Tile Set (4×2 · 8 Tiles)',
     subtitle: (
       <>
-        Pointy-top chunky pixel hexagons with dark navy{' '}
-        <code className="text-[#cbd5e1]">#1B1830</code> outlines, neutral ash gray ground (
+        Pointy-top chunky pixel hexagons with subtle{' '}
+        <code className="text-[#cbd5e1]">#2E2F37</code> 1px outlines, neutral ash gray ground (
         <code className="text-[#cbd5e1]">#3A3A42</code>), tiny specks of ash, sparse muted ember
         dots (<code className="text-[#e08b60]">#AE562C</code>), and small pebbles. Low contrast,
         no units.
@@ -387,8 +446,8 @@ const TILESET_CONFIGS: Record<EnvTilesetId, TilesetConfig> = {
     heading: 'Robot Crash Site Hex Tile Set (4×4 · 16 Tiles)',
     subtitle: (
       <>
-        Pointy-top chunky pixel hexagons with dark navy{' '}
-        <code className="text-[#cbd5e1]">#1B1830</code> outlines, scorched steel-teal ground (
+        Pointy-top chunky pixel hexagons with subtle{' '}
+        <code className="text-[#cbd5e1]">#1E363C</code> 1px outlines, scorched steel-teal ground (
         <code className="text-[#cbd5e1]">#1F3A40</code>–
         <code className="text-[#cbd5e1]">#2C5258</code>), tiny 2–3px metal/bolt/cable/
         <code className="text-[#2EE6D0]">#2EE6D0</code> crack accents, and left-side neutral ash
@@ -445,8 +504,8 @@ const TILESET_CONFIGS: Record<EnvTilesetId, TilesetConfig> = {
     heading: 'Castle Grounds Hex Tile Set (4×4 · 16 Tiles)',
     subtitle: (
       <>
-        Pointy-top chunky pixel hexagons with dark navy{' '}
-        <code className="text-[#cbd5e1]">#1B1830</code> outlines, calm olive-moss tones (
+        Pointy-top chunky pixel hexagons with subtle{' '}
+        <code className="text-[#cbd5e1]">#36382C</code> 1px outlines, calm olive-moss tones (
         <code className="text-[#cbd5e1]">#3D3F2F</code>–
         <code className="text-[#cbd5e1]">#4E5239</code>), and progressive right-side neutral ash
         gray (<code className="text-[#cbd5e1]">#3A3A42</code>) blends for board seams.
@@ -645,6 +704,9 @@ const AssembledHexBoardPreview: React.FC<{
   selectedTileId: string;
   activeStrokeRgba: string;
   onSelectTileId: (id: string) => void;
+  mapLayout: MapSideLayout;
+  portalAnimMode: PortalAnimMode;
+  gateAnimMode: GatehouseAnimMode;
 }> = ({
   tilesetId,
   showUnits,
@@ -652,6 +714,9 @@ const AssembledHexBoardPreview: React.FC<{
   selectedTileId,
   activeStrokeRgba,
   onSelectTileId,
+  mapLayout,
+  portalAnimMode,
+  gateAnimMode,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -660,6 +725,7 @@ const AssembledHexBoardPreview: React.FC<{
   >(() => {
     const isUnifiedBoard =
       tilesetId === 'castle_keep_pieces' ||
+      tilesetId === 'castle_gatehouse' ||
       tilesetId === 'crash_pieces' ||
       tilesetId === 'time_portal';
     if (isUnifiedBoard) {
@@ -845,6 +911,7 @@ const AssembledHexBoardPreview: React.FC<{
 
   const isUnifiedBoard =
     tilesetId === 'castle_keep_pieces' ||
+    tilesetId === 'castle_gatehouse' ||
     tilesetId === 'crash_pieces' ||
     tilesetId === 'time_portal';
 
@@ -861,46 +928,56 @@ const AssembledHexBoardPreview: React.FC<{
     const map: Record<string, HTMLCanvasElement> = {};
     if (tilesetId !== 'hex_overlays' && !isUnifiedBoard) return map;
     for (const tile of ENV_ASHEN_CLEARING_TILES) {
-      map[tile.id] = tile.drawFn();
+      const c = tile.drawFn();
+      map[tile.id] = isUnifiedBoard && mapLayout === 'machines_west' ? mirrorCanvasHorizontal(c) : c;
     }
     return map;
-  }, [tilesetId, isUnifiedBoard]);
+  }, [tilesetId, isUnifiedBoard, mapLayout]);
 
   const castleGroundCanvases = useMemo(() => {
     const map: Record<string, HTMLCanvasElement> = {};
     if (!isUnifiedBoard) return map;
     for (const tile of ENV_CASTLE_TILES) {
-      map[tile.id] = tile.drawFn();
+      const c = tile.drawFn();
+      map[tile.id] = mapLayout === 'machines_west' ? mirrorCanvasHorizontal(c) : c;
     }
     return map;
-  }, [isUnifiedBoard]);
+  }, [isUnifiedBoard, mapLayout]);
 
   const crashGroundCanvases = useMemo(() => {
     const map: Record<string, HTMLCanvasElement> = {};
     if (!isUnifiedBoard) return map;
     for (const tile of ENV_CRASH_SITE_TILES) {
-      map[tile.id] = tile.drawFn();
+      const c = tile.drawFn();
+      map[tile.id] = mapLayout === 'machines_west' ? mirrorCanvasHorizontal(c) : c;
     }
     return map;
-  }, [isUnifiedBoard]);
+  }, [isUnifiedBoard, mapLayout]);
 
   const crashPieceCanvases = useMemo(() => {
-    const map: Record<string, HTMLCanvasElement> = {};
+    const map: Record<string, HTMLCanvasElement[]> = {};
     if (!isUnifiedBoard) return map;
     for (const piece of ENV_CRASH_PIECES) {
-      map[piece.id] = piece.drawFn();
+      map[piece.id] = Array.from({ length: 8 }, (_, f) => {
+        const c = drawCrashPieceForBoard(piece.id, f);
+        return mapLayout === 'machines_west' ? mirrorCanvasHorizontal(c) : c;
+      });
     }
     return map;
-  }, [isUnifiedBoard]);
+  }, [isUnifiedBoard, mapLayout]);
 
   const portalFrameCanvases = useMemo(() => {
     if (!isUnifiedBoard) return [];
-    return TIME_PORTAL_FRAMES.map((f) => f.drawFn());
-  }, [isUnifiedBoard]);
+    const activePortalMode: PortalAnimMode = tilesetId === 'time_portal' ? portalAnimMode : 'dormant';
+    return Array.from({ length: PORTAL_FRAMES }, (_, f) => {
+      const c = drawTimePortalStateFrameCanvas(activePortalMode, f);
+      return mapLayout === 'machines_west' ? mirrorCanvasHorizontal(c) : c;
+    });
+  }, [isUnifiedBoard, tilesetId, portalAnimMode, mapLayout]);
 
   const outerTerrainCanvas = useMemo(
-    () => (isUnifiedBoard ? makeBattlefieldOuterTerrainCanvas() : null),
-    [isUnifiedBoard]
+    () => (isUnifiedBoard ? makeBattlefieldOuterTerrainCanvas(mapLayout) : null),
+    [isUnifiedBoard, mapLayout]
   );
 
   // Compact, outline-free 2.5D castle keep perimeter with breathing room on north edge (zero hex coverage)
@@ -938,28 +1015,55 @@ const AssembledHexBoardPreview: React.FC<{
     Array<{ id: string; x: number; y: number; layer: 'back' | 'front' }>
   >(
     () => [
-      { id: 'crash_crater_rim', x: 374, y: 4, layer: 'back' },
-      { id: 'crash_broken_antenna', x: 438, y: 6, layer: 'back' },
-      { id: 'crash_hull_plate', x: 472, y: 38, layer: 'back' },
-      { id: 'crash_smashed_gear', x: 520, y: 62, layer: 'back' },
-      { id: 'crash_cockpit_fragment', x: 462, y: 224, layer: 'front' },
-      { id: 'crash_wall_panel', x: 518, y: 232, layer: 'front' },
-      { id: 'crash_pipes_cables', x: 464, y: 268, layer: 'front' },
-      { id: 'crash_scrap_pile', x: 522, y: 272, layer: 'front' },
-      { id: 'crash_crater_rim', x: 374, y: 276, layer: 'front' },
+      { id: 'crash_crater_rim', x: 382, y: 4, layer: 'back' },
+      { id: 'crash_broken_antenna', x: 452, y: 6, layer: 'back' },
+      { id: 'crash_hull_plate', x: 490, y: 36, layer: 'back' },
+      { id: 'crash_smashed_gear', x: 534, y: 58, layer: 'back' },
+      { id: 'crash_cockpit_fragment', x: 478, y: 224, layer: 'front' },
+      { id: 'crash_wall_panel', x: 532, y: 230, layer: 'front' },
+      { id: 'crash_pipes_cables', x: 482, y: 268, layer: 'front' },
+      { id: 'crash_scrap_pile', x: 534, y: 272, layer: 'front' },
+      { id: 'crash_crater_rim', x: 382, y: 276, layer: 'front' },
     ],
     []
   );
 
-  const portalPlacement = { x: 448, y: 108 };
+  const portalPlacement = { x: 475, y: 108 };
 
   const weldedKeepCanvases = useMemo(() => {
     if (!isUnifiedBoard) return [];
-    return keepWallPlacements.map((kp) => ({
-      ...kp,
-      canvas: drawKeepPieceForBoard(kp.id, kp.joints),
-    }));
-  }, [isUnifiedBoard, keepWallPlacements]);
+    const effectiveGateMode: GatehouseAnimMode =
+      tilesetId === 'castle_gatehouse' ? gateAnimMode : 'closed';
+    return keepWallPlacements.map((kp) => {
+      const fCount = kp.id === 'keep_gatehouse' && effectiveGateMode !== 'closed' ? GATEHOUSE_FRAMES : 4;
+      const frames = Array.from({ length: fCount }, (_, f) => {
+        const c =
+          kp.id === 'keep_gatehouse' && effectiveGateMode !== 'closed'
+            ? drawGatehouseStateCanvas(effectiveGateMode, f, kp.joints)
+            : drawKeepPieceForBoard(kp.id, kp.joints, f);
+        return mapLayout === 'machines_west' ? mirrorCanvasHorizontal(c) : c;
+      });
+      return {
+        ...kp,
+        x: mapLayout === 'machines_west' ? BATTLEFIELD_MIRROR_SUM - kp.x - KEEP_PIECE_SIZE : kp.x,
+        frames,
+      };
+    });
+  }, [isUnifiedBoard, keepWallPlacements, tilesetId, gateAnimMode, mapLayout]);
+
+  const mirroredCrashPlacements = useMemo(
+    () =>
+      crashPiecePlacements.map((cp) => ({
+        ...cp,
+        x: mapLayout === 'machines_west' ? BATTLEFIELD_MIRROR_SUM - cp.x - CRASH_PIECE_SIZE : cp.x,
+      })),
+    [crashPiecePlacements, mapLayout]
+  );
+
+  const effectivePortalX =
+    mapLayout === 'machines_west'
+      ? BATTLEFIELD_MIRROR_SUM - portalPlacement.x - PORTAL_FRAME_SIZE
+      : portalPlacement.x;
 
   const scale = 2;
   const pitchX = 36;
@@ -1002,14 +1106,18 @@ const AssembledHexBoardPreview: React.FC<{
     const drawKeepLayer = (layer: 'back' | 'flank' | 'front') => {
       for (const kp of weldedKeepCanvases) {
         if (kp.layer !== layer) continue;
+        const canvas = kp.frames[portalAnimFrame % kp.frames.length] ?? kp.frames[0];
         ctx.drawImage(
-          kp.canvas,
+          canvas,
           kp.x * scale,
           kp.y * scale,
           KEEP_PIECE_SIZE * scale,
           KEEP_PIECE_SIZE * scale
         );
-        if (tilesetId === 'castle_keep_pieces' && kp.id === selectedTileId) {
+        if (
+          (tilesetId === 'castle_keep_pieces' && kp.id === selectedTileId) ||
+          (tilesetId === 'castle_gatehouse' && kp.id === 'keep_gatehouse')
+        ) {
           ctx.save();
           ctx.strokeStyle = activeStrokeRgba;
           ctx.lineWidth = 1.5;
@@ -1025,10 +1133,11 @@ const AssembledHexBoardPreview: React.FC<{
     };
 
     const drawCrashLayer = (layer: 'back' | 'front') => {
-      for (const cp of crashPiecePlacements) {
-        if (cp.layer !== layer) continue;
-        const pieceCanvas = crashPieceCanvases[cp.id];
-        if (!pieceCanvas) continue;
+      mirroredCrashPlacements.forEach((cp, idx) => {
+        if (cp.layer !== layer) return;
+        const frames = crashPieceCanvases[cp.id];
+        const pieceCanvas = frames?.[(portalAnimFrame + idx * 3) % 8] ?? frames?.[0];
+        if (!pieceCanvas) return;
         ctx.drawImage(
           pieceCanvas,
           cp.x * scale,
@@ -1048,19 +1157,24 @@ const AssembledHexBoardPreview: React.FC<{
           );
           ctx.restore();
         }
-      }
+      });
     };
 
     if (isUnifiedBoard) {
       if (outerTerrainCanvas) {
         ctx.drawImage(outerTerrainCanvas, 0, 0, BATTLEFIELD_W * scale, BATTLEFIELD_H * scale);
+        drawOuterWreckFlickerLights(ctx, portalAnimFrame * 180, scale, mapLayout);
       }
       drawKeepLayer('back');
       drawCrashLayer('back');
     }
 
     for (const cell of boardLayout) {
-      const px = (originX + cell.col * pitchX + (cell.row % 2 === 1 ? pitchX / 2 : 0)) * scale;
+      const stdX = originX + cell.col * pitchX + (cell.row % 2 === 1 ? pitchX / 2 : 0);
+      const px =
+        (isUnifiedBoard && mapLayout === 'machines_west'
+          ? BATTLEFIELD_MIRROR_SUM - stdX - ENV_TILE_SIZE
+          : stdX) * scale;
       const py = (originY + cell.row * pitchY) * scale;
       const baseCanvas =
         tilesetId === 'hex_overlays'
@@ -1115,7 +1229,7 @@ const AssembledHexBoardPreview: React.FC<{
       if (portalCanvas) {
         ctx.drawImage(
           portalCanvas,
-          portalPlacement.x * scale,
+          effectivePortalX * scale,
           portalPlacement.y * scale,
           PORTAL_FRAME_SIZE * scale,
           PORTAL_FRAME_SIZE * scale
@@ -1125,7 +1239,7 @@ const AssembledHexBoardPreview: React.FC<{
           ctx.strokeStyle = activeStrokeRgba;
           ctx.lineWidth = 1.5;
           ctx.strokeRect(
-            (portalPlacement.x + 4) * scale,
+            (effectivePortalX + 4) * scale,
             (portalPlacement.y + 4) * scale,
             (PORTAL_FRAME_SIZE - 8) * scale,
             (PORTAL_FRAME_SIZE - 8) * scale
@@ -1158,14 +1272,16 @@ const AssembledHexBoardPreview: React.FC<{
   }, [
     tilesetId,
     isUnifiedBoard,
+    mapLayout,
     boardLayout,
     outerTerrainCanvas,
     ashenGroundCanvases,
     castleGroundCanvases,
     crashGroundCanvases,
     crashPieceCanvases,
-    crashPiecePlacements,
+    mirroredCrashPlacements,
     portalFrameCanvases,
+    effectivePortalX,
     portalAnimFrame,
     weldedKeepCanvases,
     tileCanvases,
@@ -1189,7 +1305,7 @@ const AssembledHexBoardPreview: React.FC<{
     if (tilesetId === 'crash_pieces') {
       let bestDist = Infinity;
       let bestId: string | null = null;
-      for (const cp of crashPiecePlacements) {
+      for (const cp of mirroredCrashPlacements) {
         const cx = cp.x + CRASH_PIECE_SIZE / 2;
         const cy = cp.y + CRASH_PIECE_SIZE / 2;
         const d = Math.hypot(clickX - cx, clickY - cy);
@@ -1203,14 +1319,23 @@ const AssembledHexBoardPreview: React.FC<{
     }
 
     if (tilesetId === 'time_portal') {
-      onSelectTileId(`time_portal_f0${portalAnimFrame + 1}`);
+      onSelectTileId(
+        portalAnimMode === 'dormant'
+          ? `time_portal_f0${portalAnimFrame + 1}`
+          : `time_portal_${portalAnimMode}_f0${portalAnimFrame + 1}`
+      );
+      return;
+    }
+
+    if (tilesetId === 'castle_gatehouse') {
+      onSelectTileId(`castle_gate_${gateAnimMode}_f0${portalAnimFrame + 1}`);
       return;
     }
 
     if (tilesetId === 'castle_keep_pieces') {
       let bestDist = Infinity;
       let bestId: string | null = null;
-      for (const kp of keepWallPlacements) {
+      for (const kp of weldedKeepCanvases) {
         const cx = kp.x + KEEP_PIECE_SIZE / 2;
         const cy = kp.y + KEEP_PIECE_SIZE / 2;
         const d = Math.hypot(clickX - cx, clickY - cy);
@@ -1219,11 +1344,12 @@ const AssembledHexBoardPreview: React.FC<{
           bestId = kp.id;
         }
       }
+      const normX = mapLayout === 'machines_west' ? BATTLEFIELD_MIRROR_SUM - 1 - clickX : clickX;
       if (bestId) {
         onSelectTileId(bestId);
-      } else if (clickX >= 58 && clickX <= 122 && clickY >= 164 && clickY <= 196) {
+      } else if (normX >= 58 && normX <= 122 && clickY >= 164 && clickY <= 196) {
         onSelectTileId('keep_ground_gate_apron');
-      } else if (clickX >= 60 && clickX <= 116 && clickY >= 56 && clickY <= 294) {
+      } else if (normX >= 60 && normX <= 116 && clickY >= 56 && clickY <= 294) {
         onSelectTileId('keep_ground_left_pocket');
       } else if (clickY < BATTLEFIELD_ORIGIN_Y) {
         onSelectTileId('keep_ground_north_valleys');
@@ -1272,24 +1398,77 @@ export const EnvironmentStudio: React.FC = () => {
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
   const [packingZip, setPackingZip] = useState(false);
   const [portalPlaying, setPortalPlaying] = useState(true);
+  const [portalAnimMode, setPortalAnimMode] = useState<PortalAnimMode>('dormant');
+  const [gateAnimMode, setGateAnimMode] = useState<Exclude<GatehouseAnimMode, 'closed'>>('opening');
+  const [mapLayout, setMapLayout] = useState<MapSideLayout>('castle_west');
 
-  const cfg = TILESET_CONFIGS[tilesetId];
+  const cfg = useMemo<TilesetConfig>(() => {
+    const base = TILESET_CONFIGS[tilesetId];
+    if (tilesetId === 'time_portal') {
+      const modeTitle =
+        portalAnimMode === 'dormant'
+          ? 'Dormant Loop'
+          : portalAnimMode === 'misfire'
+            ? 'Misfire Flicker'
+            : portalAnimMode === 'him_eyes'
+              ? 'H.I.M. Eyes'
+              : portalAnimMode === 'activating'
+                ? 'Activating'
+                : portalAnimMode === 'active'
+                  ? 'Active Loop'
+                  : 'Deactivating';
+      return {
+        ...base,
+        heading: `Half-Broken Time Portal — ${modeTitle} (8×1 · 8 Frames)`,
+        zipFileName: `half-broken-time-portal-${portalAnimMode}-8x1.zip`,
+        filePrefix: `half_broken_time_portal_${portalAnimMode}`,
+        tiles: getTimePortalFramesForMode(portalAnimMode),
+        makeSheet: (bg) => makeTimePortalStateSheet(portalAnimMode, bg),
+        buildMetadata: () => buildTimePortalMetadata(portalAnimMode),
+      };
+    }
+    if (tilesetId === 'castle_gatehouse') {
+      const modeTitle =
+        gateAnimMode === 'opening'
+          ? 'Opening'
+          : gateAnimMode === 'open'
+            ? 'Open Active Loop'
+            : 'Closing';
+      return {
+        ...base,
+        heading: `Castle Gatehouse — ${modeTitle} (8×1 · 8 Frames)`,
+        zipFileName: `castle-gatehouse-${gateAnimMode}-8x1.zip`,
+        filePrefix: `castle_gatehouse_${gateAnimMode}`,
+        tiles: getGatehouseFramesForMode(gateAnimMode),
+        makeSheet: (bg) => makeGatehouseStateSheet(gateAnimMode, bg),
+        buildMetadata: () => buildGatehouseMetadata(gateAnimMode),
+      };
+    }
+    return base;
+  }, [tilesetId, portalAnimMode, gateAnimMode]);
 
   useEffect(() => {
-    if (tilesetId !== 'time_portal' || !portalPlaying) return;
+    if ((tilesetId !== 'time_portal' && tilesetId !== 'castle_gatehouse') || !portalPlaying) return;
+    const frames = cfg.tiles;
     const timer = window.setInterval(() => {
       setSelectedId((cur) => {
-        const idx = TIME_PORTAL_FRAMES.findIndex((f) => f.id === cur);
-        const nextIdx = idx >= 0 ? (idx + 1) % PORTAL_FRAMES : 0;
-        return TIME_PORTAL_FRAMES[nextIdx].id;
+        const idx = frames.findIndex((f) => f.id === cur);
+        const nextIdx = idx >= 0 ? (idx + 1) % frames.length : 0;
+        return frames[nextIdx].id;
       });
     }, 180);
     return () => window.clearInterval(timer);
-  }, [tilesetId, portalPlaying]);
+  }, [tilesetId, portalPlaying, cfg.tiles]);
 
   const handleSelectTileset = (nextId: EnvTilesetId) => {
     setTilesetId(nextId);
-    setSelectedId(TILESET_CONFIGS[nextId].tiles[0].id);
+    if (nextId === 'time_portal') {
+      setSelectedId(getTimePortalFramesForMode(portalAnimMode)[0].id);
+    } else if (nextId === 'castle_gatehouse') {
+      setSelectedId(getGatehouseFramesForMode(gateAnimMode)[0].id);
+    } else {
+      setSelectedId(TILESET_CONFIGS[nextId].tiles[0].id);
+    }
   };
 
   const selectedTile = useMemo<EnvTileDef>(
@@ -1403,11 +1582,13 @@ export const EnvironmentStudio: React.FC = () => {
 
   const tileIndexPad = String(selectedTile.index).padStart(2, '0');
   const isKeep = tilesetId === 'castle_keep_pieces';
+  const isGatehouse = tilesetId === 'castle_gatehouse';
   const isCrashPieces = tilesetId === 'crash_pieces';
   const isPortal = tilesetId === 'time_portal';
   const isOverlays = tilesetId === 'hex_overlays';
   const isAshen = tilesetId === 'ashen_clearing';
   const isCrash = tilesetId === 'crash_site';
+  const isUnifiedTileset = isKeep || isGatehouse || isCrashPieces || isPortal;
 
   return (
     <div className="max-w-[1440px] mx-auto px-6 py-8 space-y-8">
@@ -1432,6 +1613,7 @@ export const EnvironmentStudio: React.FC = () => {
             {(
               [
                 { id: 'castle_keep_pieces', label: 'Castle Keep Wall' },
+                { id: 'castle_gatehouse', label: 'Castle Gatehouse (8f)' },
                 { id: 'crash_pieces', label: 'Crash Site Pieces' },
                 { id: 'time_portal', label: 'Time Portal (8f)' },
                 { id: 'hex_overlays', label: 'Hex Overlays' },
@@ -1448,7 +1630,7 @@ export const EnvironmentStudio: React.FC = () => {
                   onClick={() => handleSelectTileset(opt.id)}
                   className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
                     active
-                      ? opt.id === 'castle_keep_pieces'
+                      ? opt.id === 'castle_keep_pieces' || opt.id === 'castle_gatehouse'
                         ? 'bg-[#3d3527] text-[#E0B050] border border-[#E0B050]/45'
                         : opt.id === 'hex_overlays'
                           ? 'bg-[#1c2638] text-sky-300 border border-sky-400/45'
@@ -1471,7 +1653,7 @@ export const EnvironmentStudio: React.FC = () => {
             onClick={handleExportTilesetZip}
             disabled={packingZip}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors cursor-pointer ${
-              isKeep
+              isKeep || isGatehouse
                 ? 'bg-[#E0B050] hover:bg-[#efc870]'
                 : isOverlays
                   ? 'bg-sky-300 hover:bg-sky-200'
@@ -1512,6 +1694,65 @@ export const EnvironmentStudio: React.FC = () => {
 
               {/* Sheet Controls */}
               <div className="flex flex-wrap items-center gap-2">
+                {isPortal && (
+                  <div className="flex items-center gap-0.5 bg-[#12161f] border border-[#262e40] rounded-md p-0.5 text-[11px]">
+                    {(
+                      [
+                        { id: 'dormant', label: 'Dormant' },
+                        { id: 'misfire', label: 'Misfire' },
+                        { id: 'him_eyes', label: 'H.I.M. Eyes' },
+                        { id: 'activating', label: 'Activating' },
+                        { id: 'active', label: 'Active Loop' },
+                        { id: 'deactivating', label: 'Deactivating' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setPortalAnimMode(opt.id);
+                          setSelectedId(getTimePortalFramesForMode(opt.id)[0].id);
+                        }}
+                        className={`px-2 py-1 rounded font-semibold cursor-pointer transition-colors ${
+                          portalAnimMode === opt.id
+                            ? opt.id === 'him_eyes'
+                              ? 'bg-[#3b1522] text-[#FF6E7A] border border-[#FF2A3A]/55'
+                              : 'bg-[#1F3A40] text-[#2EE6D0] border border-[#2EE6D0]/45'
+                            : 'text-[#94a3b8] hover:text-white border border-transparent'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {isGatehouse && (
+                  <div className="flex items-center gap-0.5 bg-[#12161f] border border-[#262e40] rounded-md p-0.5 text-[11px]">
+                    {(
+                      [
+                        { id: 'opening', label: 'Opening' },
+                        { id: 'open', label: 'Open Loop' },
+                        { id: 'closing', label: 'Closing' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setGateAnimMode(opt.id);
+                          setSelectedId(getGatehouseFramesForMode(opt.id)[0].id);
+                        }}
+                        className={`px-2 py-1 rounded font-semibold cursor-pointer transition-colors ${
+                          gateAnimMode === opt.id
+                            ? 'bg-[#3d3527] text-[#E0B050] border border-[#E0B050]/45'
+                            : 'text-[#94a3b8] hover:text-white border border-transparent'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="flex items-center gap-0.5 bg-[#12161f] border border-[#262e40] rounded-md p-0.5 text-[11px]">
                   {(
                     [
@@ -1675,22 +1916,26 @@ export const EnvironmentStudio: React.FC = () => {
                 All {cfg.tiles.length}{' '}
                 {isPortal
                   ? 'Portal Frames'
-                  : isCrashPieces
-                    ? 'Crash Site Pieces'
-                    : isKeep
-                      ? 'Keep Wall Pieces'
-                      : 'Hex Tiles'}{' '}
+                  : isGatehouse
+                    ? 'Gatehouse Frames'
+                    : isCrashPieces
+                      ? 'Crash Site Pieces'
+                      : isKeep
+                        ? 'Keep Wall Pieces'
+                        : 'Hex Tiles'}{' '}
                 by Row
               </h2>
               <span className="text-[11px] font-mono text-[#64748b]">
                 {cfg.cellW}×{cfg.cellH}px cell ·{' '}
                 {isPortal
-                  ? '2.5D Dormant Loop'
-                  : isCrashPieces
-                    ? '2.5D Crash Wreckage'
-                    : isKeep
-                      ? '2.5D Hex-Wrap'
-                      : 'Pointy-Top Hex'}
+                  ? `2.5D ${portalAnimMode} (8×1)`
+                  : isGatehouse
+                    ? `2.5D Gate ${gateAnimMode} (8×1)`
+                    : isCrashPieces
+                      ? '2.5D Crash Wreckage'
+                      : isKeep
+                        ? '2.5D Hex-Wrap'
+                        : 'Pointy-Top Hex'}
               </span>
             </div>
 
@@ -1710,12 +1955,12 @@ export const EnvironmentStudio: React.FC = () => {
                           key={tile.id}
                           type="button"
                           onClick={() => {
-                            if (isPortal) setPortalPlaying(false);
+                            if (isPortal || isGatehouse) setPortalPlaying(false);
                             setSelectedId(tile.id);
                           }}
                           className={`p-2.5 rounded-lg border transition-colors cursor-pointer flex flex-col items-center gap-2 ${
                             active
-                              ? isKeep
+                              ? isKeep || isGatehouse
                                 ? 'bg-[#30291e] border-[#E0B050] ring-1 ring-[#E0B050]/35'
                                 : isOverlays
                                   ? 'bg-[#1c2638] border-sky-400 ring-1 ring-sky-400/35'
@@ -1767,9 +2012,9 @@ export const EnvironmentStudio: React.FC = () => {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className={`text-[11px] font-mono ${cfg.accentTextClass} mb-0.5`}>
-                  {isPortal ? 'FRAME' : isKeep || isCrashPieces ? 'PIECE' : 'TILE'} {tileIndexPad} /{' '}
-                  {cfg.tiles.length} · ROW {selectedTile.row + 1}, COL {selectedTile.col + 1} ·{' '}
-                  {cfg.cellW}×{cfg.cellH}px
+                  {isPortal || isGatehouse ? 'FRAME' : isKeep || isCrashPieces ? 'PIECE' : 'TILE'}{' '}
+                  {tileIndexPad} / {cfg.tiles.length} · ROW {selectedTile.row + 1}, COL{' '}
+                  {selectedTile.col + 1} · {cfg.cellW}×{cfg.cellH}px
                 </div>
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
                   <span>{selectedTile.name}</span>
@@ -1784,7 +2029,7 @@ export const EnvironmentStudio: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                {isPortal && (
+                {(isPortal || isGatehouse) && (
                   <button
                     type="button"
                     onClick={() => setPortalPlaying((v) => !v)}
@@ -1923,7 +2168,7 @@ export const EnvironmentStudio: React.FC = () => {
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   <Eye className={`w-4 h-4 ${cfg.accentTextClass}`} />
                   <span>
-                    {isKeep || isCrashPieces || isPortal
+                    {isUnifiedTileset
                       ? 'Connected 2.5D Battlefield: Keep Courtyard + Crash Site + Time Portal (7×9)'
                       : isOverlays
                         ? 'Assembled Board Overlay Preview'
@@ -1934,20 +2179,40 @@ export const EnvironmentStudio: React.FC = () => {
                 </h3>
                 <p className="text-[11px] text-[#94a3b8] mt-0.5">{cfg.boardPreviewSubtitle}</p>
               </div>
-              {cfg.allowsSampleUnits && (
-                <button
-                  type="button"
-                  onClick={() => setShowSampleUnits((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
-                    showSampleUnits
-                      ? cfg.accentBgActiveClass
-                      : 'bg-[#12161f] border-[#262e40] text-[#94a3b8] hover:text-white'
-                  }`}
-                >
-                  <Users className="w-3 h-3" />
-                  <span>Sample Units</span>
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {isUnifiedTileset && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMapLayout((m) => (m === 'castle_west' ? 'machines_west' : 'castle_west'))
+                    }
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer transition-colors ${
+                      mapLayout === 'machines_west'
+                        ? 'bg-[#1F3A40] border-[#2EE6D0]/50 text-[#2EE6D0]'
+                        : 'bg-[#12161f] border-[#262e40] text-[#cbd5e1] hover:text-white'
+                    }`}
+                  >
+                    <ArrowLeftRight className="w-3 h-3" />
+                    <span>
+                      {mapLayout === 'machines_west' ? 'Machines West' : 'Castle West'}
+                    </span>
+                  </button>
+                )}
+                {cfg.allowsSampleUnits && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSampleUnits((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
+                      showSampleUnits
+                        ? cfg.accentBgActiveClass
+                        : 'bg-[#12161f] border-[#262e40] text-[#94a3b8] hover:text-white'
+                    }`}
+                  >
+                    <Users className="w-3 h-3" />
+                    <span>Sample Units</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <AssembledHexBoardPreview
@@ -1957,6 +2222,9 @@ export const EnvironmentStudio: React.FC = () => {
               selectedTileId={selectedTile.id}
               activeStrokeRgba={cfg.guideStrokeRgba}
               onSelectTileId={(id) => setSelectedId(id)}
+              mapLayout={mapLayout}
+              portalAnimMode={portalAnimMode}
+              gateAnimMode={gateAnimMode}
             />
           </section>
         </div>

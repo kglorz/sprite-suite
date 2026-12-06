@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   FastForward,
   Play,
   Plus,
@@ -62,23 +63,162 @@ import {
   HexCoord,
   findEmptyHexBehindTarget,
   findHexPath,
-  getHexFacingDirection,
   getHexPolygonPoints,
   hexDistance,
   hexEquals,
   hexKey,
-  hexToPixel,
-  pixelToHex,
 } from '../engine/hexMath';
+import {
+  BATTLEFIELD_H,
+  BATTLEFIELD_MIRROR_SUM,
+  BATTLEFIELD_ORIGIN_X,
+  BATTLEFIELD_ORIGIN_Y,
+  BATTLEFIELD_W,
+  MapSideLayout,
+  makeBattlefieldOuterTerrainCanvas,
+  mirrorCanvasHorizontal,
+} from '../engine/battlefieldOuterTerrain';
+import { ENV_ASHEN_CLEARING_TILES } from '../engine/ashenClearingTiles';
+import {
+  GatehouseAnimMode,
+  KEEP_PIECE_SIZE,
+  KeepJointOpenings,
+  drawGatehouseStateCanvas,
+  drawKeepPieceForBoard,
+} from '../engine/castleKeepPieces';
+import { ENV_CASTLE_TILES, ENV_TILE_SIZE } from '../engine/environmentTiles';
+import { ENV_HEX_OVERLAY_TILES } from '../engine/hexOverlayTiles';
+import {
+  CRASH_PIECE_SIZE,
+  ENV_CRASH_PIECES,
+  drawCrashPieceForBoard,
+} from '../engine/robotCrashPieces';
+import {
+  createArenaAmbienceState,
+  drawArenaAmbientParticles,
+  drawArenaEasterEggCritters,
+  drawOuterWreckFlickerLights,
+  stepArenaAmbience,
+} from '../engine/battlefieldAmbience';
+import { ENV_CRASH_SITE_TILES } from '../engine/robotCrashSiteTiles';
+import {
+  PORTAL_FRAME_SIZE,
+  PORTAL_FRAMES,
+  PortalAnimMode,
+  drawTimePortalStateFrameCanvas,
+} from '../engine/timePortalSprite';
 import { SPRITE_SIZE, ScaledPixelGrid } from '../engine/pixel';
 import { DirectCanvas } from './SpriteCanvas';
 
 const BOARD_COLS = 9;
 const BOARD_ROWS = 7;
-const HEX_RADIUS = 34;
-const CANVAS_W = 760;
-const CANVAS_H = 460;
-const BOARD_ORIGIN = { x: 130, y: 78 };
+const ARENA_SCALE = 2;
+const PITCH_X = 36;
+const PITCH_Y = 31;
+const HEX_RADIUS = (PITCH_X * ARENA_SCALE) / Math.sqrt(3); // ~41.57px matching 48x48 tiles at 2x
+const CANVAS_W = BATTLEFIELD_W * ARENA_SCALE; // 1232
+const CANVAS_H = BATTLEFIELD_H * ARENA_SCALE; // 700
+const UNIT_SPRITE_SCALE = 0.72;
+const UNIT_ANCHOR_Y = 0.65;
+
+const KEEP_WALL_PLACEMENTS: Array<{
+  id: string;
+  x: number;
+  y: number;
+  layer: 'back' | 'flank' | 'front';
+  joints: KeepJointOpenings;
+}> = [
+  { id: 'keep_corner_tower_a', x: 16, y: 0, layer: 'back', joints: { bottom: true, right: true } },
+  { id: 'keep_straight_wall', x: 74, y: 0, layer: 'back', joints: { left: true, right: true } },
+  { id: 'keep_round_turret', x: 130, y: 0, layer: 'back', joints: { left: true, right: true } },
+  { id: 'keep_rampart_edge', x: 189, y: 0, layer: 'back', joints: { left: true } },
+  { id: 'keep_vertical_wall', x: 16, y: 54, layer: 'flank', joints: { top: true, bottom: true } },
+  { id: 'keep_vertical_wall', x: 16, y: 98, layer: 'flank', joints: { top: true, bottom: true } },
+  { id: 'keep_gatehouse', x: 16, y: 147, layer: 'flank', joints: { top: true, bottom: true } },
+  { id: 'keep_vertical_wall', x: 16, y: 200, layer: 'flank', joints: { top: true, bottom: true } },
+  { id: 'keep_vertical_wall', x: 16, y: 242, layer: 'flank', joints: { top: true, bottom: true } },
+  { id: 'keep_corner_tower_b', x: 16, y: 284, layer: 'front', joints: { top: true, right: true } },
+  { id: 'keep_straight_wall', x: 74, y: 284, layer: 'front', joints: { left: true, right: true } },
+  { id: 'keep_rampart_edge', x: 130, y: 284, layer: 'front', joints: { left: true } },
+];
+
+const CRASH_PIECE_PLACEMENTS: Array<{
+  id: string;
+  x: number;
+  y: number;
+  layer: 'back' | 'front';
+}> = [
+  { id: 'crash_crater_rim', x: 382, y: 4, layer: 'back' },
+  { id: 'crash_broken_antenna', x: 452, y: 6, layer: 'back' },
+  { id: 'crash_hull_plate', x: 490, y: 36, layer: 'back' },
+  { id: 'crash_smashed_gear', x: 534, y: 58, layer: 'back' },
+  { id: 'crash_cockpit_fragment', x: 478, y: 224, layer: 'front' },
+  { id: 'crash_wall_panel', x: 532, y: 230, layer: 'front' },
+  { id: 'crash_pipes_cables', x: 482, y: 268, layer: 'front' },
+  { id: 'crash_scrap_pile', x: 534, y: 272, layer: 'front' },
+  { id: 'crash_crater_rim', x: 382, y: 276, layer: 'front' },
+];
+
+const PORTAL_PLACEMENT = { x: 475, y: 108 };
+
+const CASTLE_CENTER_POOL = [
+  'plain_01',
+  'plain_02',
+  'detail_flower',
+  'plain_03',
+  'detail_cobble',
+  'detail_pebbles',
+  'detail_crack',
+];
+const ASH_POOL = [
+  'ash_clearing_01',
+  'ash_clearing_02',
+  'ash_clearing_03',
+  'ash_clearing_04',
+  'ash_clearing_05',
+  'ash_clearing_06',
+  'ash_clearing_07',
+  'ash_clearing_08',
+];
+const CRASH_CENTER_POOL = [
+  'crash_plain_01',
+  'crash_detail_plate',
+  'crash_plain_02',
+  'crash_detail_bolt',
+  'crash_detail_scorch',
+  'crash_plain_03',
+  'crash_detail_cable',
+];
+
+function getBattlefieldTileId(col: number, row: number): string {
+  if (col === 0) {
+    return row === 0 ? 'edge_north_wall' : row === 6 ? 'edge_south_step' : 'edge_west_flank';
+  }
+  if (col === 1) {
+    return row === 0
+      ? 'edge_north_wall'
+      : CASTLE_CENTER_POOL[(row * 3 + col) % CASTLE_CENTER_POOL.length];
+  }
+  if (col === 2) {
+    return row % 2 === 0 ? 'fade_ash_25' : 'fade_ash_50';
+  }
+  if (col >= 3 && col <= 5) {
+    return ASH_POOL[(row * 5 + col * 2) % ASH_POOL.length];
+  }
+  if (col === 6) {
+    return row % 2 === 0 ? 'crash_fade_ash_50' : 'crash_fade_ash_25';
+  }
+  if (col === 7) {
+    return row === 0
+      ? 'crash_edge_north_wall'
+      : CRASH_CENTER_POOL[(row * 3 + col) % CRASH_CENTER_POOL.length];
+  }
+  return row === 0
+    ? 'crash_edge_north_wall'
+    : row === 6
+      ? 'crash_edge_south_step'
+      : 'crash_edge_east_flank';
+}
 
 function buildHexBoard(): HexCoord[] {
   const hexes: HexCoord[] = [];
@@ -102,9 +242,67 @@ function getHexCol(h: HexCoord): number {
   return h.q + Math.floor(h.r / 2);
 }
 
-function isPlayerZone(h: HexCoord): boolean {
+function mirrorHexCol(h: HexCoord): HexCoord {
+  const mirroredCol = BOARD_COLS - 1 - getHexCol(h);
+  return { q: mirroredCol - Math.floor(h.r / 2), r: h.r };
+}
+
+function arenaHexTileTopLeft(
+  h: HexCoord,
+  layout: MapSideLayout = 'castle_west'
+): { x: number; y: number } {
   const col = getHexCol(h);
-  return isValidBoardHex(h) && col >= 0 && col <= 2;
+  const stdX = BATTLEFIELD_ORIGIN_X + col * PITCH_X + (h.r % 2 === 1 ? PITCH_X / 2 : 0);
+  const x =
+    layout === 'machines_west' ? BATTLEFIELD_MIRROR_SUM - stdX - ENV_TILE_SIZE : stdX;
+  return {
+    x: x * ARENA_SCALE,
+    y: (BATTLEFIELD_ORIGIN_Y + h.r * PITCH_Y) * ARENA_SCALE,
+  };
+}
+
+function arenaHexToPixel(
+  h: HexCoord,
+  layout: MapSideLayout = 'castle_west'
+): { x: number; y: number } {
+  const tl = arenaHexTileTopLeft(h, layout);
+  return {
+    x: tl.x + (ENV_TILE_SIZE * ARENA_SCALE) / 2,
+    y: tl.y + (ENV_TILE_SIZE * ARENA_SCALE) / 2,
+  };
+}
+
+function arenaPixelToHex(
+  px: number,
+  py: number,
+  layout: MapSideLayout = 'castle_west'
+): HexCoord | null {
+  let best: HexCoord | null = null;
+  let bestDist = Infinity;
+  for (const h of ALL_HEXES) {
+    const c = arenaHexToPixel(h, layout);
+    const d = Math.hypot(px - c.x, py - c.y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = h;
+    }
+  }
+  return bestDist <= HEX_RADIUS * 1.05 ? best : null;
+}
+
+function arenaHexFacing(
+  from: HexCoord,
+  to: HexCoord,
+  layout: MapSideLayout = 'castle_west'
+): Direction8 {
+  const p1 = arenaHexToPixel(from, layout);
+  const p2 = arenaHexToPixel(to, layout);
+  return vectorToDirection8(p2.x - p1.x, p2.y - p1.y);
+}
+
+function isPlayerZone(h: HexCoord, layout: MapSideLayout = 'castle_west'): boolean {
+  const col = getHexCol(h);
+  return isValidBoardHex(h) && (layout === 'castle_west' ? col >= 0 && col <= 2 : col >= 6 && col <= 8);
 }
 
 function isNeutralZone(h: HexCoord): boolean {
@@ -112,13 +310,33 @@ function isNeutralZone(h: HexCoord): boolean {
   return isValidBoardHex(h) && col >= 3 && col <= 5;
 }
 
-function isEnemyZone(h: HexCoord): boolean {
+function isEnemyZone(h: HexCoord, layout: MapSideLayout = 'castle_west'): boolean {
   const col = getHexCol(h);
-  return isValidBoardHex(h) && col >= 6 && col <= 8;
+  return isValidBoardHex(h) && (layout === 'castle_west' ? col >= 6 && col <= 8 : col >= 0 && col <= 2);
 }
 
-function isLegalPlacementHex(h: HexCoord): boolean {
-  return isPlayerZone(h) || isEnemyZone(h);
+function isLegalPlacementHex(h: HexCoord, layout: MapSideLayout = 'castle_west'): boolean {
+  return isPlayerZone(h, layout) || isEnemyZone(h, layout);
+}
+
+function getSpawnOrigins(layout: MapSideLayout): {
+  gateX: number;
+  gateY: number;
+  portalX: number;
+  portalY: number;
+} {
+  const gateNativeX = layout === 'castle_west' ? 58 : BATTLEFIELD_MIRROR_SUM - 1 - 58;
+  const portalStdCenterX = PORTAL_PLACEMENT.x + 55;
+  const portalNativeX =
+    layout === 'castle_west'
+      ? portalStdCenterX
+      : BATTLEFIELD_MIRROR_SUM - 1 - portalStdCenterX;
+  return {
+    gateX: gateNativeX * ARENA_SCALE,
+    gateY: 180 * ARENA_SCALE,
+    portalX: portalNativeX * ARENA_SCALE,
+    portalY: 170 * ARENA_SCALE,
+  };
 }
 
 type Phase = 'PREP' | 'COMBAT' | 'VICTORY' | 'DEFEAT';
@@ -263,14 +481,73 @@ interface BoardEffectInstance {
   timer: number;
 }
 
-function generateEnemyWave(wave: number): PlacedUnit[] {
+interface BattleIntroUnitSchedule {
+  uid: string;
+  source: 'portal' | 'gate';
+  originX: number;
+  originY: number;
+  targetX: number;
+  targetY: number;
+  startTime: number;
+  travelDur: number;
+  landed: boolean;
+}
+
+interface BattleIntroState {
+  elapsed: number;
+  openDur: number;
+  closeStart: number;
+  closeDur: number;
+  totalDur: number;
+  sparkTimer: number;
+  schedules: Map<string, BattleIntroUnitSchedule>;
+}
+
+interface PortalIdleState {
+  mode: 'dormant' | 'misfire' | 'him_eyes';
+  frame: number;
+  timer: number;
+  nextEventIn: number;
+  himCooldown: number;
+  misfireCount: number;
+}
+
+interface DeathSoulEffect {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  maxAge: number;
+  seed: number;
+}
+
+interface DeathScrapPiece {
+  kind: 'gear' | 'plate' | 'bolt' | 'coil';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  groundY: number;
+  bounced: boolean;
+  angle: number;
+  spin: number;
+  age: number;
+  maxAge: number;
+}
+
+function generateEnemyWave(
+  wave: number,
+  layout: MapSideLayout = 'castle_west'
+): PlacedUnit[] {
   const count = Math.min(4, 1 + Math.floor((wave + 1) / 2));
-  const enemyHexes = ALL_HEXES.filter(isEnemyZone);
+  const enemyHexes = ALL_HEXES.filter((h) => isEnemyZone(h, layout));
   const shuffledHexes = [...enemyHexes].sort(() => Math.random() - 0.5);
 
   const enemies: PlacedUnit[] = [];
+  const playableDefs = BATTLER_UNITS.filter((u) => u.faction !== 'NPC');
   for (let i = 0; i < count; i++) {
-    const def = BATTLER_UNITS[i % BATTLER_UNITS.length];
+    const def = playableDefs[i % playableDefs.length];
     enemies.push({
       uid: `enemy_${wave}_${i}_${Math.random().toString(36).slice(2, 6)}`,
       def,
@@ -335,6 +612,7 @@ export const HexAutobattler: React.FC = () => {
   const [wave, setWave] = useState(1);
   const [placeTeam, setPlaceTeam] = useState<'player' | 'enemy'>('player');
   const [speedMult, setSpeedMult] = useState<1 | 2>(1);
+  const [mapLayout, setMapLayout] = useState<MapSideLayout>('castle_west');
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [battleLog, setBattleLog] = useState<string>(
     'Place units on Green or Red side with no limit (grey zone is illegal), then start battle.'
@@ -345,19 +623,32 @@ export const HexAutobattler: React.FC = () => {
     { uid: 'p_init_2', def: assassinUnit, team: 'player', hex: { q: -1, r: 4 } },
   ]);
   const [enemyUnits, setEnemyUnits] = useState<PlacedUnit[]>(() =>
-    generateEnemyWave(1)
+    generateEnemyWave(1, 'castle_west')
   );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const combatUnitsRef = useRef<CombatUnit[]>([]);
+  const introRef = useRef<BattleIntroState | null>(null);
+  const portalIdleRef = useRef<PortalIdleState>({
+    mode: 'dormant',
+    frame: 0,
+    timer: 0,
+    nextEventIn: 2.8,
+    himCooldown: 10,
+    misfireCount: 0,
+  });
   const floatersRef = useRef<FloatingText[]>([]);
   const projectilesRef = useRef<RangedProjectile[]>([]);
   const swipesRef = useRef<SlashSwipeEffect[]>([]);
   const wispsRef = useRef<FlameWispParticle[]>([]);
+  const deathSoulsRef = useRef<DeathSoulEffect[]>([]);
+  const deathScrapsRef = useRef<DeathScrapPiece[]>([]);
   const hexPulsesRef = useRef<HexPulseWave[]>([]);
   const boardEffectsRef = useRef<BoardEffectInstance[]>([]);
+  const ambienceRef = useRef(createArenaAmbienceState('castle_west'));
   const phaseRef = useRef<Phase>(phase);
   const speedRef = useRef<1 | 2>(speedMult);
+  const mapLayoutRef = useRef<MapSideLayout>(mapLayout);
   const prepAnimFrameRef = useRef(0);
   const dragRef = useRef<{
     uid: string;
@@ -380,9 +671,142 @@ export const HexAutobattler: React.FC = () => {
     ufoPropTimer: number;
   } | null>(null);
   const dropAnimsRef = useRef<Map<string, { frame: number; timer: number }>>(new Map());
+  const hoverHexRef = useRef<HexCoord | null>(null);
+
+  const arenaAssets = useMemo(() => {
+    const outerTerrainByLayout: Record<MapSideLayout, HTMLCanvasElement> = {
+      castle_west: makeBattlefieldOuterTerrainCanvas('castle_west'),
+      machines_west: makeBattlefieldOuterTerrainCanvas('machines_west'),
+    };
+    const tilesByLayout: Record<MapSideLayout, Record<string, HTMLCanvasElement>> = {
+      castle_west: {},
+      machines_west: {},
+    };
+    for (const tile of [
+      ...ENV_CASTLE_TILES,
+      ...ENV_ASHEN_CLEARING_TILES,
+      ...ENV_CRASH_SITE_TILES,
+    ]) {
+      const c = tile.drawFn();
+      tilesByLayout.castle_west[tile.id] = c;
+      tilesByLayout.machines_west[tile.id] = mirrorCanvasHorizontal(c);
+    }
+    const overlays: Record<string, HTMLCanvasElement> = {};
+    for (const ov of ENV_HEX_OVERLAY_TILES) {
+      overlays[ov.id] = ov.drawFn();
+    }
+
+    const keepFramesByLayout: Record<
+      MapSideLayout,
+      Array<(typeof KEEP_WALL_PLACEMENTS)[number] & { drawX: number; frames: HTMLCanvasElement[] }>
+    > = {
+      castle_west: [],
+      machines_west: [],
+    };
+    const gatehouseFramesByLayout: Record<
+      MapSideLayout,
+      Record<GatehouseAnimMode, HTMLCanvasElement[]>
+    > = {
+      castle_west: {
+        closed: [0, 1, 2, 3].map((f) =>
+          drawKeepPieceForBoard('keep_gatehouse', { top: true, bottom: true }, f, 'closed')
+        ),
+        opening: Array.from({ length: 8 }, (_, f) =>
+          drawGatehouseStateCanvas('opening', f, { top: true, bottom: true })
+        ),
+        open: Array.from({ length: 8 }, (_, f) =>
+          drawGatehouseStateCanvas('open', f, { top: true, bottom: true })
+        ),
+        closing: Array.from({ length: 8 }, (_, f) =>
+          drawGatehouseStateCanvas('closing', f, { top: true, bottom: true })
+        ),
+      },
+      machines_west: {
+        closed: [],
+        opening: [],
+        open: [],
+        closing: [],
+      },
+    };
+    for (const mode of ['closed', 'opening', 'open', 'closing'] as GatehouseAnimMode[]) {
+      gatehouseFramesByLayout.machines_west[mode] = gatehouseFramesByLayout.castle_west[mode].map(
+        (c) => mirrorCanvasHorizontal(c)
+      );
+    }
+
+    for (const kp of KEEP_WALL_PLACEMENTS) {
+      const stdFrames = [0, 1, 2, 3].map((f) => drawKeepPieceForBoard(kp.id, kp.joints, f));
+      keepFramesByLayout.castle_west.push({ ...kp, drawX: kp.x, frames: stdFrames });
+      keepFramesByLayout.machines_west.push({
+        ...kp,
+        drawX: BATTLEFIELD_MIRROR_SUM - kp.x - KEEP_PIECE_SIZE,
+        frames: stdFrames.map((c) => mirrorCanvasHorizontal(c)),
+      });
+    }
+
+    const crashPieceFramesByLayout: Record<MapSideLayout, Record<string, HTMLCanvasElement[]>> = {
+      castle_west: {},
+      machines_west: {},
+    };
+    for (const piece of ENV_CRASH_PIECES) {
+      const stdFrames = Array.from({ length: 8 }, (_, f) => drawCrashPieceForBoard(piece.id, f));
+      crashPieceFramesByLayout.castle_west[piece.id] = stdFrames;
+      crashPieceFramesByLayout.machines_west[piece.id] = stdFrames.map((c) =>
+        mirrorCanvasHorizontal(c)
+      );
+    }
+
+    const portalModes: PortalAnimMode[] = [
+      'dormant',
+      'misfire',
+      'him_eyes',
+      'activating',
+      'active',
+      'deactivating',
+    ];
+    const portalFramesByLayout: Record<
+      MapSideLayout,
+      Record<PortalAnimMode, HTMLCanvasElement[]>
+    > = {
+      castle_west: {
+        dormant: [],
+        misfire: [],
+        him_eyes: [],
+        activating: [],
+        active: [],
+        deactivating: [],
+      },
+      machines_west: {
+        dormant: [],
+        misfire: [],
+        him_eyes: [],
+        activating: [],
+        active: [],
+        deactivating: [],
+      },
+    };
+    for (const mode of portalModes) {
+      const frames = Array.from({ length: PORTAL_FRAMES }, (_, f) =>
+        drawTimePortalStateFrameCanvas(mode, f)
+      );
+      portalFramesByLayout.castle_west[mode] = frames;
+      portalFramesByLayout.machines_west[mode] = frames.map((c) => mirrorCanvasHorizontal(c));
+    }
+
+    return {
+      outerTerrainByLayout,
+      tilesByLayout,
+      overlays,
+      keepFramesByLayout,
+      gatehouseFramesByLayout,
+      crashPieceFramesByLayout,
+      portalFramesByLayout,
+    };
+  }, []);
 
   phaseRef.current = phase;
   speedRef.current = speedMult;
+  mapLayoutRef.current = mapLayout;
 
   const selectedUnit = useMemo(
     () =>
@@ -400,6 +824,23 @@ export const HexAutobattler: React.FC = () => {
     return () => window.clearInterval(t);
   }, [phase]);
 
+  const handleToggleMapLayout = () => {
+    if (phase !== 'PREP') return;
+    const nextLayout: MapSideLayout =
+      mapLayout === 'castle_west' ? 'machines_west' : 'castle_west';
+    setMapLayout(nextLayout);
+    setPlayerUnits((prev) => prev.map((u) => ({ ...u, hex: mirrorHexCol(u.hex) })));
+    setEnemyUnits((prev) => prev.map((u) => ({ ...u, hex: mirrorHexCol(u.hex) })));
+    dragRef.current = null;
+    dropAnimsRef.current.clear();
+    ambienceRef.current = createArenaAmbienceState(nextLayout);
+    setBattleLog(
+      nextLayout === 'machines_west'
+        ? 'Flipped battlefield: Machines & Time Portal on West, Castle Keep on East.'
+        : 'Standard battlefield: Castle Keep on West, Machines & Time Portal on East.'
+    );
+  };
+
   const handlePlaceUnit = () => {
     if (phase !== 'PREP') return;
 
@@ -408,7 +849,10 @@ export const HexAutobattler: React.FC = () => {
       ...enemyUnits.map((u) => hexKey(u.hex)),
     ]);
 
-    const preferredCheck = placeTeam === 'player' ? isPlayerZone : isEnemyZone;
+    const preferredCheck =
+      placeTeam === 'player'
+        ? (h: HexCoord) => isPlayerZone(h, mapLayout)
+        : (h: HexCoord) => isEnemyZone(h, mapLayout);
     const zoneHexes = ALL_HEXES.filter(preferredCheck);
     const freeHex =
       zoneHexes.find((h) => !occupied.has(hexKey(h))) ??
@@ -447,17 +891,32 @@ export const HexAutobattler: React.FC = () => {
     setSelectedUid(null);
   };
 
+  const resetPortalIdle = () => {
+    portalIdleRef.current = {
+      mode: 'dormant',
+      frame: 0,
+      timer: 0,
+      nextEventIn: 2.2 + Math.random() * 1.8,
+      himCooldown: 11,
+      misfireCount: 0,
+    };
+  };
+
   const handleClearAll = () => {
     setPlayerUnits([]);
     setEnemyUnits([]);
     setSelectedUid(null);
     dragRef.current = null;
     dropAnimsRef.current.clear();
+    introRef.current = null;
+    resetPortalIdle();
     combatUnitsRef.current = [];
     floatersRef.current = [];
     projectilesRef.current = [];
     swipesRef.current = [];
     wispsRef.current = [];
+    deathSoulsRef.current = [];
+    deathScrapsRef.current = [];
     hexPulsesRef.current = [];
     boardEffectsRef.current = [];
     setPhase('PREP');
@@ -471,8 +930,11 @@ export const HexAutobattler: React.FC = () => {
       return;
     }
 
+    const layout = mapLayout;
+    const { gateX, gateY, portalX, portalY } = getSpawnOrigins(layout);
+
     const toCombatUnit = (u: PlacedUnit): CombatUnit => {
-      const pt = hexToPixel(u.hex, HEX_RADIUS, BOARD_ORIGIN);
+      const pt = arenaHexToPixel(u.hex, layout);
       const waveScale = u.team === 'enemy' ? 0.9 + (wave - 1) * 0.12 : 1;
       const maxHp = Math.round(u.def.maxHp * waveScale);
       const isBarbarian = u.def.id === 'barbarian';
@@ -490,7 +952,7 @@ export const HexAutobattler: React.FC = () => {
         maxMana: u.def.maxMana,
         visualX: pt.x,
         visualY: pt.y,
-        facing: u.team === 'enemy' || isEnemyZone(u.hex) ? 'SW' : 'SE',
+        facing: u.team === 'enemy' || isEnemyZone(u.hex, layout) ? 'SW' : 'SE',
         animState: isBarbarian || isRzr || isKnight || isE403 || isAssassin ? 'passive' : 'idle',
         animFrame: 0,
         animTimer: 0,
@@ -542,29 +1004,109 @@ export const HexAutobattler: React.FC = () => {
       };
     };
 
-    combatUnitsRef.current = [
+    const allCombatUnits = [
       ...playerUnits.map(toCombatUnit),
       ...enemyUnits.map(toCombatUnit),
     ];
+
+    const schedules = new Map<string, BattleIntroUnitSchedule>();
+    const castleUnits = allCombatUnits.filter((u) =>
+      layout === 'castle_west' ? u.team === 'player' : u.team === 'enemy'
+    );
+    const portalUnits = allCombatUnits.filter((u) =>
+      layout === 'castle_west' ? u.team === 'enemy' : u.team === 'player'
+    );
+
+    // Front-most hexes emerge first so squads fan naturally from gate/portal to their tiles
+    castleUnits.sort((a, b) =>
+      layout === 'castle_west' ? b.visualX - a.visualX : a.visualX - b.visualX
+    );
+    portalUnits.sort((a, b) =>
+      layout === 'castle_west' ? a.visualX - b.visualX : b.visualX - a.visualX
+    );
+
+    const openDur = 0.64;
+    const stagger = 0.14;
+    const travelDur = 0.42;
+
+    castleUnits.forEach((u, idx) => {
+      const targetX = u.visualX;
+      const targetY = u.visualY;
+      u.visualX = gateX;
+      u.visualY = gateY;
+      schedules.set(u.uid, {
+        uid: u.uid,
+        source: 'gate',
+        originX: gateX,
+        originY: gateY,
+        targetX,
+        targetY,
+        startTime: openDur + idx * stagger,
+        travelDur,
+        landed: false,
+      });
+    });
+
+    portalUnits.forEach((u, idx) => {
+      const targetX = u.visualX;
+      const targetY = u.visualY;
+      u.visualX = portalX;
+      u.visualY = portalY;
+      schedules.set(u.uid, {
+        uid: u.uid,
+        source: 'portal',
+        originX: portalX,
+        originY: portalY,
+        targetX,
+        targetY,
+        startTime: openDur + idx * stagger,
+        travelDur,
+        landed: false,
+      });
+    });
+
+    const maxSideCount = Math.max(castleUnits.length, portalUnits.length, 1);
+    const lastLandTime = openDur + (maxSideCount - 1) * stagger + travelDur;
+    const closeStart = lastLandTime + 0.16;
+    const closeDur = 0.64;
+
+    introRef.current = {
+      elapsed: 0,
+      openDur,
+      closeStart,
+      closeDur,
+      totalDur: closeStart + closeDur,
+      sparkTimer: 0,
+      schedules,
+    };
+
+    resetPortalIdle();
+    combatUnitsRef.current = allCombatUnits;
     floatersRef.current = [];
     projectilesRef.current = [];
     swipesRef.current = [];
     wispsRef.current = [];
+    deathSoulsRef.current = [];
+    deathScrapsRef.current = [];
     hexPulsesRef.current = [];
     boardEffectsRef.current = [];
     setSelectedUid(null);
     setPhase('COMBAT');
-    setBattleLog(`Wave ${wave} duel underway!`);
+    setBattleLog(`Wave ${wave} — Castle Gate opens & Time Portal deploys squads!`);
   };
 
   const handleNextWave = () => {
     const nextW = wave + 1;
     setWave(nextW);
-    setEnemyUnits(generateEnemyWave(nextW));
+    setEnemyUnits(generateEnemyWave(nextW, mapLayout));
+    introRef.current = null;
+    resetPortalIdle();
     floatersRef.current = [];
     projectilesRef.current = [];
     swipesRef.current = [];
     wispsRef.current = [];
+    deathSoulsRef.current = [];
+    deathScrapsRef.current = [];
     hexPulsesRef.current = [];
     boardEffectsRef.current = [];
     setPhase('PREP');
@@ -572,10 +1114,14 @@ export const HexAutobattler: React.FC = () => {
   };
 
   const handleRetryWave = () => {
+    introRef.current = null;
+    resetPortalIdle();
     floatersRef.current = [];
     projectilesRef.current = [];
     swipesRef.current = [];
     wispsRef.current = [];
+    deathSoulsRef.current = [];
+    deathScrapsRef.current = [];
     hexPulsesRef.current = [];
     boardEffectsRef.current = [];
     setPhase('PREP');
@@ -584,15 +1130,31 @@ export const HexAutobattler: React.FC = () => {
 
   const handleResetRun = () => {
     setWave(1);
+    const h1: HexCoord = { q: 1, r: 2 };
+    const h2: HexCoord = { q: -1, r: 4 };
     setPlayerUnits([
-      { uid: 'p_init_1', def: knightUnit, team: 'player', hex: { q: 1, r: 2 } },
-      { uid: 'p_init_2', def: assassinUnit, team: 'player', hex: { q: -1, r: 4 } },
+      {
+        uid: 'p_init_1',
+        def: knightUnit,
+        team: 'player',
+        hex: mapLayout === 'machines_west' ? mirrorHexCol(h1) : h1,
+      },
+      {
+        uid: 'p_init_2',
+        def: assassinUnit,
+        team: 'player',
+        hex: mapLayout === 'machines_west' ? mirrorHexCol(h2) : h2,
+      },
     ]);
-    setEnemyUnits(generateEnemyWave(1));
+    setEnemyUnits(generateEnemyWave(1, mapLayout));
+    introRef.current = null;
+    resetPortalIdle();
     floatersRef.current = [];
     projectilesRef.current = [];
     swipesRef.current = [];
     wispsRef.current = [];
+    deathSoulsRef.current = [];
+    deathScrapsRef.current = [];
     hexPulsesRef.current = [];
     boardEffectsRef.current = [];
     setSelectedUid(null);
@@ -673,6 +1235,63 @@ export const HexAutobattler: React.FC = () => {
           target.animState = 'death';
           target.animFrame = 0;
           target.animTimer = 0;
+
+          if (target.def.faction === 'Humanity') {
+            deathSoulsRef.current.push({
+              x: target.visualX,
+              y: target.visualY - 8,
+              vx: (Math.random() - 0.5) * 10,
+              vy: -36,
+              age: 0,
+              maxAge: 1.45,
+              seed: Math.random() * 10,
+            });
+            const soulCols = ['#ffffff', '#e0f2fe', '#bae6fd', '#7dd3fc'];
+            for (let k = 0; k < 6; k++) {
+              wispsRef.current.push({
+                x: target.visualX + (Math.random() - 0.5) * 14,
+                y: target.visualY - 4 + (Math.random() - 0.5) * 8,
+                vx: (Math.random() - 0.5) * 16,
+                vy: -28 - Math.random() * 18,
+                size: 2.3,
+                life: 0.65 + Math.random() * 0.35,
+                maxLife: 1.0,
+                color: soulCols[k % soulCols.length],
+              });
+            }
+          } else {
+            const kinds: DeathScrapPiece['kind'][] = ['gear', 'plate', 'bolt', 'coil'];
+            for (let k = 0; k < 10; k++) {
+              const ang = (k / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+              const spd = 48 + Math.random() * 58;
+              deathScrapsRef.current.push({
+                kind: kinds[k % kinds.length],
+                x: target.visualX + (Math.random() - 0.5) * 8,
+                y: target.visualY - 6 + (Math.random() - 0.5) * 6,
+                vx: Math.cos(ang) * spd,
+                vy: -65 - Math.random() * 75,
+                groundY: target.visualY + 10 + Math.random() * 9,
+                bounced: false,
+                angle: Math.random() * Math.PI * 2,
+                spin: (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 8),
+                age: 0,
+                maxAge: 1.35 + Math.random() * 0.45,
+              });
+            }
+            for (let k = 0; k < 6; k++) {
+              const ang = (k / 6) * Math.PI * 2;
+              wispsRef.current.push({
+                x: target.visualX + (Math.random() - 0.5) * 8,
+                y: target.visualY - 8,
+                vx: Math.cos(ang) * 46,
+                vy: -24 + Math.sin(ang) * 20,
+                size: 2.5,
+                life: 0.35,
+                maxLife: 0.35,
+                color: k % 2 === 0 ? '#2EE6D0' : '#D97706',
+              });
+            }
+          }
         }
       }
     },
@@ -681,7 +1300,7 @@ export const HexAutobattler: React.FC = () => {
 
   const fireTestRangedBolt = useCallback(
     (targetUnit?: CombatUnit, origin?: { x: number; y: number }) => {
-      if (phaseRef.current !== 'COMBAT') return;
+      if (phaseRef.current !== 'COMBAT' || introRef.current) return;
       const alive = combatUnitsRef.current.filter((u) => u.alive);
       if (alive.length === 0) return;
 
@@ -730,6 +1349,7 @@ export const HexAutobattler: React.FC = () => {
   const handleCanvasMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!canvasRef.current) return;
     if (phase === 'COMBAT') {
+      if (introRef.current) return;
       const { px, py } = getBoardCoords(e);
       const alive = combatUnitsRef.current.filter((u) => u.alive);
       if (alive.length > 0) {
@@ -747,10 +1367,11 @@ export const HexAutobattler: React.FC = () => {
       return;
     }
     if (phase !== 'PREP') return;
+    const layout = mapLayoutRef.current;
     const { px, py } = getBoardCoords(e);
-    const clickedHex = pixelToHex({ x: px, y: py }, HEX_RADIUS, BOARD_ORIGIN);
-    if (!isLegalPlacementHex(clickedHex)) {
-      if (isNeutralZone(clickedHex) && selectedUid) {
+    const clickedHex = arenaPixelToHex(px, py, layout);
+    if (!clickedHex || !isLegalPlacementHex(clickedHex, layout)) {
+      if (clickedHex && isNeutralZone(clickedHex) && selectedUid) {
         setBattleLog('Illegal placement: cannot place or move units onto the grey zone.');
       }
       setSelectedUid(null);
@@ -761,7 +1382,7 @@ export const HexAutobattler: React.FC = () => {
       playerUnits.find((u) => hexEquals(u.hex, clickedHex)) ??
       enemyUnits.find((u) => hexEquals(u.hex, clickedHex));
     if (clickedUnit) {
-      const unitPt = hexToPixel(clickedUnit.hex, HEX_RADIUS, BOARD_ORIGIN);
+      const unitPt = arenaHexToPixel(clickedUnit.hex, layout);
       dragRef.current = {
         uid: clickedUnit.uid,
         startX: px,
@@ -784,7 +1405,7 @@ export const HexAutobattler: React.FC = () => {
       };
       setSelectedUid(clickedUnit.uid);
     } else if (selectedUid) {
-      const targetTeam: 'player' | 'enemy' = isEnemyZone(clickedHex) ? 'enemy' : 'player';
+      const targetTeam: 'player' | 'enemy' = isEnemyZone(clickedHex, layout) ? 'enemy' : 'player';
       const moving =
         playerUnits.find((u) => u.uid === selectedUid) ??
         enemyUnits.find((u) => u.uid === selectedUid);
@@ -805,20 +1426,23 @@ export const HexAutobattler: React.FC = () => {
   };
 
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (phase !== 'PREP' || !dragRef.current) return;
+    const layout = mapLayoutRef.current;
     const { px, py } = getBoardCoords(e);
+    const h = arenaPixelToHex(px, py, layout);
+    hoverHexRef.current = h;
+    if (phase !== 'PREP' || !dragRef.current) return;
     const drag = dragRef.current;
     drag.x = px;
     drag.y = py;
     if (Math.hypot(px - drag.startX, py - drag.startY) > 3) {
       drag.moved = true;
     }
-    const h = pixelToHex({ x: px, y: py }, HEX_RADIUS, BOARD_ORIGIN);
-    drag.hoverHex = isLegalPlacementHex(h) ? h : null;
+    drag.hoverHex = h && isLegalPlacementHex(h, layout) ? h : null;
   };
 
   const handleCanvasMouseUp = () => {
     if (phase !== 'PREP' || !dragRef.current) return;
+    const layout = mapLayoutRef.current;
     const drag = dragRef.current;
     dragRef.current = null;
 
@@ -827,7 +1451,7 @@ export const HexAutobattler: React.FC = () => {
     }
 
     const targetHex = drag.hoverHex;
-    if (targetHex && isLegalPlacementHex(targetHex)) {
+    if (targetHex && isLegalPlacementHex(targetHex, layout)) {
       const allPlaced = [...playerUnits, ...enemyUnits];
       const dragged = allPlaced.find((u) => u.uid === drag.uid);
       const occupant = allPlaced.find(
@@ -835,7 +1459,7 @@ export const HexAutobattler: React.FC = () => {
       );
       if (dragged) {
         const oldHex = dragged.hex;
-        const draggedNewTeam: 'player' | 'enemy' = isEnemyZone(targetHex)
+        const draggedNewTeam: 'player' | 'enemy' = isEnemyZone(targetHex, layout)
           ? 'enemy'
           : 'player';
         const updatedDragged: PlacedUnit = {
@@ -844,7 +1468,7 @@ export const HexAutobattler: React.FC = () => {
           team: draggedNewTeam,
         };
         const occupantNewTeam: 'player' | 'enemy' | null = occupant
-          ? isEnemyZone(oldHex)
+          ? isEnemyZone(oldHex, layout)
             ? 'enemy'
             : 'player'
           : null;
@@ -877,7 +1501,169 @@ export const HexAutobattler: React.FC = () => {
     let rafId = 0;
     let lastTime = performance.now();
 
+    const stepIntro = (dt: number) => {
+      const intro = introRef.current;
+      if (!intro) return;
+      const layout = mapLayoutRef.current;
+      const units = combatUnitsRef.current;
+
+      intro.elapsed += dt;
+      intro.sparkTimer -= dt;
+
+      // Ambient energy sparks & golden threshold dust while portal/gate are active
+      if (intro.elapsed >= intro.openDur && intro.elapsed < intro.closeStart && intro.sparkTimer <= 0) {
+        intro.sparkTimer = 0.06;
+        const { gateX, gateY, portalX, portalY } = getSpawnOrigins(layout);
+        const portalPushDir = layout === 'castle_west' ? -1 : 1;
+        const gatePushDir = layout === 'castle_west' ? 1 : -1;
+        for (let k = 0; k < 2; k++) {
+          const pyOff = (Math.random() - 0.5) * 38;
+          wispsRef.current.push({
+            x: portalX + portalPushDir * (8 + Math.random() * 14),
+            y: portalY + pyOff,
+            vx: portalPushDir * (70 + Math.random() * 65),
+            vy: (Math.random() - 0.5) * 26 - pyOff * 0.25,
+            size: k === 0 ? 3.2 : 2.3,
+            life: 0.34,
+            maxLife: 0.34,
+            color: k === 0 ? '#E2FFFC' : '#2EE6D0',
+          });
+        }
+        wispsRef.current.push({
+          x: gateX + gatePushDir * (6 + Math.random() * 10),
+          y: gateY + 6 + (Math.random() - 0.5) * 14,
+          vx: gatePushDir * (28 + Math.random() * 24),
+          vy: -8 - Math.random() * 12,
+          size: 2.5,
+          life: 0.36,
+          maxLife: 0.36,
+          color: Math.random() < 0.5 ? '#fde047' : '#d4c8a6',
+          groundDust: true,
+        });
+      }
+
+      for (const u of units) {
+        const sched = intro.schedules.get(u.uid);
+        if (!sched) continue;
+
+        if (intro.elapsed < sched.startTime) {
+          u.visualX = sched.originX;
+          u.visualY = sched.originY;
+          u.glideLiftY = 0;
+        } else if (intro.elapsed < sched.startTime + sched.travelDur) {
+          const rawT = (intro.elapsed - sched.startTime) / sched.travelDur;
+          const ease = 1 - Math.pow(1 - rawT, 2.2);
+          u.visualX = sched.originX + (sched.targetX - sched.originX) * ease;
+          u.visualY = sched.originY + (sched.targetY - sched.originY) * ease;
+          u.facing = vectorToDirection8(
+            sched.targetX - sched.originX,
+            sched.targetY - sched.originY
+          );
+          u.animState = 'move';
+          u.animFrame =
+            Math.floor(intro.elapsed / 0.065) % getUnitAnimFrameCount(u.def, 'move');
+
+          if (sched.source === 'portal') {
+            u.glideLiftY = -Math.sin(rawT * Math.PI) * 26;
+            if (Math.random() < 0.65) {
+              wispsRef.current.push({
+                x: u.visualX + (Math.random() - 0.5) * 10,
+                y: u.visualY + (u.glideLiftY ?? 0) + 4,
+                vx: -(sched.targetX - sched.originX) * 0.18 + (Math.random() - 0.5) * 20,
+                vy: -10 - Math.random() * 14,
+                size: 2.6,
+                life: 0.28,
+                maxLife: 0.28,
+                color: Math.random() < 0.45 ? '#E2FFFC' : '#2EE6D0',
+              });
+            }
+          } else {
+            u.glideLiftY = isFloatingUnit(u.def.id)
+              ? -4
+              : -Math.abs(Math.sin(rawT * Math.PI * 3)) * 4.5;
+            if (Math.random() < 0.38) {
+              wispsRef.current.push({
+                x: u.visualX + (Math.random() - 0.5) * 10,
+                y: u.visualY + 10,
+                vx: (Math.random() - 0.5) * 16,
+                vy: -6 - Math.random() * 8,
+                size: 2.4,
+                life: 0.26,
+                maxLife: 0.26,
+                color: '#cbd5e1',
+                groundDust: true,
+              });
+            }
+          }
+        } else {
+          u.visualX = sched.targetX;
+          u.visualY = sched.targetY;
+          u.glideLiftY = 0;
+          u.facing = u.team === 'enemy' ? 'SW' : 'SE';
+          if (!sched.landed) {
+            sched.landed = true;
+            u.animState = 'idle';
+            u.animFrame = 0;
+            u.animTimer = 0;
+            const landCols =
+              sched.source === 'portal'
+                ? ['#2EE6D0', '#5EEAD4', '#E2FFFC', '#32677C']
+                : ['#fde047', '#cbd5e1', '#94a3b8', '#e2e8f0'];
+            for (let k = 0; k < 8; k++) {
+              const ang = (k / 8) * Math.PI * 2;
+              wispsRef.current.push({
+                x: sched.targetX + Math.cos(ang) * 7,
+                y: sched.targetY + 8 + Math.sin(ang) * 4,
+                vx: Math.cos(ang) * 34,
+                vy: Math.sin(ang) * 18 - 6,
+                size: k % 2 === 0 ? 3.0 : 2.2,
+                life: 0.35,
+                maxLife: 0.35,
+                color: landCols[k % landCols.length],
+                groundDust: sched.source === 'gate',
+              });
+            }
+          }
+        }
+      }
+
+      wispsRef.current = wispsRef.current
+        .map((w) => ({
+          ...w,
+          x: w.x + w.vx * dt,
+          y: w.y + w.vy * dt,
+          vx: w.vx * Math.pow(w.groundDust ? 0.18 : 0.25, dt),
+          vy: w.groundDust ? w.vy * Math.pow(0.18, dt) : w.vy - 18 * dt,
+          life: w.life - dt,
+        }))
+        .filter((w) => w.life > 0);
+
+      if (intro.elapsed >= intro.totalDur) {
+        for (const u of units) {
+          const sched = intro.schedules.get(u.uid);
+          if (sched) {
+            u.visualX = sched.targetX;
+            u.visualY = sched.targetY;
+          }
+          u.glideLiftY = 0;
+          u.facing = u.team === 'enemy' ? 'SW' : 'SE';
+          const hasOpeningPassive =
+            u.def.id === 'barbarian' ||
+            u.def.id === 'rzr' ||
+            u.def.id === 'knight' ||
+            u.def.id === 'e403' ||
+            u.def.id === 'assassin';
+          u.animState = hasOpeningPassive ? 'passive' : 'idle';
+          u.animFrame = 0;
+          u.animTimer = 0;
+        }
+        introRef.current = null;
+        setBattleLog(`Wave ${wave} duel underway!`);
+      }
+    };
+
     const stepCombat = (dt: number) => {
+      const layout = mapLayoutRef.current;
       const units = combatUnitsRef.current;
       const alivePlayers = units.filter((u) => u.alive && u.team === 'player');
       const aliveEnemies = units.filter((u) => u.alive && u.team === 'enemy');
@@ -1211,13 +1997,13 @@ export const HexAutobattler: React.FC = () => {
               u.shadowSlashTargetUid = tgt.uid;
               const tpHex = findEmptyHexBehindTarget(tgt.hex, u.hex, isBlocked, isValidBoardHex);
               if (tpHex) {
-                const tpPt = hexToPixel(tpHex, HEX_RADIUS, BOARD_ORIGIN);
+                const tpPt = arenaHexToPixel(tpHex, layout);
                 u.hex = tpHex;
                 u.visualX = tpPt.x;
                 u.visualY = tpPt.y;
                 u.glideDuration = undefined;
                 u.glideLiftY = 0;
-                u.facing = getHexFacingDirection(tpHex, tgt.hex, HEX_RADIUS);
+                u.facing = arenaHexFacing(tpHex, tgt.hex, layout);
                 const tpCols = isExe
                   ? ['#0f766e', '#14b8a6', '#5eead4', '#e0fffe']
                   : ['#581c87', '#7e22ce', '#c084fc', '#f3e8ff'];
@@ -1243,7 +2029,7 @@ export const HexAutobattler: React.FC = () => {
               foes.find((f) => f.uid === u.shadowSlashTargetUid) ??
               (foes.length > 0 ? foes[0] : undefined);
             if (tgt && tgt.alive) {
-              u.facing = getHexFacingDirection(u.hex, tgt.hex, HEX_RADIUS);
+              u.facing = arenaHexFacing(u.hex, tgt.hex, layout);
               const impactCols = isExe
                 ? ['#0f766e', '#2dd4bf', '#5eead4', '#e0fffe']
                 : ['#0a0810', '#581c87', '#9333ea', '#c084fc'];
@@ -1381,7 +2167,7 @@ export const HexAutobattler: React.FC = () => {
               foes.find((f) => f.uid === u.triVolleyTargetUid) ??
               (foes.length > 0 ? foes[0] : undefined);
             if (tgt && tgt.alive) {
-              u.facing = getHexFacingDirection(u.hex, tgt.hex, HEX_RADIUS);
+              u.facing = arenaHexFacing(u.hex, tgt.hex, layout);
               if (isStrider) {
                 u.rapidStacks = 1;
               }
@@ -1484,7 +2270,7 @@ export const HexAutobattler: React.FC = () => {
                   )
                 : undefined);
             const impactHex = primaryTarget ? primaryTarget.hex : u.hex;
-            const impactPt = hexToPixel(impactHex, HEX_RADIUS, BOARD_ORIGIN);
+            const impactPt = arenaHexToPixel(impactHex, layout);
 
             boardEffectsRef.current.push({
               kind: 'glacier',
@@ -1588,9 +2374,9 @@ export const HexAutobattler: React.FC = () => {
                   )
                 : undefined);
             const impactHex = primaryTarget ? primaryTarget.hex : u.hex;
-            const impactPt = hexToPixel(impactHex, HEX_RADIUS, BOARD_ORIGIN);
+            const impactPt = arenaHexToPixel(impactHex, layout);
             if (primaryTarget) {
-              u.facing = getHexFacingDirection(u.hex, primaryTarget.hex, HEX_RADIUS);
+              u.facing = arenaHexFacing(u.hex, primaryTarget.hex, layout);
             }
 
             boardEffectsRef.current.push({
@@ -1645,12 +2431,12 @@ export const HexAutobattler: React.FC = () => {
         // Smooth visual movement between hexes + .exe vanish-appear-backflip strike path
         const prevX = u.visualX;
         const prevY = u.visualY;
-        const targetPt = hexToPixel(u.hex, HEX_RADIUS, BOARD_ORIGIN);
+        const targetPt = arenaHexToPixel(u.hex, layout);
         if (u.def.id === 'exe' && u.animState === 'attack' && u.exeOriginHex) {
-          const originPt = hexToPixel(u.exeOriginHex, HEX_RADIUS, BOARD_ORIGIN);
+          const originPt = arenaHexToPixel(u.exeOriginHex, layout);
           const atkTarget = units.find((opp) => opp.uid === u.exeAttackTargetUid);
           const tgtPt = atkTarget
-            ? hexToPixel(atkTarget.hex, HEX_RADIUS, BOARD_ORIGIN)
+            ? arenaHexToPixel(atkTarget.hex, layout)
             : originPt;
           const dxAtk = tgtPt.x - originPt.x;
           const dyAtk = tgtPt.y - originPt.y;
@@ -1853,7 +2639,7 @@ export const HexAutobattler: React.FC = () => {
           }
         }
 
-        u.facing = getHexFacingDirection(u.hex, nearest.hex, HEX_RADIUS);
+        u.facing = arenaHexFacing(u.hex, nearest.hex, layout);
         u.atkCooldown -= dt;
         if (u.def.id === 'knight' || u.def.id === 'e403') {
           u.provokeCooldown -= dt;
@@ -2011,7 +2797,7 @@ export const HexAutobattler: React.FC = () => {
             isValidBoardHex
           );
           if (path.length > 0 && !isBlocked(path[0])) {
-            u.facing = getHexFacingDirection(u.hex, path[0], HEX_RADIUS);
+            u.facing = arenaHexFacing(u.hex, path[0], layout);
             if (isFloatingUnit(u.def.id)) {
               u.glideFromX = u.visualX;
               u.glideFromY = u.visualY;
@@ -2068,7 +2854,7 @@ export const HexAutobattler: React.FC = () => {
             // Mage passive (Fiery Cascade Tier 1): flames spread to the next 2 hexes behind the target
             if (pr.isFireBolt && pr.team) {
               const travelDir = vectorToDirection8(pr.vx, pr.vy);
-              const tgtAnchor = hexToPixel(tgt.hex, HEX_RADIUS, BOARD_ORIGIN);
+              const tgtAnchor = arenaHexToPixel(tgt.hex, layout);
               boardEffectsRef.current.push({
                 kind: 'fireball',
                 x: tgtAnchor.x,
@@ -2101,7 +2887,7 @@ export const HexAutobattler: React.FC = () => {
             // Z4P passive (Chain Lightning Tier 1): electric arcs jump to nearby enemies
             if (pr.isLightningBolt && pr.team) {
               const travelDir = vectorToDirection8(pr.vx, pr.vy);
-              const tgtAnchor = hexToPixel(tgt.hex, HEX_RADIUS, BOARD_ORIGIN);
+              const tgtAnchor = arenaHexToPixel(tgt.hex, layout);
               boardEffectsRef.current.push({
                 kind: 'chain_lightning',
                 x: tgtAnchor.x,
@@ -2175,13 +2961,106 @@ export const HexAutobattler: React.FC = () => {
         .filter((eff) => eff.frame < (eff.kind === 'exe_bsod' ? 10 : 12));
     };
 
+    const stepDeathVfx = (dt: number) => {
+      deathSoulsRef.current = deathSoulsRef.current
+        .map((s) => ({
+          ...s,
+          x: s.x + s.vx * dt,
+          y: s.y + s.vy * dt,
+          age: s.age + dt,
+        }))
+        .filter((s) => s.age < s.maxAge);
+
+      deathScrapsRef.current = deathScrapsRef.current
+        .map((p) => {
+          const age = p.age + dt;
+          let vy = p.vy + 330 * dt;
+          let x = p.x + p.vx * dt;
+          let y = p.y + vy * dt;
+          let vx = p.vx;
+          let bounced = p.bounced;
+          let spin = p.spin;
+          if (y >= p.groundY) {
+            y = p.groundY;
+            if (!bounced && Math.abs(vy) > 35) {
+              vy = -vy * 0.36;
+              vx *= 0.62;
+              bounced = true;
+            } else {
+              vy = 0;
+              vx *= Math.pow(0.05, dt);
+              spin *= Math.pow(0.05, dt);
+            }
+          }
+          return {
+            ...p,
+            x,
+            y,
+            vx,
+            vy,
+            bounced,
+            spin,
+            angle: p.angle + spin * dt,
+            age,
+          };
+        })
+        .filter((p) => p.age < p.maxAge);
+    };
+
     const renderArena = (now: number) => {
+      const layout = mapLayoutRef.current;
       const rawDt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
+      stepArenaAmbience(
+        ambienceRef.current,
+        rawDt,
+        layout,
+        phaseRef.current === 'COMBAT' && !introRef.current
+      );
 
       if (phaseRef.current === 'COMBAT') {
-        stepCombat(rawDt * speedRef.current);
+        if (introRef.current) {
+          stepIntro(rawDt * speedRef.current);
+        } else {
+          const dt = rawDt * speedRef.current;
+          stepCombat(dt);
+          stepDeathVfx(dt);
+
+          // Battle-idle portal behavior: occasional misfire flicker/fail & very rare H.I.M. crimson eyes
+          const pIdle = portalIdleRef.current;
+          if (pIdle.himCooldown > 0) pIdle.himCooldown = Math.max(0, pIdle.himCooldown - rawDt);
+          if (pIdle.mode === 'dormant') {
+            pIdle.nextEventIn -= rawDt;
+            if (pIdle.nextEventIn <= 0) {
+              const triggerHimEyes =
+                pIdle.misfireCount >= 1 && pIdle.himCooldown <= 0 && Math.random() < 0.14;
+              if (triggerHimEyes) {
+                pIdle.mode = 'him_eyes';
+                pIdle.himCooldown = 22;
+              } else {
+                pIdle.mode = 'misfire';
+                pIdle.misfireCount++;
+              }
+              pIdle.frame = 0;
+              pIdle.timer = 0;
+            }
+          } else {
+            const stepSec = pIdle.mode === 'him_eyes' ? 0.17 : 0.105;
+            pIdle.timer += rawDt;
+            if (pIdle.timer >= stepSec) {
+              pIdle.timer -= stepSec;
+              pIdle.frame++;
+              if (pIdle.frame >= PORTAL_FRAMES) {
+                pIdle.mode = 'dormant';
+                pIdle.frame = 0;
+                pIdle.timer = 0;
+                pIdle.nextEventIn = 3.2 + Math.random() * 3.4;
+              }
+            }
+          }
+        }
       } else if (phaseRef.current === 'VICTORY' || phaseRef.current === 'DEFEAT') {
+        stepDeathVfx(rawDt);
         for (const u of combatUnitsRef.current) {
           if (!u.alive) continue;
           u.animTimer += rawDt;
@@ -2267,55 +3146,160 @@ export const HexAutobattler: React.FC = () => {
       if (c) {
         const ctx = c.getContext('2d');
         if (ctx) {
-          ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+          ctx.imageSmoothingEnabled = false;
+          ctx.fillStyle = '#0D0E14';
+          ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-          // 1. Hex Tiles
+          const activeIntro = introRef.current;
+          let portalMode: PortalAnimMode = 'dormant';
+          let portalFrameIdx = Math.floor(now / 180) % PORTAL_FRAMES;
+          let gateMode: GatehouseAnimMode = 'closed';
+          let gateFrameIdx = Math.floor(now / 210) % 4;
+          if (activeIntro) {
+            if (activeIntro.elapsed < activeIntro.openDur) {
+              const f = Math.min(7, Math.floor((activeIntro.elapsed / activeIntro.openDur) * 8));
+              portalMode = 'activating';
+              portalFrameIdx = f;
+              gateMode = 'opening';
+              gateFrameIdx = f;
+            } else if (activeIntro.elapsed < activeIntro.closeStart) {
+              const f = Math.floor((activeIntro.elapsed - activeIntro.openDur) / 0.08) % 8;
+              portalMode = 'active';
+              portalFrameIdx = f;
+              gateMode = 'open';
+              gateFrameIdx = f;
+            } else {
+              const f = Math.min(
+                7,
+                Math.floor(
+                  ((activeIntro.elapsed - activeIntro.closeStart) / activeIntro.closeDur) * 8
+                )
+              );
+              portalMode = 'deactivating';
+              portalFrameIdx = f;
+              gateMode = 'closing';
+              gateFrameIdx = f;
+            }
+          } else if (phaseRef.current === 'COMBAT' && portalIdleRef.current.mode !== 'dormant') {
+            portalMode = portalIdleRef.current.mode;
+            portalFrameIdx = Math.min(PORTAL_FRAMES - 1, portalIdleRef.current.frame);
+          }
+
+          const drawKeepLayer = (layer: 'back' | 'flank' | 'front') => {
+            const keepFrameIdx = Math.floor(now / 210) % 4;
+            for (const kp of arenaAssets.keepFramesByLayout[layout]) {
+              if (kp.layer !== layer) continue;
+              const canvas =
+                kp.id === 'keep_gatehouse'
+                  ? arenaAssets.gatehouseFramesByLayout[layout][gateMode][gateFrameIdx] ??
+                    kp.frames[0]
+                  : kp.frames[keepFrameIdx] ?? kp.frames[0];
+              ctx.drawImage(
+                canvas,
+                kp.drawX * ARENA_SCALE,
+                kp.y * ARENA_SCALE,
+                KEEP_PIECE_SIZE * ARENA_SCALE,
+                KEEP_PIECE_SIZE * ARENA_SCALE
+              );
+            }
+          };
+
+          const drawCrashLayer = (layer: 'back' | 'front') => {
+            CRASH_PIECE_PLACEMENTS.forEach((cp, idx) => {
+              if (cp.layer !== layer) return;
+              const frames = arenaAssets.crashPieceFramesByLayout[layout][cp.id];
+              const fIdx = (Math.floor(now / 155) + idx * 3) % 8;
+              const pieceCanvas = frames?.[fIdx] ?? frames?.[0];
+              if (!pieceCanvas) return;
+              const cpDrawX =
+                layout === 'machines_west'
+                  ? BATTLEFIELD_MIRROR_SUM - cp.x - CRASH_PIECE_SIZE
+                  : cp.x;
+              ctx.drawImage(
+                pieceCanvas,
+                cpDrawX * ARENA_SCALE,
+                cp.y * ARENA_SCALE,
+                CRASH_PIECE_SIZE * ARENA_SCALE,
+                CRASH_PIECE_SIZE * ARENA_SCALE
+              );
+            });
+          };
+
+          // 0. Unified Battlefield Outer Terrain + Back Keep & Crash Perimeter
+          ctx.drawImage(arenaAssets.outerTerrainByLayout[layout], 0, 0, CANVAS_W, CANVAS_H);
+          drawOuterWreckFlickerLights(ctx, now, ARENA_SCALE, layout);
+          drawKeepLayer('back');
+          drawCrashLayer('back');
+
+          // 1. 7×9 Pixel-Art Hex Tiles + Prep Overlays + Combat Pulse Waves
+          const activeDragState = dragRef.current;
+          const hoverHex = hoverHexRef.current;
+          const selectedUnitHex =
+            phaseRef.current === 'PREP' && selectedUid
+              ? [...playerUnits, ...enemyUnits].find((u) => u.uid === selectedUid)?.hex ?? null
+              : null;
+
           for (const h of ALL_HEXES) {
-            const center = hexToPixel(h, HEX_RADIUS, BOARD_ORIGIN);
+            const col = getHexCol(h);
+            const tl = arenaHexTileTopLeft(h, layout);
+            const tileW = ENV_TILE_SIZE * ARENA_SCALE;
+            const tileH = ENV_TILE_SIZE * ARENA_SCALE;
+            const tileId = getBattlefieldTileId(col, h.r);
+            const tileCanvas = arenaAssets.tilesByLayout[layout][tileId];
+            if (tileCanvas) {
+              ctx.drawImage(tileCanvas, tl.x, tl.y, tileW, tileH);
+            }
+
+            const center = arenaHexToPixel(h, layout);
             const pts = getHexPolygonPoints(center, HEX_RADIUS - 1.5);
-
-            ctx.beginPath();
-            pts.forEach((pt, idx) =>
-              idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)
-            );
-            ctx.closePath();
-
-            const playerSide = isPlayerZone(h);
+            const playerSide = isPlayerZone(h, layout);
             const neutralSide = isNeutralZone(h);
-            const enemySide = isEnemyZone(h);
-            const isDragHover =
-              phaseRef.current === 'PREP' &&
-              dragRef.current?.hoverHex &&
-              hexEquals(dragRef.current.hoverHex, h);
+            const enemySide = isEnemyZone(h, layout);
 
-            ctx.fillStyle = isDragHover
-              ? enemySide
-                ? '#3f1e2b'
-                : '#24403e'
-              : playerSide
-              ? '#172826'
-              : neutralSide
-              ? '#1c2230'
-              : '#261b28';
-            ctx.fill();
+            if (phaseRef.current === 'PREP') {
+              const isDragHover =
+                Boolean(activeDragState?.hoverHex && hexEquals(activeDragState.hoverHex, h));
+              const isRegularHover = Boolean(hoverHex && hexEquals(hoverHex, h));
+              const isSelected = Boolean(selectedUnitHex && hexEquals(selectedUnitHex, h));
 
-            ctx.lineWidth = isDragHover ? 2 : 1.5;
-            ctx.strokeStyle = isDragHover
-              ? enemySide
-                ? '#fb7185'
-                : '#34d399'
-              : phaseRef.current === 'PREP' && playerSide
-              ? 'rgba(52, 211, 153, 0.38)'
-              : phaseRef.current === 'PREP' && enemySide
-              ? 'rgba(244, 63, 94, 0.38)'
-              : playerSide
-              ? 'rgba(52, 211, 153, 0.22)'
-              : neutralSide
-              ? 'rgba(148, 163, 184, 0.18)'
-              : enemySide
-              ? 'rgba(244, 63, 94, 0.22)'
-              : 'rgba(148, 163, 184, 0.18)';
-            ctx.stroke();
+              if (playerSide) {
+                const ov = arenaAssets.overlays.overlay_valid_move;
+                if (ov) {
+                  ctx.save();
+                  ctx.globalAlpha = isDragHover ? 0.9 : 0.34;
+                  ctx.drawImage(ov, tl.x, tl.y, tileW, tileH);
+                  ctx.restore();
+                }
+              } else if (enemySide) {
+                const ov = isDragHover
+                  ? arenaAssets.overlays.overlay_attack_target
+                  : arenaAssets.overlays.overlay_attack_range;
+                if (ov) {
+                  ctx.save();
+                  ctx.globalAlpha = isDragHover ? 0.9 : 0.42;
+                  ctx.drawImage(ov, tl.x, tl.y, tileW, tileH);
+                  ctx.restore();
+                }
+              } else if (neutralSide && activeDragState?.moved && isRegularHover) {
+                const ov = arenaAssets.overlays.overlay_danger_blocked;
+                if (ov) {
+                  ctx.drawImage(ov, tl.x, tl.y, tileW, tileH);
+                }
+              }
+
+              if (isSelected) {
+                const ov = arenaAssets.overlays.overlay_selected_unit;
+                if (ov) ctx.drawImage(ov, tl.x, tl.y, tileW, tileH);
+              } else if (isDragHover || (isRegularHover && !neutralSide)) {
+                const ov = arenaAssets.overlays.overlay_hover;
+                if (ov) {
+                  ctx.save();
+                  ctx.globalAlpha = isDragHover ? 0.95 : 0.7;
+                  ctx.drawImage(ov, tl.x, tl.y, tileW, tileH);
+                  ctx.restore();
+                }
+              }
+            }
 
             // Outward color pulse across ground hexes from Knight / E-403 Provocation taunt & Aegis super
             if (phaseRef.current === 'COMBAT' && hexPulsesRef.current.length > 0) {
@@ -2382,12 +3366,29 @@ export const HexAutobattler: React.FC = () => {
             }
           }
 
+          // 1b. Flank Castle Keep Wall & Animated Half-Broken Time Portal
+          drawKeepLayer('flank');
+          const portalFrame = arenaAssets.portalFramesByLayout[layout][portalMode][portalFrameIdx];
+          if (portalFrame) {
+            const portalDrawX =
+              (layout === 'machines_west'
+                ? BATTLEFIELD_MIRROR_SUM - PORTAL_PLACEMENT.x - PORTAL_FRAME_SIZE
+                : PORTAL_PLACEMENT.x) * ARENA_SCALE;
+            ctx.drawImage(
+              portalFrame,
+              portalDrawX,
+              PORTAL_PLACEMENT.y * ARENA_SCALE,
+              PORTAL_FRAME_SIZE * ARENA_SCALE,
+              PORTAL_FRAME_SIZE * ARENA_SCALE
+            );
+          }
+
           // 2. Units (sorted back-to-front by Y, dragged unit drawn on top)
           const activeDrag = dragRef.current;
           const drawUnits: CombatUnit[] =
             phaseRef.current === 'PREP'
               ? [...playerUnits, ...enemyUnits].map((u) => {
-                  const pt = hexToPixel(u.hex, HEX_RADIUS, BOARD_ORIGIN);
+                  const pt = arenaHexToPixel(u.hex, layout);
                   const isDragged = activeDrag?.uid === u.uid && activeDrag.moved;
                   const dropAnim = dropAnimsRef.current.get(u.uid);
                   const animState: AnimState = isDragged
@@ -2406,7 +3407,7 @@ export const HexAutobattler: React.FC = () => {
                       ? 'S'
                       : animState === 'drop'
                       ? 'N'
-                      : u.team === 'enemy' || isEnemyZone(u.hex)
+                      : u.team === 'enemy' || isEnemyZone(u.hex, layout)
                       ? 'SW'
                       : 'SE';
 
@@ -2474,7 +3475,11 @@ export const HexAutobattler: React.FC = () => {
                     alive: true,
                   };
                 })
-              : [...combatUnitsRef.current];
+              : combatUnitsRef.current.filter((u) => {
+                  if (!activeIntro) return true;
+                  const sched = activeIntro.schedules.get(u.uid);
+                  return !sched || activeIntro.elapsed >= sched.startTime;
+                });
 
           drawUnits.sort((a, b) => {
             if (activeDrag?.moved) {
@@ -2486,6 +3491,15 @@ export const HexAutobattler: React.FC = () => {
           });
 
           for (const u of drawUnits) {
+            const introSched = activeIntro ? activeIntro.schedules.get(u.uid) : undefined;
+            const introAlpha =
+              activeIntro && introSched && activeIntro.elapsed < introSched.startTime + 0.1
+                ? Math.max(0.25, Math.min(1, (activeIntro.elapsed - introSched.startTime) / 0.1))
+                : 1;
+            if (introAlpha < 1) {
+              ctx.save();
+              ctx.globalAlpha = introAlpha;
+            }
             if (u.alive) {
               if (phaseRef.current === 'PREP' && u.uid === selectedUid) {
                 ctx.beginPath();
@@ -2534,11 +3548,11 @@ export const HexAutobattler: React.FC = () => {
               isLiveMachineUfoDrag,
               u.def.id === 'strider' ? u.rapidStacks : 0
             );
-            const scale = 0.62;
+            const scale = UNIT_SPRITE_SCALE;
             const dw = Math.round(sprite.width * scale);
             const dh = Math.round(sprite.height * scale);
             const drawX = Math.round(u.visualX - dw / 2);
-            const drawY = Math.round(u.visualY - dh * 0.65 + (u.glideLiftY ?? 0));
+            const drawY = Math.round(u.visualY - dh * UNIT_ANCHOR_Y + (u.glideLiftY ?? 0));
 
             ctx.imageSmoothingEnabled = false;
 
@@ -2736,53 +3750,8 @@ export const HexAutobattler: React.FC = () => {
               );
             }
 
-            // HP, Shield & Mana Bars for alive units
-            if (u.alive) {
-              const barW = 38;
-              const bx = Math.round(u.visualX - barW / 2);
-              const topAnchorY =
-                isLiveMachineUfoDrag && activeDrag
-                  ? Math.min(drawY, activeDrag.ufoY - 14)
-                  : drawY;
-              const by = Math.round(topAnchorY - 6);
-
-              ctx.fillStyle = '#0f172a';
-              ctx.fillRect(bx - 1, by - 1, barW + 2, 7);
-
-              const hpPct = Math.max(0, Math.min(1, u.hp / u.maxHp));
-              ctx.fillStyle = u.team === 'player' ? '#10b981' : '#ef4444';
-              ctx.fillRect(bx, by, Math.round(barW * hpPct), 3);
-
-              if (u.shield > 0) {
-                const shPct = Math.min(1, u.shield / u.maxShield);
-                ctx.fillStyle = u.def.id === 'e403' ? '#fca5a5' : '#7dd3fc';
-                ctx.fillRect(bx, by, Math.round(barW * shPct), 2);
-              }
-
-              const manaPct = Math.max(0, Math.min(1, u.mana / u.maxMana));
-              ctx.fillStyle = '#38bdf8';
-              ctx.fillRect(bx, by + 4, Math.round(barW * manaPct), 2);
-
-              // Unit Callout Effects (Taunted ! or Angry Barbarian Passive) pointing to unit head
-              if (u.tauntTimer > 0) {
-                const callout = drawTauntedCalloutEffect(Math.floor(now / 110) % 8);
-                const tipX = Math.round(u.visualX + 9);
-                const tipY = Math.round(u.visualY - 26);
-                ctx.drawImage(
-                  callout,
-                  tipX - CALLOUT_TIP_ANCHOR.x,
-                  tipY - CALLOUT_TIP_ANCHOR.y
-                );
-              } else if (u.angryCalloutTimer > 0) {
-                const callout = drawAngryCalloutEffect(Math.floor(now / 100) % 8);
-                const tipX = Math.round(u.visualX + 9);
-                const tipY = Math.round(u.visualY - 27);
-                ctx.drawImage(
-                  callout,
-                  tipX - CALLOUT_TIP_ANCHOR.x,
-                  tipY - CALLOUT_TIP_ANCHOR.y
-                );
-              }
+            if (introAlpha < 1) {
+              ctx.restore();
             }
           }
 
@@ -2855,11 +3824,11 @@ export const HexAutobattler: React.FC = () => {
             } else if (u.alive && u.def.id === 'rzr' && u.animState === 'super') {
               const rawEffCanvas = drawRzrSawstormBoardEffect(u.animFrame, u.facing);
               const bodyMask = drawRzrBodyMask(u.facing, u.animState, u.animFrame);
-              const unitScale = 0.62;
+              const unitScale = UNIT_SPRITE_SCALE;
               const dw = Math.round(bodyMask.width * unitScale);
               const dh = Math.round(bodyMask.height * unitScale);
               const bodyDrawX = Math.round(u.visualX - dw / 2);
-              const bodyDrawY = Math.round(u.visualY - dh * 0.65);
+              const bodyDrawY = Math.round(u.visualY - dh * UNIT_ANCHOR_Y);
               const effDrawX = Math.round(u.visualX - effSize / 2);
               const effDrawY = Math.round(u.visualY - effSize / 2);
               const effCanvas = maskBoardEffectBehindBody(
@@ -2922,7 +3891,12 @@ export const HexAutobattler: React.FC = () => {
               let effX = u.visualX + Math.cos(dirRad) * HEX_RADIUS * 2.8;
               let effY = u.visualY + Math.sin(dirRad) * HEX_RADIUS * 2.8;
               if (u.def.id === 'archer') {
-                const bowOff = getArcherSuperBowTipOffset(u.facing, u.animFrame, 0.62, 0.65);
+                const bowOff = getArcherSuperBowTipOffset(
+                  u.facing,
+                  u.animFrame,
+                  UNIT_SPRITE_SCALE,
+                  UNIT_ANCHOR_Y
+                );
                 const bpShift = 23.5 * (volleyEffSize / BOARD_EFFECT_BLUEPRINT);
                 effX = u.visualX + bowOff.dxPx + Math.cos(dirRad) * bpShift;
                 effY = u.visualY + bowOff.dyPx + Math.sin(dirRad) * bpShift;
@@ -2946,7 +3920,12 @@ export const HexAutobattler: React.FC = () => {
               u.animFrame >= 3 &&
               u.animFrame <= 9
             ) {
-              const tipOff = getZ4pSuperTipOffset(u.facing, u.animFrame, 0.62, 0.65);
+              const tipOff = getZ4pSuperTipOffset(
+                u.facing,
+                u.animFrame,
+                UNIT_SPRITE_SCALE,
+                UNIT_ANCHOR_Y
+              );
               const beamCanvas = drawZ4pCasterSignalBeam(u.animFrame);
               const bw = Math.round(effSize * (24 / BOARD_EFFECT_BLUEPRINT));
               const bh = Math.round(effSize * (48 / BOARD_EFFECT_BLUEPRINT));
@@ -2957,6 +3936,73 @@ export const HexAutobattler: React.FC = () => {
                 Math.round(u.visualY + tipOff.dyPx - bh + 4),
                 bw,
                 bh
+              );
+            }
+          }
+
+          // 2c. Foreground South Keep Wall & Front Crash Debris (2.5D occlusion over lower edge)
+          drawKeepLayer('front');
+          drawCrashLayer('front');
+
+          // 2c-2. Garden/Crash easter-egg critters & live wind/biome particle ambience
+          drawArenaEasterEggCritters(ctx, ambienceRef.current, now, ARENA_SCALE);
+          drawArenaAmbientParticles(ctx, ambienceRef.current, ARENA_SCALE);
+
+          // 2d. HP, Shield, Mana Bars & Callouts (drawn above foreground walls for full legibility)
+          for (const u of drawUnits) {
+            if (!u.alive) continue;
+            if (activeIntro) {
+              const sched = activeIntro.schedules.get(u.uid);
+              if (sched && !sched.landed) continue;
+            }
+            const isLiveMachineUfoDrag = Boolean(
+              activeDrag?.moved && activeDrag.isMachine && activeDrag.uid === u.uid
+            );
+            const dw = Math.round(SPRITE_SIZE * UNIT_SPRITE_SCALE);
+            const dh = Math.round(SPRITE_SIZE * UNIT_SPRITE_SCALE);
+            const drawY = Math.round(u.visualY - dh * UNIT_ANCHOR_Y + (u.glideLiftY ?? 0));
+            const barW = 44;
+            const bx = Math.round(u.visualX - barW / 2);
+            const topAnchorY =
+              isLiveMachineUfoDrag && activeDrag
+                ? Math.min(drawY, activeDrag.ufoY - 16)
+                : drawY;
+            const by = Math.round(topAnchorY - 6);
+
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(bx - 1, by - 1, barW + 2, 8);
+
+            const hpPct = Math.max(0, Math.min(1, u.hp / u.maxHp));
+            ctx.fillStyle = u.team === 'player' ? '#10b981' : '#ef4444';
+            ctx.fillRect(bx, by, Math.round(barW * hpPct), 4);
+
+            if (u.shield > 0) {
+              const shPct = Math.min(1, u.shield / u.maxShield);
+              ctx.fillStyle = u.def.id === 'e403' ? '#fca5a5' : '#7dd3fc';
+              ctx.fillRect(bx, by, Math.round(barW * shPct), 2);
+            }
+
+            const manaPct = Math.max(0, Math.min(1, u.mana / u.maxMana));
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(bx, by + 5, Math.round(barW * manaPct), 2);
+
+            if (u.tauntTimer > 0) {
+              const callout = drawTauntedCalloutEffect(Math.floor(now / 110) % 8);
+              const tipX = Math.round(u.visualX + 10);
+              const tipY = Math.round(u.visualY - 30);
+              ctx.drawImage(
+                callout,
+                tipX - CALLOUT_TIP_ANCHOR.x,
+                tipY - CALLOUT_TIP_ANCHOR.y
+              );
+            } else if (u.angryCalloutTimer > 0) {
+              const callout = drawAngryCalloutEffect(Math.floor(now / 100) % 8);
+              const tipX = Math.round(u.visualX + 10);
+              const tipY = Math.round(u.visualY - 31);
+              ctx.drawImage(
+                callout,
+                tipX - CALLOUT_TIP_ANCHOR.x,
+                tipY - CALLOUT_TIP_ANCHOR.y
               );
             }
           }
@@ -3195,6 +4241,86 @@ export const HexAutobattler: React.FC = () => {
             ctx.restore();
           }
 
+          // 5b. Machine Death Flying Scrap Parts (gears, torn armor plates, bolts, copper coils)
+          for (const sc of deathScrapsRef.current) {
+            const t = sc.age / sc.maxAge;
+            const alpha = t > 0.72 ? Math.max(0, (1 - t) / 0.28) : 1;
+            if (alpha <= 0.03) continue;
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(Math.round(sc.x), Math.round(sc.y));
+            ctx.rotate(sc.angle);
+            if (sc.kind === 'gear') {
+              ctx.fillStyle = '#64748B';
+              ctx.fillRect(-3, -3, 6, 6);
+              ctx.fillStyle = '#94A3B8';
+              ctx.fillRect(-4, -1, 8, 2);
+              ctx.fillRect(-1, -4, 2, 8);
+              ctx.fillStyle = '#16142A';
+              ctx.fillRect(-1, -1, 2, 2);
+            } else if (sc.kind === 'plate') {
+              ctx.fillStyle = '#234C5D';
+              ctx.fillRect(-4, -3, 8, 5);
+              ctx.fillStyle = '#4F8FA3';
+              ctx.fillRect(-4, -3, 6, 2);
+              ctx.fillStyle = '#2EE6D0';
+              ctx.fillRect(1, 0, 2, 1);
+            } else if (sc.kind === 'coil') {
+              ctx.fillStyle = '#92400E';
+              ctx.fillRect(-3, -2, 6, 4);
+              ctx.fillStyle = '#D97706';
+              ctx.fillRect(-2, -2, 2, 4);
+              ctx.fillRect(1, -2, 2, 4);
+            } else {
+              ctx.fillStyle = '#94A3B8';
+              ctx.fillRect(-2, -1, 4, 3);
+              ctx.fillStyle = '#73B7C4';
+              ctx.fillRect(-2, -1, 2, 1);
+            }
+            ctx.restore();
+          }
+
+          // 5c. Human Hero Death Rising Pixel-Art Soul
+          for (const s of deathSoulsRef.current) {
+            const t = s.age / s.maxAge;
+            const fadeIn = Math.min(1, s.age / 0.18);
+            const fadeOut = Math.max(0, 1 - Math.max(0, (t - 0.55) / 0.45));
+            const alpha = fadeIn * fadeOut * 0.9;
+            if (alpha <= 0.03) continue;
+            const swayX = Math.sin(s.age * 6.5 + s.seed) * 4.5;
+            const sx = Math.round(s.x + swayX);
+            const sy = Math.round(s.y);
+            ctx.save();
+            ctx.globalAlpha = alpha * 0.32;
+            ctx.fillStyle = '#7dd3fc';
+            ctx.beginPath();
+            ctx.ellipse(sx, sy - 4, 9, 11, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.globalAlpha = alpha;
+            // Outer pale sky-blue spirit body
+            ctx.fillStyle = '#bae6fd';
+            ctx.fillRect(sx - 4, sy - 11, 8, 9);
+            ctx.fillRect(sx - 5, sy - 9, 10, 6);
+            ctx.fillRect(sx - 3, sy - 13, 6, 2);
+            // Bright white inner core
+            ctx.fillStyle = '#f0f9ff';
+            ctx.fillRect(sx - 3, sy - 10, 6, 7);
+            ctx.fillRect(sx - 2, sy - 12, 4, 2);
+            // Peaceful glowing eyes
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(sx - 2, sy - 9, 1, 2);
+            ctx.fillRect(sx + 1, sy - 9, 1, 2);
+            // Tapering wispy tail
+            const tailFlip = Math.floor(s.age * 8) % 2 === 0 ? 1 : -1;
+            ctx.fillStyle = '#bae6fd';
+            ctx.fillRect(sx - 2 + tailFlip, sy - 2, 4, 3);
+            ctx.fillStyle = '#7dd3fc';
+            ctx.fillRect(sx - 1 - tailFlip, sy + 1, 2, 3);
+            ctx.fillRect(sx - tailFlip, sy + 4, 1, 2);
+            ctx.restore();
+          }
+
           ctx.globalAlpha = 1;
 
           // 5. Floating Combat Text
@@ -3216,7 +4342,7 @@ export const HexAutobattler: React.FC = () => {
 
     rafId = requestAnimationFrame(renderArena);
     return () => cancelAnimationFrame(rafId);
-  }, [playerUnits, enemyUnits, selectedUid, wave, applyDamage]);
+  }, [playerUnits, enemyUnits, selectedUid, wave, mapLayout, applyDamage]);
 
   const recruitThumb = useMemo(
     () => recruitUnit.drawFn(placeTeam === 'enemy' ? 'SW' : 'SE', 'idle', 0),
@@ -3229,10 +4355,10 @@ export const HexAutobattler: React.FC = () => {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#262e40] pb-6">
         <div className="space-y-1.5">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f1f5f9] text-balance">
-            Hexagonal Autobattler Test Arena
+            Hexagonal Battlefield Arena
           </h1>
           <p className="text-sm text-[#94a3b8]">
-            Test Royal Knights, Wolf Barbarians, and Shadow Assassins in live 8-directional combat with passives, supers, white hit flashes, and death animations.
+            Playable 3-biome 7×9 battlefield across Castle Grounds, Ashen Clearing, and Robot Crash Site with live 8-directional combat, passives, supers, and VFX.
           </p>
         </div>
 
@@ -3244,6 +4370,20 @@ export const HexAutobattler: React.FC = () => {
             <span aria-hidden="true" className="text-[#475569]">·</span>
             <span className="text-rose-400">Red {enemyUnits.length}</span>
           </div>
+
+          <button
+            onClick={handleToggleMapLayout}
+            disabled={phase !== 'PREP'}
+            title={phase !== 'PREP' ? 'Return to Prep phase to flip map sides' : 'Flip Castle & Machines sides'}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-mono font-semibold cursor-pointer disabled:opacity-45 ${
+              mapLayout === 'machines_west'
+                ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300'
+                : 'bg-[#181d29] border-[#262e40] text-[#cbd5e1] hover:border-[#3b4761]'
+            }`}
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5" />
+            <span>{mapLayout === 'castle_west' ? 'Castle West' : 'Machines West'}</span>
+          </button>
 
           <button
             onClick={() => setSpeedMult((s) => (s === 1 ? 2 : 1))}
@@ -3326,7 +4466,7 @@ export const HexAutobattler: React.FC = () => {
 
             {BATTLER_UNITS.length > 1 && (
               <div className="space-y-2.5 bg-[#12161f] border border-[#232a3b] rounded-lg p-2">
-                {UNIT_FACTIONS.map((faction) => {
+                {UNIT_FACTIONS.filter((f) => f.id !== 'NPC').map((faction) => {
                   const groupUnits = BATTLER_UNITS.filter((u) => u.faction === faction.id);
                   if (groupUnits.length === 0) return null;
                   return (
@@ -3473,21 +4613,32 @@ export const HexAutobattler: React.FC = () => {
               onMouseDown={handleCanvasMouseDown}
               onMouseMove={handleCanvasMouseMove}
               onMouseUp={handleCanvasMouseUp}
-              onMouseLeave={handleCanvasMouseUp}
-              className="w-full max-w-[840px] h-auto block cursor-grab active:cursor-grabbing select-none"
+              onMouseLeave={() => {
+                hoverHexRef.current = null;
+                handleCanvasMouseUp();
+              }}
+              className="w-full max-w-[1040px] h-auto rounded-lg pixelated block cursor-grab active:cursor-grabbing select-none"
             />
             <div className="flex flex-wrap items-center justify-center gap-5 text-[11px] font-mono text-[#94a3b8]">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#172826] border border-emerald-400/50 inline-block" />
-                Green Zone (Cols 1–3)
+                <span
+                  className={`w-2.5 h-2.5 rounded-xs border border-emerald-400/70 inline-block ${
+                    mapLayout === 'castle_west' ? 'bg-[#464935]' : 'bg-[#1F3A40]'
+                  }`}
+                />
+                {mapLayout === 'castle_west' ? 'Castle Grounds' : 'Robot Crash Site'} · Green Zone (Cols 1–3)
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#1c2230] border border-slate-400/40 inline-block" />
-                Grey Zone (No Placement)
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#3A3A42] border border-slate-400/50 inline-block" />
+                Ashen Clearing · Neutral Zone (Cols 4–6)
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#261b28] border border-rose-400/40 inline-block" />
-                Red Zone (Cols 7–9)
+                <span
+                  className={`w-2.5 h-2.5 rounded-xs border border-rose-400/70 inline-block ${
+                    mapLayout === 'castle_west' ? 'bg-[#1F3A40]' : 'bg-[#464935]'
+                  }`}
+                />
+                {mapLayout === 'castle_west' ? 'Robot Crash Site' : 'Castle Grounds'} · Red Zone (Cols 7–9)
               </span>
             </div>
 

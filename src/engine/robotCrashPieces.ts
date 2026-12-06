@@ -495,26 +495,162 @@ function drawCrackedCraterRim25D(): PixelGrid {
   return g;
 }
 
-export function drawCrashPieceById(id: string): PixelGrid {
+function applyCrashPieceAmbientFlicker(g: PixelGrid, id: string, animFrame: number): void {
+  const f = ((animFrame % 8) + 8) % 8;
+  if (f === 0) return;
+
+  switch (id) {
+    case 'crash_hull_plate': {
+      // E-403 T-visor optic sputters weakly
+      if (f === 2 || f === 5) {
+        g.set(19, 26, CRASH_PIECE_PAL.voidCore);
+        g.set(20, 26, CRASH_PIECE_PAL.voidCore);
+      } else if (f === 3 || f === 6) {
+        g.set(19, 26, CRASH_PIECE_PAL.tealDim);
+        g.set(20, 26, CRASH_PIECE_PAL.tealDim);
+      } else if (f === 4) {
+        g.set(19, 26, CRASH_PIECE_PAL.tealGlow);
+        g.set(20, 26, CRASH_PIECE_PAL.tealGlow);
+        g.set(21, 26, CRASH_PIECE_PAL.tealDim);
+      }
+      break;
+    }
+    case 'crash_smashed_gear': {
+      // Crack spark sputter + subtle RZR red rotor glint
+      if (f === 2 || f === 6) {
+        g.set(44, 32, CRASH_PIECE_PAL.scorchDark);
+        g.set(45, 32, CRASH_PIECE_PAL.tealDim);
+      } else if (f === 4) {
+        g.set(44, 32, CRASH_PIECE_PAL.tealGlow);
+        g.set(45, 32, CRASH_PIECE_PAL.tealGlow);
+        g.set(46, 31, CRASH_PIECE_PAL.tealDim);
+      }
+      if (f === 3 || f === 7) {
+        g.set(21, 41, CRASH_PIECE_PAL.sirenDark);
+        g.set(22, 41, CRASH_PIECE_PAL.copperLit);
+      }
+      break;
+    }
+    case 'crash_wall_panel': {
+      // Buckled cyan trim seam flickers weakly
+      if (f === 2 || f === 5) {
+        g.rect(15, 29, 9, 1, CRASH_PIECE_PAL.shellDark);
+        g.set(38, 30, CRASH_PIECE_PAL.tealDim);
+      } else if (f === 4) {
+        g.rect(18, 29, 4, 1, CRASH_PIECE_PAL.tealGlow);
+        g.rect(37, 30, 3, 1, CRASH_PIECE_PAL.tealGlow);
+      }
+      break;
+    }
+    case 'crash_pipes_cables': {
+      // Chemical cell bubble rise + intermittent copper cable sparks
+      const bubbleY = 38 - (f % 7);
+      g.set(40, bubbleY, CRASH_PIECE_PAL.tealGlow);
+      if (f === 1 || f === 5) {
+        g.set(29, 25, CRASH_PIECE_PAL.voidCore);
+        g.set(44, 41, CRASH_PIECE_PAL.tealDim);
+      } else if (f === 3 || f === 7) {
+        g.set(30, 24, CRASH_PIECE_PAL.tealGlow);
+        g.set(53, 48, CRASH_PIECE_PAL.tealGlow);
+      }
+      break;
+    }
+    case 'crash_cockpit_fragment': {
+      // 4 UFO rim lights chase / sputter sequentially along bevel + glass dome spark
+      const studs = [16, 24, 38, 45];
+      const activeIdx = f % 4;
+      studs.forEach((lx, idx) => {
+        const col =
+          idx === activeIdx
+            ? CRASH_PIECE_PAL.tealGlow
+            : idx === (activeIdx + 3) % 4
+              ? CRASH_PIECE_PAL.tealDim
+              : CRASH_PIECE_PAL.shellDark;
+        g.rect(lx, 43, 2, 2, col);
+      });
+      if (f % 3 === 0) {
+        g.set(24, 28, CRASH_PIECE_PAL.tealDim);
+        g.set(29, 33, CRASH_PIECE_PAL.voidCore);
+      } else if (f === 4) {
+        g.set(25, 27, CRASH_PIECE_PAL.tealGlow);
+      }
+      break;
+    }
+    case 'crash_scrap_pile': {
+      // RZR siren dome subtle dim blink & copper spark crackle
+      if (f === 2 || f === 5) {
+        g.rect(33, 35, 2, 1, CRASH_PIECE_PAL.copperLit);
+      }
+      if (f === 3 || f === 7) {
+        g.set(34, 41, CRASH_PIECE_PAL.shellDark);
+        g.set(35, 41, CRASH_PIECE_PAL.tealDim);
+      } else if (f === 4) {
+        g.set(36, 40, CRASH_PIECE_PAL.tealGlow);
+      }
+      break;
+    }
+    case 'crash_broken_antenna': {
+      // Damaged relay beacon light blinks in irregular cadence
+      if (f === 2 || f === 3 || f === 6) {
+        g.rect(40, 10, 3, 3, CRASH_PIECE_PAL.shellDark);
+      } else if (f === 4 || f === 7) {
+        g.rect(40, 10, 3, 3, CRASH_PIECE_PAL.tealGlow);
+        g.set(41, 11, CRASH_PIECE_PAL.shellRim);
+      }
+      break;
+    }
+    case 'crash_crater_rim':
+    default: {
+      // Hairline ground fissure glow breathes gently
+      if (f === 2 || f === 6) {
+        g.set(31, 43, CRASH_PIECE_PAL.tealDim);
+        g.set(32, 43, CRASH_PIECE_PAL.tealDim);
+      } else if (f === 4) {
+        g.set(30, 42, CRASH_PIECE_PAL.tealGlow);
+        g.set(33, 43, CRASH_PIECE_PAL.tealGlow);
+      }
+      break;
+    }
+  }
+}
+
+export function drawCrashPieceById(id: string, animFrame = 0): PixelGrid {
+  let g: PixelGrid;
   switch (id) {
     case 'crash_hull_plate':
-      return drawBrokenHullPlate25D();
+      g = drawBrokenHullPlate25D();
+      break;
     case 'crash_smashed_gear':
-      return drawSmashedGear25D();
+      g = drawSmashedGear25D();
+      break;
     case 'crash_wall_panel':
-      return drawCrumpledWallPanel25D();
+      g = drawCrumpledWallPanel25D();
+      break;
     case 'crash_pipes_cables':
-      return drawPipesAndCables25D();
+      g = drawPipesAndCables25D();
+      break;
     case 'crash_cockpit_fragment':
-      return drawCrashedCockpitFragment25D();
+      g = drawCrashedCockpitFragment25D();
+      break;
     case 'crash_scrap_pile':
-      return drawScrapMetalPile25D();
+      g = drawScrapMetalPile25D();
+      break;
     case 'crash_broken_antenna':
-      return drawBrokenAntenna25D();
+      g = drawBrokenAntenna25D();
+      break;
     case 'crash_crater_rim':
     default:
-      return drawCrackedCraterRim25D();
+      g = drawCrackedCraterRim25D();
+      break;
   }
+  if (animFrame !== 0) {
+    applyCrashPieceAmbientFlicker(g, id, animFrame);
+  }
+  return g;
+}
+
+export function drawCrashPieceForBoard(id: string, animFrame = 0): HTMLCanvasElement {
+  return drawCrashPieceById(id, animFrame).toCanvas();
 }
 
 const RAW_CRASH_PIECES: Array<

@@ -15,6 +15,7 @@ import {
   Sparkles,
   Swords,
   Users,
+  Wind,
 } from 'lucide-react';
 import { DIRECTIONS_8, DIRECTION_MAP, Direction8 } from '../engine/directions';
 import { BATTLER_UNITS, UnitDef } from '../engine/directionalSprites';
@@ -49,6 +50,11 @@ import {
   getStatusEffectLayeredSprites,
   makeStatusEffectSheet,
 } from '../engine/statusEffects';
+import {
+  PARTICLE_EFFECTS,
+  ParticleEffectDef,
+  makeParticleEffectSheet,
+} from '../engine/particleEffects';
 import { drawBarbarianRageFlameSprites } from '../engine/spriteVfx';
 import {
   HEX_DIRECTIONS,
@@ -175,10 +181,11 @@ function getWhirlwindHexHitFrame(hex: HexCoord, startDir: Direction8): number {
 }
 
 export const EffectsStudio: React.FC = () => {
-  const [effectCategory, setEffectCategory] = useState<'board' | 'status' | 'callout'>('board');
+  const [effectCategory, setEffectCategory] = useState<'board' | 'status' | 'callout' | 'particle'>('board');
   const [selectedEffectId, setSelectedEffectId] = useState<string>(BOARD_EFFECTS[0].id);
   const [selectedStatusId, setSelectedStatusId] = useState<string>(STATUS_EFFECTS[0].id);
   const [selectedCalloutId, setSelectedCalloutId] = useState<string>(CALLOUT_EFFECTS[0].id);
+  const [selectedParticleId, setSelectedParticleId] = useState<string>(PARTICLE_EFFECTS[0].id);
   const [direction, setDirection] = useState<Direction8>('SE');
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -216,43 +223,63 @@ export const EffectsStudio: React.FC = () => {
     [selectedCalloutId]
   );
 
+  const particleEffect = useMemo<ParticleEffectDef>(
+    () => PARTICLE_EFFECTS.find((e) => e.id === selectedParticleId) ?? PARTICLE_EFFECTS[0],
+    [selectedParticleId]
+  );
+
   const isCalloutMode = effectCategory === 'callout';
   const isStatusMode = effectCategory === 'status';
+  const isParticleMode = effectCategory === 'particle';
   const isBoardMode = effectCategory === 'board';
   const activeFramesCount = isCalloutMode
     ? calloutEffect.framesPerAnim
     : isStatusMode
     ? statusEffect.framesPerAnim
+    : isParticleMode
+    ? particleEffect.framesPerAnim
     : boardEffect.framesPerAnim;
   const activeCellW = isCalloutMode
     ? calloutEffect.cellW
     : isStatusMode
     ? statusEffect.cellW
+    : isParticleMode
+    ? particleEffect.cellW
     : boardEffect.cellW;
   const activeCellH = isCalloutMode
     ? calloutEffect.cellH
     : isStatusMode
     ? statusEffect.cellH
+    : isParticleMode
+    ? particleEffect.cellH
     : boardEffect.cellH;
   const activeFrameLabels = isCalloutMode
     ? calloutEffect.frameLabels
     : isStatusMode
     ? statusEffect.frameLabels
+    : isParticleMode
+    ? particleEffect.frameLabels
     : boardEffect.frameLabels;
   const activeName = isCalloutMode
     ? calloutEffect.name
     : isStatusMode
     ? statusEffect.name
+    : isParticleMode
+    ? particleEffect.name
     : boardEffect.name;
   const activeId = isCalloutMode
     ? calloutEffect.id
     : isStatusMode
     ? statusEffect.id
+    : isParticleMode
+    ? particleEffect.id
     : boardEffect.id;
   const activeSourceUnitId = isCalloutMode
     ? calloutEffect.sourceUnitId
     : isStatusMode
     ? statusEffect.sourceUnitId
+    : isParticleMode
+    ? 'knight'
     : boardEffect.sourceUnitId;
 
   const casterUnit = useMemo<UnitDef>(
@@ -307,10 +334,23 @@ export const EffectsStudio: React.FC = () => {
         ? Array.from({ length: statusEffect.framesPerAnim }, (_, f) =>
             statusEffect.drawFn(f)
           )
+        : isParticleMode
+        ? Array.from({ length: particleEffect.framesPerAnim }, (_, f) =>
+            particleEffect.drawFn(f)
+          )
         : Array.from({ length: boardEffect.framesPerAnim }, (_, f) =>
             boardEffect.drawFn(f, direction)
           ),
-    [isCalloutMode, isStatusMode, calloutEffect, statusEffect, boardEffect, direction]
+    [
+      isCalloutMode,
+      isStatusMode,
+      isParticleMode,
+      calloutEffect,
+      statusEffect,
+      particleEffect,
+      boardEffect,
+      direction,
+    ]
   );
 
   const fullSheet = useMemo(
@@ -319,8 +359,19 @@ export const EffectsStudio: React.FC = () => {
         ? makeCalloutEffectSheet(calloutEffect)
         : isStatusMode
         ? makeStatusEffectSheet(statusEffect)
+        : isParticleMode
+        ? makeParticleEffectSheet(particleEffect)
         : makeBoardEffectSheet(boardEffect, direction),
-    [isCalloutMode, isStatusMode, calloutEffect, statusEffect, boardEffect, direction]
+    [
+      isCalloutMode,
+      isStatusMode,
+      isParticleMode,
+      calloutEffect,
+      statusEffect,
+      particleEffect,
+      boardEffect,
+      direction,
+    ]
   );
 
   const palette = useMemo(() => extractPaletteColors(fullSheet), [fullSheet]);
@@ -374,6 +425,157 @@ export const EffectsStudio: React.FC = () => {
     bgGrad.addColorStop(1, '#0f131c');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, BOARD_W, BOARD_H);
+
+    // Ambient Particle Effects Interactive 3-Biome Showcase
+    if (isParticleMode) {
+      for (const h of ALL_SHOWCASE_HEXES) {
+        const center = hexToPixel(h, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+        const pts = getHexPolygonPoints(center, SHOWCASE_HEX_RADIUS - 1.8);
+        const isCastle = center.x < BOARD_ORIGIN.x - 42;
+        const isCrash = center.x > BOARD_ORIGIN.x + 42;
+
+        ctx.beginPath();
+        pts.forEach((pt, idx) =>
+          idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)
+        );
+        ctx.closePath();
+
+        if (isCastle) {
+          ctx.fillStyle = '#333827';
+          ctx.strokeStyle = showHexOverlay
+            ? 'rgba(163, 230, 53, 0.24)'
+            : 'rgba(148, 163, 184, 0.14)';
+        } else if (isCrash) {
+          ctx.fillStyle = '#182d32';
+          ctx.strokeStyle = showHexOverlay
+            ? 'rgba(46, 230, 208, 0.24)'
+            : 'rgba(148, 163, 184, 0.14)';
+        } else {
+          ctx.fillStyle = '#2d2e35';
+          ctx.strokeStyle = showHexOverlay
+            ? 'rgba(156, 163, 175, 0.24)'
+            : 'rgba(148, 163, 184, 0.14)';
+        }
+        ctx.lineWidth = 1.2;
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      const ambientActors: Array<{
+        x: number;
+        y: number;
+        unit: UnitDef;
+        facing: Direction8;
+        isPlayer: boolean;
+      }> = [];
+      if (showCaster) {
+        const p1 = hexToPixel({ q: -1, r: 0 }, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+        const p2 = hexToPixel({ q: -1, r: 1 }, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+        ambientActors.push({
+          x: p1.x,
+          y: p1.y,
+          unit: unitMap['knight'] ?? BATTLER_UNITS[0],
+          facing: 'SE',
+          isPlayer: true,
+        });
+        if (unitMap['archer']) {
+          ambientActors.push({
+            x: p2.x,
+            y: p2.y,
+            unit: unitMap['archer'],
+            facing: 'SE',
+            isPlayer: true,
+          });
+        }
+      }
+      if (showTargets && unitMap['e403']) {
+        const e1 = hexToPixel({ q: 1, r: 0 }, SHOWCASE_HEX_RADIUS, BOARD_ORIGIN);
+        ambientActors.push({
+          x: e1.x,
+          y: e1.y,
+          unit: unitMap['e403'],
+          facing: 'SW',
+          isPlayer: false,
+        });
+      }
+
+      ambientActors.sort((a, b) => a.y - b.y);
+      ctx.imageSmoothingEnabled = false;
+      const unitScale = 0.72;
+      for (const actor of ambientActors) {
+        ctx.beginPath();
+        ctx.ellipse(actor.x, actor.y + 13, 18, 7, 0, 0, Math.PI * 2);
+        ctx.fillStyle = actor.isPlayer
+          ? 'rgba(52, 211, 153, 0.25)'
+          : 'rgba(244, 63, 94, 0.22)';
+        ctx.fill();
+        const sprite = actor.unit.drawFn(actor.facing, 'idle', safeFrame % 8);
+        const dw = Math.round(sprite.width * unitScale);
+        const dh = Math.round(sprite.height * unitScale);
+        ctx.drawImage(
+          sprite,
+          Math.round(actor.x - dw / 2),
+          Math.round(actor.y - dh * 0.64),
+          dw,
+          dh
+        );
+      }
+
+      // Composite looping particle effect sprites cleanly across the 3-biome board
+      const particleScale = 2;
+      const pw = particleEffect.cellW * particleScale;
+      const ph = particleEffect.cellH * particleScale;
+      if (particleEffect.effectKind === 'arena_wind') {
+        const placements: Array<{ x: number; y: number; offset: number }> = [
+          { x: 64, y: 72, offset: 0 },
+          { x: 248, y: 158, offset: 3 },
+          { x: 112, y: 248, offset: 5 },
+        ];
+        for (const p of placements) {
+          const spr = particleEffect.drawFn((safeFrame + p.offset) % activeFramesCount);
+          ctx.drawImage(spr, p.x, p.y, pw, ph);
+        }
+      } else if (particleEffect.effectKind === 'ashen_embers') {
+        const placements: Array<{ x: number; y: number; offset: number }> = [
+          { x: BOARD_ORIGIN.x - pw / 2 - 20, y: BOARD_ORIGIN.y - ph / 2 - 48, offset: 0 },
+          { x: BOARD_ORIGIN.x - pw / 2 + 24, y: BOARD_ORIGIN.y - ph / 2 + 32, offset: 4 },
+        ];
+        for (const p of placements) {
+          const spr = particleEffect.drawFn((safeFrame + p.offset) % activeFramesCount);
+          ctx.drawImage(spr, p.x, p.y, pw, ph);
+        }
+      } else {
+        const placements: Array<{ x: number; y: number; offset: number }> = [
+          { x: BOARD_ORIGIN.x - pw / 2 - 58, y: BOARD_ORIGIN.y - ph / 2 - 44, offset: 0 },
+          { x: BOARD_ORIGIN.x - pw / 2 + 54, y: BOARD_ORIGIN.y - ph / 2 + 26, offset: 3 },
+        ];
+        for (const p of placements) {
+          const spr = particleEffect.drawFn((safeFrame + p.offset) % activeFramesCount);
+          ctx.drawImage(spr, p.x, p.y, pw, ph);
+        }
+      }
+
+      ctx.save();
+      ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      const label =
+        particleEffect.effectKind === 'arena_wind'
+          ? 'ARENA WIND GUSTS — AMBIENT BREEZE ACROSS 3 BIOMES'
+          : particleEffect.effectKind === 'ashen_embers'
+          ? 'ASHEN CLEARING EMBERS — RISING SPARKS & ASH FLAKES'
+          : 'BIOME MOTES — CASTLE POLLEN & CRASH STATIC';
+      ctx.fillStyle = 'rgba(0,0,0,0.8)';
+      ctx.fillText(label, BOARD_ORIGIN.x + 1, 25);
+      ctx.fillStyle =
+        particleEffect.effectKind === 'ashen_embers'
+          ? '#fcd34d'
+          : particleEffect.effectKind === 'biome_motes'
+          ? '#5eead4'
+          : '#e2e8f0';
+      ctx.fillText(label, BOARD_ORIGIN.x, 24);
+      ctx.restore();
+      return;
+    }
 
     // Callout Effects Interactive Hex Board Showcase
     if (isCalloutMode) {
@@ -1682,8 +1884,11 @@ export const EffectsStudio: React.FC = () => {
   }, [
     isCalloutMode,
     isStatusMode,
+    isParticleMode,
     calloutEffect,
     statusEffect,
+    particleEffect,
+    activeFramesCount,
     safeFrame,
     direction,
     boardEffect,
@@ -1761,6 +1966,8 @@ export const EffectsStudio: React.FC = () => {
           ? calloutEffect.drawFn(f)
           : isStatusMode
           ? statusEffect.drawFn(f)
+          : isParticleMode
+          ? particleEffect.drawFn(f)
           : boardEffect.drawFn(f, direction);
         const framePrefix = `${activeId}_${isBoardMode ? `${direction}_f` : 'f'}${String(f + 1).padStart(2, '0')}`;
         if (isSvg && framesSvgFolder) {
@@ -1819,6 +2026,18 @@ export const EffectsStudio: React.FC = () => {
                 cellH: statusEffect.cellH,
                 layeredBgFg: true,
               }
+            : isParticleMode
+            ? {
+                effectType: 'particle',
+                format: exportFormat,
+                effectId: particleEffect.id,
+                name: particleEffect.name,
+                biome: particleEffect.biomeLabel,
+                ability: particleEffect.abilityName,
+                framesPerAnim: particleEffect.framesPerAnim,
+                cellW: particleEffect.cellW,
+                cellH: particleEffect.cellH,
+              }
             : {
                 effectType: 'board',
                 format: exportFormat,
@@ -1861,6 +2080,8 @@ export const EffectsStudio: React.FC = () => {
               ? 'Callout Effects Studio'
               : isStatusMode
               ? 'Status Effects Studio'
+              : isParticleMode
+              ? 'Ambient Particle Effects Studio'
               : 'Board Skill Effects Studio'}
           </h1>
           <p className="text-sm text-[#94a3b8]">
@@ -1868,6 +2089,8 @@ export const EffectsStudio: React.FC = () => {
               ? 'Inspect crisp head-anchored unit callouts triggered by Taunt and Barbarian/RZR Passive activation, showcased live on the hex board.'
               : isStatusMode
               ? 'Inspect unit-layered BG/FG status overlays triggered on targets affected by Frozen Ice Block, Paralyzed Lightning Ring, and Stunned (Dizzy Stars).'
+              : isParticleMode
+              ? 'Inspect looping ambient pixel-art particle effects—Arena Wind Gusts, Ashen Clearing Embers, and Biome Pollen/Static Motes—that bring the live battlefield to life.'
               : 'Inspect board-scale pixel art effects triggered by unit skills, showcased live on a tactical hex board with multi-hex impact preview and SVG/PNG ZIP export.'}
           </p>
         </div>
@@ -1879,10 +2102,18 @@ export const EffectsStudio: React.FC = () => {
                 ? 'text-rose-300 font-semibold'
                 : isStatusMode
                 ? 'text-sky-300 font-semibold'
+                : isParticleMode
+                ? 'text-teal-300 font-semibold'
                 : 'text-amber-300 font-semibold'
             }
           >
-            {isCalloutMode ? 'Callout Effect' : isStatusMode ? 'Status Effect' : 'Board Effect'}
+            {isCalloutMode
+              ? 'Callout Effect'
+              : isStatusMode
+              ? 'Status Effect'
+              : isParticleMode
+              ? 'Particle Effect'
+              : 'Board Effect'}
           </span>
           <span aria-hidden="true">·</span>
           <span>{activeCellW}×{activeCellH} px</span>
@@ -1894,6 +2125,8 @@ export const EffectsStudio: React.FC = () => {
               ? 'Unit Head Anchor'
               : isStatusMode
               ? 'Unit BG/FG Overlay'
+              : isParticleMode
+              ? 'Ambient Loop'
               : `${boardEffect.hexCount}-Hex AoE`}
           </span>
         </div>
@@ -1901,17 +2134,17 @@ export const EffectsStudio: React.FC = () => {
 
       {/* Main 3-Column Studio Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Board Effects + Status Effects + Callout Effects Rosters & Controls */}
+        {/* Left: Board + Status + Callout + Particle Effects Rosters & Controls */}
         <aside className="lg:col-span-3 space-y-4">
           {/* Effect Type Switcher */}
-          <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-1.5 grid grid-cols-3 gap-1 text-[11px]">
+          <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1 text-[11px]">
             <button
               onClick={() => {
                 setEffectCategory('board');
                 setFrame(0);
                 setZoneElapsedMs(0);
               }}
-              className={`px-2 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
+              className={`px-1.5 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
                 isBoardMode
                   ? 'bg-emerald-500 text-slate-950'
                   : 'bg-[#12161f] text-[#94a3b8] hover:text-white'
@@ -1925,7 +2158,7 @@ export const EffectsStudio: React.FC = () => {
                 setFrame(0);
                 setZoneElapsedMs(0);
               }}
-              className={`px-2 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
+              className={`px-1.5 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
                 isStatusMode
                   ? 'bg-emerald-500 text-slate-950'
                   : 'bg-[#12161f] text-[#94a3b8] hover:text-white'
@@ -1939,7 +2172,7 @@ export const EffectsStudio: React.FC = () => {
                 setFrame(0);
                 setZoneElapsedMs(0);
               }}
-              className={`px-2 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
+              className={`px-1.5 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
                 isCalloutMode
                   ? 'bg-emerald-500 text-slate-950'
                   : 'bg-[#12161f] text-[#94a3b8] hover:text-white'
@@ -1947,6 +2180,48 @@ export const EffectsStudio: React.FC = () => {
             >
               Callout ({CALLOUT_EFFECTS.length})
             </button>
+            <button
+              onClick={() => {
+                setEffectCategory('particle');
+                setFrame(0);
+                setZoneElapsedMs(0);
+              }}
+              className={`px-1.5 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
+                isParticleMode
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'bg-[#12161f] text-[#94a3b8] hover:text-white'
+              }`}
+            >
+              Particle ({PARTICLE_EFFECTS.length})
+            </button>
+          </div>
+
+          {/* Particle Effects Section */}
+          <div className="bg-[#181d29] border border-[#262e40] rounded-xl p-3 space-y-2">
+            <div className="px-2 py-1 flex items-center justify-between text-xs font-semibold text-[#cbd5e1]">
+              <span className="flex items-center gap-1.5">
+                <Wind className="w-3.5 h-3.5 text-teal-400" />
+                <span>Particle Effects</span>
+              </span>
+              <span className="font-mono text-[#64748b] tabular-nums">
+                {PARTICLE_EFFECTS.length} ambient
+              </span>
+            </div>
+            <div className="space-y-1.5">
+              {PARTICLE_EFFECTS.map((item) => (
+                <ParticleRosterRow
+                  key={item.id}
+                  effect={item}
+                  active={isParticleMode && item.id === particleEffect.id}
+                  onSelect={() => {
+                    setEffectCategory('particle');
+                    setSelectedParticleId(item.id);
+                    setFrame(0);
+                    setZoneElapsedMs(0);
+                  }}
+                />
+              ))}
+            </div>
           </div>
 
           {/* Board Skill Effects Section */}
@@ -2210,6 +2485,8 @@ export const EffectsStudio: React.FC = () => {
                       ? 'Replay Callout'
                       : isStatusMode
                       ? 'Replay Status'
+                      : isParticleMode
+                      ? 'Replay Loop'
                       : boardEffect.effectKind === 'fireball' ||
                         boardEffect.effectKind === 'chain_lightning'
                       ? 'Replay Skill'
@@ -2270,7 +2547,11 @@ export const EffectsStudio: React.FC = () => {
               />
               <div className="px-4 py-2.5 bg-[#12161f] border-t border-[#252d3f] flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-[#94a3b8]">
-                  Click any of the <span className="text-amber-300 font-medium">6 surrounding hexes</span> to toggle enemy targets.
+                  {isParticleMode ? (
+                    <>Ambient particles also drift live across the playable <span className="text-teal-300 font-medium">Hex Arena</span>.</>
+                  ) : (
+                    <>Click any of the <span className="text-amber-300 font-medium">6 surrounding hexes</span> to toggle enemy targets.</>
+                  )}
                 </span>
                 <span className="font-mono tabular-nums text-emerald-400">
                   {inFrozenZonePhase
@@ -2305,7 +2586,17 @@ export const EffectsStudio: React.FC = () => {
                   >
                     <DirectCanvas
                       source={fc}
-                      scale={isCalloutMode ? 1.8 : isStatusMode ? 0.68 : 0.38}
+                      scale={
+                        isCalloutMode
+                          ? 1.8
+                          : isStatusMode
+                          ? 0.68
+                          : isParticleMode
+                          ? particleEffect.cellW > 64
+                            ? 0.72
+                            : 0.96
+                          : 0.38
+                      }
                     />
                     <span className="text-[10px] font-mono tabular-nums text-[#cbd5e1] truncate max-w-full">
                       {idx + 1}. {activeFrameLabels[idx]}
@@ -2322,8 +2613,14 @@ export const EffectsStudio: React.FC = () => {
               <div>
                 <h2 className="text-sm font-semibold text-[#f1f5f9]">
                   1×{activeFramesCount}{' '}
-                  {isCalloutMode ? 'Callout' : isStatusMode ? 'Status Overlay' : 'Board Effect'} Strip —{' '}
-                  {activeName}
+                  {isCalloutMode
+                    ? 'Callout'
+                    : isStatusMode
+                    ? 'Status Overlay'
+                    : isParticleMode
+                    ? 'Particle Effect'
+                    : 'Board Effect'}{' '}
+                  Strip — {activeName}
                   {isBoardMode ? ` (${direction})` : ''}
                 </h2>
                 <p className="text-xs text-[#94a3b8]">
@@ -2389,7 +2686,17 @@ export const EffectsStudio: React.FC = () => {
                 sheet={fullSheet}
                 cellW={activeCellW}
                 cellH={activeCellH}
-                scale={isCalloutMode ? 2.4 : isStatusMode ? 0.84 : 0.34}
+                scale={
+                  isCalloutMode
+                    ? 2.4
+                    : isStatusMode
+                    ? 0.84
+                    : isParticleMode
+                    ? particleEffect.cellW > 64
+                      ? 0.68
+                      : 0.9
+                    : 0.34
+                }
                 showGrid={showGrid}
                 activeRow={0}
                 activeCol={safeFrame}
@@ -2413,6 +2720,8 @@ export const EffectsStudio: React.FC = () => {
                     ? calloutEffect.sourceUnitName
                     : isStatusMode
                     ? statusEffect.sourceUnitName
+                    : isParticleMode
+                    ? particleEffect.biomeLabel
                     : boardEffect.sourceUnitName}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -2421,6 +2730,8 @@ export const EffectsStudio: React.FC = () => {
                     ? calloutEffect.abilityName
                     : isStatusMode
                     ? statusEffect.abilityName
+                    : isParticleMode
+                    ? particleEffect.abilityName
                     : boardEffect.abilityName}
                 </span>
               </div>
@@ -2430,13 +2741,21 @@ export const EffectsStudio: React.FC = () => {
             <dl className="grid grid-cols-2 gap-2.5 text-xs">
               <div className="bg-[#12161f] border border-[#232a3b] rounded-lg p-3 space-y-0.5">
                 <dt className="text-[#64748b]">
-                  {isCalloutMode ? 'Anchor' : isStatusMode ? 'Layering' : 'AoE Footprint'}
+                  {isCalloutMode
+                    ? 'Anchor'
+                    : isStatusMode
+                    ? 'Layering'
+                    : isParticleMode
+                    ? 'Layer'
+                    : 'AoE Footprint'}
                 </dt>
                 <dd className="text-sm font-mono font-semibold tabular-nums text-amber-400">
                   {isCalloutMode
                     ? 'Unit Head'
                     : isStatusMode
                     ? 'BG + FG'
+                    : isParticleMode
+                    ? 'Ambient'
                     : `${boardEffect.hexCount} Hexes`}
                 </dd>
               </div>
@@ -2446,6 +2765,8 @@ export const EffectsStudio: React.FC = () => {
                     ? 'Callout Type'
                     : isStatusMode
                     ? 'Status Type'
+                    : isParticleMode
+                    ? 'Particle Type'
                     : 'Impact Damage'}
                 </dt>
                 <dd className="text-sm font-mono font-semibold tabular-nums text-rose-400">
@@ -2459,6 +2780,12 @@ export const EffectsStudio: React.FC = () => {
                       : statusEffect.effectKind === 'stunned'
                       ? 'Stunned (💫)'
                       : 'Paralyzed'
+                    : isParticleMode
+                    ? particleEffect.effectKind === 'arena_wind'
+                      ? 'Wind Gust'
+                      : particleEffect.effectKind === 'ashen_embers'
+                      ? 'Ember Drift'
+                      : 'Biome Motes'
                     : boardEffect.damageText}
                 </dd>
               </div>
@@ -2485,6 +2812,8 @@ export const EffectsStudio: React.FC = () => {
                     ? calloutEffect.targetDescription
                     : isStatusMode
                     ? statusEffect.targetDescription
+                    : isParticleMode
+                    ? particleEffect.targetDescription
                     : boardEffect.hexRadiusPattern}
                 </span>
               </div>
@@ -2493,6 +2822,8 @@ export const EffectsStudio: React.FC = () => {
                   ? calloutEffect.summary
                   : isStatusMode
                   ? statusEffect.summary
+                  : isParticleMode
+                  ? particleEffect.summary
                   : boardEffect.summary}
               </p>
               <p className="text-[11px] font-mono text-[#64748b] pt-1">
@@ -2501,6 +2832,8 @@ export const EffectsStudio: React.FC = () => {
                   ? calloutEffect.trigger
                   : isStatusMode
                   ? statusEffect.trigger
+                  : isParticleMode
+                  ? particleEffect.trigger
                   : boardEffect.trigger}
               </p>
             </div>
@@ -2514,6 +2847,8 @@ export const EffectsStudio: React.FC = () => {
                     ? 'Callout VFX Spec'
                     : isStatusMode
                     ? 'Status Overlay Spec'
+                    : isParticleMode
+                    ? 'Particle VFX Spec'
                     : 'Board VFX Spec'}
                 </span>
               </span>
@@ -2522,6 +2857,8 @@ export const EffectsStudio: React.FC = () => {
                   ? calloutEffect.designSpecs
                   : isStatusMode
                   ? statusEffect.designSpecs
+                  : isParticleMode
+                  ? particleEffect.designSpecs
                   : boardEffect.designSpecs
                 ).map((spec) => (
                   <li key={spec}>· {spec}</li>
@@ -2568,6 +2905,8 @@ export const EffectsStudio: React.FC = () => {
                     ? `Export Callout Pack (${exportFormat.toUpperCase()} ZIP)`
                     : isStatusMode
                     ? `Export Status Pack (${exportFormat.toUpperCase()} ZIP)`
+                    : isParticleMode
+                    ? `Export Particle Pack (${exportFormat.toUpperCase()} ZIP)`
                     : `Export Effect Pack (${exportFormat.toUpperCase()} ZIP)`}
                 </span>
               </button>
@@ -2690,6 +3029,44 @@ const CalloutRosterRow: React.FC<{
         </div>
         <div className="text-[11px] text-[#64748b] truncate">
           {effect.sourceUnitName} · {effect.abilityName}
+        </div>
+      </div>
+    </button>
+  );
+};
+
+const ParticleRosterRow: React.FC<{
+  effect: ParticleEffectDef;
+  active: boolean;
+  onSelect: () => void;
+}> = ({ effect, active, onSelect }) => {
+  const thumb = useMemo(() => effect.drawFn(2), [effect]);
+
+  return (
+    <button
+      onClick={onSelect}
+      className={`w-full flex items-center gap-3 p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+        active
+          ? 'bg-[#1f293d] border-emerald-500/60 text-white'
+          : 'bg-[#12161f] border-[#232a3b] text-[#cbd5e1] hover:border-[#384561]'
+      }`}
+    >
+      <div className="w-12 h-12 rounded-md checker-bg border border-[#262e40] flex items-center justify-center shrink-0 overflow-hidden">
+        <DirectCanvas source={thumb} scale={effect.cellW > 64 ? 0.44 : 0.62} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold truncate">{effect.name}</span>
+          <span className="text-[11px] font-mono tabular-nums text-teal-400 shrink-0">
+            {effect.effectKind === 'arena_wind'
+              ? 'WIND'
+              : effect.effectKind === 'ashen_embers'
+              ? 'ASH'
+              : 'MOTE'}
+          </span>
+        </div>
+        <div className="text-[11px] text-[#64748b] truncate">
+          {effect.biomeLabel}
         </div>
       </div>
     </button>

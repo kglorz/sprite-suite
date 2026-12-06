@@ -24,6 +24,9 @@ export const BATTLEFIELD_ORIGIN_X = 96;
 export const BATTLEFIELD_ORIGIN_Y = 63;
 export const BATTLEFIELD_W = 616;
 export const BATTLEFIELD_H = 350;
+export const BATTLEFIELD_MIRROR_SUM = 623;
+
+export type MapSideLayout = 'castle_west' | 'machines_west';
 
 const PITCH_X = 36;
 const PITCH_Y = 31;
@@ -297,22 +300,18 @@ export function buildBattlefieldOuterTerrainGrid(): PixelGrid {
   const topEdge = 22;
   const botEdge = 332;
 
-  // Draw outer 2.5D cliff skirt underneath ground plateau (creates depth on south/east/west rims)
+  // Draw outer 2.5D cliff skirt underneath ground plateau (clean rectangular slab perimeter)
   for (let y = topEdge; y <= botEdge + 8; y++) {
     const isSkirt = y > botEdge;
     for (let x = leftEdge; x <= rightEdge; x++) {
-      // Chamfer outer corners on the right crash peninsula cleanly at 30°
-      if (x > 578 && y < topEdge + (x - 578) * 0.7) continue;
-      if (x > 578 && y > botEdge - (x - 578) * 0.6 && !isSkirt) continue;
-      if (isSkirt && x > 578 && y > botEdge + 8 - (x - 578) * 0.6) continue;
-
       const h = detHash(x, y, 11);
 
       // Biome horizontal blend zones matching the 7×9 board columns
+      // (col 2 fade_ash transitions around x = 199..210; col 6 crash_fade transitions around x = 336..362)
       let biome: 'castle' | 'ash' | 'crash' = 'castle';
       const jitter = ((h & 7) - 3) * 3;
       if (x + jitter >= 362) biome = 'crash';
-      else if (x + jitter >= 244) biome = 'ash';
+      else if (x + jitter >= 200) biome = 'ash';
 
       if (isSkirt) {
         if (y === botEdge + 8) {
@@ -335,9 +334,9 @@ export function buildBattlefieldOuterTerrainGrid(): PixelGrid {
         continue;
       }
 
-      // Soft outline-free outer 1px bevel along top & outer sides
-      const isTopRim = y === topEdge || (x > 578 && Math.abs(y - (topEdge + (x - 578) * 0.7)) < 1.2);
-      const isSideRim = x === leftEdge || x === rightEdge || (x > 578 && y >= botEdge - (x - 578) * 0.6 - 1);
+      // Soft outline-free outer 1px bevel along flat rectangular edges
+      const isTopRim = y === topEdge;
+      const isSideRim = x === leftEdge || x === rightEdge;
       if (isTopRim || isSideRim) {
         g.set(
           x,
@@ -354,7 +353,7 @@ export function buildBattlefieldOuterTerrainGrid(): PixelGrid {
       // Interior non-hex surface texture by biome
       if (biome === 'castle') {
         let col: ColorRGBA = ENV_PAL.oliveMid;
-        if (y <= topEdge + 3 || x >= 566) col = ENV_PAL.oliveDark;
+        if (y <= topEdge + 3) col = ENV_PAL.oliveDark;
         else if (h % 19 === 0) col = ENV_PAL.oliveLight;
         else if (h % 13 === 0) col = ENV_PAL.oliveDark;
         else if (h % 47 === 0) col = ENV_PAL.oliveTuft;
@@ -371,7 +370,7 @@ export function buildBattlefieldOuterTerrainGrid(): PixelGrid {
         g.set(x, y, col);
       } else {
         let col: ColorRGBA = CRASH_PAL.tealMid;
-        if (y <= topEdge + 3 || x >= 566) col = CRASH_PAL.tealDark;
+        if (y <= topEdge + 3 || x >= rightEdge - 3) col = CRASH_PAL.tealDark;
         else if (h % 15 === 0) col = CRASH_PAL.tealLight;
         else if (h % 13 === 0) col = CRASH_PAL.tealDark;
         else if (h % 41 === 0) col = CRASH_PAL.scorchRimDark;
@@ -449,14 +448,14 @@ export function buildBattlefieldOuterTerrainGrid(): PixelGrid {
     [77, 152, 'cream'],
     [118, 57, 'gold'],
     [156, 57, 'lilac'],
-    [195, 58, 'cream'],
+    [186, 58, 'cream'],
     [92, 206, 'blue'],
     [78, 224, 'cream'],
     [90, 248, 'gold'],
     [77, 260, 'lilac'],
     [90, 284, 'cream'],
-    [206, 304, 'gold'],
-    [224, 312, 'blue'],
+    [164, 306, 'gold'],
+    [180, 312, 'blue'],
   ];
   for (const [fx, fy, fcol] of flowers) {
     drawFlowerCluster(g, fx, fy, fcol);
@@ -468,7 +467,7 @@ export function buildBattlefieldOuterTerrainGrid(): PixelGrid {
     [83, 144],
     [85, 231],
     [89, 257],
-    [198, 310],
+    [156, 310],
   ]) {
     g.rect(px, py, 3, 2, KEEP_PAL.stoneMid);
     g.set(px, py, KEEP_PAL.stoneLight);
@@ -477,15 +476,17 @@ export function buildBattlefieldOuterTerrainGrid(): PixelGrid {
 
   drawGardenFrog(g, 82, 217);
   drawGardenButterfly(g, 86, 114, true);
-  drawGardenButterfly(g, 214, 303, false);
+  drawGardenButterfly(g, 174, 303, false);
   drawGardenSnail(g, 87, 277);
-  drawGardenSongbird(g, 196, 300);
+  drawGardenSongbird(g, 154, 300);
 
   // 4. Ashen Clearing Outer Ground Details (north y=38..56 & south y=304..322)
   for (const [ax, ay] of [
+    [222, 46],
     [256, 44],
     [292, 38],
     [328, 49],
+    [226, 310],
     [264, 308],
     [304, 316],
     [336, 305],
@@ -497,52 +498,42 @@ export function buildBattlefieldOuterTerrainGrid(): PixelGrid {
   }
 
   // 5. Compact Robot Crash Site Outer Perimeter + Scattered Machine-Unit Scraps (zero hex overlap!)
-  // Subtle dark scorch blast arc wrapping the right zigzag edge of col 8
-  for (let row = 0; row < 7; row++) {
-    const hexRightX = BATTLEFIELD_ORIGIN_X + 8 * PITCH_X + (row % 2 === 1 ? PITCH_X / 2 : 0) + 43;
-    const cy = BATTLEFIELD_ORIGIN_Y + row * PITCH_Y + 24;
-    for (let dy = -11; dy <= 11; dy++) {
-      const span = Math.max(2, 10 - Math.floor(Math.abs(dy) * 0.55));
-      g.rect(hexRightX - 1, cy + dy, span, 1, row % 2 === 0 ? CRASH_PAL.tealDark : CRASH_PAL.scorchRimDark);
-    }
-  }
-
   // Scattered Machine-Unit Robot Scraps lying around the Crash Site ground (north, east, south banks)
   // North crash ground scraps (y = 34..56, safely north of row 0 top hex y = 65)
-  drawScrapE403Petal(g, 360, 44, false);
-  drawScrapStriderBlade(g, 426, 42, 1);
-  drawScrapZ4pSpool(g, 534, 42, true);
-  drawScrapCopperCables(g, 392, 52, 10);
+  drawScrapE403Petal(g, 366, 44, false);
+  drawScrapStriderBlade(g, 434, 42, 1);
+  drawScrapZ4pSpool(g, 542, 42, true);
+  drawScrapCopperCables(g, 400, 52, 10);
 
-  // East crash ground scraps surrounding the 128×128 West-facing Time Portal
-  drawScrapRzrDisc(g, 448, 94, true);
-  drawScrapE403Petal(g, 566, 122, true);
-  drawScrapStriderBlade(g, 448, 134, -1);
-  drawScrapGlassAndBolts(g, 452, 198);
-  drawScrapZ4pSpool(g, 568, 202, true);
-  drawScrapStriderBlade(g, 564, 228, 1);
-  drawScrapCopperCables(g, 450, 234, 12);
-  drawScrapE403Petal(g, 454, 258, false);
-  drawScrapRzrDisc(g, 566, 258, false);
+  // East crash ground scraps surrounding the closer-to-edge 128×128 West-facing Time Portal
+  drawScrapRzrDisc(g, 456, 94, true);
+  drawScrapE403Petal(g, 574, 118, true);
+  drawScrapStriderBlade(g, 456, 134, -1);
+  drawScrapGlassAndBolts(g, 460, 198);
+  drawScrapZ4pSpool(g, 576, 224, true);
+  drawScrapStriderBlade(g, 570, 244, 1);
+  drawScrapCopperCables(g, 458, 234, 12);
+  drawScrapE403Petal(g, 460, 258, false);
+  drawScrapRzrDisc(g, 572, 260, false);
 
   // South crash ground scraps (y = 300..324, safely south of row 6 bottom hex y = 294)
-  drawScrapGlassAndBolts(g, 364, 304);
-  drawScrapZ4pSpool(g, 532, 312, false);
-  drawScrapE403Petal(g, 562, 302, true);
-  drawScrapCopperCables(g, 392, 317, 11);
+  drawScrapGlassAndBolts(g, 370, 304);
+  drawScrapZ4pSpool(g, 540, 312, false);
+  drawScrapE403Petal(g, 568, 302, true);
+  drawScrapCopperCables(g, 398, 317, 11);
 
   // 3 Broken Versions of Machine Units around the Crash Site (E-403, RZR, and ==> Strider — NOT all units!)
-  drawBrokenE403Wreck(g, 446, 68);
-  drawBrokenRzrWreck(g, 564, 168);
-  drawBrokenStriderWreck(g, 434, 298);
+  drawBrokenE403Wreck(g, 456, 68);
+  drawBrokenRzrWreck(g, 574, 204);
+  drawBrokenStriderWreck(g, 444, 298);
 
   // Tiny calm hairline teal sparks & scorch bolts across outer crash bank
   for (const [tx, ty] of [
-    [458, 112],
-    [572, 152],
-    [462, 222],
-    [440, 49],
-    [382, 318],
+    [466, 112],
+    [578, 148],
+    [468, 222],
+    [448, 49],
+    [390, 318],
   ]) {
     g.set(tx, ty, CRASH_PAL.glowTealDim);
     g.set(tx + 1, ty, CRASH_PAL.glowTeal);
@@ -552,6 +543,40 @@ export function buildBattlefieldOuterTerrainGrid(): PixelGrid {
   return g;
 }
 
-export function makeBattlefieldOuterTerrainCanvas(): HTMLCanvasElement {
-  return buildBattlefieldOuterTerrainGrid().toCanvas();
+export function mirrorCanvasHorizontal(source: HTMLCanvasElement): HTMLCanvasElement {
+  const flipped = document.createElement('canvas');
+  flipped.width = source.width;
+  flipped.height = source.height;
+  const ctx = flipped.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(source.width, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(source, 0, 0);
+  }
+  return flipped;
+}
+
+export function makeBattlefieldOuterTerrainCanvas(
+  layout: MapSideLayout = 'castle_west'
+): HTMLCanvasElement {
+  const base = buildBattlefieldOuterTerrainGrid().toCanvas();
+  if (layout === 'castle_west') return base;
+
+  const mirrored = document.createElement('canvas');
+  mirrored.width = BATTLEFIELD_W;
+  mirrored.height = BATTLEFIELD_H;
+  const ctx = mirrored.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#0D0E14';
+    ctx.fillRect(0, 0, BATTLEFIELD_W, BATTLEFIELD_H);
+    ctx.save();
+    // Mirror the inner [24..598] rectangular slab onto itself around 622 (24 + 598)
+    ctx.translate(BATTLEFIELD_MIRROR_SUM, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(base, 0, 0);
+    ctx.restore();
+  }
+  return mirrored;
 }
