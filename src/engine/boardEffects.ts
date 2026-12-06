@@ -2040,9 +2040,101 @@ function drawThin1PxLine(
   }
 }
 
+function drawThickTaperedLine(
+  g: ScaledPixelGrid,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  halfW0: number,
+  halfW1: number,
+  col: ColorRGBA,
+  edgeCol?: ColorRGBA,
+  useBlend = false,
+  roundCaps = false,
+  visited?: Set<number>
+): void {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.15) return;
+  const ux = dx / len;
+  const uy = dy / len;
+  const maxW = Math.max(halfW0, halfW1) + 1.5;
+  const minX = Math.max(2, Math.floor(Math.min(x0, x1) - maxW));
+  const maxX = Math.min(g.grid.w - 3, Math.ceil(Math.max(x0, x1) + maxW));
+  const minY = Math.max(2, Math.floor(Math.min(y0, y1) - maxW));
+  const maxY = Math.min(g.grid.h - 3, Math.ceil(Math.max(y0, y1) + maxW));
+  const gw = g.grid.w;
+
+  for (let py = minY; py <= maxY; py++) {
+    for (let px = minX; px <= maxX; px++) {
+      const rx = px - x0;
+      const ry = py - y0;
+      const proj = rx * ux + ry * uy;
+      if (roundCaps) {
+        const clamped = Math.max(0, Math.min(len, proj));
+        const t = clamped / len;
+        const hw = halfW0 + (halfW1 - halfW0) * t;
+        const ex = rx - ux * clamped;
+        const ey = ry - uy * clamped;
+        const dist = Math.hypot(ex, ey);
+        if (dist <= hw) {
+          if (visited) {
+            const key = py * gw + px;
+            if (visited.has(key)) continue;
+            visited.add(key);
+          }
+          const perp = -rx * uy + ry * ux;
+          const c = edgeCol && perp > hw - 0.55 && hw >= 0.95 ? edgeCol : col;
+          if (useBlend) g.grid.blend(px, py, c);
+          else g.grid.set(px, py, c);
+        }
+      } else {
+        if (proj < -0.35 || proj > len + 0.35) continue;
+        const t = Math.max(0, Math.min(1, proj / len));
+        const perp = -rx * uy + ry * ux;
+        const hw = halfW0 + (halfW1 - halfW0) * t;
+        if (Math.abs(perp) <= hw) {
+          if (visited) {
+            const key = py * gw + px;
+            if (visited.has(key)) continue;
+            visited.add(key);
+          }
+          const c = edgeCol && perp > hw - 0.55 && hw >= 1.1 ? edgeCol : col;
+          if (useBlend) g.grid.blend(px, py, c);
+          else g.grid.set(px, py, c);
+        }
+      }
+    }
+  }
+}
+
+interface AirTrailOpts {
+  /** Half-width in native 200x200 pixels at tail (x0, y0); <= 0.5 draws razor-thin 1px line */
+  spineHalfW0?: number;
+  /** Half-width in native 200x200 pixels at head (x1, y1); <= 0.5 draws razor-thin 1px line */
+  spineHalfW1?: number;
+  /** Rotating wind half-width in native 200x200 pixels at trailing end (u = 0) */
+  windHalfW0?: number;
+  /** Rotating wind half-width in native 200x200 pixels near bottom of arrowhead (u = 1) */
+  windHalfW1?: number;
+  /** Normalized start position (0..1) along trail where rotating helical wind begins (keeps bow tip clean) */
+  windStartT?: number;
+  /** Helix radius in blueprint units at trailing end (u = 0) */
+  windRadTail?: number;
+  /** Helix radius in blueprint units near bottom of arrowhead (u = 1) */
+  windRadHead?: number;
+  /** Use alpha blending for the center spine (e.g. fading residual streak) */
+  blendSpine?: boolean;
+  /** Optional callback to render the arrowhead/shaft cleanly between the back wind pass and front wind pass */
+  onDrawBeforeFrontWind?: () => void;
+}
+
 /**
- * Draws a razor-thin 1px pure white air-piercing trail with a spaced-out rotating helical
- * wind ribbon coiling smoothly around the core slipstream in native 200x200 pixels.
+ * Draws a pure white air-piercing trail with a bold thicker straight streak spine
+ * and a rotating helical wind ribbon that is thicker near the bottom of the arrowhead
+ * (x1, y1) and gradually thins out toward the trailing end of the streak (x0, y0).
  */
 function drawAirPiercingTrail(
   g: ScaledPixelGrid,
@@ -2052,16 +2144,29 @@ function drawAirPiercingTrail(
   y1: number,
   frame: number,
   seed: number,
-  intensity = 1.0
+  intensity = 1.0,
+  opts: AirTrailOpts = {}
 ): void {
   const dx = x1 - x0;
   const dy = y1 - y0;
   const dist = Math.hypot(dx, dy);
-  if (dist < 1.2) return;
+  if (dist < 1.2) {
+    opts.onDrawBeforeFrontWind?.();
+    return;
+  }
   const ux = dx / dist;
   const uy = dy / dist;
   const px = -uy;
   const py = ux;
+
+  const spineHalfW0 = opts.spineHalfW0 ?? 1.05;
+  const spineHalfW1 = opts.spineHalfW1 ?? 1.95;
+  const windHalfW0 = opts.windHalfW0 ?? 0.25;
+  const windHalfW1 = opts.windHalfW1 ?? 2.05;
+  const windStartT = opts.windStartT ?? 0;
+  const windRadTail = opts.windRadTail ?? 0.82;
+  const windRadHead = opts.windRadHead ?? 2.52;
+  const blendSpine = opts.blendSpine ?? false;
 
   const tint = (c: ColorRGBA, alphaMult = 1.0): ColorRGBA => [
     c[0],
@@ -2071,82 +2176,153 @@ function drawAirPiercingTrail(
   ];
 
   const sc = g.scale;
-  const segs = Math.max(10, Math.min(34, Math.round(dist * 1.1)));
-  // Spaced-out helical pitch so wraps breathe openly along the arrow trail
-  const turns = Math.max(0.85, dist / 13.0);
-  const spinAngle = frame * 1.15;
+  const segs = Math.max(20, Math.min(58, Math.round(dist * 1.85)));
+  const spanT = Math.max(0.01, 1 - windStartT);
+  const windDist = dist * spanT;
+  // Open, dynamic helical pitch so wraps read clearly without clumping
+  const turns = Math.max(1.25, windDist / 11.4);
+  const spinAngle = frame * 1.18;
 
-  const pts: Array<{ x: number; y: number; depth: number }> = [];
-  for (let s = 0; s <= segs; s++) {
-    const t = s / segs;
-    const env = Math.min(1, Math.sin(t * Math.PI) * 1.2 + 0.16);
-    const phi = t * turns * Math.PI * 2 - spinAngle + seed;
-    const rad = 0.62 + env * 1.12;
-    const lat = Math.sin(phi) * rad;
-    const depth = Math.cos(phi);
-    pts.push({
-      x: clampBp(x0 + dx * t + px * lat),
-      y: clampBp(y0 + dy * t + py * lat),
-      depth,
-    });
-  }
-
-  // 1. Back pass of rotating wind ribbon (passing BEHIND the center slipstream)
-  for (let s = 0; s < pts.length - 1; s++) {
-    const avgDepth = (pts[s].depth + pts[s + 1].depth) * 0.5;
-    if (avgDepth < 0) {
-      const backAlpha = 0.34 + Math.max(0, 1 + avgDepth) * 0.16;
-      drawThin1PxLine(
-        g,
-        pts[s].x * sc,
-        pts[s].y * sc,
-        pts[s + 1].x * sc,
-        pts[s + 1].y * sc,
-        tint(AIR_ARROW_PAL.whiteShade, backAlpha),
-        true
-      );
+  const pts: Array<{ x: number; y: number; depth: number; alphaEnv: number; hw: number }> = [];
+  if (windStartT < 0.96) {
+    const windSegs = Math.max(16, Math.round(segs * spanT));
+    for (let s = 0; s <= windSegs; s++) {
+      const u = s / windSegs; // 0 = trailing end of streak, 1 = right beneath bottom of arrowhead
+      const t = windStartT + u * spanT;
+      // Smooth fade/ramp at trailing start so wind feathers off cleanly
+      const leadIn = Math.min(1, u / 0.24);
+      // Slight tuck right at the arrowhead collar (u -> 1) so the thick band hugs beneath the barbs
+      const headPinch = u > 0.89 ? 1 - ((u - 0.89) / 0.11) * 0.28 : 1;
+      const radCurve = Math.pow(u, 0.76);
+      const rad = (windRadTail + (windRadHead - windRadTail) * radCurve) * (0.45 + 0.55 * leadIn) * headPinch;
+      // Bold thick band right beneath the arrowhead bottom (u=1), gradually thinning to razor-thin 1px at tail (u=0)
+      const widthCurve = Math.pow(u, 1.55);
+      const hw = windHalfW0 + (windHalfW1 - windHalfW0) * widthCurve;
+      const phi = t * turns * Math.PI * 2 - spinAngle + seed;
+      const lat = Math.sin(phi) * rad;
+      const depth = Math.cos(phi);
+      pts.push({
+        x: clampBp(x0 + dx * t + px * lat),
+        y: clampBp(y0 + dy * t + py * lat),
+        depth,
+        alphaEnv: leadIn,
+        hw,
+      });
     }
   }
 
-  // 2. Laser-straight 1px pure white center slipstream spine
-  drawThin1PxLine(
-    g,
-    clampBp(x0) * sc,
-    clampBp(y0) * sc,
-    clampBp(x1) * sc,
-    clampBp(y1) * sc,
-    tint(AIR_ARROW_PAL.whitePure, 0.94),
-    false
-  );
-
-  // 3. Front pass of rotating wind ribbon (wrapping cleanly IN FRONT of the center slipstream)
-  for (let s = 0; s < pts.length - 1; s++) {
-    const avgDepth = (pts[s].depth + pts[s + 1].depth) * 0.5;
-    if (avgDepth >= 0) {
-      const frontAlpha = 0.68 + avgDepth * 0.28;
-      drawThin1PxLine(
+  const drawRibbonSeg = (
+    a: { x: number; y: number; hw: number },
+    b: { x: number; y: number; hw: number },
+    col: ColorRGBA,
+    edgeCol: ColorRGBA | undefined,
+    useBlend: boolean,
+    visited?: Set<number>
+  ): void => {
+    if (Math.max(a.hw, b.hw) <= 0.56) {
+      drawThin1PxLine(g, a.x * sc, a.y * sc, b.x * sc, b.y * sc, col, useBlend);
+    } else {
+      drawThickTaperedLine(
         g,
-        pts[s].x * sc,
-        pts[s].y * sc,
-        pts[s + 1].x * sc,
-        pts[s + 1].y * sc,
-        tint(AIR_ARROW_PAL.whitePure, frontAlpha),
-        true
+        a.x * sc,
+        a.y * sc,
+        b.x * sc,
+        b.y * sc,
+        a.hw,
+        b.hw,
+        col,
+        edgeCol,
+        useBlend,
+        true,
+        visited
       );
+    }
+  };
+
+  // 1. Back pass of tapered rotating wind ribbon (passing BEHIND the arrow streak)
+  // Draw from arrowhead (thickest/brightest) toward tail with visited pixel mask so translucent joints never double-blend
+  const backShade: ColorRGBA = [208, 222, 240, 235];
+  const backVisited = new Set<number>();
+  for (let s = pts.length - 2; s >= 0; s--) {
+    const p0 = pts[s];
+    const p1 = pts[s + 1];
+    const avgDepth = (p0.depth + p1.depth) * 0.5;
+    const avgEnv = (p0.alphaEnv + p1.alphaEnv) * 0.5;
+    if (avgDepth < 0 && avgEnv > 0.08) {
+      const avgU = (s + 0.5) / Math.max(1, pts.length - 1);
+      const backAlpha = (0.34 + avgU * 0.36 + Math.max(0, 1 + avgDepth) * 0.12) * avgEnv;
+      drawRibbonSeg(p0, p1, tint(backShade, backAlpha), undefined, true, backVisited);
+    }
+  }
+
+  // 2. Bold straight pure white center arrow streak spine
+  if (spineHalfW0 <= 0.5 && spineHalfW1 <= 0.5) {
+    drawThin1PxLine(
+      g,
+      clampBp(x0) * sc,
+      clampBp(y0) * sc,
+      clampBp(x1) * sc,
+      clampBp(y1) * sc,
+      tint(AIR_ARROW_PAL.whitePure, 0.92),
+      blendSpine
+    );
+  } else {
+    drawThickTaperedLine(
+      g,
+      clampBp(x0) * sc,
+      clampBp(y0) * sc,
+      clampBp(x1) * sc,
+      clampBp(y1) * sc,
+      spineHalfW0,
+      spineHalfW1,
+      tint(AIR_ARROW_PAL.whitePure, 0.99),
+      tint(AIR_ARROW_PAL.whiteShade, 0.94),
+      blendSpine
+    );
+  }
+
+  // Optional arrowhead drawn before the front wrap so the rotating wind coils cleanly right below the barbs
+  opts.onDrawBeforeFrontWind?.();
+
+  // 3. Front pass of tapered rotating wind ribbon (wrapping IN FRONT of the arrow streak)
+  const frontEdgeSep: ColorRGBA = [196, 214, 236, 245];
+  const frontVisited = new Set<number>();
+  for (let s = pts.length - 2; s >= 0; s--) {
+    const p0 = pts[s];
+    const p1 = pts[s + 1];
+    const avgDepth = (p0.depth + p1.depth) * 0.5;
+    const avgEnv = (p0.alphaEnv + p1.alphaEnv) * 0.5;
+    if (avgDepth >= 0 && avgEnv > 0.08) {
+      const avgU = (s + 0.5) / Math.max(1, pts.length - 1);
+      const frontAlpha = (0.58 + avgU * 0.36 + avgDepth * 0.12) * avgEnv;
+      const isThickFront = Math.max(p0.hw, p1.hw) >= 0.92;
+      const useSolid = intensity >= 0.82 && isThickFront && avgEnv >= 0.95;
+      if (isThickFront) {
+        drawRibbonSeg(
+          p0,
+          p1,
+          tint(AIR_ARROW_PAL.whitePure, useSolid ? 1.0 : Math.min(1, frontAlpha)),
+          tint(frontEdgeSep, useSolid ? 0.95 : Math.min(0.92, frontAlpha * 0.9)),
+          !useSolid,
+          frontVisited
+        );
+      } else {
+        drawRibbonSeg(p0, p1, tint(AIR_ARROW_PAL.whitePure, Math.min(1, frontAlpha)), undefined, true, frontVisited);
+      }
     }
   }
 }
 
 /**
- * Draws a razor-sharp pure white air-piercing arrow with a LARGE 100% SOLID WHITE arrowhead
- * and minimal cool-white shading only on the lower edge of the shaft/fletching.
+ * Draws a bold, thick pure white air-piercing arrowhead + seamless shaft (no arrow tail/fletching),
+ * designed to merge directly into the straight pure-white arrow streak.
  */
 function drawPureWhiteAirArrow(
   g: ScaledPixelGrid,
   cx: number,
   cy: number,
   ang: number,
-  len = 9.4,
+  len = 10.8,
   alphaScale = 1.0
 ): void {
   const s = g.scale;
@@ -2154,9 +2330,8 @@ function drawPureWhiteAirArrow(
   const uy = Math.sin(ang);
   const halfLen = len * 0.5;
   const tipA = halfLen;
-  const headBaseA = tipA - 3.85; // Large, broad solid white arrowhead
+  const headBaseA = tipA - 4.45; // Large, broad solid white arrowhead
   const nockA = -halfLen;
-  const fletchStartA = nockA + 2.05;
 
   const tint = (c: ColorRGBA): ColorRGBA => [
     c[0],
@@ -2165,7 +2340,7 @@ function drawPureWhiteAirArrow(
     Math.max(24, Math.min(255, Math.round(c[3] * alphaScale))),
   ];
 
-  const pad = halfLen + 2.4;
+  const pad = halfLen + 3.0;
   const pxMin = Math.max(0, Math.floor((cx - pad) * s));
   const pxMax = Math.min(g.grid.w - 1, Math.ceil((cx + pad) * s));
   const pyMin = Math.max(0, Math.floor((cy - pad) * s));
@@ -2184,38 +2359,28 @@ function drawPureWhiteAirArrow(
 
       let col: ColorRGBA | null = null;
 
-      // 1. LARGE 100% SOLID PURE WHITE spearhead & swept barbs (no shading on the top/head!)
-      if (along >= headBaseA - 0.65 && along <= tipA + 0.25) {
+      // 1. LARGE 100% SOLID PURE WHITE spearhead & swept barbs
+      if (along >= headBaseA - 0.85 && along <= tipA + 0.3) {
         if (along >= headBaseA && along <= tipA) {
           const tHead = Math.max(0, Math.min(1, (tipA - along) / (tipA - headBaseA)));
-          const innerW = tHead * 1.48;
+          const innerW = tHead * 2.15;
           if (ap <= innerW) {
             col = AIR_ARROW_PAL.whitePure;
           }
-        } else if (along >= headBaseA - 0.65 && along < headBaseA) {
-          const barbT = (headBaseA - along) / 0.65;
-          const outerBarb = 1.48 - barbT * 0.24;
-          const innerNotch = 0.44 + barbT * 0.68;
+        } else if (along >= headBaseA - 0.85 && along < headBaseA) {
+          const barbT = (headBaseA - along) / 0.85;
+          const outerBarb = 2.15 - barbT * 0.32;
+          const innerNotch = 0.68 + barbT * 0.96;
           if (ap >= innerNotch && ap <= outerBarb) {
             col = AIR_ARROW_PAL.whitePure;
           }
         }
       }
 
-      // 2. Slim laser-straight pure white shaft with minimal shading on lower edge
+      // 2. Bold, thick straight pure white shaft flowing seamlessly into the streak (no feathered tail)
       if (!col && along >= nockA && along <= headBaseA) {
-        if (ap <= 0.36) {
-          col = perp > 0.18 ? AIR_ARROW_PAL.whiteShade : AIR_ARROW_PAL.whitePure;
-        }
-      }
-
-      // 3. Sleek swept-back pure white fletching feathers at the nock
-      if (!col && along >= nockA - 0.62 && along <= fletchStartA) {
-        const fProg = (fletchStartA - along) / (fletchStartA - nockA);
-        const outerFeather = 0.36 + fProg * 0.78;
-        const innerFeather = along < nockA ? 0.32 + (nockA - along) * 0.92 : 0.3;
-        if (ap >= innerFeather && ap <= outerFeather) {
-          col = perp > 0.34 && fProg > 0.45 ? AIR_ARROW_PAL.whiteShade : AIR_ARROW_PAL.whitePure;
+        if (ap <= 0.68) {
+          col = perp > 0.42 ? AIR_ARROW_PAL.whiteShade : AIR_ARROW_PAL.whitePure;
         }
       }
 
@@ -2230,8 +2395,9 @@ const lightningArrowCache = new Map<string, HTMLCanvasElement>();
 
 /**
  * Renders 1 frame (0..11) of Archer's Super: Pure White Air-Piercing Arrow Volley Board Effect.
- * Features large solid white arrowheads with aerodynamic air warping starting below the arrowhead
- * and spaced-out rotating helical wind ribbons along the arrow trails.
+ * Clean fanning arrow sightlines during charge (no web-like wind cluster), tailless solid white
+ * arrowheads launching straight off the bow, and a rotating helical wind ribbon that is thick
+ * right beneath the arrowhead base and gradually thins down toward the trailing end of the streak.
  */
 export function drawArcherLightningArrowsBoardEffect(
   rawFrame: number,
@@ -2239,7 +2405,7 @@ export function drawArcherLightningArrowsBoardEffect(
   spreadTier: 1 | 3 = 1
 ): HTMLCanvasElement {
   const frame = ((rawFrame % 12) + 12) % 12;
-  const key = `archer_air_arrows_v9_${spreadTier}_${dir}_${frame}`;
+  const key = `archer_air_arrows_v12_${spreadTier}_${dir}_${frame}`;
   const cached = lightningArrowCache.get(key);
   if (cached) return cached;
 
@@ -2249,204 +2415,69 @@ export function drawArcherLightningArrowsBoardEffect(
   const dirRad = (DIRECTION_MAP[dir].degrees * Math.PI) / 180;
   const ux = Math.cos(dirRad);
   const uy = Math.sin(dirRad);
-  const px = -uy;
-  const py = ux;
 
   // Bow launch point inside the 64x64 blueprint (23.5 bp units behind canvas center)
   const bowX = cx - ux * 23.5;
   const bowY = cy - uy * 23.5;
   const offsets = spreadTier === 3 ? [-0.26, -0.13, 0, 0.13, 0.26] : [-0.16, 0, 0.16];
   const sc = g.scale;
+  const headRad = spreadTier === 3 ? 2.15 : 2.55;
+  const tailRad = spreadTier === 3 ? 0.72 : 0.85;
 
-  if (frame <= 2) {
-    // Frames 0..2: Crisp 1px pure white air-current flecks gathering at the bow
-    if (frame >= 1) {
-      for (let k = 0; k < 4; k++) {
-        const a = dirRad + (k - 1.5) * 0.85 + frame * 0.35;
-        const r = 1.7 + (frame % 2) * 0.9;
-        g.grid.set(
-          Math.round((bowX + Math.cos(a) * r) * sc),
-          Math.round((bowY + Math.sin(a) * r) * sc),
-          AIR_ARROW_PAL.whitePure
-        );
-      }
-    }
-  } else if (frame >= 3 && frame <= 6) {
-    // Frames 3..6: Longer rotating pure white wind charge ribbons at the bow + tightening piercing sightlines
-    const chargeIntensity = frame === 3 ? 0.48 : frame === 4 ? 0.72 : frame === 5 ? 0.94 : 1.15;
-    const arcRadius = frame === 3 ? 2.6 : frame === 4 ? 3.2 : frame === 5 ? 3.9 : 4.5;
-    for (let s = 0; s < 3; s++) {
-      const a0 = dirRad - 0.72 + s * 0.72 + frame * 0.24;
-      const a1 = a0 + 0.58;
-      drawAirPiercingTrail(
-        g,
-        bowX + Math.cos(a0) * 1.3,
-        bowY + Math.sin(a0) * 1.3,
-        bowX + Math.cos(a1) * arcRadius,
-        bowY + Math.sin(a1) * arcRadius,
-        frame,
-        s * 1.9,
-        Math.min(1.0, chargeIntensity)
-      );
-    }
-    if (frame >= 4) {
-      const sightReach = frame === 4 ? 7.8 : frame === 5 ? 12.2 : 16.5;
-      const sightAlpha = frame === 4 ? 72 : frame === 5 ? 105 : 145;
-      for (let idx = 0; idx < offsets.length; idx++) {
-        const a = dirRad + offsets[idx];
-        const sx0 = clampBp(bowX + Math.cos(a) * 2.0) * sc;
-        const sy0 = clampBp(bowY + Math.sin(a) * 2.0) * sc;
-        const sx1 = clampBp(bowX + Math.cos(a) * sightReach) * sc;
-        const sy1 = clampBp(bowY + Math.sin(a) * sightReach) * sc;
-        drawThin1PxLine(g, sx0, sy0, sx1, sy1, [255, 255, 255, sightAlpha], true);
-      }
-    }
-    g.grid.set(Math.round(bowX * sc), Math.round(bowY * sc), AIR_ARROW_PAL.whitePure);
-    g.grid.set(Math.round((bowX + ux * 0.75) * sc), Math.round((bowY + uy * 0.75) * sc), AIR_ARROW_PAL.whitePure);
-    if (frame === 6) {
-      // Peak compressed wind core spark right before release
-      g.grid.set(Math.round((bowX + px * 0.9) * sc), Math.round((bowY + py * 0.9) * sc), AIR_ARROW_PAL.whitePure);
-      g.grid.set(Math.round((bowX - px * 0.9) * sc), Math.round((bowY - py * 0.9) * sc), AIR_ARROW_PAL.whitePure);
+  if (frame >= 3 && frame <= 6) {
+    // Frames 3..6: Clean straight fanning arrow sightlines only (no web-like wind scribble at the bow)
+    const sightReach = frame === 3 ? 5.6 : frame === 4 ? 9.0 : frame === 5 ? 12.8 : 16.8;
+    const sightAlpha = frame === 3 ? 46 : frame === 4 ? 78 : frame === 5 ? 114 : 155;
+    const startOffset = 0.85;
+    for (let idx = 0; idx < offsets.length; idx++) {
+      const a = dirRad + offsets[idx];
+      const sx0 = clampBp(bowX + Math.cos(a) * startOffset) * sc;
+      const sy0 = clampBp(bowY + Math.sin(a) * startOffset) * sc;
+      const sx1 = clampBp(bowX + Math.cos(a) * sightReach) * sc;
+      const sy1 = clampBp(bowY + Math.sin(a) * sightReach) * sc;
+      drawThin1PxLine(g, sx0, sy0, sx1, sy1, [255, 255, 255, sightAlpha], true);
     }
   } else if (frame >= 7 && frame <= 10) {
-    // Frames 7..10: Heavy launch shockwave + large solid white arrowheads + air warping & rotating trails
-    const travelDist = frame === 7 ? 15.5 : frame === 8 ? 28.0 : frame === 9 ? 40.5 : 52.0;
-    const trailBackStart = frame === 7 ? 1.0 : frame === 8 ? 3.5 : frame === 9 ? 9.0 : 17.5;
-    const trailIntensity = frame === 10 ? 0.85 : 1.0;
-    const arrowAlpha = frame === 10 ? 0.9 : 1.0;
-
-    // Punchy 1px white air-burst snap & recoil blast ring at bow on launch frame 7
-    if (frame === 7) {
-      drawThin1PxLine(
-        g,
-        clampBp(bowX - px * 3.1) * sc,
-        clampBp(bowY - py * 3.1) * sc,
-        clampBp(bowX + px * 3.1) * sc,
-        clampBp(bowY + py * 3.1) * sc,
-        AIR_ARROW_PAL.whitePure
-      );
-      drawThin1PxLine(
-        g,
-        clampBp(bowX - ux * 1.4 - px * 1.6) * sc,
-        clampBp(bowY - uy * 1.4 - py * 1.6) * sc,
-        clampBp(bowX + ux * 1.8) * sc,
-        clampBp(bowY + uy * 1.8) * sc,
-        AIR_ARROW_PAL.whitePure
-      );
-      drawThin1PxLine(
-        g,
-        clampBp(bowX - ux * 1.4 + px * 1.6) * sc,
-        clampBp(bowY - uy * 1.4 + py * 1.6) * sc,
-        clampBp(bowX + ux * 1.8) * sc,
-        clampBp(bowY + uy * 1.8) * sc,
-        AIR_ARROW_PAL.whitePure
-      );
-      g.grid.set(Math.round(bowX * sc), Math.round(bowY * sc), AIR_ARROW_PAL.whitePure);
-    }
+    // Frames 7..10: Thick straight white arrow streaks + tailless solid white arrowheads
+    // + rotating helical wind thick beneath the arrowhead bottom, tapering smoothly to thin 1px at the streak tail
+    const travelDist = frame === 7 ? 16.0 : frame === 8 ? 28.5 : frame === 9 ? 40.5 : 52.0;
+    const trailBackStart = frame === 7 ? 0.0 : frame === 8 ? 2.4 : frame === 9 ? 8.5 : 17.0;
+    const trailIntensity = frame === 10 ? 0.88 : 1.0;
+    const arrowAlpha = frame === 10 ? 0.92 : 1.0;
+    // Keep the bow-connected start of the streak clean on launch so arrows shoot straight off the bow
+    const windStartT = frame === 7 ? 0.34 : frame === 8 ? 0.18 : frame === 9 ? 0.08 : 0.04;
 
     for (let idx = 0; idx < offsets.length; idx++) {
       const a = dirRad + offsets[idx];
       const aux = Math.cos(a);
       const auy = Math.sin(a);
-      const apx = -auy;
-      const apy = aux;
       const arrowX = bowX + aux * travelDist;
       const arrowY = bowY + auy * travelDist;
-      const nockX = arrowX - aux * 4.5;
-      const nockY = arrowY - auy * 4.5;
+      // Right beneath the swept bottom of the arrowhead (tip = +5.4, headBase = +0.95, barb tip = +0.10)
+      const headCollarX = arrowX + aux * 0.25;
+      const headCollarY = arrowY + auy * 0.25;
       const tailX = bowX + aux * trailBackStart;
       const tailY = bowY + auy * trailBackStart;
+      const arrowInBounds = arrowX > 1.8 && arrowX < 62.2 && arrowY > 1.8 && arrowY < 62.2;
 
-      // 1. Spaced-out rotating helical pure-white wind ribbon spiraling along the arrow trail
-      drawAirPiercingTrail(g, tailX, tailY, nockX, nockY, frame, idx * 2.7 + 1.3, trailIntensity);
-
-      // 2. Large solid white arrow + air warping starting cleanly BELOW the arrowhead!
-      if (arrowX > 1.8 && arrowX < 62.2 && arrowY > 1.8 && arrowY < 62.2) {
-        // Back pass of rotating wind ring below the arrowhead (along shaft & tail)
-        for (let rIdx = 0; rIdx < 2; rIdx++) {
-          const ringAlong = rIdx === 0 ? -1.45 : -3.7;
-          const ringR = rIdx === 0 ? 1.55 : 1.3;
-          const ringSteps = 10;
-          for (let rs = 0; rs < ringSteps; rs++) {
-            const th0 = (rs / ringSteps) * Math.PI * 2 + frame * 1.1 + rIdx * 1.9 + idx;
-            const th1 = ((rs + 1) / ringSteps) * Math.PI * 2 + frame * 1.1 + rIdx * 1.9 + idx;
-            const avgCos = (Math.cos(th0) + Math.cos(th1)) * 0.5;
-            if (avgCos < 0) {
-              const al0 = ringAlong + Math.cos(th0) * 0.45;
-              const lat0 = Math.sin(th0) * ringR;
-              const al1 = ringAlong + Math.cos(th1) * 0.45;
-              const lat1 = Math.sin(th1) * ringR;
-              drawThin1PxLine(
-                g,
-                clampBp(arrowX + aux * al0 + apx * lat0) * sc,
-                clampBp(arrowY + auy * al0 + apy * lat0) * sc,
-                clampBp(arrowX + aux * al1 + apx * lat1) * sc,
-                clampBp(arrowY + auy * al1 + apy * lat1) * sc,
-                [232, 240, 248, Math.round(95 * arrowAlpha)],
-                true
-              );
-            }
-          }
-        }
-
-        // Large solid white arrowhead + pure white shaft & fletching
-        drawPureWhiteAirArrow(g, arrowX, arrowY, a, 9.4, arrowAlpha);
-
-        // Air warping streamlines starting cleanly BELOW the arrowhead base (alongPos = 0.25 .. -5.6)
-        const warpSegs = 8;
-        for (const side of [-1, 1]) {
-          let prevX = 0;
-          let prevY = 0;
-          for (let ws = 0; ws <= warpSegs; ws++) {
-            const wt = ws / warpSegs; // 0 = right below arrowhead base .. 1 = past fletching
-            const alongPos = 0.25 - wt * 5.85;
-            const warpBow = 0.72 + Math.sin(wt * Math.PI * 0.85) * 1.25;
-            const waveRipple = Math.sin(wt * Math.PI * 2.0 - frame * 1.15 + idx * 0.9) * 0.16;
-            const latDist = side * (warpBow + waveRipple);
-            const wx = clampBp(arrowX + aux * alongPos + apx * latDist) * sc;
-            const wy = clampBp(arrowY + auy * alongPos + apy * latDist) * sc;
-            if (ws > 0) {
-              const warpAlpha = Math.round((190 - wt * 90) * arrowAlpha);
-              drawThin1PxLine(g, prevX, prevY, wx, wy, [255, 255, 255, warpAlpha], true);
-            }
-            prevX = wx;
-            prevY = wy;
-          }
-        }
-
-        // Front pass of rotating wind rings wrapping IN FRONT of the shaft below the arrowhead
-        for (let rIdx = 0; rIdx < 2; rIdx++) {
-          const ringAlong = rIdx === 0 ? -1.45 : -3.7;
-          const ringR = rIdx === 0 ? 1.55 : 1.3;
-          const ringSteps = 10;
-          for (let rs = 0; rs < ringSteps; rs++) {
-            const th0 = (rs / ringSteps) * Math.PI * 2 + frame * 1.1 + rIdx * 1.9 + idx;
-            const th1 = ((rs + 1) / ringSteps) * Math.PI * 2 + frame * 1.1 + rIdx * 1.9 + idx;
-            const avgCos = (Math.cos(th0) + Math.cos(th1)) * 0.5;
-            if (avgCos >= 0) {
-              const al0 = ringAlong + Math.cos(th0) * 0.45;
-              const lat0 = Math.sin(th0) * ringR;
-              const al1 = ringAlong + Math.cos(th1) * 0.45;
-              const lat1 = Math.sin(th1) * ringR;
-              drawThin1PxLine(
-                g,
-                clampBp(arrowX + aux * al0 + apx * lat0) * sc,
-                clampBp(arrowY + auy * al0 + apy * lat0) * sc,
-                clampBp(arrowX + aux * al1 + apx * lat1) * sc,
-                clampBp(arrowY + auy * al1 + apy * lat1) * sc,
-                [255, 255, 255, Math.round((165 + avgCos * 65) * arrowAlpha)],
-                true
-              );
-            }
-          }
-        }
-      }
+      drawAirPiercingTrail(g, tailX, tailY, headCollarX, headCollarY, frame, idx * 2.7 + 1.3, trailIntensity, {
+        spineHalfW0: frame === 7 ? 1.15 : 0.82,
+        spineHalfW1: 2.08,
+        windHalfW0: 0.25,
+        windHalfW1: 2.08,
+        windStartT,
+        windRadTail: tailRad,
+        windRadHead: headRad,
+        onDrawBeforeFrontWind: arrowInBounds
+          ? () => drawPureWhiteAirArrow(g, arrowX, arrowY, a, 10.8, arrowAlpha)
+          : undefined,
+      });
     }
-  } else {
-    // Frame 11: Residual thin pure white air-piercing slipstream streaks fade cleanly
-    const fade = 0.36;
+  } else if (frame === 11) {
+    // Frame 11: Fading residual pure-white arrow streaks with tapered rotating wind
+    const fade = 0.42;
     const startD = 20;
-    const endD = 49;
+    const endD = 50;
     for (let idx = 0; idx < offsets.length; idx++) {
       const a = dirRad + offsets[idx];
       const aux = Math.cos(a);
@@ -2459,7 +2490,17 @@ export function drawArcherLightningArrowsBoardEffect(
         bowY + auy * endD,
         frame,
         idx * 3.1,
-        fade
+        fade,
+        {
+          spineHalfW0: 0.65,
+          spineHalfW1: 1.25,
+          windHalfW0: 0.25,
+          windHalfW1: 1.25,
+          windStartT: 0.08,
+          windRadTail: tailRad,
+          windRadHead: headRad * 0.88,
+          blendSpine: true,
+        }
       );
     }
   }
@@ -2504,75 +2545,560 @@ export function getLightningVolleyHexes(
 
 // -------------------------------------------------------------
 // "==>" STRIDER SUPER: TRI-PIERCING PLASMA VOLLEY (200x200)
-// Narrow-fan piercing teal-cyan plasma laser beams from 3 split lenses
+// Electric cyan-white plasma beams with luminous muzzle bulbs,
+// intertwined double-helix chain-link sheaths, nodal core hotspots,
+// concentric segmented impact shockwaves, and back-spray spark streaks
 // -------------------------------------------------------------
 const PLASMA_VOLLEY_PAL = {
-  whiteCore: [248, 255, 255, 252] as ColorRGBA,
-  paleIce: [204, 251, 241, 245] as ColorRGBA,
-  cyanBright: [94, 234, 212, 238] as ColorRGBA,
-  tealCore: [45, 212, 191, 224] as ColorRGBA,
-  tealMid: [20, 184, 166, 192] as ColorRGBA,
-  tealDeep: [13, 148, 136, 148] as ColorRGBA,
-  glowHaze: [45, 212, 191, 82] as ColorRGBA,
-  rimDark: [15, 23, 34, 200] as ColorRGBA,
+  whiteCore: [255, 255, 255, 255] as ColorRGBA,
+  paleIce: [198, 253, 255, 248] as ColorRGBA,
+  helixHi: [145, 252, 255, 242] as ColorRGBA,
+  cyanBright: [28, 242, 255, 236] as ColorRGBA,
+  tealCore: [8, 212, 234, 214] as ColorRGBA,
+  tealMid: [4, 174, 200, 168] as ColorRGBA,
+  tealDeep: [4, 130, 156, 118] as ColorRGBA,
+  glowHaze: [6, 192, 214, 84] as ColorRGBA,
 };
 
-function drawPlasmaRay(
+/** Luminous additive-screen pixel blend that preserves rich cyan saturation while lifting hot cores to pure white */
+function plasmaAddPx(
+  g: ScaledPixelGrid,
+  px: number,
+  py: number,
+  r: number,
+  gr: number,
+  b: number,
+  a: number
+): void {
+  if (px < 1 || px >= g.grid.w - 1 || py < 1 || py >= g.grid.h - 1 || a <= 1) return;
+  const idx = (py * g.grid.w + px) * 4;
+  const data = g.grid.data;
+  const sa = Math.min(1, a / 255);
+  const da = data[idx + 3] / 255;
+  if (da <= 0.002) {
+    data[idx] = r;
+    data[idx + 1] = gr;
+    data[idx + 2] = b;
+    data[idx + 3] = Math.min(255, Math.round(a));
+    return;
+  }
+  const sr = r * sa;
+  const sg = gr * sa;
+  const sb = b * sa;
+  const dr = data[idx] * da;
+  const dg = data[idx + 1] * da;
+  const db = data[idx + 2] * da;
+  const outA = Math.min(1, da + sa * (1 - da * 0.78));
+  const invA = outA > 0 ? 1 / outA : 1;
+  // Screen-style accumulation keeps cyan vivid on sheath overlap while allowing pure white cores to shine through
+  const cr = Math.min(255, (dr + sr * (1 - dr / 285)) * invA);
+  const cg = Math.min(255, (dg + sg * (1 - dg / 315)) * invA);
+  const cb = Math.min(255, (db + sb * (1 - db / 320)) * invA);
+  data[idx] = Math.max(data[idx], Math.round(cr));
+  data[idx + 1] = Math.max(data[idx + 1], Math.round(cg));
+  data[idx + 2] = Math.max(data[idx + 2], Math.round(cb));
+  data[idx + 3] = Math.min(255, Math.round(outA * 255));
+}
+
+function drawPlasmaThin1PxLine(
   g: ScaledPixelGrid,
   x0: number,
   y0: number,
   x1: number,
   y1: number,
+  col: ColorRGBA,
+  visited?: Set<number>
+): void {
+  let ix0 = Math.round(x0);
+  let iy0 = Math.round(y0);
+  const ix1 = Math.round(x1);
+  const iy1 = Math.round(y1);
+  const dx = Math.abs(ix1 - ix0);
+  const sx = ix0 < ix1 ? 1 : -1;
+  const dy = -Math.abs(iy1 - iy0);
+  const sy = iy0 < iy1 ? 1 : -1;
+  let err = dx + dy;
+  const gw = g.grid.w;
+  while (true) {
+    if (ix0 >= 1 && ix0 < gw - 1 && iy0 >= 1 && iy0 < g.grid.h - 1) {
+      if (visited) {
+        const key = iy0 * gw + ix0;
+        if (!visited.has(key)) {
+          visited.add(key);
+          plasmaAddPx(g, ix0, iy0, col[0], col[1], col[2], col[3]);
+        }
+      } else {
+        plasmaAddPx(g, ix0, iy0, col[0], col[1], col[2], col[3]);
+      }
+    }
+    if (ix0 === ix1 && iy0 === iy1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) {
+      err += dy;
+      ix0 += sx;
+    }
+    if (e2 <= dx) {
+      err += dx;
+      iy0 += sy;
+    }
+  }
+}
+
+/** Clamps a ray length so its endpoint stays strictly inside the blueprint margin without bending the angle */
+function clampPlasmaRayLen(
+  ox: number,
+  oy: number,
+  ux: number,
+  uy: number,
+  desiredLen: number,
+  margin: number
+): number {
+  const maxC = BOARD_EFFECT_BLUEPRINT - margin;
+  let tMax = desiredLen;
+  if (ux > 1e-4) tMax = Math.min(tMax, (maxC - ox) / ux);
+  else if (ux < -1e-4) tMax = Math.min(tMax, (margin - ox) / ux);
+  if (uy > 1e-4) tMax = Math.min(tMax, (maxC - oy) / uy);
+  else if (uy < -1e-4) tMax = Math.min(tMax, (margin - oy) / uy);
+  return Math.max(1.5, tMax);
+}
+
+/** Deterministic tiny hash for crisp spark/flicker layout */
+function plasmaHash(n: number): number {
+  const v = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+  return v - Math.floor(v);
+}
+
+function drawPlasmaRadialBloom(
+  g: ScaledPixelGrid,
+  cx: number,
+  cy: number,
+  radBp: number,
+  col: ColorRGBA,
+  alphaScale: number,
+  falloffPow = 2.0
+): void {
+  if (radBp <= 0.1 || alphaScale <= 0.01) return;
+  const s = g.scale;
+  const minX = Math.max(1, Math.floor((cx - radBp) * s));
+  const maxX = Math.min(g.grid.w - 2, Math.ceil((cx + radBp) * s));
+  const minY = Math.max(1, Math.floor((cy - radBp) * s));
+  const maxY = Math.min(g.grid.h - 2, Math.ceil((cy + radBp) * s));
+  for (let py = minY; py <= maxY; py++) {
+    const wy = (py + 0.5) / s;
+    const dy = wy - cy;
+    for (let px = minX; px <= maxX; px++) {
+      const wx = (px + 0.5) / s;
+      const dist = Math.hypot(wx - cx, dy);
+      if (dist >= radBp) continue;
+      const f = Math.pow(1 - dist / radBp, falloffPow);
+      const a = Math.round(col[3] * alphaScale * f);
+      if (a > 2) plasmaAddPx(g, px, py, col[0], col[1], col[2], a);
+    }
+  }
+}
+
+/** Pass 1: Soft wide ambient glow + lush electric-cyan plasma cylinder filling inside each braided oval pod */
+function drawPlasmaBeamSheath(
+  g: ScaledPixelGrid,
+  ox: number,
+  oy: number,
+  ex: number,
+  ey: number,
   halfWidth: number,
-  alphaScale: number
-) {
-  const dx = x1 - x0;
-  const dy = y1 - y0;
+  waveLen: number,
+  phase: number,
+  alphaScale: number,
+  muzzleTaper: boolean
+): void {
+  const dx = ex - ox;
+  const dy = ey - oy;
   const len = Math.hypot(dx, dy);
-  if (len < 0.25) return;
+  if (len < 0.4) return;
   const ux = dx / len;
   const uy = dy / len;
-
+  const k = Math.PI / waveLen; // each oval link spans `waveLen` bp
   const s = g.scale;
-  const pad = halfWidth + 1.4;
-  const minX = Math.max(0, Math.floor((Math.min(x0, x1) - pad) * s));
-  const maxX = Math.min(g.grid.w - 1, Math.ceil((Math.max(x0, x1) - pad) * s));
-  const minY = Math.max(0, Math.floor((Math.min(y0, y1) - pad) * s));
-  const maxY = Math.min(g.grid.h - 1, Math.ceil((Math.max(y0, y1) + pad) * s));
-
-  // Correct bounding maxX calculation
-  const bxMax = Math.min(g.grid.w - 1, Math.ceil((Math.max(x0, x1) + pad) * s));
-  void maxX;
-
-  const tint = (c: ColorRGBA, mult = 1): ColorRGBA => [
-    c[0],
-    c[1],
-    c[2],
-    Math.max(8, Math.min(255, Math.round(c[3] * alphaScale * mult))),
-  ];
+  const glowR = halfWidth * 2.85 + 1.25;
+  const minX = Math.max(1, Math.floor((Math.min(ox, ex) - glowR) * s));
+  const maxX = Math.min(g.grid.w - 2, Math.ceil((Math.max(ox, ex) + glowR) * s));
+  const minY = Math.max(1, Math.floor((Math.min(oy, ey) - glowR) * s));
+  const maxY = Math.min(g.grid.h - 2, Math.ceil((Math.max(oy, ey) + glowR) * s));
 
   for (let py = minY; py <= maxY; py++) {
     const wy = (py + 0.5) / s;
-    for (let px = minX; px <= bxMax; px++) {
+    for (let px = minX; px <= maxX; px++) {
       const wx = (px + 0.5) / s;
-      const rx = wx - x0;
-      const ry = wy - y0;
+      const rx = wx - ox;
+      const ry = wy - oy;
       const proj = rx * ux + ry * uy;
-      if (proj < -0.35 || proj > len + 0.45) continue;
+      if (proj < -glowR * 0.45 || proj > len + glowR * 0.45) continue;
       const perp = Math.abs(-rx * uy + ry * ux);
-      const endFade = proj < 0 ? 1 + proj / 0.35 : proj > len ? 1 - (proj - len) / 0.45 : 1;
-      const effectiveW = halfWidth * Math.max(0.25, endFade);
+      if (perp > glowR) continue;
 
-      if (perp <= effectiveW * 0.34) {
-        g.grid.blend(px, py, tint(PLASMA_VOLLEY_PAL.whiteCore));
-      } else if (perp <= effectiveW * 0.68) {
-        g.grid.blend(px, py, tint(PLASMA_VOLLEY_PAL.cyanBright));
-      } else if (perp <= effectiveW) {
-        g.grid.blend(px, py, tint(PLASMA_VOLLEY_PAL.tealCore));
-      } else if (perp <= effectiveW + 0.48) {
-        g.grid.blend(px, py, tint(PLASMA_VOLLEY_PAL.glowHaze, 0.85));
+      const clampedProj = Math.max(0, Math.min(len, proj));
+      const endDist = proj < 0 ? -proj : proj > len ? proj - len : 0;
+      const radialD = Math.hypot(perp, endDist);
+      if (radialD > glowR) continue;
+
+      // Smoothly expand from tightly-spaced split lenses near muzzle
+      const muzzleEnv = muzzleTaper ? Math.min(1, 0.58 + (clampedProj / 6.5) * 0.42) : 1;
+      // Scalloped beaded-oval plasma fill matching the exact double-helix envelope
+      const podWave = Math.abs(Math.sin(clampedProj * k - phase));
+      const bodyW = halfWidth * muzzleEnv * (0.64 + 0.42 * podWave);
+      const localGlowR = bodyW * 2.55 + 1.1;
+
+      if (radialD <= bodyW * 0.54) {
+        // Rich luminous electric aqua filling the heart of each braided link
+        const a = Math.round(232 * alphaScale);
+        plasmaAddPx(g, px, py, PLASMA_VOLLEY_PAL.cyanBright[0], PLASMA_VOLLEY_PAL.cyanBright[1], PLASMA_VOLLEY_PAL.cyanBright[2], a);
+      } else if (radialD <= bodyW * 1.04) {
+        // Saturated neon cyan-teal filling cleanly right out to the oval helix rim (zero hollow gap)
+        const u = (radialD - bodyW * 0.54) / Math.max(0.01, bodyW * 0.5);
+        const a = Math.round((196 - u * 78) * alphaScale * (0.82 + 0.18 * podWave));
+        plasmaAddPx(g, px, py, PLASMA_VOLLEY_PAL.tealCore[0], PLASMA_VOLLEY_PAL.tealCore[1], PLASMA_VOLLEY_PAL.tealCore[2], a);
+      } else if (radialD < localGlowR) {
+        const f = Math.pow(1 - (radialD - bodyW * 1.04) / Math.max(0.01, localGlowR - bodyW * 1.04), 2.1);
+        const a = Math.round(82 * alphaScale * f);
+        if (a > 2) {
+          plasmaAddPx(g, px, py, PLASMA_VOLLEY_PAL.tealMid[0], PLASMA_VOLLEY_PAL.tealMid[1], PLASMA_VOLLEY_PAL.tealMid[2], a);
+        }
       }
     }
+  }
+}
+
+/** Pass 2: Twin counter-phase braided double-helix chain-link loops wrapping the beam */
+function drawPlasmaBraidedHelix(
+  g: ScaledPixelGrid,
+  ox: number,
+  oy: number,
+  ex: number,
+  ey: number,
+  helixAmp: number,
+  waveLen: number,
+  phase: number,
+  alphaScale: number,
+  seed: number,
+  muzzleTaper: boolean
+): void {
+  const dx = ex - ox;
+  const dy = ey - oy;
+  const len = Math.hypot(dx, dy);
+  if (len < 1.8) return;
+  const ux = dx / len;
+  const uy = dy / len;
+  const px = -uy;
+  const py = ux;
+  const k = Math.PI / waveLen;
+  const sc = g.scale;
+  const steps = Math.max(26, Math.min(116, Math.round(len * 2.3)));
+
+  for (const strand of [-1, 1] as const) {
+    const visited = new Set<number>();
+    let prevX = 0;
+    let prevY = 0;
+    for (let i = 0; i <= steps; i++) {
+      const dist = (i / steps) * len;
+      const muzzleEnv = muzzleTaper ? Math.min(1, 0.54 + (dist / 6.5) * 0.46) : 1;
+      const tailEnv = Math.min(1, (len - dist) / 1.4);
+      const env = muzzleEnv * (0.45 + 0.55 * tailEnv);
+      const ang = dist * k - phase;
+      const sVal = Math.sin(ang);
+      const cVal = Math.cos(ang);
+      const lat = strand * sVal * helixAmp * env;
+      const wx = (ox + ux * dist + px * lat) * sc;
+      const wy = (oy + uy * dist + py * lat) * sc;
+      if (i > 0) {
+        const crest = Math.abs(sVal);
+        // Subtle 3D weave: crisp luminous ice-cyan rims along outer oval crests & bright X-diagonals
+        const isFront = strand * cVal >= 0;
+        const col: ColorRGBA =
+          crest > 0.72
+            ? [188, 254, 255, Math.round(238 * alphaScale)]
+            : isFront
+            ? [136, 252, 255, Math.round(218 * alphaScale)]
+            : [36, 232, 248, Math.round(150 * alphaScale)];
+        drawPlasmaThin1PxLine(g, prevX, prevY, wx, wy, col, visited);
+        if (crest > 0.9 && i % 2 === 0 && alphaScale > 0.48) {
+          const outLat = strand * Math.sign(sVal || 1) * (helixAmp * env + 0.2);
+          const oxp = Math.round((ox + ux * dist + px * outLat) * sc);
+          const oyp = Math.round((oy + uy * dist + py * outLat) * sc);
+          plasmaAddPx(g, oxp, oyp, 92, 248, 255, Math.round(128 * alphaScale));
+        }
+      }
+      prevX = wx;
+      prevY = wy;
+    }
+  }
+
+  // Sparse crisp 1px crackling micro-sparks skimming just outside the braided helix rims
+  const moteCount = Math.max(2, Math.floor(len / 11));
+  for (let m = 0; m < moteCount; m++) {
+    const h1 = plasmaHash(seed * 13.7 + m * 5.3);
+    const h2 = plasmaHash(seed * 19.1 + m * 9.7);
+    const dist = 4.0 + h1 * Math.max(1, len - 7.0);
+    const side = m % 2 === 0 ? 1 : -1;
+    const off = helixAmp + 0.72 + h2 * 1.1;
+    const mx = Math.round((ox + ux * dist + px * side * off) * sc);
+    const my = Math.round((oy + uy * dist + py * side * off) * sc);
+    const isWhite = h2 > 0.72;
+    plasmaAddPx(
+      g,
+      mx,
+      my,
+      isWhite ? 225 : 64,
+      250,
+      255,
+      Math.round((isWhite ? 200 : 165) * alphaScale)
+    );
+  }
+}
+
+/** Pass 3: Slim razor-hot incandescent white laser spine + periodic glowing crossover hotspots */
+function drawPlasmaCoreAndNodes(
+  g: ScaledPixelGrid,
+  ox: number,
+  oy: number,
+  ex: number,
+  ey: number,
+  coreHalfW: number,
+  waveLen: number,
+  phase: number,
+  alphaScale: number
+): void {
+  const dx = ex - ox;
+  const dy = ey - oy;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.4) return;
+  const ux = dx / len;
+  const uy = dy / len;
+  const sc = g.scale;
+
+  // Tight glowing pale-ice rim hugging a slim razor-hot pure-white filament so surrounding cyan ovals shine vividly
+  const jacketHalfPx = Math.max(0.85, coreHalfW * sc * 1.42);
+  const coreHalfPx = Math.max(0.48, coreHalfW * sc);
+  drawThickTaperedLine(
+    g,
+    ox * sc,
+    oy * sc,
+    ex * sc,
+    ey * sc,
+    jacketHalfPx,
+    jacketHalfPx,
+    [162, 253, 255, Math.round(195 * alphaScale)],
+    undefined,
+    true,
+    true
+  );
+  if (coreHalfPx <= 0.62) {
+    drawPlasmaThin1PxLine(g, ox * sc, oy * sc, ex * sc, ey * sc, [255, 255, 255, Math.round(255 * alphaScale)]);
+  } else {
+    drawThickTaperedLine(
+      g,
+      ox * sc,
+      oy * sc,
+      ex * sc,
+      ey * sc,
+      coreHalfPx,
+      coreHalfPx,
+      [255, 255, 255, Math.round(255 * alphaScale)],
+      undefined,
+      alphaScale < 0.92,
+      true
+    );
+  }
+
+  // Distinct glowing incandescent white star-nodes where the twin helix strands cross over the center line
+  const k = Math.PI / waveLen;
+  const firstN = Math.ceil((phase + 0.25) / Math.PI);
+  for (let n = firstN; ; n++) {
+    const dist = (n * Math.PI + phase) / k;
+    if (dist < 1.8) continue;
+    if (dist > len - 1.4) break;
+    const nx = ox + ux * dist;
+    const ny = oy + uy * dist;
+    drawPlasmaRadialBloom(g, nx, ny, coreHalfW * 3.5 + 0.55, [185, 254, 255, 195], alphaScale, 1.85);
+    drawPlasmaRadialBloom(g, nx, ny, coreHalfW * 1.9 + 0.24, PLASMA_VOLLEY_PAL.whiteCore, alphaScale, 1.1);
+  }
+}
+
+/** Incandescent circular plasma bulb at each emitter lens + subtle orbiting micro-sparks */
+function drawPlasmaMuzzleBulb(
+  g: ScaledPixelGrid,
+  ox: number,
+  oy: number,
+  ux: number,
+  uy: number,
+  radBp: number,
+  alphaScale: number,
+  seed: number,
+  withGlow = true
+): void {
+  if (withGlow) {
+    drawPlasmaRadialBloom(g, ox, oy, radBp * 3.8, [8, 200, 222, 108], alphaScale, 2.25);
+  }
+  drawPlasmaRadialBloom(g, ox, oy, radBp * 1.85, PLASMA_VOLLEY_PAL.cyanBright, alphaScale, 1.45);
+  drawPlasmaRadialBloom(g, ox, oy, radBp * 1.04, PLASMA_VOLLEY_PAL.whiteCore, alphaScale, 0.72);
+  const sc = g.scale;
+  const baseAng = Math.atan2(-uy, -ux);
+  for (let k = 0; k < 3; k++) {
+    const a = baseAng + (k - 1) * 0.96 + (plasmaHash(seed + k * 4.1) - 0.5) * 0.45;
+    const r = radBp * (1.85 + plasmaHash(seed + k * 7.3) * 1.55);
+    plasmaAddPx(
+      g,
+      Math.round((ox + Math.cos(a) * r) * sc),
+      Math.round((oy + Math.sin(a) * r) * sc),
+      195,
+      253,
+      255,
+      Math.round(170 * alphaScale)
+    );
+  }
+}
+
+/** Segmented concentric electric shockwave ring (1px crisp native resolution) */
+function drawPlasmaSegmentedRing(
+  g: ScaledPixelGrid,
+  cx: number,
+  cy: number,
+  radBp: number,
+  col: ColorRGBA,
+  phase: number,
+  gapFreq: number,
+  gapThreshold: number
+): void {
+  const sc = g.scale;
+  const segs = Math.max(22, Math.round(radBp * sc * 2.2));
+  const visited = new Set<number>();
+  for (let i = 0; i < segs; i++) {
+    const t0 = (i / segs) * Math.PI * 2;
+    const t1 = ((i + 1) / segs) * Math.PI * 2;
+    const mid = (t0 + t1) * 0.5;
+    const gate = Math.sin(mid * gapFreq + phase) * 0.65 + Math.cos(mid * (gapFreq + 2) - phase * 1.4) * 0.35;
+    if (gate < gapThreshold) continue;
+    const localA = Math.min(1, (gate - gapThreshold) / 0.45);
+    drawPlasmaThin1PxLine(
+      g,
+      (cx + Math.cos(t0) * radBp) * sc,
+      (cy + Math.sin(t0) * radBp) * sc,
+      (cx + Math.cos(t1) * radBp) * sc,
+      (cy + Math.sin(t1) * radBp) * sc,
+      [col[0], col[1], col[2], Math.round(col[3] * (0.45 + 0.55 * localA))],
+      visited
+    );
+  }
+}
+
+/** Terminal impact burst: wide ambient bloom, concentric shockwave rings, recoil plasma curls, white burst core, and organic back-spray spark dashes */
+function drawPlasmaImpactBurst(
+  g: ScaledPixelGrid,
+  hx: number,
+  hy: number,
+  ux: number,
+  uy: number,
+  scale: number,
+  frame: number,
+  seed: number,
+  alphaScale: number,
+  ringExpand = 0
+): void {
+  const sc = g.scale;
+  const backAng = Math.atan2(-uy, -ux);
+  const px = -uy;
+  const py = ux;
+
+  // 1. Wide soft cyan ambient halo around the impact point (gives luminous reference glow)
+  drawPlasmaRadialBloom(g, hx, hy, (6.4 + ringExpand * 0.9) * scale, [6, 198, 222, 108], alphaScale, 2.25);
+
+  // 2. Two concentric broken electric shockwave rings expanding cleanly around the collision zone
+  const innerR = (2.25 + ringExpand * 0.5) * scale;
+  const outerR = (3.45 + ringExpand * 0.85) * scale;
+  drawPlasmaSegmentedRing(
+    g,
+    hx,
+    hy,
+    innerR,
+    [142, 252, 255, Math.round(224 * alphaScale)],
+    frame * 0.85 + seed,
+    3,
+    -0.42
+  );
+  drawPlasmaSegmentedRing(
+    g,
+    hx,
+    hy,
+    outerR,
+    [32, 226, 246, Math.round(168 * alphaScale)],
+    -frame * 0.7 + seed * 1.9,
+    4,
+    -0.16
+  );
+
+  // 3. Swirling plasma recoil curls clustered where the braided beam slams into the impact core
+  const curlCount = 3;
+  for (let c = 0; c < curlCount; c++) {
+    const side = c === 0 ? -1 : c === 1 ? 1 : plasmaHash(seed + frame) > 0.5 ? 1 : -1;
+    const alongBack = (0.8 + c * 0.95) * scale;
+    const latOff = side * (0.9 + (c % 2) * 0.58) * scale;
+    const ccx = hx - ux * alongBack + px * latOff;
+    const ccy = hy - uy * alongBack + py * latOff;
+    const cr = (0.72 + plasmaHash(seed + c * 3.7) * 0.45) * scale;
+    drawPlasmaSegmentedRing(
+      g,
+      ccx,
+      ccy,
+      cr,
+      [172, 253, 255, Math.round(196 * alphaScale)],
+      frame * 1.4 + c * 2.1 + seed,
+      2,
+      -0.25
+    );
+  }
+
+  // 4. Blazing incandescent white-hot impact burst core & tight inner flare spikes
+  drawPlasmaRadialBloom(g, hx, hy, 2.7 * scale, PLASMA_VOLLEY_PAL.cyanBright, alphaScale, 1.38);
+  drawPlasmaRadialBloom(g, hx, hy, 1.48 * scale, PLASMA_VOLLEY_PAL.whiteCore, alphaScale, 0.7);
+  const rayCount = 4;
+  for (let r = 0; r < rayCount; r++) {
+    const ra = backAng + ((r - 1.5) / 1.7) * 2.1 + (plasmaHash(seed + r * 6.1 + frame) - 0.5) * 0.42;
+    const rLen = (1.45 + plasmaHash(seed + r * 4.3 + frame * 0.5) * 1.15) * scale;
+    drawPlasmaThin1PxLine(
+      g,
+      hx * sc,
+      hy * sc,
+      (hx + Math.cos(ra) * rLen) * sc,
+      (hy + Math.sin(ra) * rLen) * sc,
+      [226, 255, 255, Math.round(225 * alphaScale)]
+    );
+  }
+
+  // 5. Organic back-spray spark streaks & floating plasma droplets arcing outward/backward
+  const sparkCount = scale >= 0.86 ? 9 : 6;
+  for (let i = 0; i < sparkCount; i++) {
+    const hA = plasmaHash(seed * 7.3 + i * 11.9);
+    const hD = plasmaHash(seed * 5.1 + i * 17.3);
+    const hL = plasmaHash(seed * 3.7 + i * 23.1);
+    const spreadSign = i % 2 === 0 ? -1 : 1;
+    // Fan backward & laterally off the impact zone (keeps front margin clean & mimics reference spray!)
+    const fanAngle = backAng + spreadSign * (0.34 + hA * 1.28);
+    const startR = (2.3 + Math.pow(hD, 0.85) * 3.8 + ringExpand * 1.35) * scale;
+    const dashLen = (0.45 + hL * 1.1) * scale;
+    const sx0 = hx + Math.cos(fanAngle) * startR;
+    const sy0 = hy + Math.sin(fanAngle) * startR;
+    const sx1 = hx + Math.cos(fanAngle) * (startR + dashLen);
+    const sy1 = hy + Math.sin(fanAngle) * (startR + dashLen);
+    const hot = hL > 0.66;
+    const distFade = Math.max(0.38, 1 - hD * 0.52);
+    drawPlasmaThin1PxLine(
+      g,
+      sx0 * sc,
+      sy0 * sc,
+      sx1 * sc,
+      sy1 * sc,
+      hot
+        ? [214, 254, 255, Math.round(238 * alphaScale * distFade)]
+        : [38, 238, 255, Math.round(215 * alphaScale * distFade)]
+    );
   }
 }
 
@@ -2580,8 +3106,9 @@ const plasmaVolleyCache = new Map<string, HTMLCanvasElement>();
 
 /**
  * Renders 1 frame (0..11) of ==>'s Super: Tri-Piercing Plasma Volley Board Effect.
- * Narrow-fan teal-cyan plasma beams shoot cleanly from the 3 split muzzle lenses
- * across target lanes, pulsing with ion rings and teal piercing impacts.
+ * Features slim incandescent white-hot laser cores wrapped in lush streaming double-helix
+ * electric-cyan plasma chains, nodal crossover flares, luminous muzzle emitter bulbs,
+ * concentric segmented impact shockwave rings, and organic back-spray spark streaks.
  */
 export function drawStriderPlasmaVolleyBoardEffect(
   rawFrame: number,
@@ -2589,7 +3116,7 @@ export function drawStriderPlasmaVolleyBoardEffect(
   spreadTier: 1 | 3 = 1
 ): HTMLCanvasElement {
   const frame = ((rawFrame % 12) + 12) % 12;
-  const key = `strider_plasma_v1_${spreadTier}_${dir}_${frame}`;
+  const key = `strider_plasma_v3_${spreadTier}_${dir}_${frame}`;
   const cached = plasmaVolleyCache.get(key);
   if (cached) return cached;
 
@@ -2601,118 +3128,250 @@ export function drawStriderPlasmaVolleyBoardEffect(
   const uy = Math.sin(dirRad);
   const px = -uy;
   const py = ux;
+  const sc = g.scale;
 
   // Elevated muzzle anchor inside 64x64 blueprint (matches ==> raised chevron hull)
   const muzzleX = cx - ux * 22.8;
   const muzzleY = cy - uy * 22.8 - 1.6;
-  const offsets = spreadTier === 3 ? [-0.24, -0.12, 0, 0.12, 0.24] : [-0.15, 0, 0.15];
-  const lensOffsets = spreadTier === 3 ? [-1.35, -0.7, 0, 0.7, 1.35] : [-0.95, 0, 0.95];
+  const isT3 = spreadTier === 3;
+  const offsets = isT3 ? [-0.26, -0.13, 0, 0.13, 0.26] : [-0.17, 0, 0.17];
+  const lensOffsets = isT3 ? [-1.5, -0.75, 0, 0.75, 1.5] : [-1.05, 0, 1.05];
+
+  interface BeamSpec {
+    idx: number;
+    ox: number;
+    oy: number;
+    ex: number;
+    ey: number;
+    aux: number;
+    auy: number;
+    len: number;
+  }
+
+  const buildBeams = (desiredLen: number, startOffset = 0, margin = 7.2): BeamSpec[] =>
+    offsets.map((off, idx) => {
+      const a = dirRad + off;
+      const aux = Math.cos(a);
+      const auy = Math.sin(a);
+      const bx = muzzleX + px * lensOffsets[idx];
+      const by = muzzleY + py * lensOffsets[idx];
+      const maxLen = clampPlasmaRayLen(bx, by, aux, auy, desiredLen, margin);
+      const ox = bx + aux * startOffset;
+      const oy = by + auy * startOffset;
+      const effLen = Math.max(1.2, maxLen - startOffset);
+      return {
+        idx,
+        ox,
+        oy,
+        ex: ox + aux * effLen,
+        ey: oy + auy * effLen,
+        aux,
+        auy,
+        len: effLen,
+      };
+    });
 
   if (frame <= 2) {
-    // Frames 0..2: Subtle teal-cyan plasma specks draw toward the splitting barrel lenses
+    // Frames 0..2: Subtle electric-cyan plasma motes pulling into the splitting lenses
     if (frame >= 1) {
-      for (let i = 0; i < 4; i++) {
-        const a = dirRad + (i - 1.5) * 0.7 + frame * 0.4;
-        const r = 1.9 - frame * 0.35;
-        g.set(clampBp(muzzleX + Math.cos(a) * r), clampBp(muzzleY + Math.sin(a) * r), PLASMA_VOLLEY_PAL.cyanBright);
+      drawPlasmaRadialBloom(g, muzzleX, muzzleY, frame === 1 ? 3.2 : 4.8, [12, 220, 238, 80], 1, 2.2);
+      const speckCount = frame === 1 ? 4 : 6;
+      for (let i = 0; i < speckCount; i++) {
+        const a = dirRad + ((i - (speckCount - 1) / 2) * 0.95) + frame * 0.38;
+        const r = frame === 1 ? 2.6 : 1.75;
+        plasmaAddPx(
+          g,
+          Math.round((muzzleX + Math.cos(a) * r) * sc),
+          Math.round((muzzleY + Math.sin(a) * r) * sc),
+          120,
+          250,
+          255,
+          frame === 1 ? 155 : 225
+        );
       }
     }
   } else if (frame >= 3 && frame <= 5) {
-    // Frames 3..5: Split 3-lens charge blooms & faint targeting laser hairlines
-    const chargeFade = frame === 3 ? 0.45 : frame === 4 ? 0.72 : 0.95;
-    const sightLen = frame === 3 ? 8.5 : frame === 4 ? 17.5 : 32.0;
+    // Frames 3..5: Clean glowing muzzle charge bulbs & razor-thin electric-cyan targeting lasers
+    const chargeFade = frame === 3 ? 0.48 : frame === 4 ? 0.74 : 0.98;
+    const sightLen = frame === 3 ? 12.0 : frame === 4 ? 23.0 : 38.0;
+    const bulbR = frame === 3 ? 0.68 : frame === 4 ? 0.92 : 1.22;
+    const beams = buildBeams(sightLen, 0, 5.2);
 
-    for (let idx = 0; idx < offsets.length; idx++) {
-      const a = dirRad + offsets[idx];
-      const aux = Math.cos(a);
-      const auy = Math.sin(a);
-      const ox = muzzleX + px * lensOffsets[idx];
-      const oy = muzzleY + py * lensOffsets[idx];
+    drawPlasmaRadialBloom(g, muzzleX, muzzleY, 4.4 + (frame - 3) * 1.2, [8, 208, 228, 92], chargeFade, 2.2);
 
-      // Fine teal sightline previewing the narrow piercing lanes
-      g.line(
-        clampBp(ox + aux * 1.2),
-        clampBp(oy + auy * 1.2),
-        clampBp(ox + aux * sightLen),
-        clampBp(oy + auy * sightLen),
-        [94, 234, 212, Math.round(95 * chargeFade)]
+    for (const b of beams) {
+      drawPlasmaThin1PxLine(
+        g,
+        (b.ox + b.aux * 0.9) * sc,
+        (b.oy + b.auy * 0.9) * sc,
+        b.ex * sc,
+        b.ey * sc,
+        [52, 242, 255, Math.round(115 * chargeFade)]
       );
+      if (frame >= 4) {
+        const beadD = b.len * (frame === 4 ? 0.55 : 0.72);
+        drawPlasmaRadialBloom(g, b.ox + b.aux * beadD, b.oy + b.auy * beadD, 0.85, PLASMA_VOLLEY_PAL.paleIce, chargeFade * 0.75, 1.8);
+      }
+      drawPlasmaMuzzleBulb(g, b.ox, b.oy, b.aux, b.auy, bulbR * (isT3 ? 0.82 : 1.0), chargeFade, b.idx * 5.1 + frame, false);
+    }
 
-      // Muzzle charge spark on each split lens
-      g.ellipse(clampBp(ox), clampBp(oy), 0.9 + (frame - 3) * 0.25, 0.9 + (frame - 3) * 0.25, PLASMA_VOLLEY_PAL.tealCore, true);
-      g.set(clampBp(ox), clampBp(oy), PLASMA_VOLLEY_PAL.whiteCore);
+    if (frame === 5) {
+      drawPlasmaSegmentedRing(g, muzzleX, muzzleY, isT3 ? 3.2 : 2.6, [142, 252, 255, 178], 1.2, 3, -0.35);
     }
   } else if (frame >= 6 && frame <= 8) {
-    // Frames 6..8: Full blazing Tri-Piercing Plasma Laser beams erupting from split lenses!
-    const beamReach = frame === 6 ? 42.0 : frame === 7 ? 53.5 : 54.0;
-    const beamWidth = frame === 6 ? 1.15 : frame === 7 ? 1.38 : 1.05;
-    const alphaScale = frame === 8 ? 0.92 : 1.0;
+    // Frames 6..8: Full blazing braided double-helix plasma beams + concentric impact bursts & back-spray sparks!
+    const desiredReach = frame === 6 ? 38.0 : frame === 7 ? 49.5 : 50.0;
+    const helixAmp = (frame === 6 ? 1.56 : frame === 7 ? 1.82 : 1.56) * (isT3 ? 0.75 : 1.0);
+    // Cyan plasma sheath fills right up inside the braided oval helix envelope (matching reference glow)
+    const baseHalfW = helixAmp * 0.94;
+    // Slim razor-hot pure-white filament so surrounding vivid electric-cyan loops & nodal stars pop dramatically
+    const coreHalfW = (frame === 6 ? 0.28 : frame === 7 ? 0.34 : 0.27) * (isT3 ? 0.84 : 1.0);
+    const waveLen = isT3 ? 4.8 : 5.2; // crisp repeating beaded oval chain-links (~8-9 links along beam!)
+    const alphaScale = frame === 8 ? 0.94 : 1.0;
+    const phaseBase = (frame - 6) * 2.15;
+    const impactScale = (frame === 6 ? 0.84 : frame === 7 ? 1.06 : 0.95) * (isT3 ? 0.72 : 1.0);
+    const ringExpand = frame === 6 ? 0.0 : frame === 7 ? 0.42 : 0.98;
+    const bulbR = (frame === 6 ? 1.52 : frame === 7 ? 1.44 : 1.22) * (isT3 ? 0.78 : 1.0);
 
-    for (let idx = 0; idx < offsets.length; idx++) {
-      const a = dirRad + offsets[idx];
-      const aux = Math.cos(a);
-      const auy = Math.sin(a);
-      const ox = muzzleX + px * lensOffsets[idx];
-      const oy = muzzleY + py * lensOffsets[idx];
-      const ex = clampBp(ox + aux * beamReach);
-      const ey = clampBp(oy + auy * beamReach);
+    const beams = buildBeams(desiredReach, 0, isT3 ? 6.8 : 7.5);
 
-      // Main straight plasma laser beam
-      drawPlasmaRay(g, ox, oy, ex, ey, beamWidth, alphaScale);
+    // Wide ambient cyan glow around the emitter cluster
+    drawPlasmaRadialBloom(g, muzzleX, muzzleY, isT3 ? 7.6 : 6.8, [6, 198, 222, 112], alphaScale, 2.25);
 
-      // Muzzle plasma flare ring at each split barrel exit
-      g.ring(clampBp(ox + aux * 1.2), clampBp(oy + auy * 1.2), 1.6, 1.6, 0.45, PLASMA_VOLLEY_PAL.whiteCore, true);
+    // Pass 1: Soft outer glow + lush scalloped electric-cyan plasma sheaths for ALL beams
+    for (const b of beams) {
+      drawPlasmaBeamSheath(
+        g,
+        b.ox,
+        b.oy,
+        b.ex,
+        b.ey,
+        baseHalfW,
+        waveLen,
+        phaseBase + b.idx * 0.95,
+        alphaScale,
+        true
+      );
+    }
 
-      // Traveling ion containment rings pulsing along the beam
-      const ringDists = frame === 6 ? [11, 23, 35] : frame === 7 ? [14, 27, 41] : [18, 32, 46];
-      for (const rd of ringDists) {
-        if (rd > beamReach - 2) continue;
-        const rx = clampBp(ox + aux * rd);
-        const ry = clampBp(oy + auy * rd);
-        g.line(
-          clampBp(rx - px * (beamWidth + 0.5)),
-          clampBp(ry - py * (beamWidth + 0.5)),
-          clampBp(rx + px * (beamWidth + 0.5)),
-          clampBp(ry + py * (beamWidth + 0.5)),
-          PLASMA_VOLLEY_PAL.whiteCore
-        );
-      }
+    // Pass 2: Crisp twin counter-phase braided double-helix chain-link strands for ALL beams
+    for (const b of beams) {
+      drawPlasmaBraidedHelix(
+        g,
+        b.ox,
+        b.oy,
+        b.ex,
+        b.ey,
+        helixAmp,
+        waveLen,
+        phaseBase + b.idx * 0.95,
+        alphaScale,
+        b.idx * 11.3 + frame * 3.1,
+        true
+      );
+    }
 
-      // Crisp teal-white piercing impact flares at Ring-2 & Ring-3 enemy hexes
-      if (frame === 6 || frame === 7) {
-        for (const hitDist of [21.0, 35.5]) {
-          const hx = clampBp(ox + aux * hitDist);
-          const hy = clampBp(oy + auy * hitDist);
-          g.ring(hx, hy, 2.2 + (frame === 7 ? 0.6 : 0), 2.2 + (frame === 7 ? 0.6 : 0), 0.55, PLASMA_VOLLEY_PAL.cyanBright, true);
-          g.line(clampBp(hx - px * 2.2), clampBp(hy - py * 2.2), clampBp(hx + px * 2.2), clampBp(hy + py * 2.2), PLASMA_VOLLEY_PAL.whiteCore);
-          g.set(hx, hy, PLASMA_VOLLEY_PAL.whiteCore);
-        }
-      }
+    // Pass 3: Slim razor-hot pure-white filament cores + distinct pulsing nodal crossover stars
+    for (const b of beams) {
+      drawPlasmaCoreAndNodes(
+        g,
+        b.ox,
+        b.oy,
+        b.ex,
+        b.ey,
+        coreHalfW,
+        waveLen,
+        phaseBase + b.idx * 0.95,
+        alphaScale
+      );
+    }
+
+    // Pass 4: Luminous incandescent emitter bulbs at each split lens
+    for (const b of beams) {
+      drawPlasmaMuzzleBulb(g, b.ox, b.oy, b.aux, b.auy, bulbR, alphaScale, b.idx * 4.7 + frame, false);
+    }
+
+    // Pass 5: Terminal impact shockwave bursts (concentric rings + recoil splash curls + organic back-spray sparks)
+    for (const b of beams) {
+      drawPlasmaImpactBurst(
+        g,
+        b.ex,
+        b.ey,
+        b.aux,
+        b.auy,
+        impactScale,
+        frame,
+        b.idx * 17.3 + 2.5,
+        alphaScale,
+        ringExpand
+      );
     }
   } else {
-    // Frames 9..11: Beams narrow into dissipating cyan afterglow & fading plasma sparks
-    const fade = frame === 9 ? 0.68 : frame === 10 ? 0.4 : 0.18;
-    const beamWidth = frame === 9 ? 0.72 : frame === 10 ? 0.48 : 0.3;
+    // Frames 9..11: Beams taper into dissipating braided afterglow, expanding impact rings & drifting cyan sparks
+    const fade = frame === 9 ? 0.68 : frame === 10 ? 0.38 : 0.19;
+    const helixAmp = (frame === 9 ? 1.32 : frame === 10 ? 1.05 : 0.78) * (isT3 ? 0.75 : 1.0);
+    const baseHalfW = helixAmp * (frame === 9 ? 0.74 : frame === 10 ? 0.56 : 0.42);
+    const coreHalfW = (frame === 9 ? 0.2 : 0.14) * (isT3 ? 0.85 : 1.0);
+    const startOffset = frame === 9 ? 3.2 : frame === 10 ? 10.5 : 18.0;
+    const waveLen = isT3 ? 5.0 : 5.4;
+    const phaseBase = (frame - 6) * 2.15;
+    const beams = buildBeams(49.5, startOffset, isT3 ? 6.8 : 7.5);
 
-    for (let idx = 0; idx < offsets.length; idx++) {
-      const a = dirRad + offsets[idx];
-      const aux = Math.cos(a);
-      const auy = Math.sin(a);
-      const ox = muzzleX + px * lensOffsets[idx];
-      const oy = muzzleY + py * lensOffsets[idx];
-      const startD = frame === 9 ? 4.0 : frame === 10 ? 11.0 : 18.0;
-      const sx = clampBp(ox + aux * startD);
-      const sy = clampBp(oy + auy * startD);
-      const ex = clampBp(ox + aux * 52.0);
-      const ey = clampBp(oy + auy * 52.0);
+    for (const b of beams) {
+      drawPlasmaBeamSheath(g, b.ox, b.oy, b.ex, b.ey, baseHalfW, waveLen, phaseBase + b.idx * 0.95, fade, false);
+    }
+    if (frame <= 10) {
+      for (const b of beams) {
+        drawPlasmaBraidedHelix(
+          g,
+          b.ox,
+          b.oy,
+          b.ex,
+          b.ey,
+          helixAmp,
+          waveLen,
+          phaseBase + b.idx * 0.95,
+          fade * 0.92,
+          b.idx * 11.3 + frame * 3.1,
+          false
+        );
+      }
+    }
+    for (const b of beams) {
+      drawPlasmaCoreAndNodes(g, b.ox, b.oy, b.ex, b.ey, coreHalfW, waveLen, phaseBase + b.idx * 0.95, fade * 0.88);
+    }
 
-      drawPlasmaRay(g, sx, sy, ex, ey, beamWidth, fade);
-
-      // Scattering cyan embers along beam wake
-      const spD = 20 + (frame - 9) * 8 + idx * 3;
-      const spx = clampBp(ox + aux * spD + px * (idx - 1) * 0.9);
-      const spy = clampBp(oy + auy * spD + py * (idx - 1) * 0.9);
-      g.set(spx, spy, [94, 234, 212, Math.round(220 * fade)]);
+    if (frame === 9) {
+      drawPlasmaRadialBloom(g, muzzleX, muzzleY, 3.6, [24, 224, 246, 118], 0.55, 2.0);
+    }
+    for (const b of beams) {
+      const expand = (frame - 8) * 1.1;
+      const ringScale = isT3 ? 0.72 : 1.0;
+      if (frame <= 10) {
+        drawPlasmaSegmentedRing(
+          g,
+          b.ex,
+          b.ey,
+          (3.1 + expand) * ringScale,
+          [48, 238, 255, Math.round(150 * fade)],
+          frame * 1.1 + b.idx,
+          4,
+          -0.05 + (frame - 9) * 0.25
+        );
+      }
+      const backAng = Math.atan2(-b.auy, -b.aux);
+      const count = frame === 9 ? 6 : frame === 10 ? 4 : 3;
+      for (let i = 0; i < count; i++) {
+        const hA = plasmaHash(b.idx * 9.7 + i * 13.3);
+        const hD = plasmaHash(b.idx * 4.3 + i * 19.1);
+        const fa = backAng + (i % 2 === 0 ? -1 : 1) * (0.35 + hA * 1.35);
+        const r = (3.4 + hD * 2.8 + expand * 1.25) * ringScale;
+        const sx0 = b.ex + Math.cos(fa) * r;
+        const sy0 = b.ey + Math.sin(fa) * r;
+        const sx1 = sx0 + Math.cos(fa) * (0.72 * ringScale);
+        const sy1 = sy0 + Math.sin(fa) * (0.72 * ringScale);
+        drawPlasmaThin1PxLine(g, sx0 * sc, sy0 * sc, sx1 * sc, sy1 * sc, [92, 248, 255, Math.round(215 * fade)]);
+      }
     }
   }
 

@@ -130,6 +130,11 @@ interface PlacedUnit {
   hex: HexCoord;
 }
 
+const FLOATING_UNIT_IDS = new Set(['mage', 'rzr', 'exe', 'z4p']);
+function isFloatingUnit(unitId: string): boolean {
+  return FLOATING_UNIT_IDS.has(unitId);
+}
+
 interface CombatUnit extends PlacedUnit {
   hp: number;
   maxHp: number;
@@ -182,6 +187,12 @@ interface CombatUnit extends PlacedUnit {
   z4pTargetUid: string | null;
   z4pThunderPending: boolean;
   z4pThunderTargetUid: string | null;
+  glideFromX?: number;
+  glideFromY?: number;
+  glideElapsed?: number;
+  glideDuration?: number;
+  glideLiftY?: number;
+  hoverTrailTimer?: number;
   alive: boolean;
 }
 
@@ -1204,6 +1215,8 @@ export const HexAutobattler: React.FC = () => {
                 u.hex = tpHex;
                 u.visualX = tpPt.x;
                 u.visualY = tpPt.y;
+                u.glideDuration = undefined;
+                u.glideLiftY = 0;
                 u.facing = getHexFacingDirection(tpHex, tgt.hex, HEX_RADIUS);
                 const tpCols = isExe
                   ? ['#0f766e', '#14b8a6', '#5eead4', '#e0fffe']
@@ -1657,9 +1670,65 @@ export const HexAutobattler: React.FC = () => {
             u.visualX = strikeX + (originPt.x - strikeX) * backT;
             u.visualY = strikeY + (originPt.y - strikeY) * backT - Math.sin(backT * Math.PI) * 22;
           }
+        } else if (
+          isFloatingUnit(u.def.id) &&
+          u.glideDuration &&
+          u.glideFromX !== undefined &&
+          u.glideFromY !== undefined
+        ) {
+          // Weightless cosine-eased levitation glide between hexes with flat-plateau hover lift
+          u.glideElapsed = (u.glideElapsed ?? 0) + dt;
+          const rawT = Math.min(1, u.glideElapsed / u.glideDuration);
+          const easeT = 0.5 - 0.5 * Math.cos(rawT * Math.PI);
+          u.visualX = u.glideFromX + (targetPt.x - u.glideFromX) * easeT;
+          u.visualY = u.glideFromY + (targetPt.y - u.glideFromY) * easeT;
+
+          // Smooth rise to steady floating altitude, cruise level across gap, softly settle
+          const ramp = Math.min(1, rawT / 0.24, (1 - rawT) / 0.24);
+          const smoothRamp = ramp * ramp * (3 - 2 * ramp);
+          u.glideLiftY = -3.6 * smoothRamp - Math.sin(rawT * Math.PI * 2) * 0.45 * smoothRamp;
+
+          // Subtle airy wake motes trailing behind levitating character
+          u.hoverTrailTimer = (u.hoverTrailTimer ?? 0) - dt;
+          if (u.hoverTrailTimer <= 0 && rawT > 0.08 && rawT < 0.9) {
+            u.hoverTrailTimer = 0.075;
+            const gdx = targetPt.x - u.glideFromX;
+            const gdy = targetPt.y - u.glideFromY;
+            const gLen = Math.hypot(gdx, gdy) || 1;
+            const backX = -gdx / gLen;
+            const backY = -gdy / gLen;
+            const moteColors =
+              u.def.id === 'mage'
+                ? ['#c4b5fd', '#a78bfa', '#ede9fe']
+                : u.def.id === 'exe'
+                ? ['#14b8a6', '#5eead4', '#0f766e']
+                : ['#2dd4bf', '#5eead4', '#99f6e4'];
+            const maxLife = 0.28 + Math.random() * 0.14;
+            wispsRef.current.push({
+              x: u.visualX + backX * 7 + (Math.random() - 0.5) * 6,
+              y: u.visualY + 5 + backY * 4 + (Math.random() - 0.5) * 3,
+              vx: backX * (10 + Math.random() * 8) + (Math.random() - 0.5) * 6,
+              vy: backY * 6 - 4 - Math.random() * 5,
+              size: u.def.id === 'mage' ? 1.9 + Math.random() * 1.1 : 1.7 + Math.random() * 1.0,
+              life: maxLife,
+              maxLife,
+              color: moteColors[Math.floor(Math.random() * moteColors.length)],
+            });
+          }
+
+          if (rawT >= 1) {
+            u.visualX = targetPt.x;
+            u.visualY = targetPt.y;
+            u.glideDuration = undefined;
+            u.glideLiftY = 0;
+          }
         } else {
           u.visualX += (targetPt.x - u.visualX) * Math.min(1, dt * 10);
           u.visualY += (targetPt.y - u.visualY) * Math.min(1, dt * 10);
+          if (u.glideLiftY) {
+            u.glideLiftY *= Math.max(0, 1 - dt * 10);
+            if (Math.abs(u.glideLiftY) < 0.05) u.glideLiftY = 0;
+          }
         }
 
         const moveDist = Math.hypot(u.visualX - prevX, u.visualY - prevY);
@@ -1697,7 +1766,9 @@ export const HexAutobattler: React.FC = () => {
               : u.animState === 'attack' || u.animState === 'super'
               ? 0.08
               : u.animState === 'move'
-              ? 0.075
+              ? isFloatingUnit(u.def.id)
+                ? 0.072
+                : 0.075
               : u.animState === 'hit'
               ? 0.065
               : 0.115;
@@ -1941,6 +2012,13 @@ export const HexAutobattler: React.FC = () => {
           );
           if (path.length > 0 && !isBlocked(path[0])) {
             u.facing = getHexFacingDirection(u.hex, path[0], HEX_RADIUS);
+            if (isFloatingUnit(u.def.id)) {
+              u.glideFromX = u.visualX;
+              u.glideFromY = u.visualY;
+              u.glideElapsed = 0;
+              u.glideDuration = 0.56;
+              u.hoverTrailTimer = 0.03;
+            }
             u.hex = path[0];
             u.animState = 'move';
             u.animFrame = 0;
@@ -2425,12 +2503,22 @@ export const HexAutobattler: React.FC = () => {
                 ctx.stroke();
               }
 
+              const liftRatio = Math.min(1, Math.abs(u.glideLiftY ?? 0) / 4);
               ctx.beginPath();
-              ctx.ellipse(u.visualX, u.visualY + 12, 16, 6, 0, 0, Math.PI * 2);
+              ctx.ellipse(
+                u.visualX,
+                u.visualY + 12,
+                16 - liftRatio * 1.8,
+                6 - liftRatio * 0.7,
+                0,
+                0,
+                Math.PI * 2
+              );
+              const baseRingAlpha = (0.25 - liftRatio * 0.06).toFixed(2);
               ctx.fillStyle =
                 u.team === 'player'
-                  ? 'rgba(52, 211, 153, 0.25)'
-                  : 'rgba(244, 63, 94, 0.25)';
+                  ? `rgba(52, 211, 153, ${baseRingAlpha})`
+                  : `rgba(244, 63, 94, ${baseRingAlpha})`;
               ctx.fill();
             }
 
@@ -2450,7 +2538,7 @@ export const HexAutobattler: React.FC = () => {
             const dw = Math.round(sprite.width * scale);
             const dh = Math.round(sprite.height * scale);
             const drawX = Math.round(u.visualX - dw / 2);
-            const drawY = Math.round(u.visualY - dh * 0.65);
+            const drawY = Math.round(u.visualY - dh * 0.65 + (u.glideLiftY ?? 0));
 
             ctx.imageSmoothingEnabled = false;
 
@@ -2914,35 +3002,62 @@ export const HexAutobattler: React.FC = () => {
             ctx.save();
             if (pr.isArrow) {
               if (pr.piercing) {
-                ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
-                ctx.lineWidth = 4;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
+                ctx.lineWidth = 4.4;
+                ctx.lineCap = 'round';
                 ctx.beginPath();
-                ctx.moveTo(tx - ux * 6, ty - uy * 6);
+                ctx.moveTo(tx - ux * 10, ty - uy * 10);
                 ctx.lineTo(pr.x, pr.y);
                 ctx.stroke();
               }
-              ctx.strokeStyle = '#d97706';
-              ctx.lineWidth = 2.2;
+              ctx.strokeStyle = pr.piercing ? '#ffffff' : '#d97706';
+              ctx.lineWidth = pr.piercing ? 3.8 : 3.0;
               ctx.lineCap = 'round';
               ctx.beginPath();
               ctx.moveTo(tx, ty);
               ctx.lineTo(pr.x, pr.y);
               ctx.stroke();
-              // Cream feathered fletching at tail
-              ctx.strokeStyle = '#fef3c7';
-              ctx.lineWidth = 1.6;
+              if (pr.piercing) {
+                // Tapered rotating wind ribbon: thicker near arrowhead base, thinning toward end of streak
+                const wSegs = 12;
+                const startX = pr.x - ux * 2.5;
+                const startY = pr.y - uy * 2.5;
+                const endX = tx - ux * 10;
+                const endY = ty - uy * 10;
+                const phase = (pr.x + pr.y) * 0.08;
+                ctx.lineCap = 'round';
+                for (let ws = 0; ws < wSegs; ws++) {
+                  const u0 = ws / wSegs;
+                  const u1 = (ws + 1) / wSegs;
+                  const hw = 1 - u0;
+                  const a0 = u0 * Math.PI * 2.6 + phase;
+                  const a1 = u1 * Math.PI * 2.6 + phase;
+                  const r0 = 2.0 + Math.pow(hw, 0.75) * 4.2;
+                  const r1 = 2.0 + Math.pow(1 - u1, 0.75) * 4.2;
+                  ctx.strokeStyle = `rgba(255, 255, 255, ${(0.35 + hw * 0.55).toFixed(2)})`;
+                  ctx.lineWidth = 0.8 + Math.pow(hw, 1.4) * 2.6;
+                  ctx.beginPath();
+                  ctx.moveTo(startX + (endX - startX) * u0 + px * Math.sin(a0) * r0, startY + (endY - startY) * u0 + py * Math.sin(a0) * r0);
+                  ctx.lineTo(startX + (endX - startX) * u1 + px * Math.sin(a1) * r1, startY + (endY - startY) * u1 + py * Math.sin(a1) * r1);
+                  ctx.stroke();
+                }
+              } else {
+                // Feathered fletching at tail (standard arrows only)
+                ctx.strokeStyle = '#fef3c7';
+                ctx.lineWidth = 1.9;
+                ctx.beginPath();
+                ctx.moveTo(tx, ty);
+                ctx.lineTo(tx - ux * 2.5 + px * 3.0, ty - uy * 2.5 + py * 3.0);
+                ctx.moveTo(tx, ty);
+                ctx.lineTo(tx - ux * 2.5 - px * 3.0, ty - uy * 2.5 - py * 3.0);
+                ctx.stroke();
+              }
+              // Broad sharp arrowhead
+              ctx.fillStyle = pr.piercing ? '#ffffff' : '#f8fafc';
               ctx.beginPath();
-              ctx.moveTo(tx, ty);
-              ctx.lineTo(tx - ux * 2 + px * 2.2, ty - uy * 2 + py * 2.2);
-              ctx.moveTo(tx, ty);
-              ctx.lineTo(tx - ux * 2 - px * 2.2, ty - uy * 2 - py * 2.2);
-              ctx.stroke();
-              // Sharp arrowhead
-              ctx.fillStyle = pr.piercing ? '#fde047' : '#f8fafc';
-              ctx.beginPath();
-              ctx.moveTo(pr.x + ux * 2.5, pr.y + uy * 2.5);
-              ctx.lineTo(pr.x - ux * 2 + px * 2.4, pr.y - uy * 2 + py * 2.4);
-              ctx.lineTo(pr.x - ux * 2 - px * 2.4, pr.y - uy * 2 - py * 2.4);
+              ctx.moveTo(pr.x + ux * 4.0, pr.y + uy * 4.0);
+              ctx.lineTo(pr.x - ux * 2.4 + px * 3.5, pr.y - uy * 2.4 + py * 3.5);
+              ctx.lineTo(pr.x - ux * 2.4 - px * 3.5, pr.y - uy * 2.4 - py * 3.5);
               ctx.closePath();
               ctx.fill();
             } else if (pr.isPlasmaLaser) {

@@ -891,7 +891,7 @@ export function drawExeDirectional(
 ): HTMLCanvasElement {
   const frame = ((rawFrame % 8) + 8) % 8;
   const hideCarryUfo = Boolean(options?.hideCarryUfo);
-  const key = `exe_v6_${dir}_${state}_${frame}${hideCarryUfo ? '_noufo' : ''}`;
+  const key = `exe_v7_${dir}_${state}_${frame}${hideCarryUfo ? '_noufo' : ''}`;
   const cached = spriteCache.get(key);
   if (cached) return cached;
 
@@ -1191,18 +1191,19 @@ export function drawExeDirectional(
       pose.vanishStage = 0;
     }
   } else if (state === 'move') {
-    const glide = [-0.45, 0.8, 2.2, 2.8, 2.4, 1.6, 0.65, 0.1];
-    const hoverY = [-0.3, -0.95, -1.35, -1.45, -1.25, -0.85, -0.45, -0.1];
-    const stream = [0.25, 0.72, 1.15, 1.25, 1.1, 0.75, 0.35, 0.08];
+    // Effortless spectral levitation drift across hexes (steady altitude, billowing cloak stream)
+    const glide = [-0.25, 0.14, 0.54, 0.88, 1.0, 0.78, 0.36, -0.06];
+    const hoverY = [-0.68, -0.88, -1.08, -1.18, -1.12, -0.96, -0.78, -0.64];
+    const stream = [0.76, 0.9, 1.06, 1.18, 1.14, 1.0, 0.86, 0.74];
     pose.offX = glide[frame] * fwdVecX;
-    pose.offY = hoverY[frame] + glide[frame] * fwdVecY * 0.45;
-    pose.leanX = stream[frame] * 0.9 * fwdVecX;
+    pose.offY = hoverY[frame] + glide[frame] * fwdVecY * 0.42;
+    pose.leanX = stream[frame] * 0.82 * fwdVecX;
     pose.cloakStream = stream[frame];
-    pose.glitchTear = frame >= 1 && frame <= 4 ? 0.65 : 0.15;
-    pose.glideSmear = frame >= 1 && frame <= 5 ? 1.0 : 0.35;
-    pose.fragmentBurst = 5;
-    pose.shadowRx = 4.6;
-    pose.shadowAlpha = 52;
+    pose.glitchTear = frame === 2 || frame === 5 ? 0.48 : 0.18;
+    pose.glideSmear = 0.82;
+    pose.fragmentBurst = 4;
+    pose.shadowRx = 4.4;
+    pose.shadowAlpha = 46;
   } else if (state === 'hit') {
     pose.offX = frame <= 1 ? -1.4 : frame <= 3 ? -0.9 : frame <= 5 ? -0.35 : 0;
     pose.offY = frame <= 2 ? -0.45 : 0;

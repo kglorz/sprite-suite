@@ -159,6 +159,86 @@ const PROJ_PAL = {
   zapTrail: [6, 182, 212, 198] as ColorRGBA,
 };
 
+function drawProjThin1PxLine(
+  g: ScaledPixelGrid,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  col: ColorRGBA
+): void {
+  let ix0 = Math.round(g.sx(x0));
+  let iy0 = Math.round(g.sy(y0));
+  const ix1 = Math.round(g.sx(x1));
+  const iy1 = Math.round(g.sy(y1));
+  const dx = Math.abs(ix1 - ix0);
+  const sx = ix0 < ix1 ? 1 : -1;
+  const dy = -Math.abs(iy1 - iy0);
+  const sy = iy0 < iy1 ? 1 : -1;
+  let err = dx + dy;
+  while (true) {
+    g.grid.blend(ix0, iy0, col);
+    if (ix0 === ix1 && iy0 === iy1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) {
+      err += dy;
+      ix0 += sx;
+    }
+    if (e2 <= dx) {
+      err += dx;
+      iy0 += sy;
+    }
+  }
+}
+
+function drawProjTaperedWindSeg(
+  g: ScaledPixelGrid,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  halfW0: number,
+  halfW1: number,
+  col: ColorRGBA,
+  visited: Set<number>
+): void {
+  if (Math.max(halfW0, halfW1) <= 0.56) {
+    drawProjThin1PxLine(g, x0, y0, x1, y1, col);
+    return;
+  }
+  const px0 = g.sx(x0);
+  const py0 = g.sy(y0);
+  const px1 = g.sx(x1);
+  const py1 = g.sy(y1);
+  const dx = px1 - px0;
+  const dy = py1 - py0;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.1) return;
+  const ux = dx / len;
+  const uy = dy / len;
+  const maxW = Math.max(halfW0, halfW1) + 1.2;
+  const minX = Math.max(0, Math.floor(Math.min(px0, px1) - maxW));
+  const maxX = Math.min(g.grid.w - 1, Math.ceil(Math.max(px0, px1) + maxW));
+  const minY = Math.max(0, Math.floor(Math.min(py0, py1) - maxW));
+  const maxY = Math.min(g.grid.h - 1, Math.ceil(Math.max(py0, py1) + maxW));
+  const gw = g.grid.w;
+  for (let py = minY; py <= maxY; py++) {
+    for (let px = minX; px <= maxX; px++) {
+      const rx = px - px0;
+      const ry = py - py0;
+      const clamped = Math.max(0, Math.min(len, rx * ux + ry * uy));
+      const t = clamped / len;
+      const hw = halfW0 + (halfW1 - halfW0) * t;
+      if (Math.hypot(rx - ux * clamped, ry - uy * clamped) <= hw) {
+        const key = py * gw + px;
+        if (visited.has(key)) continue;
+        visited.add(key);
+        g.grid.blend(px, py, col);
+      }
+    }
+  }
+}
+
 function renderArrowBody(
   fg: ScaledPixelGrid,
   cx: number,
@@ -176,48 +256,34 @@ function renderArrowBody(
   const tipX = cx + ux * (len * 0.5);
   const tipY = cy + uy * (len * 0.5);
 
-  // Cream or pure-white air-piercing fletching feathers at tail
-  const fletchSpread = 1.45 + flutterOffset * 0.25;
+  const fletchSpread = (isPiercing ? 1.95 : 1.75) + flutterOffset * 0.25;
   if (isPiercing) {
     const pureW: ColorRGBA = [255, 255, 255, 255];
     const minShade: ColorRGBA = [232, 240, 248, 240];
-    fg.line(nockX, nockY, nockX - ux * 1.45 + px * fletchSpread, nockY - uy * 1.45 + py * fletchSpread, pureW);
-    fg.line(nockX, nockY, nockX - ux * 1.45 - px * fletchSpread, nockY - uy * 1.45 - py * fletchSpread, minShade);
-    fg.line(
-      nockX + ux * 1.15,
-      nockY + uy * 1.15,
-      nockX - ux * 0.2 + px * (fletchSpread * 0.85),
-      nockY - uy * 0.2 + py * (fletchSpread * 0.85),
-      pureW
-    );
-    fg.line(
-      nockX + ux * 1.15,
-      nockY + uy * 1.15,
-      nockX - ux * 0.2 - px * (fletchSpread * 0.85),
-      nockY - uy * 0.2 - py * (fletchSpread * 0.85),
-      minShade
-    );
 
-    const shaftSteps = 22;
+    // Thicker pure white arrow shaft with no feathered tail (merges straight into the streak)
+    const shaftSteps = 26;
     for (let i = 0; i <= shaftSteps; i++) {
       const t = i / shaftSteps;
-      const sx = nockX + (tipX - nockX) * t * 0.82;
-      const sy = nockY + (tipY - nockY) * t * 0.82;
-      fg.set(sx + px * 0.2, sy + py * 0.2, pureW);
-      fg.set(sx - px * 0.2, sy - py * 0.2, minShade);
+      const sx = nockX + (tipX - nockX) * t * 0.8;
+      const sy = nockY + (tipY - nockY) * t * 0.8;
+      fg.set(sx + px * 0.55, sy + py * 0.55, pureW);
+      fg.set(sx + px * 0.25, sy + py * 0.25, pureW);
       fg.set(sx, sy, pureW);
+      fg.set(sx - px * 0.25, sy - py * 0.25, pureW);
+      fg.set(sx - px * 0.55, sy - py * 0.55, minShade);
     }
 
-    const headBaseX = tipX - ux * 3.85;
-    const headBaseY = tipY - uy * 3.85;
-    const barbBackX = headBaseX - ux * 0.55;
-    const barbBackY = headBaseY - uy * 0.55;
-    fg.line(barbBackX + px * 1.95, barbBackY + py * 1.95, tipX, tipY, pureW);
-    fg.line(barbBackX - px * 1.95, barbBackY - py * 1.95, tipX, tipY, pureW);
-    fg.line(headBaseX + px * 1.45, headBaseY + py * 1.45, tipX, tipY, pureW);
-    fg.line(headBaseX - px * 1.45, headBaseY - py * 1.45, tipX, tipY, pureW);
-    fg.line(headBaseX + px * 0.75, headBaseY + py * 0.75, tipX - ux * 0.5, tipY - uy * 0.5, pureW);
-    fg.line(headBaseX - px * 0.75, headBaseY - py * 0.75, tipX - ux * 0.5, tipY - uy * 0.5, pureW);
+    const headBaseX = tipX - ux * 4.4;
+    const headBaseY = tipY - uy * 4.4;
+    const barbBackX = headBaseX - ux * 0.7;
+    const barbBackY = headBaseY - uy * 0.7;
+    for (const w of [2.45, 2.0, 1.5, 1.0, 0.5]) {
+      const bx = w > 1.8 ? barbBackX : headBaseX;
+      const by = w > 1.8 ? barbBackY : headBaseY;
+      fg.line(bx + px * w, by + py * w, tipX, tipY, pureW);
+      fg.line(bx - px * w, by - py * w, tipX, tipY, pureW);
+    }
     fg.line(headBaseX, headBaseY, tipX, tipY, pureW);
     fg.set(tipX, tipY, pureW);
     return;
@@ -226,50 +292,55 @@ function renderArrowBody(
   fg.line(
     nockX,
     nockY,
-    nockX - ux * 1.4 + px * fletchSpread,
-    nockY - uy * 1.4 + py * fletchSpread,
+    nockX - ux * 1.6 + px * fletchSpread,
+    nockY - uy * 1.6 + py * fletchSpread,
     PROJ_PAL.creamHi
   );
   fg.line(
     nockX,
     nockY,
-    nockX - ux * 1.4 - px * fletchSpread,
-    nockY - uy * 1.4 - py * fletchSpread,
+    nockX - ux * 1.6 - px * fletchSpread,
+    nockY - uy * 1.6 - py * fletchSpread,
     PROJ_PAL.creamLit
   );
   fg.line(
-    nockX + ux * 1.2,
-    nockY + uy * 1.2,
-    nockX - ux * 0.2 + px * (fletchSpread * 0.85),
-    nockY - uy * 0.2 + py * (fletchSpread * 0.85),
+    nockX + ux * 1.25,
+    nockY + uy * 1.25,
+    nockX - ux * 0.25 + px * (fletchSpread * 0.9),
+    nockY - uy * 0.25 + py * (fletchSpread * 0.9),
     PROJ_PAL.creamMid
   );
   fg.line(
-    nockX + ux * 1.2,
-    nockY + uy * 1.2,
-    nockX - ux * 0.2 - px * (fletchSpread * 0.85),
-    nockY - uy * 0.2 - py * (fletchSpread * 0.85),
+    nockX + ux * 1.25,
+    nockY + uy * 1.25,
+    nockX - ux * 0.25 - px * (fletchSpread * 0.9),
+    nockY - uy * 0.25 - py * (fletchSpread * 0.9),
     PROJ_PAL.creamMid
   );
 
-  // Wooden shaft with top highlight & dark underside
-  const shaftSteps = 22;
+  // Thicker wooden shaft with top highlight & dark underside
+  const shaftSteps = 26;
   for (let i = 0; i <= shaftSteps; i++) {
     const t = i / shaftSteps;
-    const sx = nockX + (tipX - nockX) * t * 0.84;
-    const sy = nockY + (tipY - nockY) * t * 0.84;
-    fg.set(sx + px * 0.25, sy + py * 0.25, PROJ_PAL.woodLit);
-    fg.set(sx - px * 0.25, sy - py * 0.25, PROJ_PAL.woodDark);
+    const sx = nockX + (tipX - nockX) * t * 0.82;
+    const sy = nockY + (tipY - nockY) * t * 0.82;
+    fg.set(sx + px * 0.5, sy + py * 0.5, PROJ_PAL.woodLit);
+    fg.set(sx + px * 0.22, sy + py * 0.22, PROJ_PAL.woodMid);
     fg.set(sx, sy, PROJ_PAL.woodMid);
+    fg.set(sx - px * 0.22, sy - py * 0.22, PROJ_PAL.woodMid);
+    fg.set(sx - px * 0.5, sy - py * 0.5, PROJ_PAL.woodDark);
   }
 
-  // Broadhead steel arrowhead
-  const headBaseX = tipX - ux * 2.4;
-  const headBaseY = tipY - uy * 2.4;
-  fg.line(headBaseX + px * 1.5, headBaseY + py * 1.5, tipX, tipY, PROJ_PAL.steelHi);
-  fg.line(headBaseX - px * 1.5, headBaseY - py * 1.5, tipX, tipY, PROJ_PAL.steelMid);
-  fg.line(headBaseX + px * 0.7, headBaseY + py * 0.7, tipX - ux * 0.8, tipY - uy * 0.8, PROJ_PAL.steelHi);
-  fg.line(headBaseX - px * 0.7, headBaseY - py * 0.7, tipX - ux * 0.8, tipY - uy * 0.8, PROJ_PAL.steelDark);
+  // Broader steel arrowhead
+  const headBaseX = tipX - ux * 3.0;
+  const headBaseY = tipY - uy * 3.0;
+  fg.line(headBaseX + px * 1.95, headBaseY + py * 1.95, tipX, tipY, PROJ_PAL.steelHi);
+  fg.line(headBaseX - px * 1.95, headBaseY - py * 1.95, tipX, tipY, PROJ_PAL.steelMid);
+  fg.line(headBaseX + px * 1.2, headBaseY + py * 1.2, tipX, tipY, PROJ_PAL.steelHi);
+  fg.line(headBaseX - px * 1.2, headBaseY - py * 1.2, tipX, tipY, PROJ_PAL.steelDark);
+  fg.line(headBaseX + px * 0.55, headBaseY + py * 0.55, tipX - ux * 0.4, tipY - uy * 0.4, PROJ_PAL.steelHi);
+  fg.line(headBaseX - px * 0.55, headBaseY - py * 0.55, tipX - ux * 0.4, tipY - uy * 0.4, PROJ_PAL.steelDark);
+  fg.line(headBaseX, headBaseY, tipX, tipY, PROJ_PAL.steelMid);
   fg.set(tipX, tipY, PROJ_PAL.steelHi);
 }
 
@@ -567,7 +638,8 @@ function drawProjectileSprite(
     const cx = 16 + dirUx * travel;
     const cy = 16 + dirUy * travel;
 
-    if (frame <= 3) {
+    const isAnyArrow = kind === 'archer_arrow' || isPiercing;
+    if (frame <= 3 && !isAnyArrow) {
       const originX = 16 - dirUx * 4.5;
       const originY = 16 - dirUy * 4.5;
       const span = 2.6 - frame * 0.45;
@@ -584,9 +656,6 @@ function drawProjectileSprite(
         : PROJ_PAL.windWhite;
       fx.line(originX - px * span, originY - py * span, originX + px * span, originY + py * span, col);
       fx.blend(originX + dirUx * (1.2 + frame * 0.9), originY + dirUy * (1.2 + frame * 0.9), col);
-      if (isPiercing) {
-        fx.blend(originX + dirUx * 2.5, originY + dirUy * 2.5, PROJ_PAL.windWhite);
-      }
       if ((isPlasma || isZapBolt) && frame <= 2) {
         fx.ring(
           originX,
@@ -602,8 +671,8 @@ function drawProjectileSprite(
 
     drawBody(cx, cy, dirUx, dirUy, frame % 2 === 0 ? 0.5 : -0.3);
 
-    // Slipstream wake on frames 3-7
-    if (frame >= 2) {
+    // Slipstream wake straight off bow (thicker clean streak on arrows, zero bow-tip wind bar)
+    if (frame >= (isAnyArrow ? 1 : 2)) {
       const wakeCol = isDagger
         ? PROJ_PAL.shadowSmoke
         : isZapBolt
@@ -614,10 +683,29 @@ function drawProjectileSprite(
         ? PROJ_PAL.fireTrail
         : isBolt
         ? PROJ_PAL.goldTrail
+        : isPiercing
+        ? ([255, 255, 255, 235] as ColorRGBA)
         : PROJ_PAL.windSoft;
-      const tailX = cx - dirUx * (baseLen * 0.55);
-      const tailY = cy - dirUy * (baseLen * 0.55);
-      fx.line(tailX, tailY, tailX - dirUx * (2.5 + frame * 0.6), tailY - dirUy * (2.5 + frame * 0.6), wakeCol);
+      const tailX = cx - dirUx * (baseLen * 0.52);
+      const tailY = cy - dirUy * (baseLen * 0.52);
+      const wakeLen = 2.8 + frame * 0.7;
+      bg.line(tailX, tailY, tailX - dirUx * wakeLen, tailY - dirUy * wakeLen, wakeCol);
+      if (isAnyArrow) {
+        bg.line(
+          tailX + px * 0.35,
+          tailY + py * 0.35,
+          tailX - dirUx * wakeLen + px * 0.35,
+          tailY - dirUy * wakeLen + py * 0.35,
+          wakeCol
+        );
+        bg.line(
+          tailX - px * 0.35,
+          tailY - py * 0.35,
+          tailX - dirUx * wakeLen - px * 0.35,
+          tailY - dirUy * wakeLen - py * 0.35,
+          wakeCol
+        );
+      }
     }
   } else if (state === 'flight') {
     const glideOsc = Math.sin((frame / 8) * Math.PI * 2) * 0.7;
@@ -654,63 +742,94 @@ function drawProjectileSprite(
         : PROJ_PAL.windSoft;
 
       if (isPiercing) {
-        // Spaced-out rotating helical wind vortex coiling openly along the arrow's tail trail
-        const segs = 14;
+        // Thick solid pure white center arrow streak trailing behind the nock
+        const coreWhite: ColorRGBA = [255, 255, 255, 240];
+        const edgeWhite: ColorRGBA = [232, 240, 248, 210];
+        bg.line(tailX, tailY, tailX - dirUx * trailLen, tailY - dirUy * trailLen, coreWhite);
+        bg.line(
+          tailX + px * 0.42,
+          tailY + py * 0.42,
+          tailX - dirUx * (trailLen * 0.92) + px * 0.25,
+          tailY - dirUy * (trailLen * 0.92) + py * 0.25,
+          coreWhite
+        );
+        bg.line(
+          tailX - px * 0.42,
+          tailY - py * 0.42,
+          tailX - dirUx * (trailLen * 0.92) - px * 0.25,
+          tailY - dirUy * (trailLen * 0.92) - py * 0.25,
+          edgeWhite
+        );
+
+        // Rotating helical wind vortex starting thick right below the bottom of the arrowhead
+        // and gradually thinning down to 1px toward the trailing end of the streak
+        const headCollarX = cx + dirUx * (baseLen * 0.5 - 4.7);
+        const headCollarY = cy + dirUy * (baseLen * 0.5 - 4.7);
+        const endX = tailX - dirUx * (trailLen * 0.92);
+        const endY = tailY - dirUy * (trailLen * 0.92);
+        const segs = 22;
+        const bgVisited = new Set<number>();
+        const fxVisited = new Set<number>();
         for (let s = 0; s < segs; s++) {
-          const t0 = s / segs;
-          const t1 = (s + 1) / segs;
-          const p0 = t0 * Math.PI * 1.65 - (frame / 8) * Math.PI * 2;
-          const p1 = t1 * Math.PI * 1.65 - (frame / 8) * Math.PI * 2;
-          const r0 = 0.75 + Math.sin(t0 * Math.PI) * 1.15;
-          const r1 = 0.75 + Math.sin(t1 * Math.PI) * 1.15;
+          const u0 = s / segs; // 0 = arrowhead bottom (thick), 1 = trailing end (thin)
+          const u1 = (s + 1) / segs;
+          const headWeight0 = 1 - u0;
+          const headWeight1 = 1 - u1;
+          const fadeOut = Math.min(1, headWeight0 / 0.24);
+          const p0 = u0 * Math.PI * 2.8 + (frame / 8) * Math.PI * 2;
+          const p1 = u1 * Math.PI * 2.8 + (frame / 8) * Math.PI * 2;
+          const r0 = 0.78 + Math.pow(headWeight0, 0.76) * 1.85;
+          const r1 = 0.78 + Math.pow(headWeight1, 0.76) * 1.85;
+          const hw0 = 0.25 + Math.pow(headWeight0, 1.55) * 1.65;
+          const hw1 = 0.25 + Math.pow(headWeight1, 1.55) * 1.65;
           const avgCos = (Math.cos(p0) + Math.cos(p1)) * 0.5;
-          const sx0 = tailX - dirUx * trailLen * t0 + px * Math.sin(p0) * r0;
-          const sy0 = tailY - dirUy * trailLen * t0 + py * Math.sin(p0) * r0;
-          const sx1 = tailX - dirUx * trailLen * t1 + px * Math.sin(p1) * r1;
-          const sy1 = tailY - dirUy * trailLen * t1 + py * Math.sin(p1) * r1;
+          const sx0 = headCollarX + (endX - headCollarX) * u0 + px * Math.sin(p0) * r0;
+          const sy0 = headCollarY + (endY - headCollarY) * u0 + py * Math.sin(p0) * r0;
+          const sx1 = headCollarX + (endX - headCollarX) * u1 + px * Math.sin(p1) * r1;
+          const sy1 = headCollarY + (endY - headCollarY) * u1 + py * Math.sin(p1) * r1;
           if (avgCos < 0) {
-            bg.line(sx0, sy0, sx1, sy1, [226, 236, 248, 125]);
+            drawProjTaperedWindSeg(bg, sx0, sy0, sx1, sy1, hw0, hw1, [208, 222, 240, Math.round((95 + headWeight0 * 90) * fadeOut)], bgVisited);
           } else {
-            fx.line(sx0, sy0, sx1, sy1, [255, 255, 255, 225]);
+            drawProjTaperedWindSeg(fx, sx0, sy0, sx1, sy1, hw0, hw1, [255, 255, 255, Math.round((170 + headWeight0 * 85) * fadeOut)], fxVisited);
           }
         }
-        bg.line(tailX, tailY, tailX - dirUx * trailLen, tailY - dirUy * trailLen, PROJ_PAL.windWhite);
 
-        // Curved air-warp streamlines starting cleanly BELOW the large solid white arrowhead
-        const warpStart = baseLen * 0.5 - 3.8;
-        const warpSpan = baseLen * 0.82;
+        // Thin 1px curved air-warp streamlines clearing the wider solid white arrowhead
+        const warpStart = baseLen * 0.5 - 4.35;
+        const warpSpan = baseLen * 0.78;
         for (const side of [-1, 1]) {
-          for (let ws = 0; ws < 6; ws++) {
-            const wt0 = ws / 6;
-            const wt1 = (ws + 1) / 6;
+          for (let ws = 0; ws < 8; ws++) {
+            const wt0 = ws / 8;
+            const wt1 = (ws + 1) / 8;
             const a0 = warpStart - wt0 * warpSpan;
             const a1 = warpStart - wt1 * warpSpan;
-            const w0 = (0.85 + Math.sin(wt0 * Math.PI * 0.85) * 1.15) * side;
-            const w1 = (0.85 + Math.sin(wt1 * Math.PI * 0.85) * 1.15) * side;
-            fx.line(
+            const w0 = (1.35 + Math.sin(wt0 * Math.PI * 0.85) * 1.25) * side;
+            const w1 = (1.35 + Math.sin(wt1 * Math.PI * 0.85) * 1.25) * side;
+            drawProjThin1PxLine(
+              fx,
               cx + dirUx * a0 + px * w0,
               cy + dirUy * a0 + py * w0,
               cx + dirUx * a1 + px * w1,
               cy + dirUy * a1 + py * w1,
-              [255, 255, 255, Math.round(190 - wt0 * 90)]
+              [255, 255, 255, Math.round(185 - wt0 * 90)]
             );
           }
         }
 
-        // Rotating wind ring wrapping around the arrow shaft below the arrowhead
-        const rSteps = 8;
+        // Thin 1px rotating wind ring wrapping around the thicker arrow shaft below the arrowhead
+        const rSteps = 12;
         for (let rs = 0; rs < rSteps; rs++) {
           const th0 = (rs / rSteps) * Math.PI * 2 + (frame / 8) * Math.PI * 2;
           const th1 = ((rs + 1) / rSteps) * Math.PI * 2 + (frame / 8) * Math.PI * 2;
           const avgCos = (Math.cos(th0) + Math.cos(th1)) * 0.5;
-          const x0 = cx + dirUx * (-0.9 + Math.cos(th0) * 0.45) + px * Math.sin(th0) * 1.75;
-          const y0 = cy + dirUy * (-0.9 + Math.cos(th0) * 0.45) + py * Math.sin(th0) * 1.75;
-          const x1 = cx + dirUx * (-0.9 + Math.cos(th1) * 0.45) + px * Math.sin(th1) * 1.75;
-          const y1 = cy + dirUy * (-0.9 + Math.cos(th1) * 0.45) + py * Math.sin(th1) * 1.75;
+          const x0 = cx + dirUx * (-1.1 + Math.cos(th0) * 0.45) + px * Math.sin(th0) * 2.25;
+          const y0 = cy + dirUy * (-1.1 + Math.cos(th0) * 0.45) + py * Math.sin(th0) * 2.25;
+          const x1 = cx + dirUx * (-1.1 + Math.cos(th1) * 0.45) + px * Math.sin(th1) * 2.25;
+          const y1 = cy + dirUy * (-1.1 + Math.cos(th1) * 0.45) + py * Math.sin(th1) * 2.25;
           if (avgCos >= 0) {
-            fx.line(x0, y0, x1, y1, [255, 255, 255, 215]);
+            drawProjThin1PxLine(fx, x0, y0, x1, y1, [255, 255, 255, 215]);
           } else {
-            bg.line(x0, y0, x1, y1, [226, 236, 248, 120]);
+            drawProjThin1PxLine(bg, x0, y0, x1, y1, [226, 236, 248, 120]);
           }
         }
       } else {

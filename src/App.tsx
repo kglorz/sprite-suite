@@ -12,7 +12,7 @@ import {
   make8DirectionSheet,
 } from './engine/directionalSprites';
 import { DirectionalInspector } from './components/DirectionalInspector';
-import { AnimationMatrixView } from './components/AnimationMatrixView';
+import { GameUiStudio } from './components/GameUiStudio';
 import { ProjectileStudio } from './components/ProjectileStudio';
 import { EffectsStudio } from './components/EffectsStudio';
 import { SkillsStudio } from './components/SkillsStudio';
@@ -25,12 +25,33 @@ import {
 import { BOARD_EFFECTS, makeBoardEffectSheet } from './engine/boardEffects';
 import { CALLOUT_EFFECTS, makeCalloutEffectSheet } from './engine/calloutEffects';
 import { STATUS_EFFECTS, makeStatusEffectSheet } from './engine/statusEffects';
+import {
+  GAME_UI_PANELS,
+  UI_SHEET_H,
+  UI_SHEET_W,
+  buildGameUiMetadata,
+  makeGameUiPanelSheet,
+} from './engine/gameUiSprites';
+import {
+  GAME_UI_BUTTONS,
+  UI_BTN_SHEET_H,
+  UI_BTN_SHEET_W,
+  buildGameUiButtonMetadata,
+  makeGameUiButtonSheet,
+} from './engine/gameUiButtons';
+import {
+  GAME_UI_ICONS,
+  UI_ICON_SHEET_H,
+  UI_ICON_SHEET_W,
+  buildGameUiIconMetadata,
+  makeGameUiIconSheet,
+} from './engine/gameUiIcons';
 import { ExportFormat, canvasToPngBlob, canvasToSvgBlob } from './engine/svgExport';
 
-type ActiveTab = 'units' | 'skills' | 'effects' | 'matrix' | 'projectiles' | 'arena';
+type ActiveTab = 'units' | 'skills' | 'effects' | 'projectiles' | 'ui' | 'arena';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('units');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('ui');
   const [exportFormat, setExportFormat] = useState<ExportFormat>('svg');
   const [exporting, setExporting] = useState(false);
 
@@ -57,7 +78,7 @@ export default function App() {
       const callouts4x = !isSvg ? zip.folder('callouts_4x') : null;
 
       const manifest: Array<{
-        category: 'unit' | 'projectile' | 'effect' | 'status' | 'callout';
+        category: 'unit' | 'projectile' | 'effect' | 'status' | 'callout' | 'ui';
         format: ExportFormat;
         id: string;
         name: string;
@@ -233,6 +254,154 @@ export default function App() {
         });
       }
 
+      const uiFolder = zip.folder('game_ui');
+      if (uiFolder) {
+        const uiBlack = makeGameUiPanelSheet('black');
+        const uiTrans = makeGameUiPanelSheet('transparent');
+        if (isSvg) {
+          uiFolder.file('ui_panel_sheet_3x2_black.svg', canvasToSvgBlob(uiBlack, 1));
+          uiFolder.file('ui_panel_sheet_3x2_transparent.svg', canvasToSvgBlob(uiTrans, 1));
+          for (const panel of GAME_UI_PANELS) {
+            uiFolder.file(
+              `0${panel.index}_${panel.id}_48x48.svg`,
+              canvasToSvgBlob(panel.drawFn(), 1)
+            );
+          }
+        } else {
+          const [b1, b4, t1, t4] = await Promise.all([
+            canvasToPngBlob(uiBlack, 1),
+            canvasToPngBlob(uiBlack, 4),
+            canvasToPngBlob(uiTrans, 1),
+            canvasToPngBlob(uiTrans, 4),
+          ]);
+          if (b1) uiFolder.file('ui_panel_sheet_3x2_black_1x.png', b1);
+          if (b4) uiFolder.file('ui_panel_sheet_3x2_black_4x.png', b4);
+          if (t1) uiFolder.file('ui_panel_sheet_3x2_transparent_1x.png', t1);
+          if (t4) uiFolder.file('ui_panel_sheet_3x2_transparent_4x.png', t4);
+          for (const panel of GAME_UI_PANELS) {
+            const pCanvas = panel.drawFn();
+            const [p1, p4] = await Promise.all([
+              canvasToPngBlob(pCanvas, 1),
+              canvasToPngBlob(pCanvas, 4),
+            ]);
+            if (p1) uiFolder.file(`0${panel.index}_${panel.id}_48x48_1x.png`, p1);
+            if (p4) uiFolder.file(`0${panel.index}_${panel.id}_48x48_4x.png`, p4);
+          }
+        }
+        uiFolder.file('nine_slice_metadata.json', JSON.stringify(buildGameUiMetadata(), null, 2));
+        manifest.push({
+          category: 'ui',
+          format: exportFormat,
+          id: 'ui_panel_sheet_3x2',
+          name: '9-Slice UI Panel Frames (6 frames, 3x2)',
+          animation: 'static_9slice',
+          directions: ['FRONT'],
+          framesPerAnim: GAME_UI_PANELS.length,
+          cellW: UI_SHEET_W,
+          cellH: UI_SHEET_H,
+        });
+
+        const uiBtnFolder = uiFolder.folder('buttons');
+        if (uiBtnFolder) {
+          const btnBlack = makeGameUiButtonSheet('black');
+          const btnTrans = makeGameUiButtonSheet('transparent');
+          if (isSvg) {
+            uiBtnFolder.file('ui_button_sheet_4x4_black.svg', canvasToSvgBlob(btnBlack, 1));
+            uiBtnFolder.file('ui_button_sheet_4x4_transparent.svg', canvasToSvgBlob(btnTrans, 1));
+            for (const btn of GAME_UI_BUTTONS) {
+              const num = String(btn.index).padStart(2, '0');
+              uiBtnFolder.file(
+                `${num}_${btn.id}_${btn.width}x${btn.height}.svg`,
+                canvasToSvgBlob(btn.drawFn(), 1)
+              );
+            }
+          } else {
+            const [b1, b4, t1, t4] = await Promise.all([
+              canvasToPngBlob(btnBlack, 1),
+              canvasToPngBlob(btnBlack, 4),
+              canvasToPngBlob(btnTrans, 1),
+              canvasToPngBlob(btnTrans, 4),
+            ]);
+            if (b1) uiBtnFolder.file('ui_button_sheet_4x4_black_1x.png', b1);
+            if (b4) uiBtnFolder.file('ui_button_sheet_4x4_black_4x.png', b4);
+            if (t1) uiBtnFolder.file('ui_button_sheet_4x4_transparent_1x.png', t1);
+            if (t4) uiBtnFolder.file('ui_button_sheet_4x4_transparent_4x.png', t4);
+            for (const btn of GAME_UI_BUTTONS) {
+              const bCanvas = btn.drawFn();
+              const [p1, p4] = await Promise.all([
+                canvasToPngBlob(bCanvas, 1),
+                canvasToPngBlob(bCanvas, 4),
+              ]);
+              const num = String(btn.index).padStart(2, '0');
+              if (p1) uiBtnFolder.file(`${num}_${btn.id}_${btn.width}x${btn.height}_1x.png`, p1);
+              if (p4) uiBtnFolder.file(`${num}_${btn.id}_${btn.width}x${btn.height}_4x.png`, p4);
+            }
+          }
+          uiBtnFolder.file(
+            'button_nine_slice_metadata.json',
+            JSON.stringify(buildGameUiButtonMetadata(), null, 2)
+          );
+          manifest.push({
+            category: 'ui',
+            format: exportFormat,
+            id: 'ui_button_sheet_4x4',
+            name: '9-Slice UI Button Frames (19 frames, 4x4)',
+            animation: 'static_9slice',
+            directions: ['FRONT'],
+            framesPerAnim: GAME_UI_BUTTONS.length,
+            cellW: UI_BTN_SHEET_W,
+            cellH: UI_BTN_SHEET_H,
+          });
+        }
+
+        const uiIconFolder = uiFolder.folder('badges_and_icons');
+        if (uiIconFolder) {
+          const icBlack = makeGameUiIconSheet('black');
+          const icTrans = makeGameUiIconSheet('transparent');
+          if (isSvg) {
+            uiIconFolder.file('ui_badges_icons_sheet_black.svg', canvasToSvgBlob(icBlack, 1));
+            uiIconFolder.file('ui_badges_icons_sheet_transparent.svg', canvasToSvgBlob(icTrans, 1));
+            for (const ic of GAME_UI_ICONS) {
+              const num = String(ic.index).padStart(2, '0');
+              uiIconFolder.file(`${num}_${ic.id}_16x16.svg`, canvasToSvgBlob(ic.drawFn(), 1));
+            }
+          } else {
+            const [b1, b4, t1, t4] = await Promise.all([
+              canvasToPngBlob(icBlack, 1),
+              canvasToPngBlob(icBlack, 4),
+              canvasToPngBlob(icTrans, 1),
+              canvasToPngBlob(icTrans, 4),
+            ]);
+            if (b1) uiIconFolder.file('ui_badges_icons_sheet_black_1x.png', b1);
+            if (b4) uiIconFolder.file('ui_badges_icons_sheet_black_4x.png', b4);
+            if (t1) uiIconFolder.file('ui_badges_icons_sheet_transparent_1x.png', t1);
+            if (t4) uiIconFolder.file('ui_badges_icons_sheet_transparent_4x.png', t4);
+            for (const ic of GAME_UI_ICONS) {
+              const c = ic.drawFn();
+              const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+              const num = String(ic.index).padStart(2, '0');
+              if (p1) uiIconFolder.file(`${num}_${ic.id}_16x16_1x.png`, p1);
+              if (p4) uiIconFolder.file(`${num}_${ic.id}_16x16_4x.png`, p4);
+            }
+          }
+          uiIconFolder.file(
+            'badges_icons_metadata.json',
+            JSON.stringify(buildGameUiIconMetadata(), null, 2)
+          );
+          manifest.push({
+            category: 'ui',
+            format: exportFormat,
+            id: 'ui_badges_icons_sheet',
+            name: 'Rank Badges (6) & Status Icons (16) · 16x16',
+            animation: 'static_icons',
+            directions: ['FRONT'],
+            framesPerAnim: GAME_UI_ICONS.length,
+            cellW: UI_ICON_SHEET_W,
+            cellH: UI_ICON_SHEET_H,
+          });
+        }
+      }
+
       zip.file('manifest.json', JSON.stringify(manifest, null, 2));
 
       const archiveBlob = await zip.generateAsync({ type: 'blob' });
@@ -277,7 +446,7 @@ export default function App() {
                 { id: 'skills', label: 'Skills' },
                 { id: 'effects', label: 'Effects' },
                 { id: 'projectiles', label: 'Projectiles' },
-                { id: 'matrix', label: 'Animation Matrix' },
+                { id: 'ui', label: 'Game UI' },
                 { id: 'arena', label: 'Hex Arena' },
               ] as const
             ).map((tab) => {
@@ -350,7 +519,7 @@ export default function App() {
         {activeTab === 'skills' && <SkillsStudio />}
         {activeTab === 'effects' && <EffectsStudio />}
         {activeTab === 'projectiles' && <ProjectileStudio />}
-        {activeTab === 'matrix' && <AnimationMatrixView />}
+        {activeTab === 'ui' && <GameUiStudio />}
         {activeTab === 'arena' && <HexAutobattler />}
       </main>
 

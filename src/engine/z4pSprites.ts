@@ -39,9 +39,9 @@ const Z4P_PAL = {
   outline: hex('#0a131a'),
   // Machines faction dark slate-teal armored chassis (matched to E-403, RZR, ==>)
   shellAbyss: hex('#08171f'),
-  shellDeep: hex('#0d1f29'),
+  shellDeep: hex('#0e212b'),
   shellDark: hex('#16313e'),
-  shellMid: hex('#234b5c'),
+  shellMid: hex('#234c5d'),
   shellLit: hex('#32677c'),
   shellHi: hex('#4f8fa3'),
   shellRim: hex('#73b7c4'),
@@ -55,34 +55,34 @@ const Z4P_PAL = {
   copperMid: hex('#92400e'),
   copperLit: hex('#d97706'),
   copperHi: hex('#fbbf24'),
-  // Arc reactor & lens teal-cyan glow (matched to E-403 / RZR / ==>)
+  // Arc reactor & lens teal glow (matched verbatim to E-403)
   tealDim: hex('#115e59'),
   tealDeep: hex('#0f766e'),
   tealMid: hex('#14b8a6'),
   tealBright: hex('#2dd4bf'),
   tealLight: hex('#5eead4'),
   tealCore: hex('#e0fffe'),
-  // Thruster & ambient glow (blue-cyan hover energy)
-  thrusterHalo: [59, 130, 246, 48] as ColorRGBA,
-  thrusterMid: [96, 165, 250, 82] as ColorRGBA,
-  thrusterCore: [239, 246, 255, 200] as ColorRGBA,
+  // Thruster & ambient glow (matched verbatim to E-403 teal)
+  thrusterHalo: [20, 184, 166, 48] as ColorRGBA,
+  thrusterMid: [45, 212, 191, 86] as ColorRGBA,
+  thrusterCore: [224, 255, 254, 215] as ColorRGBA,
   shadowGround: [12, 24, 34, 96] as ColorRGBA,
-  hoverGroundLight: [59, 130, 246, 68] as ColorRGBA,
-  // Pure electric BLUE & WHITE lightning sparks
+  hoverGroundLight: [20, 184, 166, 68] as ColorRGBA,
+  // E-403 teal & white-mint electric lightning sparks
   sparkCore: [255, 255, 255, 254] as ColorRGBA,
-  sparkYellow: [191, 219, 254, 248] as ColorRGBA,
-  sparkGold: [96, 165, 250, 242] as ColorRGBA,
-  sparkCyan: [59, 130, 246, 236] as ColorRGBA,
-  sparkSoftCyan: [37, 99, 235, 172] as ColorRGBA,
+  sparkYellow: [224, 255, 254, 248] as ColorRGBA,
+  sparkGold: [94, 234, 212, 245] as ColorRGBA,
+  sparkCyan: [45, 212, 191, 238] as ColorRGBA,
+  sparkSoftCyan: [20, 184, 166, 182] as ColorRGBA,
   // Dust, failure & flash
   dustLit: [203, 213, 225, 205] as ColorRGBA,
   dustMid: [100, 116, 139, 160] as ColorRGBA,
   whiteFlash: [255, 255, 255, 255] as ColorRGBA,
-  cyanWhiteFlash: [219, 234, 254, 255] as ColorRGBA,
+  cyanWhiteFlash: [224, 255, 254, 255] as ColorRGBA,
   deadDim: hex('#1e293b'),
   deadLens: hex('#334155'),
-  crackHot: hex('#60a5fa'),
-  surpriseGold: [96, 165, 250, 245] as ColorRGBA,
+  crackHot: hex('#5eead4'),
+  surpriseGold: [251, 191, 36, 245] as ColorRGBA,
 };
 
 export interface Z4pRenderOptions {
@@ -125,7 +125,7 @@ function fillFacetTriangle(
       const w0 = ((y1 - y2) * (sx - x2) + (x2 - x1) * (sy - y2)) / denom;
       const w1 = ((y2 - y0) * (sx - x2) + (x0 - x2) * (sy - y2)) / denom;
       const w2 = 1 - w0 - w1;
-      if (w0 < -0.025 || w1 < -0.025 || w2 < -0.025) continue;
+      if (w0 < -0.008 || w1 < -0.008 || w2 < -0.008) continue;
       g.grid.set(px, py, colorAt(Math.max(0, w0), Math.max(0, w1), Math.max(0, w2)));
     }
   }
@@ -136,12 +136,14 @@ function shadeDiamondFacet(ndotl: number, dead: boolean, glowBoost: number): Col
   if (dead) {
     return v > 0.35 ? Z4P_PAL.shellMid : v > 0 ? Z4P_PAL.shellDark : Z4P_PAL.shellAbyss;
   }
-  if (v > 0.72) return Z4P_PAL.shellRim;
-  if (v > 0.52) return Z4P_PAL.shellHi;
-  if (v > 0.3) return Z4P_PAL.shellLit;
-  if (v > 0.08) return Z4P_PAL.shellMid;
+  // Matched to E-403's body value distribution: rich shellLit (#32677c) & shellMid (#234c5d)
+  // primary armor facets, shellHi (#4f8fa3) top/ridge highlights, shellRim (#73b7c4) specular bevels.
+  if (v > 1.18) return Z4P_PAL.shellRim;
+  if (v > 0.99) return Z4P_PAL.shellHi;
+  if (v > 0.62) return Z4P_PAL.shellLit;
+  if (v > 0.22) return Z4P_PAL.shellMid;
   if (v > -0.18) return Z4P_PAL.shellDark;
-  if (v > -0.44) return Z4P_PAL.shellDeep;
+  if (v > -0.58) return Z4P_PAL.shellDeep;
   return Z4P_PAL.shellAbyss;
 }
 
@@ -170,9 +172,25 @@ function draw3dDiamondBody(
   const top3: Vec3 = { x: 0, y: 0, z: topH };
   const bot3: Vec3 = { x: 0, y: 0, z: -botH };
   const eq3: Vec3[] = [];
-  for (let k = 0; k < 4; k++) {
-    const a = facingRad + k * (Math.PI / 2);
-    eq3.push({ x: Math.cos(a) * rx, y: Math.sin(a) * rx, z: 0 });
+  const sin2 = Math.sin(2 * facingRad);
+  const diagAmt = Math.abs(sin2);
+  if (diagAmt > 0.35) {
+    // Diagonal 3/4 views (SE, SW, NE, NW): keep razor-sharp single-vertex diamond points
+    // on the left and right midsection edges instead of flat vertical sidewalls, while
+    // shifting the front/back vertical ridge toward the facing side for true 3D turn depth.
+    const ridgeShift = sin2 * rx * 0.42;
+    const tipRx = rx * (lowerOpenT > 0.25 ? 1.0 : 1.07);
+    eq3.push(
+      { x: tipRx, y: 0, z: 0 },
+      { x: ridgeShift, y: rx, z: 0 },
+      { x: -tipRx, y: 0, z: 0 },
+      { x: -ridgeShift, y: -rx, z: 0 }
+    );
+  } else {
+    for (let k = 0; k < 4; k++) {
+      const a = facingRad + k * (Math.PI / 2);
+      eq3.push({ x: Math.cos(a) * rx, y: Math.sin(a) * rx, z: 0 });
+    }
   }
 
   const proj = (v: Vec3) => ({
@@ -271,20 +289,22 @@ function draw3dDiamondBody(
     const p2 = proj(tri.c);
     const isFlatFloorPetal = !tri.isUpper && lowerOpenT > 0.65;
     const baseCol = isFlatFloorPetal
-      ? shadeDiamondFacet(Math.max(-0.15, tri.ndotl + 0.18), dead, glowBoost)
+      ? shadeDiamondFacet(Math.max(0.05, tri.ndotl + 0.22), dead, glowBoost)
       : shadeDiamondFacet(tri.ndotl, dead, glowBoost);
-    const ridgeCol = shadeDiamondFacet(tri.ndotl + 0.28, dead, glowBoost);
-    const edgeRimCol = !dead && tri.ndotl > 0.1 ? Z4P_PAL.shellRim : baseCol;
+    const ridgeCol = shadeDiamondFacet(tri.ndotl + 0.3, dead, glowBoost);
+    const edgeRimCol = !dead && tri.ndotl > 0.72 ? Z4P_PAL.shellRim : !dead && tri.ndotl > 0.2 ? Z4P_PAL.shellHi : baseCol;
 
     fillFacetTriangle(g, p0, p1, p2, (w0, w1, w2) => {
       // Crisp beveled equator hinge seam
       if (w0 < 0.095) return Z4P_PAL.seamLine;
       // Crisp illuminated bevel ridge edges on front facets & flat ground petals
       if (w0 > 0.14 && (w1 < 0.085 || w2 < 0.085)) {
-        return (tri.isUpper && tri.ndotl > 0.35) || isFlatFloorPetal ? edgeRimCol : ridgeCol;
+        return (tri.isUpper && tri.ndotl > 0.55) || isFlatFloorPetal ? edgeRimCol : ridgeCol;
       }
-      // Subtle top apex highlight / bottom abyss tip
-      if (tri.isUpper && w0 > 0.72 && !dead) return Z4P_PAL.shellHi;
+      // Subtle top crown highlight (matching E-403 dome cap) / bottom deep tip
+      if (tri.isUpper && w0 > 0.72 && !dead) {
+        return tri.ndotl > 0.5 ? Z4P_PAL.shellHi : Z4P_PAL.shellLit;
+      }
       if (!tri.isUpper && !isFlatFloorPetal && w0 > 0.76) return Z4P_PAL.shellAbyss;
       return baseCol;
     });
@@ -329,6 +349,22 @@ function draw3dDiamondBody(
   }
 
   for (const tri of upperTris) drawFacet(tri);
+
+  // Reinforce razor-sharp 1px left/right diamond midsection apex pixels on diagonal views
+  if (diagAmt > 0.35 && lowerOpenT <= 0.05) {
+    const tipLeft = proj(eq3[2]);
+    const tipRight = proj(eq3[0]);
+    const tipLCol = dead ? Z4P_PAL.shellMid : Z4P_PAL.shellHi;
+    const tipRCol = dead ? Z4P_PAL.shellDark : Z4P_PAL.shellMid;
+    const lx = Math.round(tipLeft.x * g.scale);
+    const ly = Math.round(tipLeft.y * g.scale);
+    const rxPx = Math.round(tipRight.x * g.scale);
+    const ryPx = Math.round(tipRight.y * g.scale);
+    g.grid.set(lx, ly, tipLCol);
+    g.grid.set(lx - 1, ly, Z4P_PAL.seamLine);
+    g.grid.set(rxPx, ryPx, tipRCol);
+    g.grid.set(rxPx + 1, ryPx, Z4P_PAL.seamLine);
+  }
 }
 
 /**
@@ -369,17 +405,20 @@ function drawArcReactor(
     return;
   }
 
-  const outerCol = glow > 1.25 ? Z4P_PAL.sparkYellow : Z4P_PAL.sparkGold;
-  const midCol = glow > 1.2 ? Z4P_PAL.sparkCore : Z4P_PAL.sparkYellow;
-  g.ellipse(rx, ry, radX * 0.88, radY * 0.88, Z4P_PAL.sparkCyan);
-  g.ellipse(rx, ry, radX * 0.76, radY * 0.76, outerCol);
-  g.ellipse(rx, ry, Math.max(0.38, radX * 0.52), Math.max(0.38, radY * 0.52), midCol);
+  const ringCol = glow > 1.25 ? Z4P_PAL.tealBright : Z4P_PAL.tealMid;
+  const outerCol = glow > 1.25 ? Z4P_PAL.tealLight : Z4P_PAL.tealBright;
+  const midCol = glow > 1.2 ? Z4P_PAL.tealCore : Z4P_PAL.tealLight;
+  const specCol = glow > 1.2 ? Z4P_PAL.sparkCore : Z4P_PAL.tealCore;
+  g.ellipse(rx, ry, radX * 0.9, radY * 0.9, Z4P_PAL.tealDeep);
+  g.ellipse(rx, ry, radX * 0.82, radY * 0.82, ringCol);
+  g.ellipse(rx, ry, radX * 0.68, radY * 0.68, outerCol);
+  g.ellipse(rx, ry, Math.max(0.38, radX * 0.5), Math.max(0.38, radY * 0.5), midCol);
   g.ellipse(
     rx - radX * 0.12,
     ry - radY * 0.12,
     Math.max(0.24, radX * 0.3),
     Math.max(0.24, radY * 0.3),
-    Z4P_PAL.sparkCore
+    specCol
   );
   if (glow > 1.15) {
     g.set(rx, ry, Z4P_PAL.sparkCore);
@@ -695,7 +734,7 @@ function renderBotLayer(
       layer.sy(etchY),
       bot.etchChar,
       hex('#050e15'),
-      [147, 197, 253, 195],
+      [94, 234, 212, 195],
       0
     );
   }
@@ -876,7 +915,7 @@ function renderFusedTeslaSuper(
       mainLayer.sy(baseMainY - topH * (0.36 + fuseT * 0.12)),
       '4',
       hex('#050e15'),
-      [147, 197, 253, 195],
+      [94, 234, 212, 195],
       0
     );
     if (frame === 2) {
@@ -996,7 +1035,7 @@ function renderFusedTeslaSuper(
     body.sy(ty - mainTopH * 0.5),
     '4',
     hex('#050e15'),
-    [147, 197, 253, 195],
+    [94, 234, 212, 195],
     0
   );
 
@@ -1066,7 +1105,7 @@ function renderFusedTeslaSuper(
       body.sy(ny - 2.05 * 0.32),
       sideNodes[i].ch,
       hex('#050e15'),
-      [147, 197, 253, 195],
+      [94, 234, 212, 195],
       0
     );
     // Blue-white electric arcs bridging docked drones straight into the crown tip!
@@ -1142,7 +1181,7 @@ export function drawZ4pDirectional(
   const maxF = state === 'super' ? 12 : 8;
   const frame = ((rawFrame % maxF) + maxF) % maxF;
   const hideUfo = Boolean(options?.hideCarryUfo);
-  const key = `z4p_v7_${dir}_${state}_${frame}${hideUfo ? '_noufo' : ''}`;
+  const key = `z4p_v9_${dir}_${state}_${frame}${hideUfo ? '_noufo' : ''}`;
   const cached = z4pCache.get(key);
   if (cached) return cached;
 
@@ -1268,46 +1307,57 @@ export function drawZ4pDirectional(
       drawJaggedArc(fx, mainX, mainY - 7.8, bx, by - 3.6, frame * 4.3, 0.55, false);
     }
   } else if (state === 'move') {
-    // Main body boosts forward while both drones corkscrew-slalom around her slipstream, then flare wide to brake
-    const mainAlong = [0, -0.9, 1.8, 3.1, 2.2, 0.8, 0.2, 0][frame];
-    const mainLift = [0, 0.5, -1.5, -2.3, -1.2, 0.3, -0.1, 0][frame];
+    // Effortless magnetic levitation glide: smooth constant-altitude drift with twin drones
+    // hovering behind in a swept V-formation (no crouch dip, hop arc, side teleport, or dust thud)
+    const phase = (frame / 8) * Math.PI * 2;
+    const mainAlong = [-0.24, 0.14, 0.56, 0.94, 1.06, 0.82, 0.38, -0.06][frame];
+    const mainLift = [-0.55, -0.78, -0.98, -1.08, -1.02, -0.86, -0.68, -0.52][frame];
     mainX = cx + ux * mainAlong;
-    mainY = 20.1 + uy * mainAlong * 0.55 + mainLift;
-    mainTiltX = ux * (frame >= 2 && frame <= 4 ? 1.15 : -0.3);
-    mainThruster = frame >= 1 && frame <= 4 ? 1.55 : 1.0;
-    mainTdx = -ux * (frame >= 2 && frame <= 4 ? 1.35 : 0);
-    mainTdy = -uy * (frame >= 2 && frame <= 4 ? 0.5 : 0);
+    mainY = 20.1 + uy * mainAlong * 0.45 + mainLift;
+    const tiltFactor = 0.58 + Math.sin(phase) * 0.22;
+    mainTiltX = ux * tiltFactor;
+    mainThruster = 1.24 + Math.sin(phase) * 0.14;
+    mainTdx = -ux * 0.92;
+    mainTdy = -uy * 0.36;
 
-    const droneLagA = [0, 0.5, 3.8, 4.6, 2.0, -0.6, 0.4, 0][frame];
-    const droneLagB = [0, -0.2, 2.2, 5.2, 4.0, 0.4, 0.4, 0][frame];
-    const sideA = [8.4, 9.2, 3.2, -4.4, -7.2, 6.2, 8.8, 8.4][frame];
-    const sideB = [-8.4, -9.2, -3.6, 4.4, 7.2, -6.2, -8.8, -8.4][frame];
-    const liftA = [0, -1.2, -2.5, -0.5, 0.9, -1.4, -0.4, 0][frame];
-    const liftB = [0, 0.6, 1.1, -2.4, -1.9, -1.1, -0.3, 0][frame];
+    // Twin drones glide smoothly in a tight swept V trailing behind mother's slipstream
+    const droneLagA = 1.45 + Math.sin(phase - 0.5) * 0.65;
+    const droneLagB = 1.45 + Math.sin(phase + 0.9) * 0.65;
+    const sideA = 7.4 + Math.cos(phase) * 0.85;
+    const sideB = -(7.4 + Math.cos(phase + 1.1) * 0.85);
+    const liftA = -0.35 + Math.sin(phase + 0.6) * 0.55;
+    const liftB = -0.35 + Math.sin(phase + 2.4) * 0.55;
 
     ax = mainX - ux * (3.0 + droneLagA) + rxVec * sideA;
-    ay = mainY + (-uy * (3.0 + droneLagA) + ryVec * sideA) * 0.58 + liftA;
+    ay = mainY + (-uy * (3.0 + droneLagA) + ryVec * sideA) * 0.55 + liftA;
     bx = mainX - ux * (3.0 + droneLagB) + rxVec * sideB;
-    by = mainY + (-uy * (3.0 + droneLagB) + ryVec * sideB) * 0.58 + liftB;
+    by = mainY + (-uy * (3.0 + droneLagB) + ryVec * sideB) * 0.55 + liftB;
 
-    const bankA = [0, 0.4, -1.1, -1.2, 0.8, 1.1, 0.3, 0][frame];
-    const bankB = -bankA;
-    tiltA = rxVec * bankA * 0.85 + ux * 0.35;
-    tiltB = rxVec * bankB * 0.85 + ux * 0.35;
-    uxA = ux * 0.85 + rxVec * bankA * 0.25;
-    uyA = uy * 0.85 + ryVec * bankA * 0.25;
-    uxB = ux * 0.85 + rxVec * bankB * 0.25;
-    uyB = uy * 0.85 + ryVec * bankB * 0.25;
+    const bankA = Math.sin(phase) * 0.28;
+    const bankB = -Math.sin(phase + 0.8) * 0.28;
+    tiltA = ux * 0.52 + rxVec * bankA * 0.45;
+    tiltB = ux * 0.52 + rxVec * bankB * 0.45;
+    uxA = ux;
+    uyA = uy;
+    uxB = ux;
+    uyB = uy;
 
-    thrustA = thrustB = frame >= 1 && frame <= 5 ? 1.45 : 0.92;
-    tdxA = -ux * (frame >= 2 && frame <= 5 ? 1.15 : 0) - rxVec * bankA * 0.45;
-    tdyA = -uy * (frame >= 2 && frame <= 5 ? 0.4 : 0);
-    tdxB = -ux * (frame >= 2 && frame <= 5 ? 1.15 : 0) - rxVec * bankB * 0.45;
-    tdyB = -uy * (frame >= 2 && frame <= 5 ? 0.4 : 0);
+    thrustA = 1.18 + Math.sin(phase + 0.6) * 0.14;
+    thrustB = 1.18 + Math.sin(phase + 2.4) * 0.14;
+    tdxA = -ux * 0.82;
+    tdyA = -uy * 0.32;
+    tdxB = -ux * 0.82;
+    tdyB = -uy * 0.32;
 
-    if (frame === 5) {
-      fx.ellipse(mainX, groundY - 0.5, 4.2, 1.4, Z4P_PAL.dustLit, true);
-    }
+    // Subtle glowing teal levitation slipstream ring under the hover thruster (no ground dust)
+    shadow.ellipse(
+      mainX - ux * 1.4,
+      groundY,
+      2.6 + Math.sin(phase) * 0.3,
+      0.82,
+      Z4P_PAL.hoverGroundLight,
+      true
+    );
   } else if (state === 'attack') {
     // Dynamic flanking attack swoops: Drone Z & Drone P weave around mother to front firing points in turn!
     mainY += bobMain * 0.4;

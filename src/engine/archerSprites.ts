@@ -2118,20 +2118,8 @@ export function drawArcherDirectional(
         fx.set(bowAnchorX - px * 1.7, bowAnchorY - py * 1.7, p.fanStreakCore);
       }
     } else if (frame === 7 || frame === 8) {
-      const px = -Math.sin(fwdAngle);
-      const py = Math.cos(fwdAngle);
-      const span = frame === 7 ? 3.1 : 1.8;
-      fx.line(
-        bowAnchorX - px * span,
-        bowAnchorY - py * span,
-        bowAnchorX + px * span,
-        bowAnchorY + py * span,
-        frame === 7 ? p.fanStreakCore : p.dustLit
-      );
       if (frame === 7) {
-        fx.set(bowAnchorX + Math.cos(fwdAngle) * 2.2, bowAnchorY + Math.sin(fwdAngle) * 1.6, p.fanStreakCore);
-        fx.ring(bowAnchorX, bowAnchorY, 2.2, 2.2, 0.7, p.releaseFlash, true);
-        // Kickback recoil dust puffs behind braced boots
+        // Kickback recoil dust puffs behind braced boots (bow tip stays clean so arrow streak shoots straight off bow)
         fx.ellipse(acx + Math.cos(fwdAngle) * 2.6, GROUND_Y - 0.6, 1.8, 1.0, p.dustLit, true);
         fx.set(acx + Math.cos(fwdAngle) * 4.0, GROUND_Y - 1.6, p.dustMid);
       } else {

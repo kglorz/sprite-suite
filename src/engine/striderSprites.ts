@@ -36,12 +36,18 @@ const STRIDER_PAL = {
   hullLit: hex('#2d677c'),
   hullHi: hex('#4a92a6'),
   hullRim: hex('#76c4d4'),
-  // Lighter charcoal-black bladed spider legs with crisp steel-slate razor bevels
-  legNearBody: hex('#222831'),
-  legNearBevel: hex('#4b6173'),
-  legFarBody: hex('#191e26'),
-  legFarBevel: hex('#334252'),
-  legTip: hex('#647f94'),
+  // Darker RZR sawblade-steel bladed spider legs with integrated dark outer shading
+  legNearBody: hex('#64748b'),     // RZR sawMid (main cool steel body)
+  legNearShade: hex('#3f4f63'),    // Mid-dark steel inner facet
+  legNearBevel: hex('#94a3b8'),    // RZR sawLit (metallic inner spine highlight)
+  legNearEdgeLit: hex('#334155'),  // RZR sawDark (soft dark outer shading on lit edge)
+  legNearEdgeDark: hex('#111922'), // Deep charcoal-black outer shading on shadowed edge
+  legFarBody: hex('#475569'),      // Muted slate-steel for far/back legs
+  legFarShade: hex('#2c3a4b'),     // Shaded far-leg inner facet
+  legFarBevel: hex('#64748b'),     // RZR sawMid highlight on far legs
+  legFarEdgeLit: hex('#1e293b'),   // Soft dark outer shading on far lit edge
+  legFarEdgeDark: hex('#0b131b'),  // Deep navy-black outer shading on far shadowed edge
+  legTip: hex('#cbd5e1'),          // Subtle steel glint at spur/foot tip
   // Solid black rail gun armor & subtle bevel edges
   railBlack: hex('#05070a'),
   railCharcoal: hex('#0d1218'),
@@ -151,8 +157,8 @@ function hash01(a: number, b: number, c: number): number {
 }
 
 /**
- * Draws a solid, extended jet-black bladed spider leg (`hip -> sharp spurred knee -> scythe blade tip`)
- * directly in native 100x100 pixel coordinates for razor-sharp, gap-free blade geometry.
+ * Draws a razor-sharp RZR sawblade-steel bladed spider leg (`hip -> sharp spurred knee -> scythe blade tip`)
+ * directly in native 100x100 pixel coordinates with split lit/shaded facets and black outer shading.
  */
 function drawSpiderLeg(
   g: ScaledPixelGrid,
@@ -169,7 +175,12 @@ function drawSpiderLeg(
   const p = STRIDER_PAL;
   const sc = g.scale;
   const bodyCol = isNearSide ? p.legNearBody : p.legFarBody;
+  const shadeCol = isNearSide ? p.legNearShade : p.legFarShade;
   const bevelCol = isNearSide ? p.legNearBevel : p.legFarBevel;
+
+  // Render onto an isolated native buffer so every individual leg gets crisp black outer shading
+  // even when crossing adjacent legs.
+  const legBuf = new ScaledPixelGrid(g.grid.w, g.grid.h);
 
   const hx = hipX * sc;
   const hy = hipY * sc;
@@ -188,9 +199,9 @@ function drawSpiderLeg(
     col: ColorRGBA
   ) => {
     const minX = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
-    const maxX = Math.min(g.grid.w - 1, Math.ceil(Math.max(ax, bx, cx)));
+    const maxX = Math.min(legBuf.grid.w - 1, Math.ceil(Math.max(ax, bx, cx)));
     const minY = Math.max(0, Math.floor(Math.min(ay, by, cy)));
-    const maxY = Math.min(g.grid.h - 1, Math.ceil(Math.max(ay, by, cy)));
+    const maxY = Math.min(legBuf.grid.h - 1, Math.ceil(Math.max(ay, by, cy)));
     const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
     if (Math.abs(area) < 0.01) return;
     const sgn = area > 0 ? 1 : -1;
@@ -202,7 +213,7 @@ function drawSpiderLeg(
         const e1 = ((cx - bx) * (pyc - by) - (cy - by) * (pxc - bx)) * sgn;
         const e2 = ((ax - cx) * (pyc - cy) - (ay - cy) * (pxc - cx)) * sgn;
         if (e0 >= -0.35 && e1 >= -0.35 && e2 >= -0.35) {
-          g.grid.set(px, py, col);
+          legBuf.grid.set(px, py, col);
         }
       }
     }
@@ -219,7 +230,7 @@ function drawSpiderLeg(
     const sy = iy0 < iy1 ? 1 : -1;
     let err = dx + dy;
     while (true) {
-      g.grid.set(ix0, iy0, col);
+      legBuf.grid.set(ix0, iy0, col);
       if (ix0 === ix1 && iy0 === iy1) break;
       const e2 = 2 * err;
       if (e2 >= dy) {
@@ -249,7 +260,7 @@ function drawSpiderLeg(
   const inX = kx - ux * innerThick;
   const inY = ky - uy * innerThick;
 
-  // 1. Thick solid black femur blade (hip -> sharp knee spur & broad inner shoulder)
+  // 1. Sawblade-steel femur blade (hip -> sharp knee spur & broad shaded inner shoulder)
   const fdx = kx - hx;
   const fdy = ky - hy;
   const fLen = Math.hypot(fdx, fdy) || 1;
@@ -260,12 +271,17 @@ function drawSpiderLeg(
   const hipAy = hy + fpy * hipHalf;
   const hipBx = hx - fpx * hipHalf;
   const hipBy = hy - fpy * hipHalf;
+  fillTri(hipAx, hipAy, hipBx, hipBy, inX, inY, shadeCol);
   fillTri(hipAx, hipAy, hipBx, hipBy, spurX, spurY, bodyCol);
-  fillTri(hipAx, hipAy, hipBx, hipBy, inX, inY, bodyCol);
-  fillTri(hipAx, hipAy, spurX, spurY, inX, inY, bodyCol);
+  fillTri(hipAx, hipAy, spurX, spurY, inX, inY, shadeCol);
   fillTri(hipBx, hipBy, spurX, spurY, inX, inY, bodyCol);
+  // Keep upper/outer femur face bright steel toward knee spur
+  const upperHipX = hipAy < hipBy ? hipAx : hipBx;
+  const upperHipY = hipAy < hipBy ? hipAy : hipBy;
+  fillTri(hx, hy, upperHipX, upperHipY, spurX, spurY, bodyCol);
+  drawNativeLine(upperHipX, upperHipY, spurX, spurY, bevelCol);
 
-  // 2. Thick solid black scythe tibia blade (broad shoulder at knee -> full bladed mid-shaft -> sharp tip at foot)
+  // 2. Sawblade-steel scythe tibia blade (lit outer curve + shaded inner belly + sharp tip)
   const tdx = fx - spurX;
   const tdy = fy - spurY;
   const tLen = Math.hypot(tdx, tdy) || 1;
@@ -282,17 +298,81 @@ function drawSpiderLeg(
   const innerSwell = buckled ? 0.3 : isTallRear ? 1.15 : 0.85;
   const midInX = inX + (fx - inX) * 0.42 - outX * innerSwell;
   const midInY = inY + (fy - inY) * 0.42 - outY * innerSwell;
+  const spineMidX = (midOutX + midInX) * 0.5;
+  const spineMidY = (midOutY + midInY) * 0.5;
 
-  fillTri(spurX, spurY, inX, inY, midOutX, midOutY, bodyCol);
-  fillTri(midOutX, midOutY, inX, inY, midInX, midInY, bodyCol);
-  fillTri(midOutX, midOutY, midInX, midInY, fx, fy, bodyCol);
+  // Shaded inner bevel half (RZR sawMid on near legs, sawDark on far legs)
+  fillTri(kx, ky, inX, inY, midInX, midInY, shadeCol);
+  fillTri(kx, ky, midInX, midInY, spineMidX, spineMidY, shadeCol);
+  fillTri(spineMidX, spineMidY, midInX, midInY, fx, fy, shadeCol);
 
-  // Crisp 1px steel-slate razor bevel along outer blade spine + sharp knee spur
-  drawNativeLine(spurX, spurY, midOutX, midOutY, bevelCol);
-  drawNativeLine(midOutX, midOutY, fx, fy, bevelCol);
-  if (!buckled) {
-    g.grid.set(Math.round(spurX), Math.round(spurY), isNearSide ? p.legTip : bevelCol);
-    g.grid.set(Math.round(fx), Math.round(fy), isNearSide ? p.legTip : bodyCol);
+  // Lit outer blade half (RZR sawLit on near legs, sawMid on far legs)
+  fillTri(spurX, spurY, kx, ky, midOutX, midOutY, bodyCol);
+  fillTri(midOutX, midOutY, kx, ky, spineMidX, spineMidY, bodyCol);
+  fillTri(midOutX, midOutY, spineMidX, spineMidY, fx, fy, bodyCol);
+
+  // Crisp 1px bright sawblade razor bevel tucked slightly inside the outer spine
+  drawNativeLine(spurX - outX * 0.7, spurY - outY * 0.7, midOutX - outX * 0.9, midOutY - outY * 0.9, bevelCol);
+  drawNativeLine(midOutX - outX * 0.9, midOutY - outY * 0.9, fx, fy, bevelCol);
+
+  // Integrated directional dark outer shading along the perimeter pixels of the blade
+  // (no bloated full-black sticker outline — blends naturally with E-403, RZR, and Z4P).
+  const w = legBuf.grid.w;
+  const h = legBuf.grid.h;
+  const src = legBuf.grid.data;
+  const alphaSnap = new Uint8Array(w * h);
+  for (let pIdx = 0; pIdx < w * h; pIdx++) {
+    alphaSnap[pIdx] = src[pIdx * 4 + 3];
+  }
+  const edgeLitCol = isNearSide ? p.legNearEdgeLit : p.legFarEdgeLit;
+  const edgeDarkCol = isNearSide ? p.legNearEdgeDark : p.legFarEdgeDark;
+
+  const isFilled = (px: number, py: number) =>
+    px >= 0 && px < w && py >= 0 && py < h && alphaSnap[py * w + px] > 0;
+
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      if (alphaSnap[py * w + px] === 0) continue;
+      // Count empty 4-neighbors to detect outer boundary pixels & outward normal
+      let ox = 0;
+      let oy = 0;
+      let emptyCount = 0;
+      if (!isFilled(px - 1, py)) { ox -= 1; emptyCount++; }
+      if (!isFilled(px + 1, py)) { ox += 1; emptyCount++; }
+      if (!isFilled(px, py - 1)) { oy -= 1; emptyCount++; }
+      if (!isFilled(px, py + 1)) { oy += 1; emptyCount++; }
+      if (emptyCount === 0) continue;
+
+      // Preserve razor-thin 1px tip steel readability (don't crush isolated tip pixels to pure dark)
+      const distFoot = Math.hypot(px - fx, py - fy);
+      const distSpur = Math.hypot(px - spurX, py - spurY);
+      if (emptyCount >= 3 && (distFoot < 2.2 || distSpur < 2.2)) {
+        const col = distSpur < 1.6 && isNearSide && !buckled ? p.legTip : edgeLitCol;
+        legBuf.grid.set(px, py, col);
+        continue;
+      }
+
+      // Key light comes from upper-left (-0.45, -0.82) matching the rest of the faction
+      const lightDot = ox * -0.45 + oy * -0.82;
+      const shadeEdge = lightDot > 0.35 ? edgeLitCol : edgeDarkCol;
+      legBuf.grid.set(px, py, shadeEdge);
+    }
+  }
+
+  if (!buckled && isNearSide) {
+    // Tiny subtle metallic pinpoint just inside the sharp knee spur
+    legBuf.grid.set(Math.round(spurX - ux * 0.8), Math.round(spurY - uy * 0.8), p.legTip);
+  }
+
+  // Composite shaded leg buffer onto target grid
+  const dst = g.grid.data;
+  for (let i = 0; i < src.length; i += 4) {
+    if (src[i + 3] > 0) {
+      dst[i] = src[i];
+      dst[i + 1] = src[i + 1];
+      dst[i + 2] = src[i + 2];
+      dst[i + 3] = src[i + 3];
+    }
   }
 }
 
@@ -750,7 +830,7 @@ export function drawStriderDirectional(
   const hideCarryUfo = options?.hideCarryUfo ?? false;
   const rapidStacks = options?.rapidStacks ?? 0;
 
-  const key = `strider_v9_${dir}_${state}_${frame}${hideCarryUfo ? '_noufo' : ''}${
+  const key = `strider_v11_${dir}_${state}_${frame}${hideCarryUfo ? '_noufo' : ''}${
     rapidStacks > 0 ? `_r${rapidStacks}` : ''
   }`;
   const cached = spriteCache.get(key);

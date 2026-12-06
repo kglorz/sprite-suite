@@ -997,86 +997,149 @@ function getMageStaffPose(
   const isSouthish = base === 'S' || base === 'SE';
   const pitch = opts.broomPitch ?? 0;
 
-  // Base broom-riding axis (from rear bristles -> through her lap -> forward to orb head)
+  // Base broom-riding axis (from rear bristles -> through her seated lap -> forward to orb head)
+  // N faces strictly North (0, -1) and S faces strictly South (0, +1) matching the mage's exact facing!
   let dirX =
     base === 'E'
-      ? 0.96
+      ? 0.98
       : base === 'W'
-      ? -0.96
+      ? -0.98
       : base === 'SE'
       ? 0.90 * fSign
       : base === 'S'
-      ? 0.78
+      ? 0
       : base === 'NE'
-      ? 0.88 * fSign
-      : 0.66; // N diagonal so orb & tail are both clearly visible
+      ? 0.89 * fSign
+      : 0; // N: straight north away from camera
   let dirY =
     base === 'E' || base === 'W'
-      ? -0.22
+      ? -0.14
       : base === 'SE'
-      ? 0.26
+      ? 0.28
       : base === 'S'
-      ? 0.40
+      ? 1.0
       : base === 'NE'
-      ? -0.36
-      : -0.56;
+      ? -0.34
+      : -1.0;
 
-  let aboveLen = base === 'N' ? 7.6 : base === 'NE' ? 6.6 : base === 'S' ? 6.1 : 6.4;
-  let belowLen = base === 'N' ? 4.4 : 5.1;
+  let aboveLen =
+    base === 'N'
+      ? 10.6
+      : base === 'S'
+      ? 3.75 - pitch * 1.4
+      : base === 'NE'
+      ? 6.6
+      : base === 'SE'
+      ? 6.1
+      : 6.35;
+  let belowLen =
+    base === 'N'
+      ? 1.85 + pitch * 1.1
+      : base === 'S'
+      ? 2.15 + pitch * 1.1
+      : base === 'NE'
+      ? 4.7
+      : 4.95;
 
   if (mode === 'flickWindup') {
-    dirY -= 0.28;
-    aboveLen -= 0.2;
+    if (base === 'S') {
+      aboveLen = 3.0;
+      belowLen = 2.6;
+    } else if (base === 'N') {
+      aboveLen = 9.8;
+      belowLen = 2.3;
+    } else {
+      dirY -= 0.24;
+      aboveLen -= 0.2;
+    }
   } else if (mode === 'flickCast') {
     if (base === 'S') {
-      dirX = 0.42;
-      dirY = 0.78;
+      dirX = 0;
+      dirY = 1.0;
+      aboveLen = 4.55;
+      belowLen = 1.9;
+    } else if (base === 'N') {
+      dirX = 0;
+      dirY = -1.0;
+      // Thrust straight north so blazing fire orb peeks cleanly right above her hat crest without clipping
+      aboveLen = Math.min(13.6, Math.max(8.5, torsoY - 1.1));
+      belowLen = 1.55;
     } else if (base === 'E' || base === 'W') {
       dirX = base === 'E' ? 0.99 : -0.99;
-      dirY = 0.10;
+      dirY = 0.08;
+      aboveLen += 0.35;
     } else if (base === 'SE') {
-      dirX = 0.93 * fSign;
+      dirX = 0.92 * fSign;
       dirY = 0.36;
-    } else if (base === 'NE') {
-      dirX = 0.84 * fSign;
+      aboveLen += 0.35;
+    } else {
+      dirX = 0.85 * fSign;
       dirY = -0.44;
-    } else {
-      dirX = 0.46;
-      dirY = -0.78;
+      aboveLen += 0.35;
     }
-    aboveLen += 0.35;
   } else if (mode === 'flickRecover') {
-    dirY -= 0.1;
-  } else if (mode === 'novaRaise' || mode === 'novaHold' || mode === 'levelUpHold') {
-    // Rears broom-staff proudly upward so orb climbs high above/beside brim while staying astride!
     if (base === 'S') {
-      dirX = 0.56;
-      dirY = -0.68;
-    } else if (base === 'E' || base === 'W') {
-      dirX = (base === 'E' ? 1 : -1) * 0.72;
-      dirY = -0.64;
-    } else if (base === 'SE') {
-      dirX = 0.68 * fSign;
-      dirY = -0.66;
-    } else if (base === 'NE') {
-      dirX = 0.70 * fSign;
-      dirY = -0.68;
+      aboveLen = 3.45;
+    } else if (base === 'N') {
+      aboveLen = 11.4;
     } else {
-      dirX = 0.46;
-      dirY = -0.82;
+      dirY -= 0.09;
     }
-    aboveLen = base === 'N' ? 8.2 : 7.0;
-    belowLen = 4.9;
+  } else if (mode === 'novaRaise' || mode === 'novaHold' || mode === 'levelUpHold') {
+    // Rears broom-staff upward while preserving exact facing direction (N stays straight N, S stays straight S!)
+    if (base === 'S') {
+      dirX = 0;
+      dirY = 1.0;
+      // Foreshortened upward-reared nose pointing straight South: frost/gold orb sits cleanly centered below her chin
+      aboveLen = mode === 'novaRaise' ? 2.55 : 2.15;
+      belowLen = 2.5;
+    } else if (base === 'N') {
+      dirX = 0;
+      dirY = -1.0;
+      // Frost/gold orb rises straight North peeking proudly above the witch hat crown, clamped inside frame
+      aboveLen = Math.min(14.0, Math.max(8.8, torsoY - 0.6));
+      belowLen = 2.35;
+    } else if (base === 'E' || base === 'W') {
+      dirX = (base === 'E' ? 1 : -1) * 0.76;
+      dirY = -0.58;
+      aboveLen = 6.9;
+      belowLen = 4.6;
+    } else if (base === 'SE') {
+      dirX = 0.72 * fSign;
+      dirY = -0.60;
+      aboveLen = 6.9;
+      belowLen = 4.6;
+    } else {
+      dirX = 0.72 * fSign;
+      dirY = -0.62;
+      aboveLen = 7.0;
+      belowLen = 4.6;
+    }
   }
 
-  // Apply gentle broom pitch offset
-  dirY -= pitch * 0.85;
+  // Apply gentle broom pitch offset on lateral & diagonal directions (N/S stay strictly vertical)
+  if (base !== 'N' && base !== 'S') {
+    dirY -= pitch * 0.78;
+  }
   const mag = Math.hypot(dirX, dirY) || 1;
   const ux = dirX / mag;
   const uy = dirY / mag;
 
-  const seatX = bx + (base === 'E' ? 0.4 : base === 'W' ? -0.4 : base === 'SE' ? 0.35 * fSign : 0);
-  const seatY = torsoY + (opts.squash ? 1.55 : 1.85);
+  // Seated pelvis anchor tucked cleanly BELOW her leather belt (torsoY + 1.15..2.05) so shaft never slices across her belly
+  const seatX =
+    base === 'E'
+      ? bx + 0.25
+      : base === 'W'
+      ? bx - 0.25
+      : base === 'SE'
+      ? bx + 0.1 * fSign
+      : bx;
+  const seatY =
+    base === 'N' || base === 'NE'
+      ? torsoY + (opts.squash ? 2.15 : 2.45)
+      : base === 'S'
+      ? torsoY + (opts.squash ? 2.15 : 2.4)
+      : torsoY + (opts.squash ? 2.05 : 2.35);
 
   if (mode === 'spin') {
     const ang = opts.staffSpinRad ?? 0;
@@ -1101,27 +1164,96 @@ function getMageStaffPose(
     };
   }
 
-  // Gripping hand sits right on the front broom handle ahead of her lap
-  const gripDist = base === 'S' ? 2.2 : base === 'E' || base === 'W' ? 2.5 : 2.25;
-  const staffHx = seatX + ux * gripDist;
-  const staffHy = seatY + uy * gripDist - 0.2;
+  // Symmetric, mirror-accurate hand placement gripping the front broom handle ahead of her seated lap
+  let staffHx: number;
+  let staffHy: number;
+  let freeHx: number;
+  let freeHy: number;
 
-  // Second hand either grips just behind front hand on shaft or raises in balance/casting flair
-  let freeHx = seatX + ux * 0.85;
-  let freeHy = seatY + uy * 0.85 - 0.55;
-  if (mode === 'novaHold' || mode === 'levelUpHold') {
-    freeHx = base === 'E' ? bx - 1.8 : base === 'W' ? bx + 1.8 : base === 'S' ? bx - 4.0 : bx - 3.6 * fSign;
-    freeHy = torsoY - 1.8;
-  } else if (mode === 'flickCast') {
-    freeHx = base === 'E' ? bx - 1.5 : base === 'W' ? bx + 1.5 : bx - ux * 2.2;
-    freeHy = torsoY + 0.4;
-  } else if (base === 'S') {
-    freeHx = bx - 2.3;
-    freeHy = torsoY + 1.4;
+  if (base === 'S') {
+    if (mode === 'novaHold' || mode === 'levelUpHold') {
+      // Both hands raised cleanly out to the sides channeling the centered frost/gold orb
+      staffHx = bx + 4.1;
+      staffHy = torsoY - 1.2;
+      freeHx = bx - 4.1;
+      freeHy = torsoY - 1.2;
+    } else if (mode === 'flickCast') {
+      staffHx = bx + 0.85;
+      staffHy = seatY + 1.45;
+      freeHx = bx - 3.6;
+      freeHy = torsoY + 0.6;
+    } else {
+      // Both hands symmetrically gripping the centered forward broom shaft below her gold belt buckle
+      staffHx = bx + 0.9;
+      staffHy = seatY + 1.05;
+      freeHx = bx - 0.9;
+      freeHy = seatY + 1.05;
+    }
+  } else if (base === 'N') {
+    if (mode === 'novaHold' || mode === 'levelUpHold') {
+      staffHx = bx - 4.2;
+      staffHy = torsoY - 1.3;
+      freeHx = bx + 4.2;
+      freeHy = torsoY - 1.3;
+    } else {
+      // Both arms tucked naturally forward behind her torso gripping the front broom handle
+      staffHx = bx - 2.4;
+      staffHy = torsoY + 0.9;
+      freeHx = bx + 2.4;
+      freeHy = torsoY + 0.9;
+    }
+  } else if (base === 'E' || base === 'W') {
+    const pDir = base === 'E' ? 1 : -1;
+    const nearGrip = mode === 'novaHold' || mode === 'levelUpHold' ? 2.85 : 2.65;
+    const farGrip = mode === 'novaHold' || mode === 'levelUpHold' ? 3.8 : 3.55;
+    staffHx = seatX + ux * nearGrip;
+    staffHy = seatY + uy * nearGrip - 0.12;
+    if (mode === 'novaHold' || mode === 'levelUpHold') {
+      freeHx = bx - 1.9 * pDir;
+      freeHy = torsoY - 1.4;
+    } else if (mode === 'flickCast') {
+      freeHx = bx - 1.6 * pDir;
+      freeHy = torsoY + 0.4;
+    } else {
+      freeHx = seatX + ux * farGrip;
+      freeHy = seatY + uy * farGrip - 0.1;
+    }
+  } else if (base === 'SE') {
+    // True mirror symmetry across SE (fSign=+1) and SW (fSign=-1)
+    const leadGrip = mode === 'novaHold' || mode === 'levelUpHold' ? 2.9 : 2.75;
+    const trailGrip = 1.35;
+    staffHx = seatX + ux * leadGrip;
+    staffHy = seatY + uy * leadGrip - 0.1;
+    if (mode === 'novaHold' || mode === 'levelUpHold') {
+      freeHx = bx - 3.9 * fSign;
+      freeHy = torsoY - 1.4;
+    } else if (mode === 'flickCast') {
+      freeHx = bx - 3.4 * fSign;
+      freeHy = torsoY + 0.5;
+    } else {
+      freeHx = seatX + ux * trailGrip;
+      freeHy = seatY + uy * trailGrip - 0.18;
+    }
+  } else {
+    // NE / NW: true mirror symmetry across NE (fSign=+1) and NW (fSign=-1)
+    const leadGrip = 2.9;
+    staffHx = seatX + ux * leadGrip;
+    staffHy = seatY + uy * leadGrip - 0.1;
+    if (mode === 'novaHold' || mode === 'levelUpHold') {
+      freeHx = bx - 3.9 * fSign;
+      freeHy = torsoY - 1.4;
+    } else {
+      freeHx = bx - 2.3 * fSign;
+      freeHy = torsoY + 0.85;
+    }
   }
 
   const staffBehind = base === 'N' || base === 'NE';
-  const freeBehind = base === 'N' || isNW || (base === 'E' || base === 'W' ? true : isSW);
+  const freeBehind =
+    base === 'N' ||
+    base === 'NE' ||
+    base === 'E' ||
+    base === 'W';
 
   return {
     seatX,
@@ -1167,7 +1299,7 @@ function drawStandingMage(
   const bx = cx + hangDx + bodySway;
 
   const torsoY = cy + squashOffset;
-  const legTopY = torsoY + 2.1;
+  const legTopY = torsoY + 2.05;
   const orbMode: OrbMode = opts.orbMode ?? 'lavender';
 
   const staffPose = getMageStaffPose(base, bx, torsoY, opts, flipLookX);
@@ -1177,27 +1309,63 @@ function drawStandingMage(
   const headY = torsoY - 5.75 + stretchOffset + headDrop;
   const hTilt = opts.faceMood === 'surprised' || opts.faceMood === 'scared' ? -1 : drooping ? 1 : 0;
 
-  // Anatomical shoulders
+  // Anatomical shoulders — properly mirror-flipped with fSign on SE/SW and NE/NW when riding!
   const staffShX =
     base === 'E'
-      ? bx + 0.8
+      ? riding
+        ? bx - 0.25
+        : bx + 0.8
       : base === 'W'
-      ? bx - 0.8
-      : base === 'N' || base === 'NE'
-      ? bx - 3.3
-      : bx + 3.3;
+      ? riding
+        ? bx + 0.25
+        : bx - 0.8
+      : base === 'SE'
+      ? riding
+        ? bx + 3.05 * fSign
+        : bx + 3.3
+      : base === 'NE'
+      ? riding
+        ? bx + 3.05 * fSign
+        : bx - 3.3
+      : base === 'N'
+      ? bx - 3.15
+      : bx + 3.15;
   const freeShX =
     base === 'E'
-      ? bx - 0.3
+      ? riding
+        ? bx + 0.85
+        : bx - 0.3
       : base === 'W'
-      ? bx + 0.3
-      : base === 'N' || base === 'NE'
-      ? bx + 3.3
-      : bx - 3.3;
+      ? riding
+        ? bx - 0.85
+        : bx + 0.3
+      : base === 'SE'
+      ? riding
+        ? bx - 3.05 * fSign
+        : bx - 3.3
+      : base === 'NE'
+      ? riding
+        ? bx - 3.05 * fSign
+        : bx + 3.3
+      : base === 'N'
+      ? bx + 3.15
+      : bx - 3.15;
   const staffElbow =
-    base === 'E' ? 0.35 : base === 'W' ? -0.35 : base === 'N' || base === 'NE' ? -0.45 : 0.45;
+    base === 'E'
+      ? 0.35
+      : base === 'W'
+      ? -0.35
+      : base === 'SE' || base === 'NE'
+      ? riding
+        ? 0.45 * fSign
+        : base === 'NE'
+        ? -0.45
+        : 0.45
+      : base === 'N'
+      ? -0.45
+      : 0.45;
   const freeElbow = -staffElbow;
-  const shY = torsoY - 1.0;
+  const shY = torsoY - 0.95;
 
   const armsUpLeftHx =
     base === 'E' ? bx + 2.4 : base === 'W' ? bx - 2.4 : base === 'N' || base === 'NE' ? bx - 4.9 : bx + 4.9;
@@ -1223,44 +1391,100 @@ function drawStandingMage(
     orbY: staffPose.seatY + staffPose.dirY * (staffPose.aboveLen + 1.15),
   };
 
-  // Helper to draw far or near riding leg astride the broom-staff
+  // Helper to draw far or near riding leg straddling cleanly around the broom-staff
   const drawRidingLeg = (side: 'far' | 'near') => {
-    const legKick = (opts.legL ?? 0) * 0.65;
+    const legKick = (opts.legL ?? 0) * 0.6;
     if (base === 'S' || base === 'N') {
       if (side === 'far') return;
-      // Both thighs straddle the broom handle with slim cuffed brown boots dangling neatly above floor
-      fg.rect(bx - 3.1 + legKick * 0.3, legTopY, 2, 1.9, p.purpleDark);
-      fg.rect(bx - 3.1 + legKick * 0.3, legTopY + 1.4, 2, 0.65, p.bootCuff);
-      fg.rect(bx - 3.1 + legKick * 0.3, legTopY + 1.9, 2, 1.35, p.bootMid);
+      // Perfectly symmetric thighs & cuffed brown boots flanking the center broom corridor
+      const lx = bx - 3.55 + legKick * 0.25;
+      const rx = bx + 1.65 - legKick * 0.25;
+      fg.rect(lx, legTopY + 0.15, 1.9, 1.85, p.purpleDark);
+      fg.rect(lx, legTopY + 1.5, 1.9, 0.6, p.bootCuff);
+      fg.rect(lx, legTopY + 2.0, 1.9, 1.3, p.bootMid);
+      if (base === 'S') fg.set(lx + 0.45, legTopY + 2.55, p.bootLit);
 
-      fg.rect(bx + 1.9 - legKick * 0.3, legTopY, 2, 1.9, p.purpleDeep);
-      fg.rect(bx + 1.9 - legKick * 0.3, legTopY + 1.4, 2, 0.65, p.bootCuff);
-      fg.rect(bx + 1.9 - legKick * 0.3, legTopY + 1.9, 2, 1.35, p.bootDark);
+      fg.rect(rx, legTopY + 0.15, 1.9, 1.85, p.purpleDark);
+      fg.rect(rx, legTopY + 1.5, 1.9, 0.6, p.bootCuff);
+      fg.rect(rx, legTopY + 2.0, 1.9, 1.3, base === 'S' ? p.bootMid : p.bootDark);
+      if (base === 'S') fg.set(rx + 0.45, legTopY + 2.55, p.bootLit);
     } else if (base === 'E' || base === 'W') {
       const pDir = base === 'E' ? 1 : -1;
       if (side === 'far') {
-        const fxBoot = bx + 0.8 * pDir;
-        fg.rect(fxBoot - 0.8, legTopY + 0.1, 1.8, 1.7, p.purpleDeep);
-        fg.rect(fxBoot - 0.8, legTopY + 1.5, 1.9, 1.25, p.bootDark);
+        // Far leg peeks forward/behind the wooden broom shaft (drawn BEFORE front broom)
+        const fxBoot = bx + 1.25 * pDir;
+        fg.rect(fxBoot - 0.85, legTopY + 0.35, 1.75, 1.65, p.purpleDeep);
+        fg.rect(fxBoot - 0.85, legTopY + 1.75, 1.85, 1.2, p.bootDark);
       } else {
-        const nxBoot = bx - 0.9 * pDir + legKick * pDir;
-        fg.rect(nxBoot - 0.8, legTopY - 0.15, 2.0, 2.0, p.purpleDark);
-        fg.rect(nxBoot - 0.8, legTopY + 1.35, 2.0, 0.65, p.bootCuff);
-        fg.rect(nxBoot - 0.8, legTopY + 1.9, 2.1, 1.3, p.bootMid);
-        fg.set(nxBoot + 1.25 * pDir, legTopY + 2.6, p.bootLit);
+        // Near leg drapes cleanly OVER the broom shaft with a fitted robe thigh flap above it
+        const nxBoot = bx - 0.65 * pDir + legKick * pDir;
+        // Soft skirt drape & dark contact shadow over the shaft seam
+        fg.ellipse(nxBoot + 0.15 * pDir, staffPose.seatY - 0.15, 1.9, 0.95, p.purpleDark);
+        fg.ellipse(nxBoot + 0.1 * pDir, staffPose.seatY - 0.35, 1.6, 0.72, p.purpleMid);
+        g.line(
+          fg.sx(nxBoot - 1.35),
+          fg.sy(staffPose.seatY + 0.45),
+          fg.sx(nxBoot + 1.45),
+          fg.sy(staffPose.seatY + 0.45),
+          p.creamLit
+        );
+        // Crisp separation shadow just under skirt hem flap resting over the shaft
+        g.line(
+          fg.sx(nxBoot - 1.15),
+          fg.sy(staffPose.seatY + 0.62),
+          fg.sx(nxBoot + 1.25),
+          fg.sy(staffPose.seatY + 0.62),
+          p.purpleDeep
+        );
+        // Near thigh & dangling cuffed boot clearly in front of broom pole
+        fg.rect(nxBoot - 0.9, staffPose.seatY + 0.25, 1.95, 1.45, p.purpleDark);
+        fg.rect(nxBoot - 0.9, staffPose.seatY + 1.3, 1.95, 0.58, p.bootCuff);
+        fg.rect(nxBoot - 0.9, staffPose.seatY + 1.8, 2.05, 1.25, p.bootMid);
+        fg.set(nxBoot + (pDir > 0 ? 0.75 : -0.55), staffPose.seatY + 2.35, p.bootLit);
+      }
+    } else if (base === 'SE') {
+      // SE / SW front-3/4 views: far leg behind broom shaft, near leg & skirt fold draped OVER broom shaft
+      if (side === 'far') {
+        const fxBoot = bx + 1.85 * fSign;
+        fg.rect(fxBoot - 0.9, legTopY + 0.25, 1.8, 1.75, p.purpleDeep);
+        fg.rect(fxBoot - 0.9, legTopY + 1.55, 1.8, 0.5, p.bootCuff);
+        fg.rect(fxBoot - 0.9, legTopY + 1.95, 1.85, 1.2, p.bootDark);
+      } else {
+        const nxBoot = bx - 1.55 * fSign + legKick * 0.5 * fSign;
+        // Seated purple robe fold covering where the broom enters beneath her near hip
+        fg.ellipse(nxBoot + 0.35 * fSign, staffPose.seatY - 0.18, 1.95, 0.92, p.purpleDark);
+        fg.ellipse(nxBoot + 0.3 * fSign, staffPose.seatY - 0.36, 1.65, 0.7, p.purpleMid);
+        g.line(
+          fg.sx(nxBoot - 1.25),
+          fg.sy(staffPose.seatY + 0.42),
+          fg.sx(nxBoot + 1.45),
+          fg.sy(staffPose.seatY + 0.42),
+          p.creamLit
+        );
+        g.line(
+          fg.sx(nxBoot - 1.1),
+          fg.sy(staffPose.seatY + 0.6),
+          fg.sx(nxBoot + 1.25),
+          fg.sy(staffPose.seatY + 0.6),
+          p.purpleDeep
+        );
+        fg.rect(nxBoot - 0.95, staffPose.seatY + 0.22, 1.95, 1.45, p.purpleDark);
+        fg.rect(nxBoot - 0.95, staffPose.seatY + 1.28, 1.95, 0.58, p.bootCuff);
+        fg.rect(nxBoot - 0.95, staffPose.seatY + 1.78, 2.0, 1.25, p.bootMid);
+        fg.set(nxBoot + 0.45 * fSign, staffPose.seatY + 2.35, p.bootLit);
       }
     } else {
-      // SE / SW / NE / NW
+      // NE / NW back-3/4 views: symmetric boots on left/right of seat center
       if (side === 'far') {
-        const fxBoot = bx + 1.6 * fSign;
-        fg.rect(fxBoot - 0.9, legTopY + 0.1, 1.8, 1.7, p.purpleDeep);
-        fg.rect(fxBoot - 0.9, legTopY + 1.4, 1.9, 1.2, p.bootDark);
+        const fxBoot = bx + 1.95 * fSign;
+        fg.rect(fxBoot - 0.9, legTopY + 0.2, 1.8, 1.75, p.purpleDeep);
+        fg.rect(fxBoot - 0.9, legTopY + 1.55, 1.8, 0.55, p.bootCuff);
+        fg.rect(fxBoot - 0.9, legTopY + 1.98, 1.85, 1.2, p.bootDark);
       } else {
-        const nxBoot = bx - 1.5 * fSign + legKick * fSign;
-        fg.rect(nxBoot - 0.9, legTopY - 0.1, 2.0, 2.0, p.purpleDark);
-        fg.rect(nxBoot - 0.9, legTopY + 1.35, 2.0, 0.65, p.bootCuff);
-        fg.rect(nxBoot - 0.9, legTopY + 1.9, 2.0, 1.3, p.bootMid);
-        fg.set(nxBoot + 1.15 * fSign, legTopY + 2.6, p.bootLit);
+        const nxBoot = bx - 1.85 * fSign + legKick * 0.45 * fSign;
+        fg.rect(nxBoot - 0.9, legTopY + 0.15, 1.9, 1.8, p.purpleDark);
+        fg.rect(nxBoot - 0.9, legTopY + 1.5, 1.9, 0.58, p.bootCuff);
+        fg.rect(nxBoot - 0.9, legTopY + 1.95, 1.95, 1.25, p.bootMid);
       }
     }
   };
@@ -1276,7 +1500,7 @@ function drawStandingMage(
       staffPose.aboveLen,
       staffPose.belowLen,
       orbMode,
-      true,
+      base === 'N' ? false : true,
       'front'
     );
   }
@@ -1293,7 +1517,8 @@ function drawStandingMage(
       staffPose.belowLen,
       orbMode,
       true,
-      'rear'
+      'rear',
+      base === 'S' ? 0.95 : 1.0
     );
   }
 
@@ -1399,6 +1624,11 @@ function drawStandingMage(
     fg.rect(rx, legTopY + 1.7, 2, 1.3, p.bootMid);
   }
 
+  // On straight S and N while riding, both boots sit symmetrically flanking the center broom BEFORE the robe hem & center shaft
+  if (riding && (base === 'S' || base === 'N')) {
+    drawRidingLeg('near');
+  }
+
   // 4. FLOWING WIZARD ROBE WITH CRISP CREAM TRIM, LEATHER WAISTBELT & COLLAR
   const robeH = opts.squash ? 2.6 : opts.stretch ? 3.3 : 3.0;
   if (base === 'S' || base === 'N') {
@@ -1443,7 +1673,7 @@ function drawStandingMage(
     fg.ellipse(bx + 0.25 * pDir, torsoY - 0.55, robeW - 1.3, robeH - 1.1, p.purpleLit);
     g.line(fg.sx(bx - robeW + 0.65), fg.sy(torsoY + 2.65), fg.sx(bx + robeW - 0.65), fg.sy(torsoY + 2.65), p.creamLit);
     g.line(fg.sx(bx - robeW + 0.85), fg.sy(torsoY + 2.9), fg.sx(bx + robeW - 0.85), fg.sy(torsoY + 2.9), p.creamMid);
-    fg.line(fg.sx(bx + 2.0 * pDir), fg.sy(torsoY - 1.0), fg.sx(bx + 2.1 * pDir), fg.sy(torsoY + 2.6), p.creamMid);
+    g.line(fg.sx(bx + 2.0 * pDir), fg.sy(torsoY - 1.0), fg.sx(bx + 2.1 * pDir), fg.sy(torsoY + 2.6), p.creamMid);
     fg.rect(bx - 3.1, torsoY + 1.15, 6.2, 0.95, p.beltLit);
     fg.rect(bx - 3.0, torsoY + 1.75, 6.0, 0.35, p.beltDark);
   }
@@ -1453,8 +1683,10 @@ function drawStandingMage(
   fg.ellipse(bx, collarY, base === 'E' || base === 'W' ? 3.4 : 4.0, 1.05, p.purpleDark);
   fg.ellipse(bx, collarY - 0.15, base === 'E' || base === 'W' ? 2.8 : 3.3, 0.75, p.purpleMid);
 
-  // 4B. Front broom-staff handle & orb emerging forward on S/SE/SW/E/W (before near leg straddling shaft!)
+  // 4B. Front broom-staff handle & orb emerging cleanly below the belt on S/SE/SW/E/W
   if (riding && !isNorthView) {
+    // Subtle dark contact shadow tucked where the broom shaft leaves her seated robe hem
+    fg.ellipse(staffPose.seatX, staffPose.seatY + 0.1, 1.05, 0.55, p.purpleDeep);
     trackedOrb = drawBroomMageStaff(
       fg,
       staffPose.seatX,
@@ -1467,11 +1699,45 @@ function drawStandingMage(
       false,
       'front'
     );
+    // In S view, crisp small center hem tuck over the shaft entry so the stick emerges FROM UNDER her robe skirt
+    if (base === 'S') {
+      fg.ellipse(bx, staffPose.seatY - 0.35, 1.35, 0.42, p.purpleDark);
+      g.line(fg.sx(bx - 1.1), fg.sy(staffPose.seatY - 0.08), fg.sx(bx + 1.1), fg.sy(staffPose.seatY - 0.08), p.creamMid);
+    }
   }
 
-  // Near riding leg straddling cleanly over the broom shaft
-  if (riding) {
+  // 4C. Near riding leg straddling cleanly OVER the broom shaft on E/W/SE/SW (and on NE/NW behind emerging rear tail)
+  if (riding && base !== 'S' && base !== 'N') {
     drawRidingLeg('near');
+  }
+
+  // 4D. On back views (N, NE, NW), draw rear broom tail projecting toward camera BELOW her back hair & hat!
+  // Drawing rear broom BEFORE drawMageHead ensures her long wavy red hair drapes naturally OVER her back/seat and is never sliced by wood.
+  if (riding && isNorthView) {
+    // Small dark seat-cavity shadow right under the lower robe hem where the tail exits
+    fg.ellipse(staffPose.seatX, staffPose.seatY + 0.15, 1.15, 0.52, p.purpleDeep);
+    drawBroomMageStaff(
+      fg,
+      staffPose.seatX,
+      staffPose.seatY,
+      staffPose.dirX,
+      staffPose.dirY,
+      staffPose.aboveLen,
+      staffPose.belowLen,
+      orbMode,
+      false,
+      'rear',
+      base === 'N' ? 0.94 : 1.0
+    );
+    // Small curved back-robe hem tuck overlapping the very start of the rear shaft so it exits from UNDER her robe
+    fg.ellipse(staffPose.seatX, staffPose.seatY - 0.32, 1.35, 0.45, p.purpleDark);
+    g.line(
+      fg.sx(staffPose.seatX - 1.15),
+      fg.sy(staffPose.seatY - 0.05),
+      fg.sx(staffPose.seatX + 1.15),
+      fg.sy(staffPose.seatY - 0.05),
+      p.creamMid
+    );
   }
 
   // 5. LONG WAVY RED HAIR + FACE (+ HAT ON FRONT/SIDE VIEWS)
@@ -1551,23 +1817,9 @@ function drawStandingMage(
     }
   }
 
-  // 7. On back views (N, NE, NW), draw the witch hat over head & nape, then rear straw broom tail projecting toward camera!
+  // 7. On back views (N, NE, NW), draw the witch hat cleanly over back head & nape
   if (deferHat) {
     drawWitchHat(fg, base, bx, headY + hTilt, hatSway, flipLookX);
-    if (riding) {
-      drawBroomMageStaff(
-        fg,
-        staffPose.seatX,
-        staffPose.seatY,
-        staffPose.dirX,
-        staffPose.dirY,
-        staffPose.aboveLen,
-        staffPose.belowLen,
-        orbMode,
-        false,
-        'rear'
-      );
-    }
   }
 
   return trackedOrb;
@@ -1668,64 +1920,23 @@ export function drawMageDirectional(
     pose.orbMode = 'lavender';
     pose.orbPulse = pulseMap[frame];
   } else if (state === 'move') {
-    // 8-frame broom flight swoop across hexes
-    pose.hairBob = frame >= 1 && frame <= 5 ? 0.65 : -0.15;
-    pose.hatSway = frame >= 1 && frame <= 5 ? -0.75 : 0.25;
-    pose.cloakSway = frame >= 1 && frame <= 5 ? 1.15 : 0.35;
+    // 8-frame effortless broom levitation glide across hexes (no crouch, hop, squash, or landing dust)
+    const glideX = [-0.35, 0.05, 0.48, 0.85, 0.98, 0.78, 0.36, -0.08];
+    const levitateY = [-0.55, -0.85, -1.12, -1.25, -1.18, -0.98, -0.76, -0.58];
+    const pitchMap = [-0.04, -0.06, -0.08, -0.09, -0.08, -0.06, -0.04, -0.03];
+    const swayMap = [-0.48, -0.58, -0.68, -0.74, -0.7, -0.62, -0.52, -0.45];
+    const pulseMap = [0.62, 0.74, 0.88, 0.96, 0.92, 0.8, 0.68, 0.6];
+    offX = glideX[frame];
+    offY = levitateY[frame];
+    pose.broomPitch = pitchMap[frame];
+    pose.hatSway = swayMap[frame];
+    pose.hairBob = 0.45 + Math.sin((frame / 8) * Math.PI * 2) * 0.16;
+    pose.cloakSway = 0.92 + Math.sin((frame / 8) * Math.PI * 2) * 0.18;
     pose.staffMode = 'upright';
     pose.orbMode = 'lavender';
-    if (frame === 0) {
-      offX = -2.2;
-      offY = 0.7;
-      pose.broomPitch = 0.14;
-      pose.squash = true;
-      shadowRx = 6.8;
-      shadowAlpha = 84;
-    } else if (frame === 1) {
-      offX = -0.8;
-      offY = -0.6;
-      pose.broomPitch = -0.1;
-      pose.stretch = true;
-      shadowRx = 5.6;
-      shadowAlpha = 68;
-    } else if (frame === 2) {
-      offX = 1.0;
-      offY = -1.6;
-      pose.broomPitch = -0.16;
-      pose.stretch = true;
-      shadowRx = 4.8;
-      shadowAlpha = 56;
-    } else if (frame === 3) {
-      offX = 2.4;
-      offY = -2.0;
-      pose.broomPitch = -0.14;
-      pose.stretch = true;
-      shadowRx = 4.4;
-      shadowAlpha = 50;
-    } else if (frame === 4) {
-      offX = 2.8;
-      offY = -1.1;
-      pose.broomPitch = 0.05;
-      shadowRx = 5.2;
-      shadowAlpha = 64;
-    } else if (frame === 5) {
-      offX = 2.2;
-      offY = 0.4;
-      pose.broomPitch = 0.22;
-      pose.squash = true;
-      shadowRx = 7.0;
-      shadowAlpha = 88;
-    } else if (frame === 6) {
-      offX = 1.0;
-      offY = -0.35;
-      pose.broomPitch = 0.08;
-      shadowRx = 6.0;
-      shadowAlpha = 74;
-    } else {
-      offX = 0;
-      offY = 0;
-      pose.broomPitch = 0;
-    }
+    pose.orbPulse = pulseMap[frame];
+    shadowRx = 5.45 - Math.abs(levitateY[frame]) * 0.22;
+    shadowAlpha = Math.round(64 - Math.abs(levitateY[frame]) * 6);
   } else if (state === 'attack' || state === 'passive') {
     // Tilts & flicks the nose of her broom-staff forward to launch a fire bolt from the blazing orb
     pose.orbMode = frame >= 1 && frame <= 4 ? 'fire' : 'lavender';
@@ -2226,11 +2437,17 @@ export function drawMageDirectional(
 
   // IDLE FLAVOR VFX & PET BROOM ORB GLOW
   if (state === 'idle' || ((state === 'float' || (state === 'lift' && frame >= 1)) && Boolean(pose.petBroom))) {
+    const orbOccludedNorth = state === 'idle' && base === 'N' && !pose.petBroom;
     const glowR = 2.0 + (pose.orbPulse ?? 0.5) * 0.85;
     const glowGrid = state === 'idle' || petBehind ? bgAura : fx;
-    const ringGrid = petBehind ? bgAura : fx;
-    glowGrid.ellipse(orbX, orbY, glowR, glowR, p.orbGlowIdle, true);
-    ringGrid.ring(orbX, orbY, glowR * 0.72, glowR * 0.72, 0.55, p.orbGlowCore, true);
+    const ringGrid = petBehind || orbOccludedNorth ? bgAura : fx;
+    if (!orbOccludedNorth) {
+      glowGrid.ellipse(orbX, orbY, glowR, glowR, p.orbGlowIdle, true);
+      ringGrid.ring(orbX, orbY, glowR * 0.72, glowR * 0.72, 0.55, p.orbGlowCore, true);
+    } else {
+      // Soft halo behind witch hat indicating the forward-pointing glowing orb ahead of her
+      bgAura.ellipse(acx, acy - 10.5, glowR * 1.15, glowR * 0.9, p.orbGlowIdle, true);
+    }
   } else if (state === 'victory' && pose.orbSparkle) {
     fx.set(orbX, orbY, p.orbCore);
     if (frame % 2 === 0) {
@@ -2275,15 +2492,20 @@ export function drawMageDirectional(
     fx.set(gx, gy + 3, p.surpriseGold);
   }
 
-  // MOVE broom-wake sparkles/wind (f2..4) + braking air puff (f5) & DROP (f3..4) landing dust puffs
-  if (state === 'move' && frame >= 2 && frame <= 4) {
-    const wakeX = acx - fwdX * 6.5;
-    const wakeY = acy + 1.8 - fwdY * 2.2;
-    fx.blend(wakeX, wakeY, p.orbGlowIdle);
-    fx.set(wakeX - fwdX * 1.6, wakeY + 0.6, p.broomHi);
+  // MOVE continuous levitating broom-wake arcane sparkles (no ground landing dust thud!)
+  if (state === 'move') {
+    const wave = Math.sin((frame / 8) * Math.PI * 2);
+    const wakeX = acx - fwdX * 6.2;
+    const wakeY = acy + 1.9 - fwdY * 2.0 + wave * 0.35;
+    bgAura.blend(wakeX, wakeY, p.orbGlowIdle);
+    fx.set(wakeX - fwdX * 1.4, wakeY + (frame % 2 === 0 ? -0.35 : 0.35), p.orbLit);
+    if (frame % 2 === 1) {
+      bgAura.set(wakeX - fwdX * 2.6, wakeY + 0.55 - wave * 0.25, p.broomHi);
+    }
   }
-  if ((state === 'move' && frame === 5) || (state === 'drop' && (frame === 3 || frame === 4))) {
-    const primary = state === 'move' || frame === 3;
+  // DROP landing dust puffs (only when dropped onto board — floating broom move has no dust thud)
+  if (state === 'drop' && (frame === 3 || frame === 4)) {
+    const primary = frame === 3;
     if (primary) {
       fx.ellipse(9, GROUND_Y - 1, 2.2, 1.3, p.dustLit, true);
       fx.ellipse(23, GROUND_Y - 1, 2.2, 1.3, p.dustLit, true);

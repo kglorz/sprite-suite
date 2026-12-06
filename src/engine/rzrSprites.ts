@@ -222,18 +222,18 @@ export function drawRzrDirectional(
     pose.tealPulse = pulseMap[frame];
     pose.sawPhase = 0.35; // Stationary until attacking/super/frenzy
   } else if (state === 'move') {
-    // Floating sphere levitates higher and glides smoothly to the next hex (no ground hop or squash)
-    const glideX = [-0.9, -0.2, 0.7, 1.6, 2.3, 2.1, 1.3, 0.4];
-    const levitateY = [-0.8, -1.7, -2.4, -2.8, -2.7, -2.2, -1.4, -0.7];
-    const bankFwd = [0.25, 0.55, 0.85, 1.0, 0.95, 0.7, 0.4, 0.15];
-    const flameBoost = [0.95, 1.1, 1.2, 1.25, 1.2, 1.1, 1.0, 0.9];
+    // Effortless level-altitude levitation glide across hexes (no parabolic hop arc or ground squash)
+    const glideX = [-0.32, 0.06, 0.45, 0.82, 0.95, 0.74, 0.34, -0.06];
+    const levitateY = [-0.85, -1.08, -1.28, -1.38, -1.32, -1.16, -0.96, -0.82];
+    const bankFwd = [0.46, 0.62, 0.76, 0.86, 0.84, 0.72, 0.56, 0.44];
+    const flameBoost = [1.02, 1.1, 1.16, 1.2, 1.18, 1.12, 1.06, 1.0];
     offX = glideX[frame];
     offY = levitateY[frame];
     pose.leanFwd = bankFwd[frame];
     pose.hoverFlame = flameBoost[frame];
-    shadowRx = 5.4 - Math.abs(levitateY[frame]) * 0.28;
-    shadowAlpha = Math.round(68 - Math.abs(levitateY[frame]) * 5);
-    pose.tealPulse = 0.72;
+    shadowRx = 5.45 - Math.abs(levitateY[frame]) * 0.24;
+    shadowAlpha = Math.round(62 - Math.abs(levitateY[frame]) * 5);
+    pose.tealPulse = 0.68 + Math.sin((frame / 8) * Math.PI * 2) * 0.14;
   } else if (state === 'attack') {
     // Middle torso sawblade spins up and rotates rapidly as the sphere darts & cleaves forward!
     const spinCurve = [0.6, 1.7, 3.2, 5.4, 7.9, 10.2, 11.8, 12.6];
@@ -650,6 +650,22 @@ export function drawRzrDirectional(
 
   const cx = 16 + dx;
   const cy = BASE_CY + dy;
+
+  // MOVE VFX: Soft trailing teal levitation slipstream behind the underside hover light
+  if (state === 'move') {
+    const pulse = 0.78 + 0.22 * Math.sin((frame / 8) * Math.PI * 2);
+    const trailX = cx - dirForwardX * 2.5;
+    const trailY = cy + 7.2 - dirForwardY * 0.95;
+    bgFx.ellipse(trailX, trailY, 1.85 * pulse, 0.68, p.hoverTeal, true);
+    bgFx.ellipse(
+      trailX - dirForwardX * 1.9,
+      trailY + 0.35 - dirForwardY * 0.45,
+      1.25 * pulse,
+      0.46,
+      p.hoverWisp,
+      true
+    );
+  }
 
   // ATTACK VFX: Wide horizontal torso saw-slash arc around sphere (frames 3..5)
   if (state === 'attack' && (frame === 3 || frame === 4 || frame === 5)) {
