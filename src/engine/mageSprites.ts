@@ -23,6 +23,14 @@ import {
   drawValorLightMotes,
   mirrorCanvasX,
 } from './spriteVfx';
+import {
+  CampSitOptions,
+  drawCampfireLogProp,
+  drawRoastingMarshmallowStick,
+  drawSeatedFrightenedArm,
+  drawSeatedRestArm,
+  drawSeatedWaveArm,
+} from './campLogProp';
 
 const MAGE_PAL = {
   outline: hex('#161922'),
@@ -139,6 +147,12 @@ interface MagePoseOpts {
   stretch?: boolean;
   faceMood?: 'normal' | 'surprised' | 'scared';
   deferHat?: boolean;
+  sitting?: boolean;
+  sitLogY?: number;
+  hideSittingBroom?: boolean;
+  roastMarshmallow?: boolean;
+  sitFrame?: number;
+  sitReaction?: 'calm' | 'wave' | 'frightened';
 }
 
 function drawWavyRedHairLock(
@@ -1517,7 +1531,7 @@ function drawStandingMage(
   drawBackHairBehindTorso(fg, base, bx, torsoY, headY + hTilt, cloakShift, hairBob, flipLookX);
 
   // 2. BACK-LAYER ARMS & NON-RIDING STAFF
-  if (!grab) {
+  if (!grab && !opts.sitting) {
     if (opts.armsUp) {
       if (armsUpLeftBehind) {
         drawMageArm(fg, staffShX, shY, armsUpLeftHx, armsUpLeftHy, staffElbow, true);
@@ -1555,8 +1569,68 @@ function drawStandingMage(
     }
   }
 
-  // 3. FAR RIDING LEG (or standing/dangling legs when grabbed/spinning)
-  if (riding) {
+  // 3. FAR RIDING LEG (or seated campfire log + leaning broom-staff, or standing/dangling legs)
+  const drawLeaningMageStaff = (logY: number) => {
+    const isWest = base === 'W' || (flipLookX && (base === 'SE' || base === 'NE'));
+    const staffSide = isWest ? 1 : -1;
+    const stX = bx + staffSide * 6.0;
+    const stY = logY - 1.4;
+    trackedOrb = drawBroomMageStaff(
+      fg,
+      stX,
+      stY,
+      -staffSide * 0.2,
+      -0.98,
+      5.2,
+      3.8,
+      orbMode,
+      isNorthView,
+      'full',
+      0.86
+    );
+  };
+
+  if (opts.sitting) {
+    const logY = opts.sitLogY ?? 23.8;
+    if (isNorthView) {
+      fg.rect(bx - 3, logY + 0.9, 2, 1.8, p.bootDark);
+      fg.rect(bx + 2, logY + 0.9, 2, 1.8, p.bootDark);
+      drawCampfireLogProp(fg, base, bx, logY, flipLookX);
+      if (!opts.hideSittingBroom) drawLeaningMageStaff(logY);
+    } else {
+      drawCampfireLogProp(fg, base, bx, logY, flipLookX);
+      if (!opts.hideSittingBroom) drawLeaningMageStaff(logY);
+      const fwdX = base === 'E' ? 1.4 : base === 'W' ? -1.4 : base === 'SE' ? 0.65 * fSign : 0;
+      if (base === 'S') {
+        fg.rect(bx - 3.1, logY - 0.7, 2.0, 1.7, p.purpleDark);
+        fg.rect(bx - 3.1, logY + 0.8, 2.0, 0.7, p.bootCuff);
+        fg.rect(bx - 3.1, logY + 1.4, 2.0, 1.4, p.bootMid);
+
+        fg.rect(bx + 1.3, logY - 0.7, 2.0, 1.7, p.purpleDeep);
+        fg.rect(bx + 1.3, logY + 0.8, 2.0, 0.7, p.bootCuff);
+        fg.rect(bx + 1.3, logY + 1.4, 2.0, 1.4, p.bootDark);
+      } else if (base === 'SE') {
+        const farX = flipLookX ? bx + 1.1 : bx - 3.1;
+        const nearX = flipLookX ? bx - 2.7 : bx + 0.7;
+        fg.rect(farX + fwdX * 0.5, logY - 0.7, 2.0, 1.7, p.purpleDeep);
+        fg.rect(farX + fwdX * 0.5, logY + 1.0, 2.0, 1.8, p.bootDark);
+
+        fg.rect(nearX + fwdX, logY - 0.6, 2.0, 1.7, p.purpleDark);
+        fg.rect(nearX + fwdX, logY + 0.9, 2.0, 0.7, p.bootCuff);
+        fg.rect(nearX + fwdX, logY + 1.5, 2.0, 1.4, p.bootMid);
+      } else {
+        const backX = base === 'W' ? bx + 0.4 : bx - 2.4;
+        const frontX = base === 'W' ? bx - 1.9 : bx - 0.1;
+        fg.rect(backX + fwdX * 0.6, logY - 0.7, 2.0, 1.7, p.purpleDeep);
+        fg.rect(backX + fwdX * 0.6, logY + 1.0, 2.0, 1.8, p.bootDark);
+
+        fg.rect(frontX + fwdX, logY - 0.6, 2.0, 1.7, p.purpleDark);
+        fg.rect(frontX + fwdX, logY + 0.9, 2.0, 0.7, p.bootCuff);
+        fg.rect(frontX + fwdX, logY + 1.5, 2.0, 1.4, p.bootMid);
+        fg.set(frontX + fwdX + (base === 'W' ? -0.6 : 1.8), logY + 2.4, p.bootLit);
+      }
+    }
+  } else if (riding) {
     drawRidingLeg('far');
   } else if (opts.dangling) {
     const legEnd = grab ? 5 : 6;
@@ -1735,8 +1809,70 @@ function drawStandingMage(
   const deferHat = isNorthView;
   drawMageHead(fg, base, bx, headY, hTilt, hairBob, hatSway, { ...opts, deferHat }, flipLookX);
 
-  // 6. FOREGROUND ARMS & HANDS (or full broom-staff when lifted/dropping/spinning)
-  if (grab) {
+  // 6. FOREGROUND ARMS & HANDS (or empty resting sleeves / marshmallow roasting stick when sitting on log)
+  if (opts.sitting) {
+    const sf = opts.sitFrame ?? 0;
+    const react = opts.sitReaction ?? 'calm';
+    if (react === 'frightened') {
+      if (base === 'S') {
+        drawSeatedFrightenedArm(fg, bx - 3.2, shY, bx - 5.0, torsoY - 5.8, p.purpleMid, p.skinLit, p.purpleDark, sf, -1);
+        drawSeatedFrightenedArm(fg, bx + 3.2, shY, bx + 5.0, torsoY - 5.8, p.purpleMid, p.skinLit, p.purpleDark, sf, 1);
+      } else if (base === 'SE') {
+        drawSeatedFrightenedArm(fg, bx + 3.3 * fSign, shY, bx + 4.8 * fSign, torsoY - 5.6, p.purpleDark, p.skinMid, p.purpleDeep, sf, fSign);
+        drawSeatedFrightenedArm(fg, bx - 3.3 * fSign, shY, bx - 5.2 * fSign, torsoY - 6.0, p.purpleMid, p.skinLit, p.purpleDark, sf, -fSign as -1 | 1);
+      } else if (base === 'E') {
+        drawSeatedFrightenedArm(fg, bx - 0.1, shY, bx + 4.2, torsoY - 6.2, p.purpleMid, p.skinLit, p.purpleDark, sf, 1);
+      } else if (base === 'W') {
+        drawSeatedFrightenedArm(fg, bx + 0.1, shY, bx - 4.2, torsoY - 6.2, p.purpleMid, p.skinLit, p.purpleDark, sf, -1);
+      }
+    } else if (react === 'wave') {
+      if (base === 'S') {
+        drawSeatedRestArm(fg, bx - 3.2, shY, bx - 2.3, torsoY + 2.3, p.purpleMid, p.skinLit, p.purpleDark);
+        drawSeatedWaveArm(fg, bx + 3.2, shY, bx + 5.2, torsoY - 5.6, p.purpleMid, p.skinLit, p.purpleDark, sf);
+      } else if (base === 'SE') {
+        drawSeatedRestArm(fg, bx + 3.3 * fSign, shY, bx + 2.2 * fSign, torsoY + 2.1, p.purpleDark, p.skinMid, p.purpleDeep);
+        drawSeatedWaveArm(fg, bx - 3.3 * fSign, shY, bx - 5.3 * fSign, torsoY - 5.8, p.purpleMid, p.skinLit, p.purpleDark, sf);
+      } else if (base === 'E') {
+        drawSeatedWaveArm(fg, bx - 0.1, shY, bx + 4.0, torsoY - 5.8, p.purpleMid, p.skinLit, p.purpleDark, sf);
+      } else if (base === 'W') {
+        drawSeatedWaveArm(fg, bx + 0.1, shY, bx - 4.0, torsoY - 5.8, p.purpleMid, p.skinLit, p.purpleDark, sf);
+      }
+    } else if (opts.roastMarshmallow) {
+      if (base === 'S') {
+        drawSeatedRestArm(fg, bx - 3.2, shY, bx - 2.3, torsoY + 2.3, p.purpleMid, p.skinLit, p.purpleDark);
+        const rhX = bx + 2.2;
+        const rhY = torsoY + 2.4;
+        drawSeatedRestArm(fg, bx + 3.2, shY, rhX, rhY, p.purpleMid, p.skinLit, p.purpleDark);
+        drawRoastingMarshmallowStick(fg, rhX, rhY, -0.18, 0.98, 6.2, sf);
+      } else if (base === 'SE') {
+        drawSeatedRestArm(fg, bx - 3.3 * fSign, shY, bx - 1.3 * fSign, torsoY + 2.3, p.purpleMid, p.skinLit, p.purpleDark);
+        const fhX = bx + 4.3 * fSign;
+        const fhY = torsoY + 1.0;
+        drawSeatedRestArm(fg, bx + 3.3 * fSign, shY, fhX, fhY, p.purpleMid, p.skinLit, p.purpleDark);
+        drawRoastingMarshmallowStick(fg, fhX, fhY, 0.88 * fSign, 0.48, 8.0, sf);
+      } else if (base === 'E') {
+        const rhX = bx + 3.4;
+        const rhY = torsoY + 1.1;
+        drawSeatedRestArm(fg, bx - 0.1, shY, rhX, rhY, p.purpleMid, p.skinLit, p.purpleDark);
+        drawRoastingMarshmallowStick(fg, rhX, rhY, 0.96, -0.2, 8.2, sf);
+      } else if (base === 'W') {
+        const lhX = bx - 3.4;
+        const lhY = torsoY + 1.1;
+        drawSeatedRestArm(fg, bx + 0.1, shY, lhX, lhY, p.purpleMid, p.skinLit, p.purpleDark);
+        drawRoastingMarshmallowStick(fg, lhX, lhY, -0.96, -0.2, 8.2, sf);
+      }
+    } else if (base === 'S') {
+      drawSeatedRestArm(fg, bx - 3.2, shY, bx - 2.3, torsoY + 2.3, p.purpleMid, p.skinLit, p.purpleDark);
+      drawSeatedRestArm(fg, bx + 3.2, shY, bx + 2.3, torsoY + 2.3, p.purpleMid, p.skinLit, p.purpleDark);
+    } else if (base === 'SE') {
+      drawSeatedRestArm(fg, bx - 3.3 * fSign, shY, bx - 1.3 * fSign, torsoY + 2.3, p.purpleMid, p.skinLit, p.purpleDark);
+      drawSeatedRestArm(fg, bx + 3.3 * fSign, shY, bx + 2.2 * fSign, torsoY + 2.1, p.purpleDark, p.skinMid, p.purpleDeep);
+    } else if (base === 'E') {
+      drawSeatedRestArm(fg, bx - 0.1, shY, bx + 2.2, torsoY + 2.3, p.purpleMid, p.skinLit, p.purpleDark);
+    } else if (base === 'W') {
+      drawSeatedRestArm(fg, bx + 0.1, shY, bx - 2.2, torsoY + 2.3, p.purpleMid, p.skinLit, p.purpleDark);
+    }
+  } else if (grab) {
     const handY = Math.max(1, cy - 15);
     const handX =
       base === 'E'
@@ -1871,7 +2007,8 @@ function drawMagePetBroom(
 export function drawMageDirectional(
   dir: Direction8,
   state: AnimState,
-  rawFrame: number
+  rawFrame: number,
+  sitOpts?: CampSitOptions
 ): HTMLCanvasElement {
   const maxF = state === 'super' ? 12 : 8;
   const frame = ((rawFrame % maxF) + maxF) % maxF;
@@ -2308,6 +2445,41 @@ export function drawMageDirectional(
       pose.happySmile = true;
       shadowRx = 6.2;
     }
+  } else if (state === 'sit') {
+    const react = sitOpts?.sitReaction ?? 'calm';
+    const bobMap = [0, 0, -0.35, -0.55, -0.55, -0.35, 0, 0];
+    const waveBob = [0, -0.25, -0.5, -0.6, -0.45, -0.2, -0.1, 0];
+    const frightBob = [-1.45, -2.05, -1.25, -0.45, 0.15, -0.1, 0.3, 0.45];
+    const frightShiver = [-0.5, 0.55, -0.4, 0.35, -0.2, 0.15, 0, 0];
+    offY = 2.4 + (react === 'frightened' ? frightBob[frame] : react === 'wave' ? waveBob[frame] : bobMap[frame]);
+    if (react === 'frightened') offX = frightShiver[frame];
+    pose.riding = false;
+    pose.sitting = true;
+    pose.sitLogY = 23.8;
+    pose.hideSittingBroom = sitOpts?.hideSittingBroom;
+    pose.roastMarshmallow = react === 'calm' ? sitOpts?.roastMarshmallow : false;
+    pose.sitReaction = react;
+    pose.sitFrame = frame;
+    pose.orbMode = 'lavender';
+    pose.orbPulse = [0.25, 0.45, 0.7, 0.9, 0.8, 0.55, 0.35, 0.25][frame];
+    pose.hatSway =
+      react === 'frightened'
+        ? [-0.6, 0.65, -0.45, 0.3, -0.2, 0.1, 0, 0][frame]
+        : [0, 0.15, 0.25, 0.3, 0.25, 0.1, -0.1, -0.05][frame];
+    pose.hairBob =
+      react === 'frightened'
+        ? [-0.8, -1.0, -0.5, 0.2, 0.4, 0.2, 0, 0][frame]
+        : frame >= 2 && frame <= 5
+        ? 0.35
+        : 0;
+    if (react === 'frightened') {
+      pose.faceMood = 'scared';
+      pose.happySmile = false;
+    } else {
+      pose.happySmile = true;
+    }
+    shadowRx = 8.2;
+    shadowAlpha = 94;
   }
 
   // DEATH ANIMATION (8 frames): wobbles off broom -> falls beside hat & fallen broom-staff
@@ -2443,11 +2615,15 @@ export function drawMageDirectional(
   const fwdX = Math.cos(fwdAngle);
   const fwdY = Math.sin(fwdAngle);
 
-  // IDLE FLAVOR VFX & PET BROOM ORB GLOW
-  if (state === 'idle' || ((state === 'float' || (state === 'lift' && frame >= 1)) && Boolean(pose.petBroom))) {
+  // IDLE / SIT FLAVOR VFX & PET BROOM ORB GLOW
+  if (
+    state === 'idle' ||
+    (state === 'sit' && !pose.hideSittingBroom) ||
+    ((state === 'float' || (state === 'lift' && frame >= 1)) && Boolean(pose.petBroom))
+  ) {
     const orbOccludedNorth = state === 'idle' && base === 'N' && !pose.petBroom;
     const glowR = 2.0 + (pose.orbPulse ?? 0.5) * 0.85;
-    const glowGrid = state === 'idle' || petBehind ? bgAura : fx;
+    const glowGrid = state === 'idle' || state === 'sit' || petBehind ? bgAura : fx;
     const ringGrid = petBehind || orbOccludedNorth ? bgAura : fx;
     if (!orbOccludedNorth) {
       glowGrid.ellipse(orbX, orbY, glowR, glowR, p.orbGlowIdle, true);
@@ -2583,6 +2759,41 @@ export function drawMageDirectional(
     if (petFg && !petBehind) {
       ctx.drawImage(petFg.toCanvas(), 0, 0);
     }
+    ctx.drawImage(fx.toCanvas(), 0, 0);
+  }
+  return out;
+}
+
+/**
+ * Renders the Mage's genuine Sprite Studio broom wand in mid-air flight
+ * centered at (16, 16) in the 100x100 sprite cell, oriented along `angleRad`.
+ */
+export function drawMageFlyingBroomSprite(angleRad: number, pulseFrame: number): HTMLCanvasElement {
+  const p = MAGE_PAL;
+  const fg = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
+  const fx = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
+  const bgAura = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
+
+  const ux = Math.cos(angleRad);
+  const uy = Math.sin(angleRad);
+  const { orbX, orbY } = drawBroomMageStaff(fg, 16, 16, ux, uy, 5.2, 3.8, 'lavender', false, 'full', 0.86);
+  fg.outline(p.outline);
+
+  const pulse = [0.3, 0.55, 0.85, 1.0, 0.75, 0.45][((pulseFrame % 6) + 6) % 6];
+  const glowR = 2.1 + pulse * 0.8;
+  bgAura.ellipse(orbX, orbY, glowR, glowR, p.orbGlowIdle, true);
+  fx.ring(orbX, orbY, glowR * 0.72, glowR * 0.72, 0.55, p.orbGlowCore, true);
+
+  // Subtle trailing sparkles behind bristles
+  const tailX = 16 - ux * 6.8;
+  const tailY = 16 - uy * 6.8;
+  bgAura.blend(tailX, tailY, p.orbGlowIdle);
+  fx.set(tailX - ux * 1.3, tailY - uy * 1.3 + (pulseFrame % 2 === 0 ? -0.3 : 0.3), p.orbLit);
+
+  const out = bgAura.toCanvas();
+  const ctx = out.getContext('2d');
+  if (ctx) {
+    ctx.drawImage(fg.toCanvas(), 0, 0);
     ctx.drawImage(fx.toCanvas(), 0, 0);
   }
   return out;

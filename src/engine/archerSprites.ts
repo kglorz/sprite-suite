@@ -26,6 +26,14 @@ import {
   drawValorLightMotes,
   mirrorCanvasX,
 } from './spriteVfx';
+import {
+  CampSitOptions,
+  drawCampfireLogProp,
+  drawRoastingMarshmallowStick,
+  drawSeatedFrightenedArm,
+  drawSeatedRestArm,
+  drawSeatedWaveArm,
+} from './campLogProp';
 
 const ARCHER_PAL = {
   outline: hex('#161922'),
@@ -114,6 +122,11 @@ interface ArcherPoseOpts {
   wink?: boolean;
   happySmile?: boolean;
   faceMood?: 'normal' | 'surprised' | 'scared';
+  sitting?: boolean;
+  sitLogY?: number;
+  roastMarshmallow?: boolean;
+  sitFrame?: number;
+  sitReaction?: 'calm' | 'wave' | 'frightened';
 }
 
 function drawBlondeHairLock(
@@ -1283,7 +1296,7 @@ function drawStandingArcher(
         nockedCount: 0,
       });
     }
-  } else if (!grab && !opts.armsUp) {
+  } else if (!grab && !opts.armsUp && !opts.sitting) {
     if (bowPose.bowBehind) {
       drawArcherArm(fg, bowShX, shY, bowPose.bowHx, bowPose.bowHy, bowIsViewerLeft ? -0.5 : 0.5, true);
       drawWoodenLongbow(fg, bowPose.bowHx, bowPose.bowHy, bowPose.aimDx, bowPose.aimDy, bowPose.drawHx, bowPose.drawHy, {
@@ -1302,8 +1315,60 @@ function drawStandingArcher(
     }
   }
 
-  // 3. SLIM LEGS & CUFFED BROWN BOOTS (Knight 2-unit leg width; blocks back-layer bow in North views)
-  if (opts.dangling) {
+  // 3. SLIM LEGS & CUFFED BROWN BOOTS (or seated campfire log + leaning wooden longbow)
+  const drawLeaningArcherBow = (logY: number) => {
+    const isWest = base === 'W' || (flipLookX && (base === 'SE' || base === 'NE'));
+    const bowSide = isWest ? 1 : -1;
+    const bhx = bx + bowSide * 5.8;
+    const bhy = logY - 1.2;
+    drawWoodenLongbow(fg, bhx, bhy, bowSide * 0.94, -0.34, bhx, bhy, {
+      bowScale: 0.9,
+      drawPull: 0,
+      nockedCount: 0,
+    });
+  };
+
+  if (opts.sitting) {
+    const logY = opts.sitLogY ?? 23.8;
+    if (isNorthView) {
+      fg.rect(bx - 3, logY + 0.9, 2, 1.8, p.bootDark);
+      fg.rect(bx + 2, logY + 0.9, 2, 1.8, p.bootDark);
+      drawCampfireLogProp(fg, base, bx, logY, flipLookX);
+      drawLeaningArcherBow(logY);
+    } else {
+      drawCampfireLogProp(fg, base, bx, logY, flipLookX);
+      drawLeaningArcherBow(logY);
+      const fwdX = base === 'E' ? 1.4 : base === 'W' ? -1.4 : base === 'SE' ? 0.65 * fSign : 0;
+      if (base === 'S') {
+        fg.rect(bx - 3.1, logY - 0.7, 2.0, 1.7, p.leggingsLit);
+        fg.rect(bx - 3.1, logY + 0.8, 2.0, 0.7, p.bootCuff);
+        fg.rect(bx - 3.1, logY + 1.4, 2.0, 1.4, p.bootMid);
+
+        fg.rect(bx + 1.3, logY - 0.7, 2.0, 1.7, p.leggingsDark);
+        fg.rect(bx + 1.3, logY + 0.8, 2.0, 0.7, p.bootCuff);
+        fg.rect(bx + 1.3, logY + 1.4, 2.0, 1.4, p.bootDark);
+      } else if (base === 'SE') {
+        const farX = flipLookX ? bx + 1.1 : bx - 3.1;
+        const nearX = flipLookX ? bx - 2.7 : bx + 0.7;
+        fg.rect(farX + fwdX * 0.5, logY - 0.7, 2.0, 1.7, p.leggingsDark);
+        fg.rect(farX + fwdX * 0.5, logY + 1.0, 2.0, 1.8, p.bootDark);
+
+        fg.rect(nearX + fwdX, logY - 0.6, 2.0, 1.7, p.leggingsLit);
+        fg.rect(nearX + fwdX, logY + 0.9, 2.0, 0.7, p.bootCuff);
+        fg.rect(nearX + fwdX, logY + 1.5, 2.0, 1.4, p.bootMid);
+      } else {
+        const backX = base === 'W' ? bx + 0.4 : bx - 2.4;
+        const frontX = base === 'W' ? bx - 1.9 : bx - 0.1;
+        fg.rect(backX + fwdX * 0.6, logY - 0.7, 2.0, 1.7, p.leggingsDark);
+        fg.rect(backX + fwdX * 0.6, logY + 1.0, 2.0, 1.8, p.bootDark);
+
+        fg.rect(frontX + fwdX, logY - 0.6, 2.0, 1.7, p.leggingsLit);
+        fg.rect(frontX + fwdX, logY + 0.9, 2.0, 0.7, p.bootCuff);
+        fg.rect(frontX + fwdX, logY + 1.5, 2.0, 1.4, p.bootMid);
+        fg.set(frontX + fwdX + (base === 'W' ? -0.6 : 1.8), logY + 2.4, p.bootLit);
+      }
+    }
+  } else if (opts.dangling) {
     const legEnd = grab ? 5 : 6;
     if (base === 'S' || base === 'N') {
       fg.rect(bx - 3 + legSwing, cy + 3, 2, legEnd - 2.3, p.leggingsLit);
@@ -1447,8 +1512,70 @@ function drawStandingArcher(
   const hTilt = opts.faceMood === 'surprised' || opts.faceMood === 'scared' ? -1 : drooping ? 1 : 0;
   drawArcherHead(fg, base, bx, headY, hTilt, hairBob, opts, flipLookX);
 
-  // 6. FOREGROUND ARMS, WOODEN LONGBOW & QUIVER ARROWS
-  if (grab) {
+  // 6. FOREGROUND ARMS, WOODEN LONGBOW & QUIVER ARROWS (or empty resting arms / marshmallow stick when sitting on log)
+  if (opts.sitting) {
+    const sf = opts.sitFrame ?? 0;
+    const react = opts.sitReaction ?? 'calm';
+    if (react === 'frightened') {
+      if (base === 'S') {
+        drawSeatedFrightenedArm(fg, shLeftX, shY, bx - 5.2, torsoY - 5.8, p.greenMid, p.skinLit, p.greenDark, sf, -1);
+        drawSeatedFrightenedArm(fg, shRightX, shY, bx + 5.2, torsoY - 5.8, p.greenMid, p.skinLit, p.greenDark, sf, 1);
+      } else if (base === 'SE') {
+        drawSeatedFrightenedArm(fg, bx + 3.3 * fSign, shY, bx + 4.8 * fSign, torsoY - 5.6, p.greenDark, p.skinMid, p.cloakDeep, sf, fSign);
+        drawSeatedFrightenedArm(fg, bx - 3.3 * fSign, shY, bx - 5.2 * fSign, torsoY - 5.8, p.greenMid, p.skinLit, p.greenDark, sf, -fSign as -1 | 1);
+      } else if (base === 'E') {
+        drawSeatedFrightenedArm(fg, bx - 0.1, shY, bx + 4.2, torsoY - 6.2, p.greenMid, p.skinLit, p.greenDark, sf, 1);
+      } else if (base === 'W') {
+        drawSeatedFrightenedArm(fg, bx + 0.1, shY, bx - 4.2, torsoY - 6.2, p.greenMid, p.skinLit, p.greenDark, sf, -1);
+      }
+    } else if (react === 'wave') {
+      if (base === 'S') {
+        drawSeatedRestArm(fg, shLeftX, shY, bx - 2.3, torsoY + 2.3, p.greenMid, p.skinLit, p.greenDark);
+        drawSeatedWaveArm(fg, shRightX, shY, bx + 5.2, torsoY - 5.6, p.greenMid, p.skinLit, p.greenDark, sf);
+      } else if (base === 'SE') {
+        drawSeatedRestArm(fg, bx + 3.3 * fSign, shY, bx + 2.2 * fSign, torsoY + 2.1, p.greenDark, p.skinMid, p.cloakDeep);
+        drawSeatedWaveArm(fg, bx - 3.3 * fSign, shY, bx - 5.4 * fSign, torsoY - 5.6, p.greenMid, p.skinLit, p.greenDark, sf);
+      } else if (base === 'E') {
+        drawSeatedWaveArm(fg, bx - 0.1, shY, bx + 4.0, torsoY - 5.8, p.greenMid, p.skinLit, p.greenDark, sf);
+      } else if (base === 'W') {
+        drawSeatedWaveArm(fg, bx + 0.1, shY, bx - 4.0, torsoY - 5.8, p.greenMid, p.skinLit, p.greenDark, sf);
+      }
+    } else if (opts.roastMarshmallow) {
+      if (base === 'S') {
+        drawSeatedRestArm(fg, shLeftX, shY, bx - 2.3, torsoY + 2.3, p.greenMid, p.skinLit, p.greenDark);
+        const rhX = bx + 2.2;
+        const rhY = torsoY + 2.5;
+        drawSeatedRestArm(fg, shRightX, shY, rhX, rhY, p.greenMid, p.skinLit, p.greenDark);
+        drawRoastingMarshmallowStick(fg, rhX, rhY, -0.16, 0.98, 6.4, sf);
+      } else if (base === 'SE') {
+        drawSeatedRestArm(fg, bx - 3.3 * fSign, shY, bx - 1.3 * fSign, torsoY + 2.3, p.greenMid, p.skinLit, p.greenDark);
+        const fhX = bx + 4.2 * fSign;
+        const fhY = torsoY + 1.0;
+        drawSeatedRestArm(fg, bx + 3.3 * fSign, shY, fhX, fhY, p.greenMid, p.skinLit, p.greenDark);
+        drawRoastingMarshmallowStick(fg, fhX, fhY, 0.88 * fSign, 0.48, 8.0, sf);
+      } else if (base === 'E') {
+        const rhX = bx + 3.4;
+        const rhY = torsoY + 1.1;
+        drawSeatedRestArm(fg, bx - 0.1, shY, rhX, rhY, p.greenMid, p.skinLit, p.greenDark);
+        drawRoastingMarshmallowStick(fg, rhX, rhY, 0.96, -0.2, 8.2, sf);
+      } else if (base === 'W') {
+        const lhX = bx - 3.4;
+        const lhY = torsoY + 1.1;
+        drawSeatedRestArm(fg, bx + 0.1, shY, lhX, lhY, p.greenMid, p.skinLit, p.greenDark);
+        drawRoastingMarshmallowStick(fg, lhX, lhY, -0.96, -0.2, 8.2, sf);
+      }
+    } else if (base === 'S') {
+      drawSeatedRestArm(fg, shLeftX, shY, bx - 2.3, torsoY + 2.3, p.greenMid, p.skinLit, p.greenDark);
+      drawSeatedRestArm(fg, shRightX, shY, bx + 2.3, torsoY + 2.3, p.greenMid, p.skinLit, p.greenDark);
+    } else if (base === 'SE') {
+      drawSeatedRestArm(fg, bx - 3.3 * fSign, shY, bx - 1.3 * fSign, torsoY + 2.3, p.greenMid, p.skinLit, p.greenDark);
+      drawSeatedRestArm(fg, bx + 3.3 * fSign, shY, bx + 2.2 * fSign, torsoY + 2.1, p.greenDark, p.skinMid, p.cloakDeep);
+    } else if (base === 'E') {
+      drawSeatedRestArm(fg, bx - 0.1, shY, bx + 2.2, torsoY + 2.3, p.greenMid, p.skinLit, p.greenDark);
+    } else if (base === 'W') {
+      drawSeatedRestArm(fg, bx + 0.1, shY, bx - 2.2, torsoY + 2.3, p.greenMid, p.skinLit, p.greenDark);
+    }
+  } else if (grab) {
     const handY = Math.max(1, cy - 15);
     const handX =
       base === 'E'
@@ -1516,7 +1643,8 @@ function drawStandingArcher(
 export function drawArcherDirectional(
   dir: Direction8,
   state: AnimState,
-  rawFrame: number
+  rawFrame: number,
+  sitOpts?: CampSitOptions
 ): HTMLCanvasElement {
   const maxF = state === 'super' ? 12 : 8;
   const frame = ((rawFrame % maxF) + maxF) % maxF;
@@ -1997,6 +2125,32 @@ export function drawArcherDirectional(
       pose.wink = true;
       pose.happySmile = true;
     }
+  } else if (state === 'sit') {
+    const react = sitOpts?.sitReaction ?? 'calm';
+    const bobMap = [0, 0, -0.35, -0.55, -0.55, -0.35, 0, 0];
+    const waveBob = [0, -0.25, -0.5, -0.6, -0.45, -0.2, -0.1, 0];
+    const frightBob = [-1.45, -2.05, -1.25, -0.45, 0.15, -0.1, 0.3, 0.45];
+    const frightShiver = [-0.5, 0.55, -0.4, 0.35, -0.2, 0.15, 0, 0];
+    offY = 0.6 + (react === 'frightened' ? frightBob[frame] : react === 'wave' ? waveBob[frame] : bobMap[frame]);
+    if (react === 'frightened') offX = frightShiver[frame];
+    pose.sitting = true;
+    pose.sitLogY = 23.8;
+    pose.roastMarshmallow = react === 'calm' ? sitOpts?.roastMarshmallow : false;
+    pose.sitReaction = react;
+    pose.sitFrame = frame;
+    pose.hairBob =
+      react === 'frightened'
+        ? [-0.9, -1.2, -0.7, 0.2, 0.5, 0.2, 0, 0][frame]
+        : [0, 0.25, 0.55, 0.7, 0.55, 0.25, -0.15, -0.1][frame];
+    pose.cloakSway = react === 'frightened' ? 0.7 : frame >= 2 && frame <= 5 ? 0.35 : 0;
+    if (react === 'frightened') {
+      pose.faceMood = 'scared';
+      pose.happySmile = false;
+    } else {
+      pose.happySmile = true;
+    }
+    shadowRx = 8.2;
+    shadowAlpha = 94;
   }
 
   // DEATH ANIMATION (8 frames)

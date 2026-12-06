@@ -29,7 +29,8 @@ export type UnitAnimationName =
   | 'float'
   | 'drop'
   | 'level_up'
-  | 'victory';
+  | 'victory'
+  | 'sit';
 
 export type PortraitVariant = 'icon' | 'bust' | 'full_body';
 

@@ -39,6 +39,14 @@ import { drawExeDirectional } from './exeSprites';
 import { drawStriderDirectional } from './striderSprites';
 import { drawZ4pDirectional } from './z4pSprites';
 import { drawGoblinLexDirectional } from './goblinLexSprites';
+import {
+  CampSitOptions,
+  drawCampfireLogProp,
+  drawRoastingMarshmallowStick,
+  drawSeatedFrightenedArm,
+  drawSeatedRestArm,
+  drawSeatedWaveArm,
+} from './campLogProp';
 
 export {
   drawArcherDirectional,
@@ -74,7 +82,8 @@ export type AnimState =
   | 'float'
   | 'drop'
   | 'level_up'
-  | 'victory';
+  | 'victory'
+  | 'sit';
 
 export const ANIM_STATE_META: {
   id: AnimState;
@@ -266,6 +275,21 @@ export const ANIM_STATE_META: {
       'Victory Hold',
     ],
   },
+  {
+    id: 'sit',
+    label: '13. SIT',
+    summary: 'Sitting calmly on a wooden campfire log with hands resting on knees and weapon(s) propped leaning against the log.',
+    frameLabels: [
+      'Camp Rest 1',
+      'Camp Rest 2',
+      'Inhale Rise',
+      'Warm Peak',
+      'Hold Warmth',
+      'Exhale Drop',
+      'Calm Gaze',
+      'Loop Rest',
+    ],
+  },
 ];
 
 export type UnitFaction = 'Humanity' | 'Machines' | 'NPC';
@@ -326,7 +350,7 @@ export interface UnitDef {
     dir: Direction8,
     state: AnimState,
     frame: number,
-    options?: { hasShield?: boolean; hideCarryUfo?: boolean; rapidStacks?: number }
+    options?: { hasShield?: boolean; hideCarryUfo?: boolean; rapidStacks?: number } & CampSitOptions
   ) => HTMLCanvasElement;
 }
 
@@ -512,12 +536,18 @@ interface PoseOpts {
   headNod?: number;
   shieldFlash?: boolean;
   faceMood?: 'normal' | 'surprised' | 'scared';
+  sitting?: boolean;
+  sitLogY?: number;
+  roastMarshmallow?: boolean;
+  sitFrame?: number;
+  sitReaction?: 'calm' | 'wave' | 'frightened';
 }
 
 export function drawKnightDirectional(
   dir: Direction8,
   state: AnimState,
-  rawFrame: number
+  rawFrame: number,
+  sitOpts?: CampSitOptions
 ): HTMLCanvasElement {
   const maxF = state === 'super' ? 12 : 8;
   const frame = ((rawFrame % maxF) + maxF) % maxF;
@@ -1003,6 +1033,23 @@ export function drawKnightDirectional(
       shadowRx = 6.3;
       shadowAlpha = 96;
     }
+  } else if (state === 'sit') {
+    const react = sitOpts?.sitReaction ?? 'calm';
+    const bobMap = [0, 0, -0.35, -0.6, -0.6, -0.35, 0, 0];
+    const waveBob = [0, -0.25, -0.5, -0.65, -0.45, -0.2, -0.1, 0];
+    const frightBob = [-1.45, -2.05, -1.25, -0.45, 0.15, -0.1, 0.3, 0.45];
+    const frightShiver = [-0.5, 0.55, -0.4, 0.35, -0.2, 0.15, 0, 0];
+    offY = 0.6 + (react === 'frightened' ? frightBob[frame] : react === 'wave' ? waveBob[frame] : bobMap[frame]);
+    if (react === 'frightened') offX = frightShiver[frame];
+    pose.sitting = true;
+    pose.sitLogY = 23.8;
+    pose.roastMarshmallow = react === 'calm' ? sitOpts?.roastMarshmallow : false;
+    pose.sitReaction = react;
+    pose.sitFrame = frame;
+    if (react === 'frightened') pose.faceMood = 'scared';
+    pose.capeShift = react === 'frightened' ? 1.1 : frame >= 2 && frame <= 5 ? 0.6 : 0;
+    shadowRx = 8.4;
+    shadowAlpha = 96;
   }
 
   // DEATH ANIMATION (8 frames)
@@ -1352,7 +1399,7 @@ function drawStandingKnight(
   const bx = cx + hangDx + bodySway;
 
   // 1. BACK CAPE LAYER
-  const capeLen = opts.dangling ? 7 + capeShift : 5 + capeShift;
+  const capeLen = opts.sitting ? 3.8 : opts.dangling ? 7 + capeShift : 5 + capeShift;
   if (base === 'S') {
     fg.rect(bx - 5, cy - 1, 2, capeLen, k.capeMid);
     fg.rect(bx + 4, cy - 1, 2, capeLen, k.capeDark);
@@ -1376,8 +1423,57 @@ function drawStandingKnight(
     fg.set(innerX + w - 1, cy + capeLen - 1, k.capeDark);
   }
 
-  // 2. GREAVES & BOOTS
-  if (opts.dangling) {
+  // 2. GREAVES & BOOTS (or seated campfire log + leaning sword & buckler shield)
+  const drawLeaningKnightWeapons = (logY: number) => {
+    const isWest = base === 'W' || (flipLookX && (base === 'SE' || base === 'NE'));
+    const swordSide = isWest ? 1 : -1;
+    const shieldSide = -swordSide;
+    const swX = bx + swordSide * 5.8;
+    const swY = logY - 4.2;
+    drawKnightSword(fg, swX, swY, -swordSide * 0.22, 1, 7.6);
+    const shX = bx + shieldSide * 6.0;
+    const shY = logY + 0.3;
+    drawKnightShield(fg, shX, shY, base === 'E' || base === 'W' ? 'side' : 'front');
+  };
+
+  if (opts.sitting) {
+    const logY = opts.sitLogY ?? 23.8;
+    const isNorth = base === 'N' || base === 'NE';
+    if (isNorth) {
+      // Back views: boots peek beneath/around back of log while log sits between camera and legs
+      fg.rect(bx - 3, logY + 0.8, 2, 2.2, k.armorDark);
+      fg.rect(bx + 2, logY + 0.8, 2, 2.2, k.armorDark);
+      drawCampfireLogProp(fg, base, bx, logY, flipLookX);
+      drawLeaningKnightWeapons(logY);
+    } else {
+      // Front/3-4/Side views: log rests behind seated legs & knees hanging off the front edge
+      drawCampfireLogProp(fg, base, bx, logY, flipLookX);
+      drawLeaningKnightWeapons(logY);
+      const fwdX = base === 'E' ? 1.4 : base === 'W' ? -1.4 : base === 'SE' ? 0.65 * fSign : 0;
+      if (base === 'S') {
+        fg.rect(bx - 3.3, logY - 0.8, 2.2, 2.0, k.armorHi);
+        fg.rect(bx - 3.3, logY + 1.0, 2.2, 2.0, k.armorMid);
+        fg.rect(bx - 3.4, logY + 2.4, 2.3, 1.0, k.armorDark);
+        fg.rect(bx + 1.3, logY - 0.8, 2.2, 2.0, k.armorHi);
+        fg.rect(bx + 1.3, logY + 1.0, 2.2, 2.0, k.armorMid);
+        fg.rect(bx + 1.2, logY + 2.4, 2.3, 1.0, k.armorDark);
+      } else if (base === 'SE') {
+        const farX = flipLookX ? bx + 1.1 : bx - 3.1;
+        const nearX = flipLookX ? bx - 2.6 : bx + 0.6;
+        fg.rect(farX + fwdX * 0.5, logY - 0.8, 2.0, 3.6, k.armorDark);
+        fg.rect(nearX + fwdX, logY - 0.6, 2.1, 2.0, k.armorHi);
+        fg.rect(nearX + fwdX, logY + 1.1, 2.1, 2.1, k.armorMid);
+        fg.set(nearX + fwdX + (flipLookX ? -0.4 : 1.8), logY + 2.7, k.armorHi);
+      } else {
+        const backX = base === 'W' ? bx + 0.4 : bx - 2.4;
+        const frontX = base === 'W' ? bx - 1.8 : bx - 0.2;
+        fg.rect(backX + fwdX * 0.6, logY - 0.8, 2.0, 3.7, k.armorDark);
+        fg.rect(frontX + fwdX, logY - 0.6, 2.1, 2.1, k.armorHi);
+        fg.rect(frontX + fwdX, logY + 1.2, 2.1, 2.0, k.armorMid);
+        fg.set(frontX + fwdX + (base === 'W' ? -0.7 : 2.1), logY + 2.7, k.armorHi);
+      }
+    }
+  } else if (opts.dangling) {
     const legEnd = grab ? 5 : 6;
     if (base === 'S' || base === 'N') {
       fg.rect(bx - 3 + legSwing, cy + 3, 2, legEnd - 2, k.armorMid);
@@ -1423,75 +1519,77 @@ function drawStandingKnight(
       : null;
 
   // 3. FAR-SIDE PROPS (SWORD BEHIND in N/NE/NW/W; BUCKLER SHIELD BEHIND TORSO & SWORD in E)
-  if (base === 'E') {
-    if (opts.armsUp) {
-      drawKnightShield(fg, bx + 4, cy - 3, 'sideRight');
-    } else if (!grab && opts.dangling) {
-      drawKnightShield(fg, bx + 4 + sw, cy + 1, 'sideRight');
-    } else if (!grab) {
-      const shx = opts.shieldFront ? cx + 4.4 : cx + 4 + shieldDx;
-      const shy = opts.shieldFront ? cy + 1.2 + squashOffset : cy + shieldDy + squashOffset;
-      drawKnightShield(fg, shx, shy, 'sideRight');
-      if (opts.shieldFlash) {
-        fg.line(shx, shy - 2, shx + 1.5, shy + 2, [255, 252, 224, 245]);
-        fg.set(shx + 1, shy, [255, 255, 255, 255]);
+  if (!opts.sitting) {
+    if (base === 'E') {
+      if (opts.armsUp) {
+        drawKnightShield(fg, bx + 4, cy - 3, 'sideRight');
+      } else if (!grab && opts.dangling) {
+        drawKnightShield(fg, bx + 4 + sw, cy + 1, 'sideRight');
+      } else if (!grab) {
+        const shx = opts.shieldFront ? cx + 4.4 : cx + 4 + shieldDx;
+        const shy = opts.shieldFront ? cy + 1.2 + squashOffset : cy + shieldDy + squashOffset;
+        drawKnightShield(fg, shx, shy, 'sideRight');
+        if (opts.shieldFlash) {
+          fg.line(shx, shy - 2, shx + 1.5, shy + 2, [255, 252, 224, 245]);
+          fg.set(shx + 1, shy, [255, 255, 255, 255]);
+        }
       }
     }
-  }
-  if (attackPose && attackPose.behind) {
-    const shX =
-      base === 'W' ? bx - 1 : base === 'N' || base === 'NE' ? bx + 4 : bx - 4;
-    fg.line(shX, cy - 1, attackPose.hx, attackPose.hy, k.armorDark);
-    drawKnightSword(fg, attackPose.hx, attackPose.hy, attackPose.dx, attackPose.dy, attackPose.len);
-  } else if (!attackPose && !opts.swordPlantDown && (base === 'N' || base === 'NE' || base === 'W')) {
-    if (base === 'W') {
-      if (opts.swordPointUp) {
-        const isUp = opts.swordPointUp === 'up';
-        const swX = bx - 2;
-        const swY = cy - (isUp ? 3 : 1.5);
-        fg.line(bx - 1, cy - 1, swX, swY, k.armorDark);
-        drawKnightSword(fg, swX, swY, isUp ? 0 : -0.25, -1, isUp ? 11 : 10.5);
-      } else if (opts.armsUp) {
-        drawKnightSword(fg, bx - 2, cy - 3, -0.45, -1, 7);
-      } else if (opts.dangling && opts.oneHandGrab) {
-        fg.line(bx - 1, cy, bx - 1 + legSwing, cy + 2, k.armorDark);
-        drawKnightSword(fg, bx - 1 + legSwing, cy + 2, -0.25, 1, 6);
-      } else if (opts.dangling) {
-        fg.line(bx - 1, cy, bx - 2, cy + 1, k.armorDark);
-        drawKnightSword(fg, bx - 2, cy + 1, -0.6, -1, 10.5);
-      } else if (opts.swordBang !== undefined && opts.swordBang > 0) {
-        const swX = cx - 1.0 - opts.swordBang * 1.2;
-        const swY = cy + 0.6 + squashOffset;
-        fg.line(bx - 1, cy + squashOffset, swX, swY, k.armorDark);
-        drawKnightSword(fg, swX, swY, -0.88, -0.34, 9.5);
-      } else if (opts.swordBang !== undefined && opts.swordBang < 0) {
-        const swX = cx + 0.5;
-        const swY = cy + 0.5 - swordWindup + squashOffset;
-        fg.line(bx, cy + squashOffset, swX, swY, k.armorDark);
-        drawKnightSword(fg, swX, swY, 0.35, -1, 10);
+    if (attackPose && attackPose.behind) {
+      const shX =
+        base === 'W' ? bx - 1 : base === 'N' || base === 'NE' ? bx + 4 : bx - 4;
+      fg.line(shX, cy - 1, attackPose.hx, attackPose.hy, k.armorDark);
+      drawKnightSword(fg, attackPose.hx, attackPose.hy, attackPose.dx, attackPose.dy, attackPose.len);
+    } else if (!attackPose && !opts.swordPlantDown && (base === 'N' || base === 'NE' || base === 'W')) {
+      if (base === 'W') {
+        if (opts.swordPointUp) {
+          const isUp = opts.swordPointUp === 'up';
+          const swX = bx - 2;
+          const swY = cy - (isUp ? 3 : 1.5);
+          fg.line(bx - 1, cy - 1, swX, swY, k.armorDark);
+          drawKnightSword(fg, swX, swY, isUp ? 0 : -0.25, -1, isUp ? 11 : 10.5);
+        } else if (opts.armsUp) {
+          drawKnightSword(fg, bx - 2, cy - 3, -0.45, -1, 7);
+        } else if (opts.dangling && opts.oneHandGrab) {
+          fg.line(bx - 1, cy, bx - 1 + legSwing, cy + 2, k.armorDark);
+          drawKnightSword(fg, bx - 1 + legSwing, cy + 2, -0.25, 1, 6);
+        } else if (opts.dangling) {
+          fg.line(bx - 1, cy, bx - 2, cy + 1, k.armorDark);
+          drawKnightSword(fg, bx - 2, cy + 1, -0.6, -1, 10.5);
+        } else if (opts.swordBang !== undefined && opts.swordBang > 0) {
+          const swX = cx - 1.0 - opts.swordBang * 1.2;
+          const swY = cy + 0.6 + squashOffset;
+          fg.line(bx - 1, cy + squashOffset, swX, swY, k.armorDark);
+          drawKnightSword(fg, swX, swY, -0.88, -0.34, 9.5);
+        } else if (opts.swordBang !== undefined && opts.swordBang < 0) {
+          const swX = cx + 0.5;
+          const swY = cy + 0.5 - swordWindup + squashOffset;
+          fg.line(bx, cy + squashOffset, swX, swY, k.armorDark);
+          drawKnightSword(fg, swX, swY, 0.35, -1, 10);
+        } else {
+          const swX = cx - 1.5;
+          const swY = cy + 1 - swordWindup + squashOffset;
+          fg.line(bx - 1, cy + squashOffset, swX, swY, k.armorDark);
+          drawKnightSword(fg, swX, swY, -0.6, -1, 10.5);
+        }
       } else {
-        const swX = cx - 1.5;
-        const swY = cy + 1 - swordWindup + squashOffset;
-        fg.line(bx - 1, cy + squashOffset, swX, swY, k.armorDark);
-        drawKnightSword(fg, swX, swY, -0.6, -1, 10.5);
-      }
-    } else {
-      const swX = bx + 4;
-      if (opts.swordPointUp) {
-        const isUp = opts.swordPointUp === 'up';
-        const swY = cy - (isUp ? 3 : 1.5);
-        drawKnightSword(fg, swX, swY, isUp ? 0 : 0.18, -1, isUp ? 11 : 10.5);
-      } else if (opts.armsUp) {
-        drawKnightSword(fg, swX, cy - 3, 0.25, -1, 7);
-      } else if (opts.dangling && opts.oneHandGrab) {
-        drawKnightSword(fg, swX + (opts.dangleSway ?? 0), cy + 1, 0.25, 1, 6);
-      } else if (opts.swordBang !== undefined && opts.swordBang > 0) {
-        const bangX = cx + 1.0;
-        const bangY = cy + 0.4 + squashOffset;
-        drawKnightSword(fg, bangX, bangY, -0.88, -0.36, 9.5);
-      } else {
-        const swY = cy + 1 - swordWindup + squashOffset;
-        drawKnightSword(fg, swX, swY, 0.28, -1, 10);
+        const swX = bx + 4;
+        if (opts.swordPointUp) {
+          const isUp = opts.swordPointUp === 'up';
+          const swY = cy - (isUp ? 3 : 1.5);
+          drawKnightSword(fg, swX, swY, isUp ? 0 : 0.18, -1, isUp ? 11 : 10.5);
+        } else if (opts.armsUp) {
+          drawKnightSword(fg, swX, cy - 3, 0.25, -1, 7);
+        } else if (opts.dangling && opts.oneHandGrab) {
+          drawKnightSword(fg, swX + (opts.dangleSway ?? 0), cy + 1, 0.25, 1, 6);
+        } else if (opts.swordBang !== undefined && opts.swordBang > 0) {
+          const bangX = cx + 1.0;
+          const bangY = cy + 0.4 + squashOffset;
+          drawKnightSword(fg, bangX, bangY, -0.88, -0.36, 9.5);
+        } else {
+          const swY = cy + 1 - swordWindup + squashOffset;
+          drawKnightSword(fg, swX, swY, 0.28, -1, 10);
+        }
       }
     }
   }
@@ -1726,8 +1824,70 @@ function drawStandingKnight(
     fg.rect(handX, handY, 2, 2, k.armorHi);
   }
 
-  // 10. FRONT PROPS: SWORD & BUCKLER SHIELD
-  if (opts.armsUp) {
+  // 10. FRONT PROPS: SWORD & BUCKLER SHIELD (or empty resting gauntlets / marshmallow stick when sitting on log)
+  if (opts.sitting) {
+    const sf = opts.sitFrame ?? 0;
+    const react = opts.sitReaction ?? 'calm';
+    if (react === 'frightened') {
+      if (base === 'S') {
+        drawSeatedFrightenedArm(fg, bx - 4.0, cy - 0.8, bx - 5.4, cy - 6.2, k.armorMid, k.armorHi, k.armorDark, sf, -1);
+        drawSeatedFrightenedArm(fg, bx + 4.0, cy - 0.8, bx + 5.4, cy - 6.2, k.armorMid, k.armorHi, k.armorDark, sf, 1);
+      } else if (base === 'SE') {
+        drawSeatedFrightenedArm(fg, bx + 3.6 * fSign, cy - 0.8, bx + 5.0 * fSign, cy - 5.8, k.armorDark, k.armorMid, k.armorDark, sf, fSign);
+        drawSeatedFrightenedArm(fg, bx - 3.6 * fSign, cy - 0.8, bx - 5.6 * fSign, cy - 6.4, k.armorMid, k.armorHi, k.armorDark, sf, -fSign as -1 | 1);
+      } else if (base === 'E') {
+        drawSeatedFrightenedArm(fg, bx - 0.2, cy - 0.8, bx + 4.4, cy - 6.6, k.armorMid, k.armorHi, k.armorDark, sf, 1);
+      } else if (base === 'W') {
+        drawSeatedFrightenedArm(fg, bx + 0.2, cy - 0.8, bx - 4.4, cy - 6.6, k.armorMid, k.armorHi, k.armorDark, sf, -1);
+      }
+    } else if (react === 'wave') {
+      if (base === 'S') {
+        drawSeatedRestArm(fg, bx - 4.0, cy - 0.8, bx - 2.7, cy + 2.6, k.armorMid, k.armorHi, k.armorDark);
+        drawSeatedWaveArm(fg, bx + 4.0, cy - 0.8, bx + 5.4, cy - 6.0, k.armorMid, k.armorHi, k.armorDark, sf);
+      } else if (base === 'SE') {
+        drawSeatedRestArm(fg, bx + 3.6 * fSign, cy - 0.8, bx + 2.5 * fSign, cy + 2.4, k.armorDark, k.armorMid, k.armorDark);
+        drawSeatedWaveArm(fg, bx - 3.6 * fSign, cy - 0.8, bx - 5.6 * fSign, cy - 6.2, k.armorMid, k.armorHi, k.armorDark, sf);
+      } else if (base === 'E') {
+        drawSeatedWaveArm(fg, bx - 0.2, cy - 0.8, bx + 4.2, cy - 6.2, k.armorMid, k.armorHi, k.armorDark, sf);
+      } else if (base === 'W') {
+        drawSeatedWaveArm(fg, bx + 0.2, cy - 0.8, bx - 4.2, cy - 6.2, k.armorMid, k.armorHi, k.armorDark, sf);
+      }
+    } else if (opts.roastMarshmallow) {
+      if (base === 'S') {
+        drawSeatedRestArm(fg, bx - 4.0, cy - 0.8, bx - 2.7, cy + 2.6, k.armorMid, k.armorHi, k.armorDark);
+        const rhX = bx + 2.7;
+        const rhY = cy + 2.6;
+        drawSeatedRestArm(fg, bx + 4.0, cy - 0.8, rhX, rhY, k.armorMid, k.armorHi, k.armorDark);
+        drawRoastingMarshmallowStick(fg, rhX, rhY, -0.18, 0.98, 6.2, sf);
+      } else if (base === 'SE') {
+        drawSeatedRestArm(fg, bx - 3.6 * fSign, cy - 0.8, bx - 1.6 * fSign, cy + 2.6, k.armorMid, k.armorHi, k.armorDark);
+        const fhX = bx + 4.4 * fSign;
+        const fhY = cy + 0.9;
+        drawSeatedRestArm(fg, bx + 3.6 * fSign, cy - 0.8, fhX, fhY, k.armorMid, k.armorHi, k.armorDark);
+        drawRoastingMarshmallowStick(fg, fhX, fhY, 0.88 * fSign, 0.48, 8.0, sf);
+      } else if (base === 'E') {
+        const rhX = bx + 3.6;
+        const rhY = cy + 1.0;
+        drawSeatedRestArm(fg, bx - 0.2, cy - 0.8, rhX, rhY, k.armorMid, k.armorHi, k.armorDark);
+        drawRoastingMarshmallowStick(fg, rhX, rhY, 0.96, -0.2, 8.2, sf);
+      } else if (base === 'W') {
+        const lhX = bx - 3.6;
+        const lhY = cy + 1.0;
+        drawSeatedRestArm(fg, bx + 0.2, cy - 0.8, lhX, lhY, k.armorMid, k.armorHi, k.armorDark);
+        drawRoastingMarshmallowStick(fg, lhX, lhY, -0.96, -0.2, 8.2, sf);
+      }
+    } else if (base === 'S') {
+      drawSeatedRestArm(fg, bx - 4.0, cy - 0.8, bx - 2.7, cy + 2.6, k.armorMid, k.armorHi, k.armorDark);
+      drawSeatedRestArm(fg, bx + 4.0, cy - 0.8, bx + 2.7, cy + 2.6, k.armorMid, k.armorHi, k.armorDark);
+    } else if (base === 'SE') {
+      drawSeatedRestArm(fg, bx - 3.6 * fSign, cy - 0.8, bx - 1.6 * fSign, cy + 2.6, k.armorMid, k.armorHi, k.armorDark);
+      drawSeatedRestArm(fg, bx + 3.6 * fSign, cy - 0.8, bx + 2.5 * fSign, cy + 2.4, k.armorDark, k.armorMid, k.armorDark);
+    } else if (base === 'E') {
+      drawSeatedRestArm(fg, bx - 0.2, cy - 0.8, bx + 2.2, cy + 2.6, k.armorMid, k.armorHi, k.armorDark);
+    } else if (base === 'W') {
+      drawSeatedRestArm(fg, bx + 0.2, cy - 0.8, bx - 2.2, cy + 2.6, k.armorMid, k.armorHi, k.armorDark);
+    }
+  } else if (opts.armsUp) {
     if (base === 'N' || base === 'NE') {
       drawKnightShield(fg, bx - 5, cy - 3, 'side');
     } else if (base === 'E') {

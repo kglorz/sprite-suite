@@ -26,6 +26,14 @@ import {
   drawValorLightMotes,
   mirrorCanvasX,
 } from './spriteVfx';
+import {
+  CampSitOptions,
+  drawCampfireLogProp,
+  drawRoastingMarshmallowStick,
+  drawSeatedFrightenedArm,
+  drawSeatedRestArm,
+  drawSeatedWaveArm,
+} from './campLogProp';
 
 const BARB_PAL = {
   outline: hex('#161922'),
@@ -246,6 +254,11 @@ interface BarbPoseOpts {
   faceMood?: 'normal' | 'surprised' | 'scared';
   spinAxeAngle?: number;
   spinWhiteRod?: boolean;
+  sitting?: boolean;
+  sitLogY?: number;
+  roastMarshmallow?: boolean;
+  sitFrame?: number;
+  sitReaction?: 'calm' | 'wave' | 'frightened';
 }
 
 interface AttackAxePose {
@@ -1013,8 +1026,64 @@ function drawStandingBarbarian(
 
   const isSideProfile = base === 'E' || base === 'W';
 
-  // 1. FUR-CUFFED BOOTS & LEGS (centered on bx with clear stance separation across all 8 directions)
-  if (opts.dangling) {
+  // 1. FUR-CUFFED BOOTS & LEGS (or seated campfire log + leaning greataxe)
+  const drawLeaningBarbAxe = (logY: number) => {
+    const isWest = base === 'W' || (flipLookX && (base === 'SE' || base === 'NE'));
+    const axSide = isWest ? 1 : -1;
+    const footX = bx + axSide * 6.0;
+    const footY = logY + 2.5;
+    drawBarbarianAxe(fg, footX, footY, -axSide * 0.2, -0.98, 9.6, 0.92);
+  };
+
+  if (opts.sitting) {
+    const logY = opts.sitLogY ?? 23.8;
+    const isNorth = base === 'N' || base === 'NE';
+    if (isNorth) {
+      fg.rect(bx - 3.3, logY + 0.9, 2.0, 2.0, b.bootDark);
+      fg.rect(bx + 1.4, logY + 0.9, 2.0, 2.0, b.bootDark);
+      drawCampfireLogProp(fg, base, bx, logY, flipLookX);
+      drawLeaningBarbAxe(logY);
+    } else {
+      drawCampfireLogProp(fg, base, bx, logY, flipLookX);
+      drawLeaningBarbAxe(logY);
+      const fwdX = base === 'E' ? 1.4 : base === 'W' ? -1.4 : base === 'SE' ? 0.65 * fSign : 0;
+      if (base === 'S') {
+        const lx = bx - 3.6;
+        const rx = bx + 1.6;
+        fg.rect(lx, logY - 0.7, 2.1, 1.8, b.pantsMid);
+        fg.rect(lx - 0.4, logY + 0.9, 2.9, 1.3, b.furLit);
+        fg.set(lx + 0.4, logY + 0.9, b.furHi);
+        fg.rect(lx, logY + 2.1, 2.1, 1.1, b.bootDark);
+
+        fg.rect(rx, logY - 0.7, 2.1, 1.8, b.pantsMid);
+        fg.rect(rx - 0.4, logY + 0.9, 2.9, 1.3, b.furLit);
+        fg.set(rx + 0.4, logY + 0.9, b.furHi);
+        fg.rect(rx, logY + 2.1, 2.1, 1.1, b.bootDark);
+      } else if (base === 'SE') {
+        const farX = flipLookX ? bx + 1.2 : bx - 3.2;
+        const nearX = flipLookX ? bx - 2.8 : bx + 0.8;
+        fg.rect(farX + fwdX * 0.5, logY - 0.7, 2.0, 1.8, b.pantsDark);
+        fg.rect(farX + fwdX * 0.5 - 0.3, logY + 0.9, 2.6, 1.3, b.furMid);
+        fg.rect(farX + fwdX * 0.5, logY + 2.1, 2.0, 1.1, b.bootDark);
+
+        fg.rect(nearX + fwdX, logY - 0.6, 2.1, 1.8, b.pantsMid);
+        fg.rect(nearX + fwdX - 0.4, logY + 0.9, 2.8, 1.3, b.furLit);
+        fg.set(nearX + fwdX + 0.4, logY + 0.9, b.furHi);
+        fg.rect(nearX + fwdX, logY + 2.1, 2.1, 1.1, b.bootLit);
+      } else {
+        const backX = base === 'W' ? bx + 0.4 : bx - 2.4;
+        const frontX = base === 'W' ? bx - 2.0 : bx;
+        fg.rect(backX + fwdX * 0.6, logY - 0.7, 2.0, 1.8, b.pantsDark);
+        fg.rect(backX + fwdX * 0.6 - 0.3, logY + 0.9, 2.6, 1.3, b.furMid);
+        fg.rect(backX + fwdX * 0.6, logY + 2.1, 2.0, 1.1, b.bootDark);
+
+        fg.rect(frontX + fwdX, logY - 0.6, 2.1, 1.8, b.pantsMid);
+        fg.rect(frontX + fwdX - 0.4, logY + 0.9, 2.8, 1.3, b.furLit);
+        fg.set(frontX + fwdX + 0.4, logY + 0.9, b.furHi);
+        fg.rect(frontX + fwdX, logY + 2.1, 2.1, 1.1, b.bootLit);
+      }
+    }
+  } else if (opts.dangling) {
     const legEnd = grab ? 5 : 6;
     if (base === 'S' || base === 'N') {
       const lKick = kickPhase > 0 ? -1 : 0;
@@ -1234,7 +1303,7 @@ function drawStandingBarbarian(
   }
 
   // Far-side arm & back-view forearms rendered behind torso
-  if (!grab && !opts.chestPound && !opts.bothFistsChest && opts.spinAxeAngle === undefined) {
+  if (!grab && !opts.chestPound && !opts.bothFistsChest && !opts.sitting && opts.spinAxeAngle === undefined) {
     if (base === 'E') {
       const eTarget = attackPose
         ? getTwoHandGripPoints(
@@ -1324,7 +1393,7 @@ function drawStandingBarbarian(
       drawBarbAxeGripHand(fg, leftGripX, leftGripY, leftShaded);
       drawBarbAxeGripHand(fg, rightGripX, rightGripY, rightShaded);
     }
-  } else if (!attackPose && opts.spinAxeAngle === undefined && (base === 'N' || base === 'NE')) {
+  } else if (!attackPose && !opts.sitting && opts.spinAxeAngle === undefined && (base === 'N' || base === 'NE')) {
     const shadedRight = base === 'NE' && !flipLookX;
     const shadedLeft = base === 'NE' && flipLookX;
     if (opts.armsUp) {
@@ -1533,13 +1602,75 @@ function drawStandingBarbarian(
     );
   }
 
-  // 9. FOREGROUND ARMS & TWO-HANDED GREATAXE
-  if (!grab && !opts.chestPound && !opts.bothFistsChest && opts.spinAxeAngle === undefined && base === 'NE' && !flipLookX && !(attackPose && attackPose.behind)) {
+  // 9. FOREGROUND ARMS & TWO-HANDED GREATAXE (or empty resting arms when sitting)
+  if (!grab && !opts.chestPound && !opts.bothFistsChest && !opts.sitting && opts.spinAxeAngle === undefined && base === 'NE' && !flipLookX && !(attackPose && attackPose.behind)) {
     // Near-side left shoulder cap & elbow on NE so the arm wraps forward around the torso
     drawBarbUpperArm(fg, bx - 3.4, cy - 1 + squashOffset, bx - 4.3, cy + 0.6 + squashOffset, false);
   }
 
-  if (opts.bothFistsChest) {
+  if (opts.sitting) {
+    const sf = opts.sitFrame ?? 0;
+    const react = opts.sitReaction ?? 'calm';
+    if (react === 'frightened') {
+      if (base === 'S') {
+        drawSeatedFrightenedArm(fg, bx - 3.8, cy - 0.8, bx - 5.2, cy - 6.2, b.skinLit, b.skinHi, b.skinMid, sf, -1);
+        drawSeatedFrightenedArm(fg, bx + 3.8, cy - 0.8, bx + 5.2, cy - 6.2, b.skinLit, b.skinHi, b.skinMid, sf, 1);
+      } else if (base === 'SE') {
+        drawSeatedFrightenedArm(fg, bx + 3.4 * fSign, cy - 0.8, bx + 4.8 * fSign, cy - 5.8, b.skinMid, b.skinLit, b.skinDark, sf, fSign);
+        drawSeatedFrightenedArm(fg, bx - 3.4 * fSign, cy - 0.8, bx - 5.4 * fSign, cy - 6.2, b.skinLit, b.skinHi, b.skinMid, sf, -fSign as -1 | 1);
+      } else if (base === 'E') {
+        drawSeatedFrightenedArm(fg, bx + 0.2, cy - 0.8, bx + 4.6, cy - 6.6, b.skinLit, b.skinHi, b.skinMid, sf, 1);
+      } else if (base === 'W') {
+        drawSeatedFrightenedArm(fg, bx - 0.2, cy - 0.8, bx - 4.6, cy - 6.6, b.skinLit, b.skinHi, b.skinMid, sf, -1);
+      }
+    } else if (react === 'wave') {
+      if (base === 'S') {
+        drawSeatedRestArm(fg, bx - 3.8, cy - 0.8, bx - 2.6, cy + 2.5, b.skinLit, b.skinHi, b.skinMid);
+        drawSeatedWaveArm(fg, bx + 3.8, cy - 0.8, bx + 5.4, cy - 5.8, b.skinLit, b.skinHi, b.skinMid, sf);
+      } else if (base === 'SE') {
+        drawSeatedRestArm(fg, bx + 3.4 * fSign, cy - 0.8, bx + 2.4 * fSign, cy + 2.3, b.skinMid, b.skinLit, b.skinDark);
+        drawSeatedWaveArm(fg, bx - 3.4 * fSign, cy - 0.8, bx - 5.6 * fSign, cy - 6.0, b.skinLit, b.skinHi, b.skinMid, sf);
+      } else if (base === 'E') {
+        drawSeatedWaveArm(fg, bx + 0.2, cy - 0.8, bx + 4.4, cy - 6.2, b.skinLit, b.skinHi, b.skinMid, sf);
+      } else if (base === 'W') {
+        drawSeatedWaveArm(fg, bx - 0.2, cy - 0.8, bx - 4.4, cy - 6.2, b.skinLit, b.skinHi, b.skinMid, sf);
+      }
+    } else if (opts.roastMarshmallow) {
+      if (base === 'S') {
+        drawSeatedRestArm(fg, bx - 3.8, cy - 0.8, bx - 2.6, cy + 2.5, b.skinLit, b.skinHi, b.skinMid);
+        const rhX = bx + 2.6;
+        const rhY = cy + 2.5;
+        drawSeatedRestArm(fg, bx + 3.8, cy - 0.8, rhX, rhY, b.skinLit, b.skinHi, b.skinMid);
+        drawRoastingMarshmallowStick(fg, rhX, rhY, -0.18, 0.98, 6.2, sf);
+      } else if (base === 'SE') {
+        drawSeatedRestArm(fg, bx - 3.4 * fSign, cy - 0.8, bx - 1.5 * fSign, cy + 2.5, b.skinLit, b.skinHi, b.skinMid);
+        const fhX = bx + 4.2 * fSign;
+        const fhY = cy + 0.9;
+        drawSeatedRestArm(fg, bx + 3.4 * fSign, cy - 0.8, fhX, fhY, b.skinLit, b.skinHi, b.skinMid);
+        drawRoastingMarshmallowStick(fg, fhX, fhY, 0.88 * fSign, 0.48, 8.0, sf);
+      } else if (base === 'E') {
+        const rhX = bx + 3.8;
+        const rhY = cy + 1.0;
+        drawSeatedRestArm(fg, bx + 0.2, cy - 0.8, rhX, rhY, b.skinLit, b.skinHi, b.skinMid);
+        drawRoastingMarshmallowStick(fg, rhX, rhY, 0.96, -0.22, 8.4, sf);
+      } else if (base === 'W') {
+        const lhX = bx - 3.8;
+        const lhY = cy + 1.0;
+        drawSeatedRestArm(fg, bx - 0.2, cy - 0.8, lhX, lhY, b.skinLit, b.skinHi, b.skinMid);
+        drawRoastingMarshmallowStick(fg, lhX, lhY, -0.96, -0.22, 8.4, sf);
+      }
+    } else if (base === 'S') {
+      drawSeatedRestArm(fg, bx - 3.8, cy - 0.8, bx - 2.6, cy + 2.5, b.skinLit, b.skinHi, b.skinMid);
+      drawSeatedRestArm(fg, bx + 3.8, cy - 0.8, bx + 2.6, cy + 2.5, b.skinLit, b.skinHi, b.skinMid);
+    } else if (base === 'SE') {
+      drawSeatedRestArm(fg, bx - 3.4 * fSign, cy - 0.8, bx - 1.5 * fSign, cy + 2.5, b.skinLit, b.skinHi, b.skinMid);
+      drawSeatedRestArm(fg, bx + 3.4 * fSign, cy - 0.8, bx + 2.4 * fSign, cy + 2.3, b.skinMid, b.skinLit, b.skinDark);
+    } else if (base === 'E') {
+      drawSeatedRestArm(fg, bx + 0.2, cy - 0.8, bx + 2.4, cy + 2.5, b.skinLit, b.skinHi, b.skinMid);
+    } else if (base === 'W') {
+      drawSeatedRestArm(fg, bx - 0.2, cy - 0.8, bx - 2.4, cy + 2.5, b.skinLit, b.skinHi, b.skinMid);
+    }
+  } else if (opts.bothFistsChest) {
     if (base === 'N' || base === 'NE') {
       drawBarbarianAxe(fg, bx - 4.0, cy + 3.0, 0.72, -0.69, 10.5);
     }
@@ -1729,7 +1860,8 @@ function drawStandingBarbarian(
 export function drawBarbarianDirectional(
   dir: Direction8,
   state: AnimState,
-  rawFrame: number
+  rawFrame: number,
+  sitOpts?: CampSitOptions
 ): HTMLCanvasElement {
   const maxF = state === 'super' ? 12 : 8;
   const frame = ((rawFrame % maxF) + maxF) % maxF;
@@ -2111,6 +2243,23 @@ export function drawBarbarianDirectional(
       shadowRx = frame === 4 ? 5.6 : 6.4;
       shadowAlpha = frame === 4 ? 82 : 95;
     }
+  } else if (state === 'sit') {
+    const react = sitOpts?.sitReaction ?? 'calm';
+    const bobMap = [0, 0, -0.35, -0.6, -0.6, -0.35, 0, 0];
+    const waveBob = [0, -0.25, -0.5, -0.65, -0.45, -0.2, -0.1, 0];
+    const frightBob = [-1.45, -2.05, -1.25, -0.45, 0.15, -0.1, 0.3, 0.45];
+    const frightShiver = [-0.5, 0.55, -0.4, 0.35, -0.2, 0.15, 0, 0];
+    offY = 0.6 + (react === 'frightened' ? frightBob[frame] : react === 'wave' ? waveBob[frame] : bobMap[frame]);
+    if (react === 'frightened') offX = frightShiver[frame];
+    pose.sitting = true;
+    pose.sitLogY = 23.8;
+    pose.roastMarshmallow = react === 'calm' ? sitOpts?.roastMarshmallow : false;
+    pose.sitReaction = react;
+    pose.sitFrame = frame;
+    if (react === 'frightened') pose.faceMood = 'scared';
+    if (react === 'wave') pose.bigGrin = true;
+    shadowRx = 8.4;
+    shadowAlpha = 96;
   }
 
   // DEATH ANIMATION (8 frames)

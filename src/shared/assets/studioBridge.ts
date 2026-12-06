@@ -140,7 +140,7 @@ export async function approveUnitToStorage(unit: UnitDef): Promise<number> {
       directions: [...DEFAULT_DIRECTION_ORDER],
       directionOrder: [...DEFAULT_DIRECTION_ORDER],
       fps: state === 'super' && frameCount === 12 ? 12 : 8,
-      loop: state === 'idle' || state === 'passive' || state === 'float' || state === 'victory',
+      loop: state === 'idle' || state === 'passive' || state === 'float' || state === 'victory' || state === 'sit',
       anchor: { x: 0.5, y: 0.85 },
       padding: 0,
       spacing: 0,

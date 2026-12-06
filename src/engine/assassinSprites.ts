@@ -24,6 +24,14 @@ import {
   drawValorLightMotes,
   mirrorCanvasX,
 } from './spriteVfx';
+import {
+  CampSitOptions,
+  drawCampfireLogProp,
+  drawRoastingMarshmallowStick,
+  drawSeatedFrightenedArm,
+  drawSeatedRestArm,
+  drawSeatedWaveArm,
+} from './campLogProp';
 
 const ASSASSIN_PAL = {
   outline: hex('#161922'),
@@ -122,6 +130,10 @@ interface AssassinPoseOpts {
   squash?: boolean;
   stretch?: boolean;
   faceMood?: 'normal' | 'surprised' | 'scared';
+  sitting?: boolean;
+  sitLogY?: number;
+  roastMarshmallow?: boolean;
+  sitReaction?: 'calm' | 'wave' | 'frightened';
 }
 
 function drawAssassinDagger(
@@ -1296,8 +1308,58 @@ function drawStandingAssassin(
     Boolean(opts.dangling)
   );
 
-  // 2. SLIM CHARCOAL-NAVY TROUSERS & CUFFED DARK NAVY BOOTS (Matched strictly to Knight's 2-unit leg width)
-  if (opts.dangling) {
+  // 2. SLIM CHARCOAL-NAVY TROUSERS & CUFFED DARK NAVY BOOTS (or seated campfire log + leaning twin daggers)
+  const drawLeaningTwinDaggers = (logY: number) => {
+    const isWest = base === 'W' || (flipLookX && (base === 'SE' || base === 'NE'));
+    const priSide = isWest ? 1 : -1;
+    // Dagger 1 leaning against primary side of log
+    drawAssassinDagger(fg, bx + priSide * 5.7, logY - 3.6, -priSide * 0.24, 1, 5.4, false);
+    // Dagger 2 leaning against opposite side of log
+    drawAssassinDagger(fg, bx - priSide * 5.6, logY - 3.2, priSide * 0.28, 1, 5.2, false);
+  };
+
+  if (opts.sitting) {
+    const logY = opts.sitLogY ?? 23.8;
+    const isNorth = base === 'N' || base === 'NE';
+    if (isNorth) {
+      fg.rect(bx - 3, logY + 0.9, 2, 1.8, a.gearDark);
+      fg.rect(bx + 2, logY + 0.9, 2, 1.8, a.gearDark);
+      drawCampfireLogProp(fg, base, bx, logY, flipLookX);
+      drawLeaningTwinDaggers(logY);
+    } else {
+      drawCampfireLogProp(fg, base, bx, logY, flipLookX);
+      drawLeaningTwinDaggers(logY);
+      const fwdX = base === 'E' ? 1.4 : base === 'W' ? -1.4 : base === 'SE' ? 0.65 * fSign : 0;
+      if (base === 'S') {
+        fg.rect(bx - 3.1, logY - 0.7, 2.0, 1.8, a.navyLit);
+        fg.rect(bx - 3.1, logY + 0.9, 2.0, 0.7, a.gearLit);
+        fg.rect(bx - 3.1, logY + 1.5, 2.0, 1.4, a.gearMid);
+
+        fg.rect(bx + 1.3, logY - 0.7, 2.0, 1.8, a.navyBase);
+        fg.rect(bx + 1.3, logY + 0.9, 2.0, 0.7, a.gearLit);
+        fg.rect(bx + 1.3, logY + 1.5, 2.0, 1.4, a.gearDark);
+      } else if (base === 'SE') {
+        const farX = flipLookX ? bx + 1.1 : bx - 3.1;
+        const nearX = flipLookX ? bx - 2.7 : bx + 0.7;
+        fg.rect(farX + fwdX * 0.5, logY - 0.7, 2.0, 1.8, a.navyDark);
+        fg.rect(farX + fwdX * 0.5, logY + 1.0, 2.0, 1.8, a.gearDark);
+
+        fg.rect(nearX + fwdX, logY - 0.6, 2.0, 1.8, a.navyLit);
+        fg.rect(nearX + fwdX, logY + 1.0, 2.0, 0.7, a.gearLit);
+        fg.rect(nearX + fwdX, logY + 1.6, 2.0, 1.3, a.gearMid);
+      } else {
+        const backX = base === 'W' ? bx + 0.4 : bx - 2.4;
+        const frontX = base === 'W' ? bx - 1.9 : bx - 0.1;
+        fg.rect(backX + fwdX * 0.6, logY - 0.7, 2.0, 1.8, a.navyDark);
+        fg.rect(backX + fwdX * 0.6, logY + 1.0, 2.0, 1.8, a.gearDark);
+
+        fg.rect(frontX + fwdX, logY - 0.6, 2.0, 1.8, a.navyLit);
+        fg.rect(frontX + fwdX, logY + 1.0, 2.0, 0.7, a.gearLit);
+        fg.rect(frontX + fwdX, logY + 1.6, 2.0, 1.3, a.gearMid);
+        fg.set(frontX + fwdX + (base === 'W' ? -0.6 : 1.8), logY + 2.5, a.gearLit);
+      }
+    }
+  } else if (opts.dangling) {
     const legEnd = grab ? 5 : 6;
     if (base === 'S' || base === 'N') {
       fg.rect(bx - 3 + legSwing, cy + 3, 2, legEnd - 2.3, a.navyLit);
@@ -1448,7 +1510,7 @@ function drawStandingAssassin(
   const shY = torsoY - 1.0;
 
   // 3. BACK-LAYER DAGGERS & ARMS
-  if (!grab && !opts.armsUp && !opts.hideDaggers) {
+  if (!grab && !opts.armsUp && !opts.hideDaggers && !opts.sitting) {
     if (daggerPose.vlBehind) {
       drawAssassinArm(fg, shVlX, shY, daggerPose.vlHx, daggerPose.vlHy, -0.5, true);
       drawAssassinDagger(
@@ -1569,8 +1631,69 @@ function drawStandingAssassin(
     Boolean(opts.dangling)
   );
 
-  // 7. CURSOR-GRABBED ARM & PENDULUM FREE ARM (Matches Royal Knight's Lift & Float mechanics)
-  if (grab) {
+  // 7. CURSOR-GRABBED ARM & PENDULUM FREE ARM (or calm resting arms / marshmallow stick when sitting on log)
+  if (opts.sitting) {
+    const react = opts.sitReaction ?? 'calm';
+    if (react === 'frightened') {
+      if (base === 'S') {
+        drawSeatedFrightenedArm(fg, shVlX, shY, bx - 5.2, torsoY - 5.8, a.navyLit, a.skinLit, a.gearDark, frame, -1);
+        drawSeatedFrightenedArm(fg, shVrX, shY, bx + 5.2, torsoY - 5.8, a.navyLit, a.skinLit, a.gearDark, frame, 1);
+      } else if (base === 'SE') {
+        drawSeatedFrightenedArm(fg, bx + 3.2 * fSign, shY, bx + 4.8 * fSign, torsoY - 5.6, a.navyDark, a.skinMid, a.gearDark, frame, fSign);
+        drawSeatedFrightenedArm(fg, bx - 3.2 * fSign, shY, bx - 5.2 * fSign, torsoY - 6.0, a.navyLit, a.skinLit, a.gearDark, frame, -fSign as -1 | 1);
+      } else if (base === 'E') {
+        drawSeatedFrightenedArm(fg, bx - 0.1, shY, bx + 4.4, torsoY - 6.4, a.navyLit, a.skinLit, a.gearDark, frame, 1);
+      } else if (base === 'W') {
+        drawSeatedFrightenedArm(fg, bx + 0.1, shY, bx - 4.4, torsoY - 6.4, a.navyLit, a.skinLit, a.gearDark, frame, -1);
+      }
+    } else if (react === 'wave') {
+      if (base === 'S') {
+        drawSeatedRestArm(fg, shVlX, shY, bx - 2.4, torsoY + 2.2, a.navyLit, a.skinLit, a.gearDark);
+        drawSeatedWaveArm(fg, shVrX, shY, bx + 5.2, torsoY - 5.6, a.navyLit, a.skinLit, a.gearDark, frame);
+      } else if (base === 'SE') {
+        drawSeatedRestArm(fg, bx + 3.2 * fSign, shY, bx + 2.2 * fSign, torsoY + 2.0, a.navyDark, a.skinMid, a.gearDark);
+        drawSeatedWaveArm(fg, bx - 3.2 * fSign, shY, bx - 5.4 * fSign, torsoY - 5.8, a.navyLit, a.skinLit, a.gearDark, frame);
+      } else if (base === 'E') {
+        drawSeatedWaveArm(fg, bx - 0.1, shY, bx + 4.0, torsoY - 6.0, a.navyLit, a.skinLit, a.gearDark, frame);
+      } else if (base === 'W') {
+        drawSeatedWaveArm(fg, bx + 0.1, shY, bx - 4.0, torsoY - 6.0, a.navyLit, a.skinLit, a.gearDark, frame);
+      }
+    } else if (opts.roastMarshmallow) {
+      if (base === 'S') {
+        drawSeatedRestArm(fg, shVlX, shY, bx - 2.4, torsoY + 2.2, a.navyLit, a.skinLit, a.gearDark);
+        const rhX = bx + 2.4;
+        const rhY = torsoY + 2.2;
+        drawSeatedRestArm(fg, shVrX, shY, rhX, rhY, a.navyLit, a.skinLit, a.gearDark);
+        drawRoastingMarshmallowStick(fg, rhX, rhY, -0.18, 0.98, 6.2, frame);
+      } else if (base === 'SE') {
+        drawSeatedRestArm(fg, bx - 3.2 * fSign, shY, bx - 1.3 * fSign, torsoY + 2.2, a.navyLit, a.skinLit, a.gearDark);
+        const fhX = bx + 4.1 * fSign;
+        const fhY = torsoY + 0.9;
+        drawSeatedRestArm(fg, bx + 3.2 * fSign, shY, fhX, fhY, a.navyLit, a.skinLit, a.gearDark);
+        drawRoastingMarshmallowStick(fg, fhX, fhY, 0.88 * fSign, 0.48, 8.0, frame);
+      } else if (base === 'E') {
+        const rhX = bx + 3.6;
+        const rhY = torsoY + 1.0;
+        drawSeatedRestArm(fg, bx - 0.1, shY, rhX, rhY, a.navyLit, a.skinLit, a.gearDark);
+        drawRoastingMarshmallowStick(fg, rhX, rhY, 0.96, -0.22, 8.4, frame);
+      } else if (base === 'W') {
+        const lhX = bx - 3.6;
+        const lhY = torsoY + 1.0;
+        drawSeatedRestArm(fg, bx + 0.1, shY, lhX, lhY, a.navyLit, a.skinLit, a.gearDark);
+        drawRoastingMarshmallowStick(fg, lhX, lhY, -0.96, -0.22, 8.4, frame);
+      }
+    } else if (base === 'S') {
+      drawSeatedRestArm(fg, shVlX, shY, bx - 2.4, torsoY + 2.2, a.navyLit, a.skinLit, a.gearDark);
+      drawSeatedRestArm(fg, shVrX, shY, bx + 2.4, torsoY + 2.2, a.navyLit, a.skinLit, a.gearDark);
+    } else if (base === 'SE') {
+      drawSeatedRestArm(fg, bx - 3.2 * fSign, shY, bx - 1.3 * fSign, torsoY + 2.2, a.navyLit, a.skinLit, a.gearDark);
+      drawSeatedRestArm(fg, bx + 3.2 * fSign, shY, bx + 2.2 * fSign, torsoY + 2.0, a.navyDark, a.skinMid, a.gearDark);
+    } else if (base === 'E') {
+      drawSeatedRestArm(fg, bx - 0.1, shY, bx + 2.2, torsoY + 2.2, a.navyLit, a.skinLit, a.gearDark);
+    } else if (base === 'W') {
+      drawSeatedRestArm(fg, bx + 0.1, shY, bx - 2.2, torsoY + 2.2, a.navyLit, a.skinLit, a.gearDark);
+    }
+  } else if (grab) {
     const handY = Math.max(1, cy - 15);
     const handX =
       base === 'E'
@@ -1828,7 +1951,8 @@ function drawDaggerEdgeGlintStar(
 export function drawAssassinDirectional(
   dir: Direction8,
   state: AnimState,
-  rawFrame: number
+  rawFrame: number,
+  sitOpts?: CampSitOptions
 ): HTMLCanvasElement {
   const maxF = state === 'super' ? 12 : 8;
   const frame = ((rawFrame % maxF) + maxF) % maxF;
@@ -2362,6 +2486,30 @@ export function drawAssassinDirectional(
       shadowRx = 6.4;
       shadowAlpha = 96;
     }
+  } else if (state === 'sit') {
+    const react = sitOpts?.sitReaction ?? 'calm';
+    const bobMap = [0, 0, -0.35, -0.55, -0.55, -0.35, 0, 0];
+    const waveBob = [0, -0.25, -0.48, -0.6, -0.45, -0.2, -0.1, 0];
+    const frightBob = [-1.45, -2.05, -1.25, -0.45, 0.15, -0.1, 0.3, 0.45];
+    const frightShiver = [-0.5, 0.55, -0.4, 0.35, -0.2, 0.15, 0, 0];
+    offY = 0.55 + (react === 'frightened' ? frightBob[frame] : react === 'wave' ? waveBob[frame] : bobMap[frame]);
+    if (react === 'frightened') offX = frightShiver[frame];
+    pose.crouch = 0.7;
+    pose.sitting = true;
+    pose.sitLogY = 23.8;
+    pose.roastMarshmallow = react === 'calm' ? sitOpts?.roastMarshmallow : false;
+    pose.sitReaction = react;
+    if (react === 'frightened') pose.faceMood = 'scared';
+    pose.scarfSway =
+      react === 'frightened'
+        ? [1.2, -1.0, 1.3, -0.8, 0.7, -0.4, 0.2, 0][frame]
+        : [0, 0.35, 0.75, 0.9, 0.7, 0.35, -0.2, -0.1][frame];
+    pose.scarfTrail =
+      react === 'frightened'
+        ? [1.8, 2.0, 1.85, 1.6, 1.4, 1.25, 1.15, 1.1][frame]
+        : [1.0, 1.1, 1.25, 1.35, 1.25, 1.1, 1.0, 1.0][frame];
+    shadowRx = 8.2;
+    shadowAlpha = 96;
   }
 
   // DEATH ANIMATION (8 frames)

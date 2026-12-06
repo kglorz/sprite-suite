@@ -156,7 +156,7 @@ export class AssetManager {
       directions: [...DEFAULT_DIRECTION_ORDER],
       directionOrder: [...DEFAULT_DIRECTION_ORDER],
       fps: anim === 'super' && cols === 12 ? 12 : 8,
-      loop: anim === 'idle' || anim === 'passive' || anim === 'float' || anim === 'victory',
+      loop: anim === 'idle' || anim === 'passive' || anim === 'float' || anim === 'victory' || anim === 'sit',
       anchor: { x: 0.5, y: 0.85 },
       padding: 0,
       spacing: 0,

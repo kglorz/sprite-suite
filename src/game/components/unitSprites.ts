@@ -22,7 +22,8 @@ export type SpriteAnimation =
   | 'float'
   | 'drop'
   | 'level_up'
-  | 'victory';
+  | 'victory'
+  | 'sit';
 
 let loadingPromise: Promise<void> | undefined;
 
