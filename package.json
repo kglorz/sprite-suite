@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
+    "test": "vite build --bypass-lock --ssr src/game/engine/battlefield.test.ts --outDir build/engine-tests && node --test build/engine-tests/battlefield.test.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {

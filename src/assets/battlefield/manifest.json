@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "assets": {
+    "castle_grounds": {
+      "file": "castle_grounds.png",
+      "width": 232,
+      "height": 232
+    },
+    "robot_crash_site": {
+      "file": "robot_crash_site.png",
+      "width": 232,
+      "height": 232
+    },
+    "ashen_clearing": {
+      "file": "ashen_clearing.png",
+      "width": 232,
+      "height": 120
+    },
+    "hex_overlays": {
+      "file": "hex_overlays.png",
+      "width": 232,
+      "height": 120
+    },
+    "castle_keep_pieces": {
+      "file": "castle_keep_pieces.png",
+      "width": 296,
+      "height": 224
+    },
+    "robot_crash_pieces": {
+      "file": "robot_crash_pieces.png",
+      "width": 296,
+      "height": 152
+    },
+    "time_portal_dormant": {
+      "file": "time_portal_dormant.png",
+      "width": 1024,
+      "height": 128
+    },
+    "time_portal_active": {
+      "file": "time_portal_active.png",
+      "width": 1024,
+      "height": 128
+    },
+    "time_portal_activating": {
+      "file": "time_portal_activating.png",
+      "width": 1024,
+      "height": 128
+    },
+    "time_portal_him_eyes": {
+      "file": "time_portal_him_eyes.png",
+      "width": 1024,
+      "height": 128
+    }
+  }
+}

@@ -11,6 +11,7 @@ import {
   Sparkles,
   Swords,
 } from 'lucide-react';
+import { approveUnitToStorage } from '../shared/assets';
 import { DIRECTIONS_8, DIRECTION_MAP, Direction8 } from '../engine/directions';
 import {
   ANIM_STATE_META,
@@ -47,6 +48,8 @@ export const DirectionalInspector: React.FC = () => {
   const [fps, setFps] = useState(8);
   const [zoom, setZoom] = useState(1.5);
   const [copiedColor, setCopiedColor] = useState<string | null>(null);
+  const [savingUnit, setSavingUnit] = useState(false);
+  const [savedUnitNote, setSavedUnitNote] = useState<string | null>(null);
 
   const unit = useMemo<UnitDef>(
     () => BATTLER_UNITS.find((u) => u.id === selectedUnitId) ?? BATTLER_UNITS[0],
@@ -182,12 +185,31 @@ export const DirectionalInspector: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[#94a3b8] font-mono tabular-nums">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-[#94a3b8] font-mono tabular-nums">
           <span>{unit.cellW}×{unit.cellH} px</span>
           <span aria-hidden="true">·</span>
           <span>8 Directions</span>
           <span aria-hidden="true">·</span>
           <span>{ANIM_STATE_META.length} Animations ({animFrameCount}f active)</span>
+          <button
+            type="button"
+            disabled={savingUnit}
+            onClick={async () => {
+              setSavingUnit(true);
+              setSavedUnitNote(null);
+              try {
+                const n = await approveUnitToStorage(unit);
+                setSavedUnitNote(`Synced ${n} files`);
+              } finally {
+                setSavingUnit(false);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 border border-sky-400/40 text-sky-300 hover:bg-sky-500/25 disabled:opacity-60 font-sans font-semibold cursor-pointer"
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>{savingUnit ? 'Saving...' : `Approve ${unit.name} to Game`}</span>
+          </button>
+          {savedUnitNote && <span className="text-emerald-400 font-sans">{savedUnitNote}</span>}
         </div>
       </div>
 
