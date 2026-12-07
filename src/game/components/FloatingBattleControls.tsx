@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Zap } from 'lucide-react';
 import type {
   BattleSnapshot,
   CombatLogEntry,
@@ -8,7 +7,16 @@ import type {
   GameSettings,
   Team,
 } from '../engine/types';
+import {
+  EPOCH_BANNER_CORE_W,
+  EPOCH_BANNER_H,
+  EPOCH_BANNER_W,
+  EPOCH_BANNER_BRACKET_W,
+  getEpochBannerDataUrl,
+  type EpochBannerMode,
+} from '../../engine/gameUiEpochBanner';
 import { FactionEmblemIcon, FactionRoundNodes } from './ApprovedAssetIcons';
+import { EpochHourglass } from './EpochHourglass';
 import { PixelUiIcon } from './PixelUiIcons';
 
 type BoardOverlaySetting = 'showCoordinates' | 'showRangeOverlay' | 'showFacingArcs';
@@ -166,25 +174,81 @@ export const FloatingCornerActions: React.FC<FloatingCornerActionsProps> = ({
 };
 
 interface TopCenterEpochHudProps {
+  phase: GamePhase;
   epoch: number;
   year: number;
   playerWins: number;
   aiWins: number;
   effectiveDifficulty: Difficulty;
+  sandRatio?: number;
+  battleElapsedMs?: number;
+  isSuddenDeath?: boolean;
+}
+
+export function formatBattleCountdown(battleElapsedMs: number): {
+  text: string;
+  isDecimal: boolean;
+  isZero: boolean;
+} {
+  const remainingMs = Math.max(0, 30000 - Math.max(0, battleElapsedMs));
+  if (remainingMs === 0) {
+    return { text: '00', isDecimal: false, isZero: true };
+  }
+  if (remainingMs <= 10000) {
+    const tenths = Math.max(1, Math.ceil(remainingMs / 100));
+    return {
+      text: (tenths / 10).toFixed(1),
+      isDecimal: true,
+      isZero: false,
+    };
+  }
+  const remainingSeconds = Math.ceil(remainingMs / 1000);
+  return {
+    text: String(remainingSeconds).padStart(2, '0'),
+    isDecimal: false,
+    isZero: false,
+  };
 }
 
 export const TopCenterEpochHud: React.FC<TopCenterEpochHudProps> = ({
+  phase,
   epoch,
   year,
   playerWins,
   aiWins,
   effectiveDifficulty,
+  sandRatio = 1,
+  battleElapsedMs = 0,
+  isSuddenDeath = false,
 }) => {
+  const [isShattering, setIsShattering] = useState(false);
+  const isBattle = phase === 'BATTLE';
+  const countdown = formatBattleCountdown(battleElapsedMs);
+  const countdownText = countdown.text;
+  const battleSuddenDeath = isBattle && (isSuddenDeath || countdown.isZero);
+
+  useEffect(() => {
+    if (!isBattle || !battleSuddenDeath) {
+      setIsShattering(false);
+    }
+  }, [isBattle, battleSuddenDeath]);
+
+  const bannerMode: EpochBannerMode = !isBattle
+    ? 'normal'
+    : isShattering
+      ? 'shatter'
+      : battleSuddenDeath
+        ? 'sudden_death'
+        : 'normal';
+
+  const bannerSrc = getEpochBannerDataUrl(bannerMode);
+
   return (
     <div className="top-center-epoch-anchor pointer-events-none">
       <div
         className="top-center-epoch-hud pointer-events-auto"
         data-tutorial-target="phase-stepper"
+        data-phase={phase}
         title={`Epoch ${epoch} · Year ${year}/5 · First to 3 Year wins claims the Epoch · AI Difficulty: ${effectiveDifficulty}`}
       >
         {/* Left Wing: Humanity Round-Win Gold Sun-Ray Container + 64x64 Humanity Crest */}
@@ -205,10 +269,65 @@ export const TopCenterEpochHud: React.FC<TopCenterEpochHudProps> = ({
           </div>
         </div>
 
-        {/* Center Label: Epoch + Number, Year / 5 below */}
-        <div className="epoch-center-plaque">
-          <span className="epoch-title-label">Epoch {epoch}</span>
-          <span className="epoch-year-label tabular-nums">Year {year}/5</span>
+        {/* Center Plaque: Custom 140px Split-Theme Pixel Banner with Crest Connector Brackets */}
+        <div
+          className={`epoch-center-plaque ${
+            battleSuddenDeath ? 'is-sudden-death' : ''
+          } ${isShattering ? 'is-shattering' : ''}`.trim()}
+          style={{ width: EPOCH_BANNER_CORE_W, height: EPOCH_BANNER_H }}
+        >
+          {bannerSrc && (
+            <img
+              src={bannerSrc}
+              alt=""
+              aria-hidden="true"
+              width={EPOCH_BANNER_W}
+              height={EPOCH_BANNER_H}
+              draggable={false}
+              className="epoch-banner-sprite"
+              style={{
+                left: -EPOCH_BANNER_BRACKET_W,
+                width: EPOCH_BANNER_W,
+                height: EPOCH_BANNER_H,
+                imageRendering: 'pixelated',
+              }}
+            />
+          )}
+
+          {!isBattle ? (
+            <div className="epoch-banner-content is-prep">
+              <span className="epoch-title-label">EPOCH {epoch}</span>
+              <span className="epoch-year-label tabular-nums">Year {year}/5</span>
+            </div>
+          ) : (
+            <div className={`epoch-banner-content is-battle ${battleSuddenDeath ? 'is-sudden-death' : ''}`}>
+              <EpochHourglass
+                key={`battle-hg-${epoch}-${year}`}
+                sandRatio={sandRatio}
+                isSuddenDeath={battleSuddenDeath}
+                size={32}
+                nativeSize={32}
+                onShatterActiveChange={setIsShattering}
+              />
+              <div className="epoch-battle-timer-col">
+                {battleSuddenDeath ? (
+                  <span className="epoch-sudden-death-label" role="status">
+                    <span>SUDDEN</span>
+                    <span>DEATH</span>
+                  </span>
+                ) : (
+                  <span
+                    className={`epoch-countdown-value tabular-nums ${
+                      countdown.isDecimal ? 'is-decimal' : ''
+                    } ${Math.max(0, 30000 - battleElapsedMs) <= 5000 ? 'is-urgent' : ''}`.trim()}
+                    aria-label={`${countdownText} seconds remaining`}
+                  >
+                    {countdownText}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Wing: 64x64 Machines Crest + Machines Round-Win Spiked Black Container */}
@@ -233,96 +352,6 @@ export const TopCenterEpochHud: React.FC<TopCenterEpochHudProps> = ({
   );
 };
 
-interface FloatingBattleTelemetryProps {
-  snapshot: BattleSnapshot | null;
-  isOverclock: boolean;
-}
-
-export const FloatingBattleTelemetry: React.FC<FloatingBattleTelemetryProps> = ({
-  snapshot,
-  isOverclock,
-}) => {
-  const units = snapshot?.units ?? [];
-  const playerUnits = units.filter((u) => u.team === 'player');
-  const aiUnits = units.filter((u) => u.team === 'ai');
-
-  const playerAlive = playerUnits.filter((u) => u.alive).length;
-  const aiAlive = aiUnits.filter((u) => u.alive).length;
-
-  const pHpNow = playerUnits.reduce((s, u) => s + (u.alive ? u.hp : 0), 0);
-  const pHpMax = Math.max(1, playerUnits.reduce((s, u) => s + u.maxHp, 0));
-  const aHpNow = aiUnits.reduce((s, u) => s + (u.alive ? u.hp : 0), 0);
-  const aHpMax = Math.max(1, aiUnits.reduce((s, u) => s + u.maxHp, 0));
-  const elapsedSec = ((snapshot?.elapsedMs ?? 0) / 1000).toFixed(1);
-
-  return (
-    <div className="floating-battle-top pointer-events-none" aria-label="Live battle health and timer">
-      <div className="floating-telemetry-plaque pointer-events-auto">
-        {/* Humanity Side */}
-        <div className="floating-team-meter is-player">
-          <div className="floating-team-row">
-            <span className="inline-flex items-center gap-1.5 text-[var(--player-bright)]">
-              <FactionEmblemIcon faction="humanity" variant="badge_16" size={13} />
-              <span>YOU {playerAlive}/{playerUnits.length}</span>
-            </span>
-            <span className="tabular-nums text-[var(--text-primary)]">{pHpNow}</span>
-          </div>
-          <div className="floating-hp-track">
-            <div
-              className="floating-hp-fill"
-              style={{
-                width: `${(pHpNow / pHpMax) * 100}%`,
-                backgroundColor: 'var(--player-bright)',
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Center Timer & Special State */}
-        <div className="floating-clock-cell">
-          <span
-            className="tabular-nums"
-            style={{
-              color: snapshot?.isSuddenDeath ? 'var(--fi-him-red)' : 'var(--gold)',
-            }}
-          >
-            {elapsedSec}s
-          </span>
-          {snapshot?.isSuddenDeath ? (
-            <small style={{ color: '#E08684' }}>SUDDEN DEATH</small>
-          ) : isOverclock ? (
-            <small className="inline-flex items-center gap-1" style={{ color: 'var(--fi-warning)' }}>
-              <Zap size={10} />
-              OVERCLOCK
-            </small>
-          ) : (
-            <small className="text-[var(--text-muted)]">/ 30.0s</small>
-          )}
-        </div>
-
-        {/* Machines Side */}
-        <div className="floating-team-meter is-ai">
-          <div className="floating-team-row">
-            <span className="tabular-nums text-[var(--text-primary)]">{aHpNow}</span>
-            <span className="inline-flex items-center gap-1.5 text-[var(--ai-bright)]">
-              <span>AI {aiAlive}/{aiUnits.length}</span>
-              <FactionEmblemIcon faction="machines" variant="badge_16" size={13} />
-            </span>
-          </div>
-          <div className="floating-hp-track">
-            <div
-              className="floating-hp-fill ml-auto"
-              style={{
-                width: `${(aHpNow / aHpMax) * 100}%`,
-                backgroundColor: 'var(--ai-bright)',
-              }}
-            />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
 
 interface FloatingBattleDockProps {
   snapshot: BattleSnapshot | null;

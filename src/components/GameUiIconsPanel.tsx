@@ -3,9 +3,12 @@ import { Download, Eye, Grid3X3 } from 'lucide-react';
 import {
   GAME_UI_ICONS,
   GameUiIconDef,
+  RANK_BADGE_ANIM_FRAME_MS,
+  RANK_BADGE_ANIM_FRAMES,
   UI_ICON_SHEET_H,
   UI_ICON_SHEET_W,
   buildGameUiIconMetadata,
+  getRankBadgeCanvas,
 } from '../engine/gameUiIcons';
 import { UiSheetBgMode } from '../engine/gameUiSprites';
 import { downloadBlob } from '../engine/svgExport';
@@ -159,6 +162,14 @@ export const IconSelectorGrids: React.FC<IconSelectorGridsProps> = ({ selectedId
   );
   const statusIcons = useMemo(() => GAME_UI_ICONS.filter((i) => i.category === 'status'), []);
 
+  const [animFrame, setAnimFrame] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      setAnimFrame((f) => (f + 1) % RANK_BADGE_ANIM_FRAMES);
+    }, RANK_BADGE_ANIM_FRAME_MS);
+    return () => window.clearInterval(t);
+  }, []);
+
   return (
     <div className="space-y-3">
       {/* Top Row: 6 Rank Badges */}
@@ -172,6 +183,8 @@ export const IconSelectorGrids: React.FC<IconSelectorGridsProps> = ({ selectedId
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
           {[...humanityRanks, ...machineRanks].map((ic) => {
             const active = ic.id === selectedId;
+            const isTier3 = ic.id === 'rank_humanity_master' || ic.id === 'rank_machine_gen3';
+            const canvasSource = isTier3 ? getRankBadgeCanvas(ic.id, animFrame) : ic.drawFn();
             return (
               <button
                 key={ic.id}
@@ -184,7 +197,7 @@ export const IconSelectorGrids: React.FC<IconSelectorGridsProps> = ({ selectedId
                 }`}
               >
                 <div className="w-full py-2 rounded bg-[#14102A] flex items-center justify-center">
-                  <DirectCanvas source={ic.drawFn()} scale={2.5} />
+                  <DirectCanvas source={canvasSource} scale={2.5} />
                 </div>
                 <span
                   className={`text-[10px] font-semibold truncate w-full text-center ${
@@ -316,8 +329,24 @@ interface IconInspectorColumnProps {
 export const IconInspectorColumn: React.FC<IconInspectorColumnProps> = ({ selectedIcon }) => {
   const [showPixelGrid, setShowPixelGrid] = useState(true);
   const [backdrop, setBackdrop] = useState<'navy' | 'purple' | 'black'>('purple');
+  const isAnimatedTier3 =
+    selectedIcon.id === 'rank_humanity_master' || selectedIcon.id === 'rank_machine_gen3';
+  const [animFrame, setAnimFrame] = useState(0);
 
-  const src = selectedIcon.drawFn();
+  useEffect(() => {
+    if (!isAnimatedTier3) {
+      setAnimFrame(0);
+      return;
+    }
+    const t = window.setInterval(() => {
+      setAnimFrame((f) => (f + 1) % RANK_BADGE_ANIM_FRAMES);
+    }, RANK_BADGE_ANIM_FRAME_MS);
+    return () => window.clearInterval(t);
+  }, [isAnimatedTier3]);
+
+  const src = isAnimatedTier3
+    ? getRankBadgeCanvas(selectedIcon.id, animFrame)
+    : selectedIcon.drawFn();
   const sampleNeighbors = useMemo(() => {
     const ids = ['status_shield', 'status_burning', 'status_healing', 'status_overdrive'];
     return ids

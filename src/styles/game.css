@@ -928,10 +928,10 @@
   font: 700 10px/1 var(--font-mono);
 }
 
-/* Top-Center Faction Crests, Round-Win Nodes & Epoch / Year Counter */
+/* Top-Center Faction Crests, Round-Win Nodes & Split-Theme Epoch Nameplate */
 .mm-app .top-center-epoch-anchor {
   position: absolute;
-  top: 6px;
+  top: 4px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 15;
@@ -941,12 +941,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 2px;
 }
 
 .mm-app .epoch-faction-side {
   display: inline-flex;
   align-items: center;
+  position: relative;
+  z-index: 2;
 }
 
 .mm-app .epoch-faction-side.is-humanity {
@@ -993,112 +995,179 @@
 }
 
 .mm-app .epoch-center-plaque {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 4px 0 rgba(8, 10, 12, 0.85));
+  transition: filter 120ms steps(4, end);
+}
+
+.mm-app .epoch-center-plaque.is-shattering {
+  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.85))
+    drop-shadow(0 0 12px rgba(255, 59, 48, 0.85));
+}
+
+.mm-app .epoch-center-plaque.is-sudden-death:not(.is-shattering) {
+  filter: drop-shadow(0 4px 0 rgba(8, 10, 12, 0.9))
+    drop-shadow(0 0 8px rgba(255, 59, 48, 0.55));
+}
+
+.mm-app .epoch-banner-sprite {
+  position: absolute;
+  top: 0;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+  image-rendering: pixelated;
+}
+
+.mm-app .epoch-banner-content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  padding: 6px 8px;
+}
+
+.mm-app .epoch-banner-content.is-prep {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-width: 108px;
-  padding: 4px 10px;
-  border-style: solid;
-  border-color: transparent;
-  border-width: 8px;
-  border-radius: 0;
-  background: transparent;
-  border-image-source: var(--px-panel-humanityCompact);
-  border-image-slice: 16 fill;
-  border-image-width: 8px;
-  border-image-repeat: stretch;
-  image-rendering: pixelated;
-  box-shadow: 0 4px 0 #080A0C;
+  text-align: center;
 }
 
 .mm-app .epoch-title-label {
-  color: var(--fi-human-gold-bright);
-  font: 700 10px/1 var(--font-display);
-  letter-spacing: 0.06em;
+  color: #E2B76B;
+  font: 700 12px/1 var(--font-display);
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  text-shadow: 0 2px 0 #080A0C;
+  text-shadow:
+    1px 0 0 #14121D,
+    -1px 0 0 #14121D,
+    0 -1px 0 #14121D,
+    0 1px 0 #704818,
+    0 2px 0 #14121D;
   white-space: nowrap;
 }
 
 .mm-app .epoch-year-label {
-  color: var(--fi-text-primary);
-  font: 600 9px/1 var(--font-display);
-  letter-spacing: 0.05em;
-  text-shadow: 0 2px 0 #080A0C;
+  color: #E6DEC8;
+  font: 700 9px/1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-shadow:
+    1px 0 0 #14121D,
+    -1px 0 0 #14121D,
+    0 -1px 0 #14121D,
+    0 2px 0 #14121D;
   white-space: nowrap;
+}
+
+.mm-app .epoch-banner-content.is-battle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 8px;
+}
+
+.mm-app .epoch-banner-content.is-battle.is-sudden-death {
+  gap: 6px;
+}
+
+.mm-app .epoch-battle-timer-col {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mm-app .epoch-countdown-value {
+  color: #FFFFFF;
+  font: 700 17px/1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-shadow:
+    1px 0 0 #14121D,
+    -1px 0 0 #14121D,
+    0 -1px 0 #14121D,
+    0 2px 0 #14121D;
+  white-space: nowrap;
+}
+
+.mm-app .epoch-countdown-value.is-decimal {
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
+.mm-app .epoch-countdown-value.is-urgent {
+  color: #FFFFFF;
+}
+
+.mm-app .epoch-sudden-death-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: #FF3B30;
+  font: 700 9px/1.05 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow:
+    1px 0 0 #14121D,
+    -1px 0 0 #14121D,
+    0 -1px 0 #14121D,
+    0 2px 0 #14121D,
+    0 0 8px rgba(255, 59, 48, 0.8);
+  white-space: nowrap;
+}
+
+.mm-app .epoch-hourglass-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  line-height: 0;
+}
+
+.mm-app .epoch-hourglass-canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+@keyframes epochHourglassSdPulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 3px rgba(255, 59, 48, 0.55));
+  }
+  50% {
+    filter: drop-shadow(0 0 7px rgba(255, 59, 48, 0.95));
+  }
+}
+
+.mm-app .epoch-hourglass-slot.is-sudden-death {
+  animation: epochHourglassSdPulse 0.65s steps(4, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mm-app .epoch-hourglass-slot.is-sudden-death {
+    animation: none;
+  }
 }
 
 @media (max-width: 1040px) {
   .mm-app .top-center-epoch-hud {
-    gap: 6px;
     transform: scale(0.86);
     transform-origin: top center;
   }
-}
-
-/* Floating Battle Top Telemetry */
-.mm-app .floating-battle-top {
-  position: absolute;
-  top: 76px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 14;
-}
-
-.mm-app .floating-telemetry-plaque {
-  display: grid;
-  grid-template-columns: minmax(110px, 1fr) auto minmax(110px, 1fr);
-  align-items: center;
-  gap: 12px;
-  width: min(500px, calc(100vw - 24px));
-  padding: 3px 8px 4px;
-  border-style: solid;
-  border-color: transparent;
-  border-width: 8px;
-  border-radius: 0;
-  background: transparent;
-  border-image-source: var(--px-panel-standard);
-  border-image-slice: 16 fill;
-  border-image-width: 8px;
-  border-image-repeat: stretch;
-  image-rendering: pixelated;
-  box-shadow: 0 4px 0 #080A0C;
-}
-
-.mm-app .floating-team-meter {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.mm-app .floating-team-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font: 700 9px/1 var(--font-mono);
-}
-.mm-app .floating-hp-track {
-  height: 5px;
-  background: var(--fi-bg-screen);
-  border: 1px solid var(--fi-border-standard);
-  overflow: hidden;
-}
-.mm-app .floating-hp-fill {
-  height: 100%;
-  transition: width 80ms linear;
-}
-.mm-app .floating-clock-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  line-height: 1.1;
-  font: 700 12px/1.1 var(--font-display);
-}
-.mm-app .floating-clock-cell small {
-  font: 700 7px/1.2 var(--font-mono);
-  letter-spacing: 0.06em;
-  margin-top: 2px;
 }
 
 /* Floating Battle Bottom Dock */
@@ -1177,11 +1246,27 @@
   filter: drop-shadow(0 0 6px rgba(198, 91, 89, 0.65));
 }
 
-.mm-app .tarot-recall-ribbon {
+.mm-app .tarot-bench-notices {
   position: absolute;
-  top: -18px;
+  bottom: calc(100% + 2px);
   left: 50%;
   transform: translateX(-50%);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  max-width: min(92vw, 440px);
+}
+
+.mm-app .tarot-bench-toast {
+  white-space: nowrap;
+  max-width: min(92vw, 440px);
+  text-align: center;
+}
+
+.mm-app .tarot-recall-ribbon {
   white-space: nowrap;
   padding: 2px 7px;
   background: #2C1518;
@@ -1597,9 +1682,6 @@
 }
 
 .mm-app .tarot-validation-tip {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  right: 0;
   white-space: nowrap;
   padding: 4px 8px;
   background: #2C1518;

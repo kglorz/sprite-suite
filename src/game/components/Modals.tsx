@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Download, Trash2, Upload } from 'lucide-react';
-import { CLASS_DEFS, TIER_BONUSES, UNIT_CLASS_IDS } from '../engine/classes';
+import { CLASS_DEFS, getTierDisplayName, TIER_BONUSES, UNIT_CLASS_IDS } from '../engine/classes';
 import { BATTLEFIELD_CONFIG, GRID_COLS, GRID_ROWS } from '../engine/hex';
 import { BalanceStats, Difficulty, GameSettings } from '../engine/types';
 import {
@@ -494,7 +494,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
                             Passive · {def.passiveName[team]}
                           </dt>
                           <dd className="text-[var(--text-secondary)]">{def.passiveTier1[team]}</dd>
-                          <dd className="text-[var(--text-secondary)]">Tier 2 · {def.passiveTier2[team]}</dd>
+                          <dd className="text-[var(--text-secondary)]">{getTierDisplayName(2, team)} · {def.passiveTier2[team]}</dd>
                         </div>
                         <div>
                           <dt
@@ -508,7 +508,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
                             Super · {def.superName[team]} · {def.energyCost} {isHuman ? 'Mana' : 'Energy'}
                           </dt>
                           <dd className="text-[var(--text-secondary)]">{def.superTier1[team]}</dd>
-                          <dd className="text-[var(--text-secondary)]">Tier 3 · {def.superTier3[team]}</dd>
+                          <dd className="text-[var(--text-secondary)]">{getTierDisplayName(3, team)} · {def.superTier3[team]}</dd>
                         </div>
                       </dl>
                     </details>
@@ -574,7 +574,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
             <p>
               Each Epoch is Best-of-5 Years (first to 3 wins). Army Size scales 3 → 4 → 5 → 6 → 7
               across Years 1–5 (1 slot per unit). Winning a Year grants +2 Valor; losing grants
-              +3 Valor. Invest Valor into individual units (Tier 2 = 2 Valor, Tier 3 = 5 Valor
+              +3 Valor. Invest Valor into individual units (Veteran = 2 Valor, Master = 5 Valor
               total). Recalling any unit grants an immediate 100% Valor refund.
             </p>
           </div>
@@ -660,7 +660,7 @@ const TUTORIAL_STEPS = [
   {
     title: '3 / 6 · Army Size vs. Valor',
     target: 'top-budget',
-    body: 'Every unit occupies 1 slot, and Army Size scales 3 → 4 → 5 → 6 → 7 across Years 1–5. Valor upgrades individual units to Tier 2 (2V, upgraded Passive) and Tier 3 (5V total, upgraded Super).',
+    body: 'Every unit occupies 1 slot, and Army Size scales 3 → 4 → 5 → 6 → 7 across Years 1–5. Valor upgrades individual units to Veteran (2V, upgraded Passive) and Master (5V total, upgraded Super).',
   },
   {
     title: '4 / 6 · 100% Free Overhauls',

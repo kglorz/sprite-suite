@@ -1,5 +1,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { getSpriteSuiteUnitDef } from '../../engine/hexArenaBoard';
+import {
+  ARENA_CANVAS_W,
+  ARENA_HEX_RADIUS,
+  gameAxialToArenaPixel,
+  getSpriteSuiteUnitDef,
+} from '../../engine/hexArenaBoard';
 import { assetManager, gameAssetAdapter } from '../../shared/assets';
 import {
   CLASS_DEFS,
@@ -183,6 +188,21 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+function rectOverlapArea(
+  ax0: number,
+  ay0: number,
+  ax1: number,
+  ay1: number,
+  bx0: number,
+  by0: number,
+  bx1: number,
+  by1: number
+): number {
+  const ox = Math.max(0, Math.min(ax1, bx1) - Math.max(ax0, bx0));
+  const oy = Math.max(0, Math.min(ay1, by1) - Math.max(ay0, by0));
+  return ox * oy;
+}
+
 export const UnitTooltip: React.FC<UnitTooltipProps> = ({
   info,
   onInspectAbility,
@@ -190,10 +210,24 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
   onTooltipMouseLeave,
 }) => {
   const cardRef = useRef<HTMLDivElement>(null);
+  const isCardHoveredRef = useRef(false);
+  const lastHoverKeyRef = useRef<string | null>(null);
   const [coords, setCoords] = useState<{ left: number; top: number }>({ left: 16, top: 16 });
 
   useLayoutEffect(() => {
-    if (!info) return;
+    if (!info) {
+      isCardHoveredRef.current = false;
+      lastHoverKeyRef.current = null;
+      return;
+    }
+
+    const nextKey = `${info.source ?? 'board'}:${info.team}:${info.classId}:${info.unitId ?? `${info.q},${info.r}`}`;
+    const isSameHoveredTarget = lastHoverKeyRef.current === nextKey;
+    lastHoverKeyRef.current = nextKey;
+
+    if (isSameHoveredTarget && isCardHoveredRef.current) {
+      return;
+    }
 
     const updatePosition = () => {
       const el = cardRef.current;
@@ -204,94 +238,148 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
       const pad = 10;
       const gap = 10;
 
-      // In Army Prep (PLAN), anchor top-center relative to the BATTLE button,
-      // sitting in the empty dark space directly above the Space/Valor counter box.
-      const battleBtn = document.querySelector<HTMLElement>('[data-tutorial-target="ready-cta"]');
-      if (battleBtn) {
-        const battleRect = battleBtn.getBoundingClientRect();
-        const budgetBox = document.querySelector<HTMLElement>('[data-tutorial-target="top-budget"]');
-        const budgetRect = budgetBox?.getBoundingClientRect();
-        const anchorTop = budgetRect
-          ? Math.min(battleRect.top, budgetRect.top)
-          : battleRect.top;
-
-        const left = clamp(
-          Math.round(battleRect.left + battleRect.width / 2 - cardW / 2),
-          pad,
-          vw - cardW - pad
+      // Resolve live unit hex bounds if unit has moved during combat playback
+      let anchor = info.anchorRect;
+      if (info.source !== 'bench' && info.liveUnit) {
+        const boardCanvas = document.querySelector<HTMLCanvasElement>(
+          '[data-tutorial-target="board-canvas"] canvas'
         );
-        const top = clamp(Math.round(anchorTop - cardH - gap), pad, vh - cardH - pad);
-        setCoords({ left, top });
-        return;
+        if (boardCanvas && boardCanvas.width > 0 && boardCanvas.height > 0) {
+          const rect = boardCanvas.getBoundingClientRect();
+          const px = gameAxialToArenaPixel(info.liveUnit.q, info.liveUnit.r, 'castle_west');
+          const scaleX = rect.width / ARENA_CANVAS_W;
+          const scaleY = rect.height / boardCanvas.height;
+          const cx = rect.left + px.x * scaleX;
+          const cy = rect.top + px.y * scaleY;
+          const rx = ARENA_HEX_RADIUS * 0.95 * scaleX;
+          const topPad = ARENA_HEX_RADIUS * 1.15 * scaleY;
+          const bottomPad = ARENA_HEX_RADIUS * 0.85 * scaleY;
+          anchor = {
+            left: cx - rx,
+            top: cy - topPad,
+            right: cx + rx,
+            bottom: cy + bottomPad,
+          };
+        }
       }
 
-      const anchor = info.anchorRect ?? {
-        left: info.screenX - 18,
-        top: info.screenY - 18,
-        right: info.screenX + 18,
-        bottom: info.screenY + 18,
-      };
+      if (!anchor) {
+        anchor = {
+          left: info.screenX - 18,
+          top: info.screenY - 18,
+          right: info.screenX + 18,
+          bottom: info.screenY + 18,
+        };
+      }
+
       const anchorCx = (anchor.left + anchor.right) / 2;
       const anchorCy = (anchor.top + anchor.bottom) / 2;
 
       if (info.source === 'bench') {
+        const benchEl = document.querySelector<HTMLElement>(
+          '[data-tutorial-target="left-bench"]'
+        );
+        const benchTop = benchEl ? Math.min(anchor.top, benchEl.getBoundingClientRect().top) : anchor.top;
         const left = clamp(Math.round(anchorCx - cardW / 2), pad, vw - cardW - pad);
-        const top = clamp(Math.round(anchor.top - cardH - gap), pad, vh - cardH - pad);
+        const top = clamp(Math.round(benchTop - cardH - gap), pad, vh - cardH - pad);
         setCoords({ left, top });
         return;
       }
 
+      const preferLeft = anchorCx > vw * 0.52;
+      const clampedTopMid = clamp(anchorCy - cardH / 2, pad, vh - cardH - pad);
+      const clampedLeftMid = clamp(anchorCx - cardW / 2, pad, vw - cardW - pad);
+
       const candidates = [
-        {
-          left: anchor.right + gap,
-          top: clamp(anchorCy - cardH / 2, pad, vh - cardH - pad),
-        },
-        {
-          left: anchor.left - cardW - gap,
-          top: clamp(anchorCy - cardH / 2, pad, vh - cardH - pad),
-        },
-        {
-          left: clamp(anchorCx - cardW / 2, pad, vw - cardW - pad),
-          top: anchor.top - cardH - gap,
-        },
-        {
-          left: clamp(anchorCx - cardW / 2, pad, vw - cardW - pad),
-          top: anchor.bottom + gap,
-        },
+        ...(preferLeft
+          ? [
+              { left: anchor.left - cardW - gap, top: clampedTopMid },
+              { left: anchor.right + gap, top: clampedTopMid },
+            ]
+          : [
+              { left: anchor.right + gap, top: clampedTopMid },
+              { left: anchor.left - cardW - gap, top: clampedTopMid },
+            ]),
+        { left: clampedLeftMid, top: anchor.top - cardH - gap },
+        { left: clampedLeftMid, top: anchor.bottom + gap },
+        ...(preferLeft
+          ? [
+              {
+                left: anchor.left - cardW - gap,
+                top: clamp(anchor.top, pad, vh - cardH - pad),
+              },
+              {
+                left: anchor.left - cardW - gap,
+                top: clamp(anchor.bottom - cardH, pad, vh - cardH - pad),
+              },
+            ]
+          : [
+              {
+                left: anchor.right + gap,
+                top: clamp(anchor.top, pad, vh - cardH - pad),
+              },
+              {
+                left: anchor.right + gap,
+                top: clamp(anchor.bottom - cardH, pad, vh - cardH - pad),
+              },
+            ]),
       ];
 
-      const fitsCleanly = candidates.find(
-        (c) =>
-          c.left >= pad &&
-          c.top >= pad &&
-          c.left + cardW <= vw - pad &&
-          c.top + cardH <= vh - pad
-      );
-
-      if (fitsCleanly) {
-        setCoords({ left: Math.round(fitsCleanly.left), top: Math.round(fitsCleanly.top) });
-        return;
+      // Collect key HUD regions to keep unobstructed when nearby space is free
+      const hudRects: DOMRect[] = [];
+      for (const selector of [
+        '[data-tutorial-target="phase-stepper"]',
+        '.tarot-table',
+        '.floating-battle-dock',
+      ]) {
+        const hudEl = document.querySelector<HTMLElement>(selector);
+        if (hudEl) hudRects.push(hudEl.getBoundingClientRect());
       }
 
       let best = candidates[0];
       let bestScore = -Infinity;
+
       for (const c of candidates) {
-        const ix0 = Math.max(pad, c.left);
-        const iy0 = Math.max(pad, c.top);
-        const ix1 = Math.min(vw - pad, c.left + cardW);
-        const iy1 = Math.min(vh - pad, c.top + cardH);
-        const visibleArea = Math.max(0, ix1 - ix0) * Math.max(0, iy1 - iy0);
+        const cx0 = clamp(c.left, pad, vw - cardW - pad);
+        const cy0 = clamp(c.top, pad, vh - cardH - pad);
+        const cx1 = cx0 + cardW;
+        const cy1 = cy0 + cardH;
 
-        const ox0 = Math.max(anchor.left, c.left);
-        const oy0 = Math.max(anchor.top, c.top);
-        const ox1 = Math.min(anchor.right, c.left + cardW);
-        const oy1 = Math.min(anchor.bottom, c.top + cardH);
-        const overlapArea = Math.max(0, ox1 - ox0) * Math.max(0, oy1 - oy0);
+        const outOfBoundsPenalty =
+          (c.left < pad ? pad - c.left : 0) +
+          (c.top < pad ? pad - c.top : 0) +
+          (c.left + cardW > vw - pad ? c.left + cardW - (vw - pad) : 0) +
+          (c.top + cardH > vh - pad ? c.top + cardH - (vh - pad) : 0);
 
-        const score = visibleArea - overlapArea * 3;
+        const visibleArea =
+          Math.max(0, Math.min(vw - pad, c.left + cardW) - Math.max(pad, c.left)) *
+          Math.max(0, Math.min(vh - pad, c.top + cardH) - Math.max(pad, c.top));
+
+        const anchorOverlap = rectOverlapArea(
+          cx0,
+          cy0,
+          cx1,
+          cy1,
+          anchor.left,
+          anchor.top,
+          anchor.right,
+          anchor.bottom
+        );
+
+        let hudOverlap = 0;
+        for (const hr of hudRects) {
+          hudOverlap += rectOverlapArea(cx0, cy0, cx1, cy1, hr.left, hr.top, hr.right, hr.bottom);
+        }
+
+        const score =
+          visibleArea -
+          outOfBoundsPenalty * 120 -
+          anchorOverlap * 12 -
+          hudOverlap * 1.5;
+
         if (score > bestScore) {
           bestScore = score;
-          best = c;
+          best = { left: cx0, top: cy0 };
         }
       }
 
@@ -387,8 +475,14 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
       role="dialog"
       data-faction={faction}
       aria-label={`${name} (${tierName}) details`}
-      onMouseEnter={onTooltipMouseEnter}
-      onMouseLeave={onTooltipMouseLeave}
+      onMouseEnter={() => {
+        isCardHoveredRef.current = true;
+        onTooltipMouseEnter?.();
+      }}
+      onMouseLeave={() => {
+        isCardHoveredRef.current = false;
+        onTooltipMouseLeave?.();
+      }}
       style={{ left: coords.left, top: coords.top, zIndex: 'var(--z-tooltip)' }}
       className="unit-tooltip-panel fixed w-[404px] max-w-[calc(100vw-20px)] pointer-events-auto"
     >

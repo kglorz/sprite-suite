@@ -3,7 +3,6 @@ import { canReplayBattle, getPlaybackEndIndex, getPlaybackSnapshot } from './com
 import { EpochSummaryScreen } from './components/EpochSummaryScreen';
 import {
   FloatingBattleDock,
-  FloatingBattleTelemetry,
   FloatingCornerActions,
   TopCenterEpochHud,
 } from './components/FloatingBattleControls';
@@ -21,7 +20,9 @@ import type { BenchDiscardEvent } from './components/SpriteBench';
 import { AbilityInspector, type InspectedAbilityTarget } from './components/AbilityInspector';
 import { TitleScreen } from './components/TitleScreen';
 import { UnitTooltip } from './components/UnitTooltip';
+import { ValorRefundOverlay, type CurrencyFlightBurst } from './components/ValorRefundOverlay';
 import { preloadScreenAssets } from './components/unitSprites';
+import { ARENA_CANVAS_H, ARENA_CANVAS_W, gameAxialToArenaPixel } from '../engine/hexArenaBoard';
 import { registerPixelButtonCssVars } from './engine/pixelButtonSprites';
 import { registerPixelPanelCssVars } from './engine/pixelPanelSprites';
 import { runGAInWorker, runPSOInWorker } from './engine/aiWorkerClient';
@@ -31,6 +32,7 @@ import {
   TIER_BONUSES,
   clonePSOProfile,
   getDefaultPSOProfile,
+  getTierDisplayName,
 } from './engine/classes';
 import {
   autoFillFormation,
@@ -113,6 +115,7 @@ export function GameApp(_props: GameAppProps = {}) {
   const [activeBattle, setActiveBattle] = useState<BattleResult | null>(null);
   const [tickIndex, setTickIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [victoryCelebration, setVictoryCelebration] = useState(false);
   const [battleSpeed, setBattleSpeed] = useState<1 | 2 | 4>(() => settings.animationSpeed);
   const [isReplayMode, setIsReplayMode] = useState(false);
   const campaignBeforeReplay = useRef<CampaignState | null>(null);
@@ -128,6 +131,9 @@ export function GameApp(_props: GameAppProps = {}) {
   } | null>(null);
   const [benchDiscardEvent, setBenchDiscardEvent] = useState<BenchDiscardEvent | null>(null);
   const discardSeqRef = useRef(0);
+  const [currencyBursts, setCurrencyBursts] = useState<CurrencyFlightBurst[]>([]);
+  const [valorPulseKey, setValorPulseKey] = useState(0);
+  const burstSeqRef = useRef(0);
 
   const toastTimerRef = useRef<number | null>(null);
   const showToast = useCallback((msg: string) => {
@@ -135,6 +141,58 @@ export function GameApp(_props: GameAppProps = {}) {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
+
+  const spawnCurrencyFlight = useCallback(
+    (
+      unit: PlacedUnit,
+      count: number,
+      origin?: { source: 'bench_drop'; clientX: number; clientY: number }
+    ) => {
+      if (count <= 0 || typeof document === 'undefined') return;
+      const counterEl = document.querySelector<HTMLElement>(
+        '[data-valor-counter="true"]'
+      );
+      if (!counterEl) return;
+      const targetRect = counterEl.getBoundingClientRect();
+      const targetX = targetRect.left + targetRect.width / 2;
+      const targetY = targetRect.top + targetRect.height / 2;
+
+      let startX = targetX;
+      let startY = targetY;
+
+      if (origin?.source === 'bench_drop') {
+        startX = origin.clientX;
+        startY = origin.clientY;
+      } else {
+        const boardCanvas = document.querySelector<HTMLCanvasElement>(
+          '[data-tutorial-target="board-canvas"] canvas'
+        );
+        if (boardCanvas) {
+          const rect = boardCanvas.getBoundingClientRect();
+          const arenaPt = gameAxialToArenaPixel(unit.q, unit.r, 'castle_west');
+          const canvasW = Math.max(1, boardCanvas.width || ARENA_CANVAS_W);
+          const canvasH = Math.max(1, boardCanvas.height || ARENA_CANVAS_H);
+          startX = rect.left + (arenaPt.x / canvasW) * rect.width;
+          startY = rect.top + (arenaPt.y / canvasH) * rect.height;
+        }
+      }
+
+      const id = ++burstSeqRef.current;
+      setCurrencyBursts((prev) => [
+        ...prev,
+        {
+          id,
+          kind: 'valor',
+          startX,
+          startY,
+          targetX,
+          targetY,
+          count,
+        },
+      ]);
+    },
+    []
+  );
 
   const clearHoverImmediately = useCallback(() => {
     if (hoverClearTimerRef.current !== null) {
@@ -187,11 +245,19 @@ export function GameApp(_props: GameAppProps = {}) {
     if (campaign.screen !== 'GAME') {
       clearHoverImmediately();
       setInspectedAbility(null);
+      setCurrencyBursts([]);
+      setVictoryCelebration(false);
       pipelineRunIdRef.current += 1;
       portalAnalysisResolverRef.current?.();
       portalAnalysisResolverRef.current = null;
     }
   }, [campaign.screen, clearHoverImmediately]);
+
+  useEffect(() => {
+    if (campaign.phase !== 'PLAN') {
+      setCurrencyBursts([]);
+    }
+  }, [campaign.phase]);
 
   const waitForPortalAnalysisDone = useCallback(() => {
     return new Promise<void>((resolve) => {
@@ -416,16 +482,28 @@ export function GameApp(_props: GameAppProps = {}) {
         });
       }
       const refund = TIER_BONUSES[target.tier].valorTotal;
+      if (refund > 0) {
+        spawnCurrencyFlight(target, refund, discardOrigin);
+      }
       const next = campaign.playerFormation.filter((u) => u.id !== unitId);
       applyFormationChange(next);
       if (selectedUnitId === unitId) setSelectedUnitId(null);
+      const tierName = getTierDisplayName(target.tier, 'player');
+      const unitName = CLASS_DEFS[target.classId].playerName;
       showToast(
         refund > 0
-          ? `Recalled ${CLASS_DEFS[target.classId].playerName} T${target.tier} (+${refund} Valor refunded)`
-          : `Recalled ${CLASS_DEFS[target.classId].playerName}`
+          ? `Recalled ${tierName} ${unitName} (+${refund} Valor refunded)`
+          : `Recalled ${unitName}`
       );
     },
-    [campaign.phase, campaign.playerFormation, applyFormationChange, selectedUnitId, showToast]
+    [
+      campaign.phase,
+      campaign.playerFormation,
+      applyFormationChange,
+      selectedUnitId,
+      showToast,
+      spawnCurrencyFlight,
+    ]
   );
 
   const handleUpgradeUnit = useCallback(
@@ -433,18 +511,20 @@ export function GameApp(_props: GameAppProps = {}) {
       if (campaign.phase !== 'PLAN') return;
       const target = campaign.playerFormation.find((u) => u.id === unitId);
       if (!target || target.tier >= 3) return;
+      const nextTier = (target.tier + 1) as Tier;
+      const nextTierName = getTierDisplayName(nextTier, 'player');
+      const unitName = CLASS_DEFS[target.classId].playerName;
       const cost = getUpgradeCostToNextTier(target.tier);
       if (availableValor < cost) {
-        showToast(`Not enough Valor for Tier ${target.tier + 1} (needs ${cost}).`);
+        showToast(`Not enough Valor for ${nextTierName} (needs ${cost}).`);
         return;
       }
-      const nextTier = (target.tier + 1) as Tier;
       const next = campaign.playerFormation.map((u) =>
         u.id === unitId ? { ...u, tier: nextTier } : u
       );
       applyFormationChange(next);
       playUpgradeSound(settings.soundEnabled);
-      showToast(`Upgraded ${CLASS_DEFS[target.classId].playerName} to Tier ${nextTier}`);
+      showToast(`Upgraded ${unitName} to ${nextTierName}`);
     },
     [campaign.phase, campaign.playerFormation, availableValor, applyFormationChange, showToast, settings.soundEnabled]
   );
@@ -470,9 +550,15 @@ export function GameApp(_props: GameAppProps = {}) {
 
   const handleClearBoard = useCallback(() => {
     if (campaign.phase !== 'PLAN') return;
+    for (const unit of campaign.playerFormation) {
+      const refund = TIER_BONUSES[unit.tier].valorTotal;
+      if (refund > 0) {
+        spawnCurrencyFlight(unit, refund);
+      }
+    }
     applyFormationChange([]);
     setSelectedUnitId(null);
-  }, [campaign.phase, applyFormationChange]);
+  }, [campaign.phase, campaign.playerFormation, applyFormationChange, spawnCurrencyFlight]);
 
   const handleSelectPreset = useCallback(
     (preset: ArmyPresetId) => {
@@ -640,6 +726,7 @@ export function GameApp(_props: GameAppProps = {}) {
     setSelectedUnitId(null);
     setArmedBenchClass(null);
     setIsReplayMode(false);
+    setVictoryCelebration(false);
     const runId = ++pipelineRunIdRef.current;
 
     // 1. AI PREPARING (H.I.M. eye GA analysis inside the Time Portal)
@@ -798,7 +885,17 @@ export function GameApp(_props: GameAppProps = {}) {
     if (tickIndex >= playbackEndIndex) {
       setIsPlaying(false);
       if (!isReplayMode) {
-        finalizeBattleResult(activeBattle, campaign, campaign.lastPsoStats);
+        const finalSnap = activeBattle.snapshots[playbackEndIndex];
+        const hasWinnerSurvivors =
+          finalSnap?.units.some((u) => u.alive && u.team === activeBattle.winner) ?? false;
+        const reduced =
+          typeof window !== 'undefined' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (hasWinnerSurvivors && !reduced) {
+          setVictoryCelebration(true);
+        } else {
+          finalizeBattleResult(activeBattle, campaign, campaign.lastPsoStats);
+        }
       }
       return;
     }
@@ -824,8 +921,19 @@ export function GameApp(_props: GameAppProps = {}) {
     finalizeBattleResult,
   ]);
 
+  // Hold briefly on the unobstructed battlefield so surviving winners play their victory animation before results appear.
+  useEffect(() => {
+    if (!victoryCelebration || campaign.phase !== 'BATTLE' || !activeBattle || isReplayMode) return;
+    const id = window.setTimeout(() => {
+      setVictoryCelebration(false);
+      finalizeBattleResult(activeBattle, campaign, campaign.lastPsoStats);
+    }, 1250);
+    return () => window.clearTimeout(id);
+  }, [victoryCelebration, campaign, activeBattle, isReplayMode, finalizeBattleResult]);
+
   const handleSkipToResult = useCallback(() => {
     if (!activeBattle?.snapshots) return;
+    setVictoryCelebration(false);
     setBattleIntroDone(true);
     setIsPlaying(false);
     setTickIndex(playbackEndIndex);
@@ -847,6 +955,7 @@ export function GameApp(_props: GameAppProps = {}) {
         recordSnapshots: true,
         recordLogs: true,
       });
+      setVictoryCelebration(false);
       setBattleIntroDone(false);
       setCampaign((prev) => ({ ...prev, battleSeed: seedToUse, phase: 'BATTLE' }));
       setActiveBattle(simResult);
@@ -872,6 +981,7 @@ export function GameApp(_props: GameAppProps = {}) {
       });
       setActiveBattle(sim);
     }
+    setVictoryCelebration(false);
     setIsReplayMode(true);
     setBattleIntroDone(false);
     setTickIndex(0);
@@ -892,6 +1002,7 @@ export function GameApp(_props: GameAppProps = {}) {
       recordLogs: true,
     });
     setActiveBattle(sim);
+    setVictoryCelebration(false);
     setBattleIntroDone(false);
     setTickIndex(0);
     setIsPlaying(true);
@@ -913,6 +1024,7 @@ export function GameApp(_props: GameAppProps = {}) {
   const isEpochFinished = campaign.playerWins >= 3 || campaign.aiWins >= 3 || campaign.year >= 5;
 
   const handleNextYearOrEpoch = useCallback(() => {
+    setVictoryCelebration(false);
     if (isEpochFinished) {
       setCampaign((prev) => ({ ...prev, screen: 'EPOCH_SUMMARY' }));
       return;
@@ -934,6 +1046,7 @@ export function GameApp(_props: GameAppProps = {}) {
   }, [isEpochFinished]);
 
   const handleRetryYear = useCallback(() => {
+    setVictoryCelebration(false);
     setUndoStack([]);
     setRedoStack([]);
     setSelectedUnitId(null);
@@ -1030,6 +1143,7 @@ export function GameApp(_props: GameAppProps = {}) {
   }, [campaign.year, showToast]);
 
   const handleCommitAndAdvanceEpoch = useCallback(() => {
+    setVictoryCelebration(false);
     setUndoStack([]);
     setRedoStack([]);
     setSelectedUnitId(null);
@@ -1061,6 +1175,7 @@ export function GameApp(_props: GameAppProps = {}) {
   }, [showToast]);
 
   const handleRetryCurrentEpoch = useCallback(() => {
+    setVictoryCelebration(false);
     setUndoStack([]);
     setRedoStack([]);
     setSelectedUnitId(null);
@@ -1089,6 +1204,7 @@ export function GameApp(_props: GameAppProps = {}) {
   const handleNewGame = useCallback(() => {
     clearSavedCampaign();
     const fresh = createInitialCampaignState(campaign.tutorialCompleted);
+    setVictoryCelebration(false);
     setUndoStack([]);
     setRedoStack([]);
     setSelectedUnitId(null);
@@ -1106,6 +1222,7 @@ export function GameApp(_props: GameAppProps = {}) {
       saved.phase === 'AI_PREPARING' || saved.phase === 'PSO_TUNING'
         ? 'PLAN'
         : saved.phase;
+    setVictoryCelebration(false);
     setCampaign({ ...saved, screen: saved.screen === 'EPOCH_SUMMARY' ? 'EPOCH_SUMMARY' : 'GAME', phase: safePhase });
     campaignBeforeReplay.current = null;
     setUndoStack([]);
@@ -1326,13 +1443,25 @@ export function GameApp(_props: GameAppProps = {}) {
               {...navigationActions}
             />
 
-            {/* Top-Center Faction Crests (64px), 3 Round-Win Nodes, Epoch & Year/5 */}
+            {/* Top-Center Faction Crests (64px), 3 Round-Win Nodes, Split Banner & Battle Hourglass */}
             <TopCenterEpochHud
+              phase={campaign.phase}
               epoch={campaign.epoch}
               year={campaign.year}
               playerWins={campaign.playerWins}
               aiWins={campaign.aiWins}
               effectiveDifficulty={effectiveDifficulty}
+              battleElapsedMs={currentBattleSnapshot?.elapsedMs ?? 0}
+              sandRatio={
+                campaign.phase === 'BATTLE'
+                  ? Math.max(0, Math.min(1, 1 - (currentBattleSnapshot?.elapsedMs ?? 0) / 30000))
+                  : 1
+              }
+              isSuddenDeath={
+                campaign.phase === 'BATTLE'
+                  ? Boolean(currentBattleSnapshot?.isSuddenDeath)
+                  : false
+              }
             />
 
             {/* Middle-Left Vertical Synergy Column */}
@@ -1341,20 +1470,8 @@ export function GameApp(_props: GameAppProps = {}) {
               disabled={Boolean(boardDragState)}
             />
 
-            {/* Floating Telemetry during Live Battle */}
-            {campaign.phase === 'BATTLE' && (
-              <FloatingBattleTelemetry
-                snapshot={currentBattleSnapshot}
-                isOverclock={campaign.year === 5}
-              />
-            )}
-
             {/* Enlarged Floating-Island Hex Battlefield */}
-            <section
-              className={`game-board-stage flex-1 min-h-0 w-full relative overflow-hidden ${
-                campaign.phase === 'BATTLE' ? 'pt-28' : 'pt-[72px]'
-              }`}
-            >
+            <section className="game-board-stage flex-1 min-h-0 w-full relative overflow-hidden pt-[72px]">
               <HexBoardCanvas
                 phase={campaign.phase}
                 playerFormation={campaign.playerFormation}
@@ -1370,6 +1487,11 @@ export function GameApp(_props: GameAppProps = {}) {
                 aiWeights={campaign.aiWeights}
                 analysisWorkerDone={analysisWorkerDone}
                 battleSpeed={battleSpeed}
+                victoryCelebrating={
+                  victoryCelebration ||
+                  (isReplayMode && !isPlaying && playbackEndIndex >= 0 && tickIndex >= playbackEndIndex)
+                }
+                battleWinner={activeBattle?.winner ?? campaign.lastBattleResult?.winner ?? null}
                 onPortalAnalysisComplete={handlePortalAnalysisComplete}
                 onBattleIntroComplete={handleBattleIntroComplete}
                 onPlaceNewUnit={handlePlaceNewUnit}
@@ -1392,25 +1514,22 @@ export function GameApp(_props: GameAppProps = {}) {
                 isDraggingBoardUnit={Boolean(boardDragState)}
                 boardDragOverBench={Boolean(boardDragState?.overBench)}
                 discardEvent={benchDiscardEvent}
-                canUndo={undoStack.length > 0}
-                canRedo={redoStack.length > 0}
+                planToast={toast}
+                valorPulseKey={valorPulseKey}
                 hasLastYearFormation={campaign.lastYearPlayerFormation.length > 0}
                 hasUnits={campaign.playerFormation.length > 0}
                 validationIssues={validationIssues}
                 onArmBenchClass={setArmedBenchClass}
                 onHoverBench={handleHoverUnit}
-                onUndo={handleUndo}
-                onRedo={handleRedo}
                 onSelectPreset={handleSelectPreset}
                 onClearBoard={handleClearBoard}
                 onUpgradeUnit={handleUpgradeUnit}
-                onRecallUnit={handleRecallUnit}
                 onReady={handleStartYearPipeline}
               />
             )}
 
             {/* Compact Floating Playback Dock during Battle */}
-            {campaign.phase === 'BATTLE' && (
+            {campaign.phase === 'BATTLE' && !victoryCelebration && (
               <FloatingBattleDock
                 snapshot={currentBattleSnapshot}
                 totalTicks={activeBattle?.snapshots?.length ?? 0}
@@ -1516,6 +1635,8 @@ export function GameApp(_props: GameAppProps = {}) {
             if (synced) {
               return {
                 ...hoverInfo,
+                q: synced.q,
+                r: synced.r,
                 tier: synced.tier,
                 hp: synced.hp,
                 maxHp: synced.maxHp,
@@ -1554,7 +1675,7 @@ export function GameApp(_props: GameAppProps = {}) {
         }}
       />
 
-      {toast && (
+      {toast && !(campaign.screen === 'GAME' && isPlanning) && (
         <div
           role="status"
           aria-live="polite"
@@ -1564,6 +1685,14 @@ export function GameApp(_props: GameAppProps = {}) {
           {toast}
         </div>
       )}
+
+      <ValorRefundOverlay
+        bursts={currencyBursts}
+        onTokenArrive={() => setValorPulseKey((k) => k + 1)}
+        onBurstComplete={(id) =>
+          setCurrencyBursts((prev) => prev.filter((burst) => burst.id !== id))
+        }
+      />
 
       {/* Modals & Tutorial */}
       <SettingsModal

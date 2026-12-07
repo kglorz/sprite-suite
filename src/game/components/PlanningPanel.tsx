@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { BarChart3, ChevronDown, CircleHelp, Eye, EyeOff, Menu, Settings, Wand2 } from 'lucide-react';
-import { CLASS_DEFS, UNIT_CLASS_IDS, getUnitStatsForTier } from '../engine/classes';
+import { CLASS_DEFS, UNIT_CLASS_IDS, getTierDisplayName, getUnitStatsForTier } from '../engine/classes';
 import { getUpgradeCostToNextTier } from '../engine/economy';
 import { axialToOffset } from '../engine/hex';
 import type { ClassPSOProfile, GameSettings, PSOWeights, PlacedUnit, Team, UnitClassId, ValidationIssue } from '../engine/types';
 import {
   ApprovedSynergyIcon,
-  ApprovedUiIcon,
   FactionEmblemIcon,
   HimCrestIcon,
   SplitLogoIcon,
   TierRankIcon,
+  ValorIcon,
 } from './ApprovedAssetIcons';
 import type { HoverUnitInfo } from './HexBoardCanvas';
 import { SpriteBench } from './SpriteBench';
@@ -57,7 +57,7 @@ export function ArmyPrepHud(props: ArmyPrepHudProps) {
           </div>
           <div className="prep-budget prep-valor" data-over={props.availableValor < 0}>
             <span className="prep-label">Valor</span>
-            <strong><ApprovedUiIcon name="status_invulnerable" size={14} />{String(props.availableValor).padStart(2, '0')}</strong>
+            <strong><ValorIcon size={14} />{String(props.availableValor).padStart(2, '0')}</strong>
           </div>
         </div>
         <details className="prep-utility">
@@ -327,20 +327,20 @@ export function RightInspectorPanel({
                 <section>
                   <h4 className="prep-label">Passive · {def.passiveName[team]}</h4>
                   {(unit.classId !== 'archer' || unit.tier === 1) && <p>{def.passiveTier1[team]}</p>}
-                  <p>Tier 2 {unit.tier >= 2 ? 'active' : 'upgrade'} · {def.passiveTier2[team]}</p>
+                  <p>{getTierDisplayName(2, team)} {unit.tier >= 2 ? 'active' : 'upgrade'} · {def.passiveTier2[team]}</p>
                 </section>
                 <section>
                   <h4 className="prep-label">Super · {def.superName[team]} <span>{def.energyCost} Mana</span></h4>
                   {(!['assassin', 'archer', 'mage'].includes(unit.classId) || unit.tier < 3) && <p>{def.superTier1[team]}</p>}
-                  <p>Tier 3 {unit.tier === 3 ? 'active' : 'upgrade'} · {def.superTier3[team]}</p>
+                  <p>{getTierDisplayName(3, team)} {unit.tier === 3 ? 'active' : 'upgrade'} · {def.superTier3[team]}</p>
                 </section>
               </div>
               {firstTargetInfo && (
                 <p className="prep-first-target"><span className="prep-label">First target</span> {firstTargetInfo.targetName} {firstTargetInfo.targetCoords}{firstTargetInfo.hasBlink && ' · Blink'}</p>
               )}
-              {selectedUnit && upgradeCost > 0 && (
+              {selectedUnit && upgradeCost > 0 && nextTier && (
                 <section className="prep-next-tier">
-                  <h4 className="prep-label">Next · Tier {nextTier}</h4>
+                  <h4 className="prep-label">Next · {getTierDisplayName(nextTier, team)}</h4>
                   {upgradeDeltas.length > 0 && <p className="prep-upgrade-deltas">{upgradeDeltas.join(' · ')}</p>}
                 </section>
               )}

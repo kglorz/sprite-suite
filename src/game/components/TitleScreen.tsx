@@ -15,8 +15,8 @@ const MASTHEAD_SPLASHES: MastheadSplash[] = [
   // Genuine tips
   { text: 'Recalling refunds 100% Valor!', kind: 'tip' },
   { text: 'Lose a Year? Gain +3 Valor!', kind: 'tip' },
-  { text: 'Tier 2 upgrades Passives!', kind: 'tip' },
-  { text: 'Tier 3 powers up Supers!', kind: 'tip' },
+  { text: 'Veteran upgrades Passives!', kind: 'tip' },
+  { text: 'Master powers up Supers!', kind: 'tip' },
   { text: 'Year 5: Singularity Overclock!', kind: 'tip' },
   { text: 'Flank backliners with Assassins!', kind: 'tip' },
   { text: 'Right-click a hex unit to recall!', kind: 'tip' },

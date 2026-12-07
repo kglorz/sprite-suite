@@ -84,7 +84,13 @@ import {
   PortalAnimMode,
   drawTimePortalAnalysisCanvas,
 } from '../../engine/timePortalSprite';
-import { GAME_UI_ICONS, type GameUiIconDef } from '../../engine/gameUiIcons';
+import {
+  GAME_UI_ICONS,
+  RANK_BADGE_ANIM_FRAME_MS,
+  RANK_BADGE_ANIM_FRAMES,
+  getRankBadgeCanvas,
+  type GameUiIconDef,
+} from '../../engine/gameUiIcons';
 import { getStriderSuperMuzzleOffset } from '../../engine/striderSprites';
 import { getZ4pSuperTipOffset } from '../../engine/z4pSprites';
 import { assetManager, facingAngleToDirection8, hexDirIndexToAngleRad } from '../../shared/assets';
@@ -168,6 +174,8 @@ interface HexBoardCanvasProps {
   aiWeights?: ClassPSOProfile;
   analysisWorkerDone?: boolean;
   battleSpeed?: 1 | 2 | 4;
+  victoryCelebrating?: boolean;
+  battleWinner?: Team | null;
   onPortalAnalysisComplete?: () => void;
   onBattleIntroComplete?: () => void;
   onPlaceNewUnit: (classId: UnitClassId, q: number, r: number) => void;
@@ -607,15 +615,14 @@ function drawArenaVisualEffect(
       const cloneDir = facingAngleToDirection8(hexDirIndexToAngleRad(clone.facingDir));
 
       if (!reducedMotion && step >= 2 && step <= 4) {
+        const warpAlpha = step === 2 ? 0.9 : step === 3 ? 0.65 : 0.35;
         ctx.save();
+        ctx.globalAlpha = warpAlpha;
         ctx.strokeStyle = eff.team === 'ai' ? '#2EE6D0' : '#C084FC';
-        ctx.lineWidth = 2.2;
-        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(origin.x, origin.y);
-        ctx.lineTo(landing.x, landing.y);
+        ctx.arc(landing.x, landing.y, ARENA_HEX_RADIUS * (0.28 + (step - 2) * 0.14), 0, Math.PI * 2);
         ctx.stroke();
-        ctx.setLineDash([]);
         ctx.restore();
       }
 
@@ -1118,24 +1125,26 @@ function drawArenaVisualEffect(
     const dir8 = vectorToDirection8(slashCenter.x - pos.x, slashCenter.y - pos.y);
 
     ctx.save();
+    const blinkColor = eff.team === 'ai' ? '#2EE6D0' : '#C084FC';
     ctx.globalAlpha = Math.max(0, 1 - progress * 0.85);
-    ctx.strokeStyle = eff.team === 'ai' ? '#2EE6D0' : '#C084FC';
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = blinkColor;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(pos.x, pos.y);
-    ctx.lineTo(dest.x, dest.y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.arc(pos.x, pos.y, ARENA_HEX_RADIUS * 0.35 * (1 - progress * 0.5), 0, Math.PI * 2);
+    ctx.arc(pos.x, pos.y, ARENA_HEX_RADIUS * Math.max(0.08, 0.42 * (1 - progress * 0.7)), 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(dest.x, dest.y, ARENA_HEX_RADIUS * (0.25 + progress * 0.45), 0, Math.PI * 2);
+    ctx.arc(dest.x, dest.y, ARENA_HEX_RADIUS * (0.22 + progress * 0.46), 0, Math.PI * 2);
     ctx.stroke();
+    // Crisp 4-point blink burst pixels at origin & landing hex (no dash trail)
+    ctx.fillStyle = eff.team === 'ai' ? '#A5F3FC' : '#F3E8FF';
+    const spread = Math.round(4 + progress * 8);
+    for (const [ox, oy] of [[spread, 0], [-spread, 0], [0, spread], [0, -spread]]) {
+      ctx.fillRect(Math.round(pos.x + ox - 1), Math.round(pos.y + oy - 1), 2, 2);
+      ctx.fillRect(Math.round(dest.x - ox - 1), Math.round(dest.y - oy - 1), 2, 2);
+    }
     ctx.restore();
 
-    if (eff.team === 'ai' || frame12 >= 4) {
+    if (eff.team === 'ai' || frame12 >= 1) {
       const fxFrame10 = Math.min(9, Math.max(0, Math.floor(progress * 10)));
       const effCanvas =
         eff.team === 'ai'
@@ -1246,6 +1255,8 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
   aiWeights,
   analysisWorkerDone = false,
   battleSpeed = 1,
+  victoryCelebrating = false,
+  battleWinner = null,
   onPortalAnalysisComplete,
   onBattleIntroComplete,
   onPlaceNewUnit,
@@ -1259,6 +1270,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
   onPortalAnalysisCompleteRef.current = onPortalAnalysisComplete;
   const onBattleIntroCompleteRef = useRef(onBattleIntroComplete);
   onBattleIntroCompleteRef.current = onBattleIntroComplete;
+  const victoryStartMsRef = useRef<number | null>(null);
 
   const barragePreview = useMemo(() => {
     if (!selectedUnitId || !settings.showRangeOverlay || battleSnapshot?.isSuddenDeath) return null;
@@ -1704,9 +1716,20 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
             shadowSlash?.assassinId === u.id &&
             shadowSlash.timestampMs === battleSnapshot.elapsedMs
         );
-      if (shadowSlashCast) prev.lungeStartMs = undefined;
+      const teleportCast =
+        u.classId === 'assassin' &&
+        !shadowSlashCast &&
+        (newEffectsThisTick.some(
+          (eff) =>
+            eff.type === 'teleport' &&
+            eff.team === u.team &&
+            eff.targetQ === u.q &&
+            eff.targetR === u.r
+        ) ||
+          (prev.lastEnergy >= u.maxEnergy && u.energy === 0));
+      if (shadowSlashCast || teleportCast) prev.lungeStartMs = undefined;
 
-      if (!reduced && !shadowSlashCast && (u.q !== prev.toQ || u.r !== prev.toR)) {
+      if (!reduced && !shadowSlashCast && !teleportCast && (u.q !== prev.toQ || u.r !== prev.toR)) {
         const stepDist = hexDistance({ q: prev.toQ, r: prev.toR }, { q: u.q, r: u.r });
         prev.fromQ = curQ;
         prev.fromR = curR;
@@ -1714,7 +1737,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         prev.toR = u.r;
         prev.moveStartMs = now;
         prev.moveDurationMs = stepDist > 1 ? 95 : 155;
-      } else if (reduced || shadowSlashCast) {
+      } else if (reduced || shadowSlashCast || teleportCast) {
         prev.fromQ = u.q;
         prev.fromR = u.r;
         prev.toQ = u.q;
@@ -1901,6 +1924,8 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     aiWeights,
     analysisWorkerDone,
     battleSpeed,
+    victoryCelebrating,
+    battleWinner,
     hoveredHex,
     draggingUnitId,
     dragBenchActive,
@@ -1921,6 +1946,8 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     aiWeights,
     analysisWorkerDone,
     battleSpeed,
+    victoryCelebrating,
+    battleWinner,
     hoveredHex,
     draggingUnitId,
     dragBenchActive,
@@ -2817,13 +2844,21 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
             (u) => u.alive && u.team === 'ai'
           ).length;
           const battleWinner: Team | null =
-            st.phase === 'RESULT'
-              ? pAliveCount > 0 && aAliveCount === 0
-                ? 'player'
-                : aAliveCount > 0 && pAliveCount === 0
-                  ? 'ai'
-                  : null
+            st.phase === 'RESULT' || st.victoryCelebrating
+              ? st.battleWinner ??
+                (pAliveCount > 0 && aAliveCount === 0
+                  ? 'player'
+                  : aAliveCount > 0 && pAliveCount === 0
+                    ? 'ai'
+                    : null)
               : null;
+          if (battleWinner) {
+            if (victoryStartMsRef.current === null) {
+              victoryStartMsRef.current = now;
+            }
+          } else {
+            victoryStartMsRef.current = null;
+          }
 
           for (const rem of deathRemnantsRef.current) {
             const age = now - rem.startMs;
@@ -3003,7 +3038,8 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
             if (battleWinner && u.team === battleWinner) {
               animState = 'victory';
               const fc = getUnitAnimFrameCount(suiteDef, 'victory');
-              animFrame = reduced ? 0 : Math.floor(now / 130) % fc;
+              const victoryElapsed = Math.max(0, now - (victoryStartMsRef.current ?? now));
+              animFrame = reduced ? 0 : Math.floor(victoryElapsed / 130) % fc;
             } else if (!reduced && shadowSlash?.ttlTicks === 1) {
               animState = 'super';
               animFrame = Math.max(0, getUnitAnimFrameCount(suiteDef, 'super') - 1);
@@ -3557,7 +3593,17 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
                 iconSize
               );
             } else {
-              ctx.drawImage(rankIcon.drawFn(), iconX, iconY, iconSize, iconSize);
+              const rankAnimFrame =
+                !reduced && clampedTier === 3
+                  ? Math.floor(now / RANK_BADGE_ANIM_FRAME_MS) % RANK_BADGE_ANIM_FRAMES
+                  : 0;
+              ctx.drawImage(
+                getRankBadgeCanvas(rankIcon.id, rankAnimFrame),
+                iconX,
+                iconY,
+                iconSize,
+                iconSize
+              );
             }
           }
 

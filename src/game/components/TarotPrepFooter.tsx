@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CLASS_DEFS } from '../engine/classes';
+import { CLASS_DEFS, getTierDisplayName } from '../engine/classes';
 import { getUpgradeCostToNextTier } from '../engine/economy';
-import type { PlacedUnit, UnitClassId, ValidationIssue } from '../engine/types';
-import { ApprovedUiIcon } from './ApprovedAssetIcons';
+import type { PlacedUnit, Tier, UnitClassId, ValidationIssue } from '../engine/types';
+import { ValorIcon } from './ApprovedAssetIcons';
 import type { HoverUnitInfo } from './HexBoardCanvas';
 import { PixelUiIcon } from './PixelUiIcons';
 import { SpriteBench, type BenchDiscardEvent } from './SpriteBench';
@@ -18,19 +18,16 @@ interface TarotPrepFooterProps {
   isDraggingBoardUnit: boolean;
   boardDragOverBench: boolean;
   discardEvent?: BenchDiscardEvent | null;
-  canUndo: boolean;
-  canRedo: boolean;
+  planToast?: string | null;
+  valorPulseKey?: number;
   hasLastYearFormation: boolean;
   hasUnits: boolean;
   validationIssues: ValidationIssue[];
   onArmBenchClass: (cls: UnitClassId | null) => void;
   onHoverBench: (info: HoverUnitInfo | null) => void;
-  onUndo: () => void;
-  onRedo: () => void;
   onSelectPreset: (preset: ArmyPresetId) => void;
   onClearBoard: () => void;
   onUpgradeUnit: (unitId: string) => void;
-  onRecallUnit: (unitId: string) => void;
   onReady: () => void;
 }
 
@@ -43,23 +40,21 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
   isDraggingBoardUnit,
   boardDragOverBench,
   discardEvent = null,
-  canUndo,
-  canRedo,
+  planToast = null,
+  valorPulseKey = 0,
   hasLastYearFormation,
   hasUnits,
   validationIssues,
   onArmBenchClass,
   onHoverBench,
-  onUndo,
-  onRedo,
   onSelectPreset,
   onClearBoard,
   onUpgradeUnit,
-  onRecallUnit,
   onReady,
 }) => {
   const [presetOpen, setPresetOpen] = useState(false);
   const presetWrapRef = useRef<HTMLDivElement>(null);
+  const valorCounterRef = useRef<HTMLDivElement>(null);
 
   const spaceLeft = spaceCap - usedSpace;
   const overSpace = spaceLeft < 0;
@@ -70,8 +65,16 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
     selectedUnit && upgradeCost > 0 && availableValor >= upgradeCost
   );
 
+  const selectedTierName = selectedUnit
+    ? getTierDisplayName(selectedUnit.tier, 'player')
+    : null;
+  const nextTier =
+    selectedUnit && selectedUnit.tier < 3
+      ? ((selectedUnit.tier + 1) as Tier)
+      : null;
+  const nextTierName = nextTier ? getTierDisplayName(nextTier, 'player') : null;
   const selectedLabel = selectedUnit
-    ? `${CLASS_DEFS[selectedUnit.classId].playerName} T${selectedUnit.tier}`
+    ? `${selectedTierName} ${CLASS_DEFS[selectedUnit.classId].playerName}`
     : null;
 
   const issues = validationIssues.map((issue) =>
@@ -79,6 +82,26 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
       ? `Remove ${-spaceLeft} Space to fight.`
       : issue.message
   );
+
+  useEffect(() => {
+    if (valorPulseKey <= 0) return;
+    const el = valorCounterRef.current;
+    if (!el || typeof el.animate !== 'function') return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
+    el.animate(
+      [
+        { transform: 'translateY(-2px) scale(1)', filter: 'brightness(1)' },
+        { transform: 'translateY(-4px) scale(1.1)', filter: 'brightness(1.35)' },
+        { transform: 'translateY(-2px) scale(1)', filter: 'brightness(1)' },
+      ],
+      { duration: 190, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
+    );
+  }, [valorPulseKey]);
 
   useEffect(() => {
     if (!presetOpen) return;
@@ -102,12 +125,16 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
   }, [presetOpen]);
 
   const upgradeTitle = !selectedUnit
-    ? 'Click a deployed unit on the battlefield to upgrade it'
+    ? 'Click a deployed unit on the battlefield to upgrade it (Veteran / Master)'
     : isMaxTier
-      ? `${selectedLabel} is already Max Tier (T3)`
+      ? `${selectedLabel} is already Max Tier (${selectedTierName})`
       : !canUpgradeSelected
-        ? `Needs ${upgradeCost} Valor to upgrade ${selectedLabel}`
-        : `Upgrade ${selectedLabel} to Tier ${selectedUnit.tier + 1} (${upgradeCost} Valor)`;
+        ? `Needs ${upgradeCost} Valor to upgrade ${selectedLabel} to ${nextTierName}`
+        : `Upgrade ${selectedLabel} to ${nextTierName} (${upgradeCost} Valor)`;
+
+  const showNoticeStack = Boolean(
+    planToast || isDraggingBoardUnit || issues.length > 0
+  );
 
   return (
     <div className="tarot-footer-anchor pointer-events-none">
@@ -115,32 +142,9 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
         aria-label="Army Preparation Tarot Table"
         className="tarot-table pointer-events-auto"
       >
-        {/* LEFT TAROT WING: Staggered Preset + Clear All + Undo/Redo Tokens */}
+        {/* LEFT TAROT WING: Staggered Preset + Clear All */}
         <div className="tarot-wing tarot-wing-left">
           <div className="tarot-left-cluster">
-            <div className="tarot-rune-pair">
-              <button
-                type="button"
-                className="tarot-token-btn is-tilted-l"
-                onClick={onUndo}
-                disabled={!canUndo}
-                title="Undo (Ctrl+Z)"
-                aria-label="Undo"
-              >
-                <PixelUiIcon name="undo" size={12} />
-              </button>
-              <button
-                type="button"
-                className="tarot-token-btn is-tilted-r"
-                onClick={onRedo}
-                disabled={!canRedo}
-                title="Redo (Ctrl+Y)"
-                aria-label="Redo"
-              >
-                <PixelUiIcon name="redo" size={12} />
-              </button>
-            </div>
-
             <div className="tarot-left-cards">
               <div ref={presetWrapRef} className="relative">
                 {presetOpen && (
@@ -224,17 +228,35 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
           </div>
         </div>
 
-        {/* CENTER TAROT ALTAR: Compact Sprite Bench */}
+        {/* CENTER TAROT ALTAR: Compact Sprite Bench + Top-Mounted Notices */}
         <div
           className="tarot-center-altar"
           data-tutorial-target="left-bench"
           data-recalling={boardDragOverBench}
         >
-          {isDraggingBoardUnit && (
-            <div className="tarot-recall-ribbon">
-              {boardDragOverBench
-                ? 'Release to recall (+100% Valor)'
-                : 'Drop on bench to recall'}
+          {showNoticeStack && (
+            <div className="tarot-bench-notices">
+              {planToast && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="mm-toast tarot-bench-toast text-[var(--fi-text-primary)] text-xs font-medium px-3 py-1"
+                >
+                  {planToast}
+                </div>
+              )}
+              {isDraggingBoardUnit && (
+                <div className="tarot-recall-ribbon">
+                  {boardDragOverBench
+                    ? 'Release to recall (+100% Valor)'
+                    : 'Drop on bench to recall'}
+                </div>
+              )}
+              {issues.length > 0 && (
+                <div className="tarot-validation-tip" role="status" aria-live="polite">
+                  {issues[0]}
+                </div>
+              )}
             </div>
           )}
           <SpriteBench
@@ -248,10 +270,26 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
           />
         </div>
 
-        {/* RIGHT TAROT WING: Space Counter, Valor Counter, Board-Driven Upgrade, Ready Seal */}
+        {/* RIGHT TAROT WING: Valor Counter, Space Counter, Board-Driven Upgrade, Ready Seal */}
         <div className="tarot-wing tarot-wing-right">
           <div className="tarot-right-cluster">
             <div className="tarot-counters-row" data-tutorial-target="top-budget">
+              <div
+                ref={valorCounterRef}
+                data-valor-counter="true"
+                className="tarot-counter-plaque is-valor"
+                data-over={availableValor < 0}
+                title={`${availableValor} Valor available for Veteran & Master upgrades`}
+              >
+                <span className="tarot-plaque-label">
+                  <ValorIcon size={15} />
+                  Valor
+                </span>
+                <strong className="tarot-plaque-value tabular-nums">
+                  {String(availableValor).padStart(2, '0')}
+                </strong>
+              </div>
+
               <div
                 className="tarot-counter-plaque"
                 data-over={overSpace}
@@ -267,20 +305,6 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                 </span>
                 <strong className="tarot-plaque-value tabular-nums">
                   {usedSpace}/{spaceCap}
-                </strong>
-              </div>
-
-              <div
-                className="tarot-counter-plaque is-valor"
-                data-over={availableValor < 0}
-                title={`${availableValor} Valor available for Tier upgrades`}
-              >
-                <span className="tarot-plaque-label">
-                  <ApprovedUiIcon name="status_invulnerable" size={13} />
-                  Valor
-                </span>
-                <strong className="tarot-plaque-value tabular-nums">
-                  {String(availableValor).padStart(2, '0')}
                 </strong>
               </div>
             </div>
@@ -303,30 +327,13 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                     {!selectedUnit
                       ? 'Upgrade'
                       : isMaxTier
-                        ? 'Max Tier'
-                        : `Upgrade ${upgradeCost}V`}
+                        ? 'Max (Master)'
+                        : `${nextTierName} · ${upgradeCost}V`}
                   </span>
                 </button>
-
-                {selectedUnit && (
-                  <button
-                    type="button"
-                    className="tarot-token-btn is-recall"
-                    onClick={() => onRecallUnit(selectedUnit.id)}
-                    title={`Recall ${selectedLabel} (+100% Valor refund)`}
-                    aria-label={`Recall ${selectedLabel}`}
-                  >
-                    <PixelUiIcon name="x" size={12} />
-                  </button>
-                )}
               </div>
 
               <div className="relative">
-                {issues.length > 0 && (
-                  <div className="tarot-validation-tip" role="status" aria-live="polite">
-                    {issues[0]}
-                  </div>
-                )}
                 <button
                   type="button"
                   className="tarot-card-btn is-battle"

@@ -1,8 +1,15 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, Shield, Trophy } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import type { BannerId } from '../../engine/gameUiBanners';
 import { CLASS_DEFS } from '../engine/classes';
 import { canReplayBattle } from './battlePlayback';
-import { FactionEmblemIcon, HimCrestIcon, TierRankIcon } from './ApprovedAssetIcons';
+import {
+  ApprovedBanner,
+  FactionEmblemIcon,
+  HimCrestIcon,
+  TierRankIcon,
+  ValorIcon,
+} from './ApprovedAssetIcons';
 import { PixelUiIcon } from './PixelUiIcons';
 import { UnitPortrait } from './UnitPortrait';
 import {
@@ -48,31 +55,37 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 }) => {
   const [devOpen, setDevOpen] = useState(false);
   const playerWon = result.winner === 'player';
+  const isDrawResult =
+    result.playerSurvivors === result.aiSurvivors &&
+    Math.abs(result.playerRemainingHpPct - result.aiRemainingHpPct) <= 1e-6;
+  const bannerId: BannerId = isDrawResult ? 'draw' : playerWon ? 'victory' : 'defeat';
+  const bannerLabel = isDrawResult
+    ? `Year ${year} Draw`
+    : playerWon
+      ? `Year ${year} Victory`
+      : `Year ${year} Defeat`;
 
   return (
     <aside className="result-panel w-full lg:w-[376px] war-panel p-4 flex flex-col gap-3 overflow-y-auto shrink-0">
-      {/* Victory / Defeat Banner */}
+      {/* Sprite Studio Outcome Banner */}
+      <ApprovedBanner id={bannerId} label={bannerLabel} width={356} className="mx-auto" />
+
+      {/* Match Score & Valor Summary */}
       <div
-        className={`p-3.5 ${playerWon ? 'panel-humanity' : 'panel-machines'}`}
+        className={`p-3 ${playerWon ? 'panel-humanity' : 'panel-machines'}`}
       >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 font-display text-lg font-bold tracking-wide uppercase">
+        <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+          <div className="flex items-center gap-2">
             <FactionEmblemIcon
               faction={playerWon ? 'humanity' : 'machines'}
               variant="badge_32"
-              size={22}
+              size={20}
             />
-            {playerWon ? (
-              <Trophy className="w-5 h-5 text-[var(--fi-human-gold-bright)]" />
-            ) : (
-              <Shield className="w-5 h-5 text-[var(--fi-machine-cyan)]" />
-            )}
-            <span
-              style={{
-                color: playerWon ? 'var(--fi-human-gold-bright)' : 'var(--fi-machine-cyan)',
-              }}
-            >
-              {playerWon ? `Year ${year} Victory` : `Year ${year} Defeat`}
+            <span className="text-[var(--text-secondary)]">
+              Epoch {epoch} Score:{' '}
+              <strong className="font-mono text-[var(--fi-text-primary)]">
+                {playerWins} - {aiWins}
+              </strong>
             </span>
           </div>
           <span className="font-mono text-xs text-[var(--text-secondary)] tabular-nums">
@@ -80,19 +93,12 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
           </span>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-3 text-xs tabular-nums">
-          <span className="text-[var(--text-secondary)]">
-            Epoch {epoch} Score:{' '}
-            <strong className="font-mono text-[var(--fi-text-primary)]">
-              {playerWins} - {aiWins}
-            </strong>
-          </span>
-          {year < 5 && !isEpochFinished && (
-            <span className="font-mono font-bold text-[var(--fi-human-gold-bright)]">
-              +{valorGainedThisYear} Valor earned
-            </span>
-          )}
-        </div>
+        {year < 5 && !isEpochFinished && (
+          <div className="mt-2 inline-flex items-center gap-1 text-xs font-mono font-bold text-[var(--fi-human-gold-bright)] tabular-nums">
+            <ValorIcon size={13} />
+            <span>+{valorGainedThisYear} Valor earned</span>
+          </div>
+        )}
       </div>
 
       {/* Survivor & Damage Breakdown */}

@@ -23,7 +23,24 @@ import {
   UI_BTN_SHEET_W,
   makeGameUiButtonSheet,
 } from '../../engine/gameUiButtons';
-import { GAME_UI_ICONS, UI_ICON_SHEET_H, UI_ICON_SHEET_W } from '../../engine/gameUiIcons';
+import {
+  GAME_UI_ICON_PAL,
+  GAME_UI_ICONS,
+  RANK_BADGE_ANIM_FRAME_MS,
+  RANK_BADGE_ANIM_FRAMES,
+  UI_ICON_SHEET_H,
+  UI_ICON_SHEET_W,
+  getRankBadgeCanvas,
+} from '../../engine/gameUiIcons';
+import {
+  GAME_UI_BANNERS,
+  UI_BANNER_H,
+  UI_BANNER_SHEET_H,
+  UI_BANNER_SHEET_W,
+  UI_BANNER_W,
+  type BannerId,
+} from '../../engine/gameUiBanners';
+import { PixelGrid, type ColorRGBA } from '../../engine/pixel';
 import {
   GAME_UI_SPLIT_LOGO_VARIANTS,
   UI_SPLIT_SHEET_H,
@@ -60,6 +77,62 @@ function useAssetRevision(asset?: ResolvedAsset | null): number {
   return revision;
 }
 
+const cachedUiIconUrls = new Map<string, string>();
+function getUiIconDataUrl(name: string): string | null {
+  const cached = cachedUiIconUrls.get(name);
+  if (cached) return cached;
+  if (typeof document === 'undefined') return null;
+  const icon = GAME_UI_ICONS.find((item) => item.id === name);
+  if (!icon) return null;
+  const url = icon.drawFn().toDataURL('image/png');
+  cachedUiIconUrls.set(name, url);
+  return url;
+}
+
+const cachedRankBadgeUrls = new Map<string, string>();
+function getRankBadgeDataUrl(name: string, animFrame = 0): string | null {
+  const f =
+    name === 'rank_humanity_master' || name === 'rank_machine_gen3'
+      ? ((animFrame % RANK_BADGE_ANIM_FRAMES) + RANK_BADGE_ANIM_FRAMES) % RANK_BADGE_ANIM_FRAMES
+      : 0;
+  const key = `${name}:f${f}`;
+  const cached = cachedRankBadgeUrls.get(key);
+  if (cached) return cached;
+  if (typeof document === 'undefined') return null;
+  const url = getRankBadgeCanvas(name, f).toDataURL('image/png');
+  cachedRankBadgeUrls.set(key, url);
+  return url;
+}
+
+let rankAnimListeners = new Set<() => void>();
+let rankAnimTimer: number | null = null;
+let rankAnimTick = 0;
+
+function useRankBadgeAnimFrame(enabled: boolean): number {
+  const [frame, setFrame] = useState(rankAnimTick);
+
+  useEffect(() => {
+    if (!enabled || typeof window === 'undefined') return;
+    const listener = () => setFrame(rankAnimTick);
+    rankAnimListeners.add(listener);
+    if (rankAnimTimer === null) {
+      rankAnimTimer = window.setInterval(() => {
+        rankAnimTick = (rankAnimTick + 1) % RANK_BADGE_ANIM_FRAMES;
+        rankAnimListeners.forEach((cb) => cb());
+      }, RANK_BADGE_ANIM_FRAME_MS);
+    }
+    return () => {
+      rankAnimListeners.delete(listener);
+      if (rankAnimListeners.size === 0 && rankAnimTimer !== null) {
+        window.clearInterval(rankAnimTimer);
+        rankAnimTimer = null;
+      }
+    };
+  }, [enabled]);
+
+  return enabled ? frame : 0;
+}
+
 interface ApprovedUiIconProps {
   name: string;
   size?: number;
@@ -71,24 +144,164 @@ export function ApprovedUiIcon({ name, size = 16, label, decorative = true }: Ap
   const asset = assetManager.resolver.resolveUi('icons');
   useAssetRevision(asset);
   const icon = GAME_UI_ICONS.find((item) => item.id === name);
-  if (!asset?.url || !icon) return null;
+  if (!icon) return null;
 
-  const scale = size / icon.width;
+  const loadedImg = asset ? assetManager.getImageSync(asset) : null;
+  if (asset?.url && loadedImg) {
+    const scale = size / icon.width;
+    return (
+      <span
+        role={decorative ? undefined : 'img'}
+        aria-hidden={decorative || undefined}
+        aria-label={decorative ? undefined : label ?? icon.name}
+        className="inline-block shrink-0"
+        style={{
+          width: size,
+          height: size,
+          backgroundImage: `url("${asset.url}")`,
+          backgroundPosition: `${-icon.sheetX * scale}px ${-icon.sheetY * scale}px`,
+          backgroundSize: `${UI_ICON_SHEET_W * scale}px ${UI_ICON_SHEET_H * scale}px`,
+          backgroundRepeat: 'no-repeat',
+          imageRendering: 'pixelated',
+        }}
+      />
+    );
+  }
+
+  const dataUrl = getUiIconDataUrl(name);
+  if (!dataUrl) return null;
   return (
-    <span
-      role={decorative ? undefined : 'img'}
+    <img
+      src={dataUrl}
+      alt={decorative ? '' : label ?? icon.name}
       aria-hidden={decorative || undefined}
-      aria-label={decorative ? undefined : label ?? icon.name}
-      className="inline-block shrink-0"
-      style={{
-        width: size,
-        height: size,
-        backgroundImage: `url("${asset.url}")`,
-        backgroundPosition: `${-icon.sheetX * scale}px ${-icon.sheetY * scale}px`,
-        backgroundSize: `${UI_ICON_SHEET_W * scale}px ${UI_ICON_SHEET_H * scale}px`,
-        backgroundRepeat: 'no-repeat',
-        imageRendering: 'pixelated',
-      }}
+      width={size}
+      height={size}
+      draggable={false}
+      style={{ width: size, height: size, imageRendering: 'pixelated' }}
+      className="inline-block shrink-0 select-none"
+    />
+  );
+}
+
+const CURRENCY_PALETTE: Record<string, ColorRGBA> = {
+  O: GAME_UI_ICON_PAL.outline,
+  P: GAME_UI_ICON_PAL.purpleDark,
+  W: GAME_UI_ICON_PAL.cream,
+  H: GAME_UI_ICON_PAL.peach,
+  Y: GAME_UI_ICON_PAL.gold,
+  B: GAME_UI_ICON_PAL.bronze,
+  T: GAME_UI_ICON_PAL.teal,
+  D: GAME_UI_ICON_PAL.tealDark,
+  I: GAME_UI_ICON_PAL.ice,
+};
+
+const VALOR_ICON_BITMAP: readonly string[] = [
+  '................',
+  '.....OOOOOO.....',
+  '...OOYYYYYYOO...',
+  '..OWWYYYYYYHBO..',
+  '.OWYYBBBBBBYYBO.',
+  '.OYBYWYYYYWYBYO.',
+  '.OYBYWYYYYWYBYO.',
+  '.OYBYYWYYWYYBYO.',
+  '.OYBYYWYYWYYBYO.',
+  '.OYBYYYWWYYYBYO.',
+  '.OBYYYYYYYYYYBO.',
+  '.OOBBYYYYYYBBOO.',
+  '..OOBBBBBBBBOO..',
+  '....OOOOOOOO....',
+  '................',
+  '................',
+];
+
+const CHIPS_ICON_BITMAP: readonly string[] = [
+  '....O.O..O.O....',
+  '....I.T..T.I....',
+  '..OOOOOOOOOOOO..',
+  '.OTTTTTTTTTTTDO.',
+  'OTOTPPPPPPPPTOTO',
+  '.OTTPPPIIPPPTDO.',
+  'OTOTPPITTIPPTOTO',
+  '.OTTPPITTTPPTDO.',
+  '.OTTPPTTTIPPTDO.',
+  'OTOTPPITTIPPTOTO',
+  '.OTTPPPDDPPPTDO.',
+  'ODOTPPPPPPPPTODO',
+  '.ODDDDDDDDDDDDO.',
+  '..OOOOOOOOOOOO..',
+  '....D.D..D.D....',
+  '....O.O..O.O....',
+];
+
+const cachedCurrencyUrls = new Map<'valor' | 'chips', string>();
+
+function getCurrencyIconDataUrl(kind: 'valor' | 'chips'): string | null {
+  const cached = cachedCurrencyUrls.get(kind);
+  if (cached) return cached;
+  if (typeof document === 'undefined') return null;
+  const rows = kind === 'valor' ? VALOR_ICON_BITMAP : CHIPS_ICON_BITMAP;
+  const g = new PixelGrid(16, 16);
+  for (let y = 0; y < 16; y++) {
+    const row = rows[y] ?? '';
+    for (let x = 0; x < 16; x++) {
+      const ch = row[x];
+      const col = ch ? CURRENCY_PALETTE[ch] : undefined;
+      if (col) g.set(x, y, col);
+    }
+  }
+  const url = g.toCanvas().toDataURL('image/png');
+  cachedCurrencyUrls.set(kind, url);
+  return url;
+}
+
+interface CurrencyIconProps {
+  size?: number;
+  label?: string;
+  decorative?: boolean;
+  className?: string;
+}
+
+export function ValorIcon({
+  size = 14,
+  label = 'Valor',
+  decorative = true,
+  className = '',
+}: CurrencyIconProps) {
+  const url = getCurrencyIconDataUrl('valor');
+  if (!url) return null;
+  return (
+    <img
+      src={url}
+      alt={decorative ? '' : label}
+      aria-hidden={decorative || undefined}
+      width={size}
+      height={size}
+      draggable={false}
+      style={{ width: size, height: size, imageRendering: 'pixelated' }}
+      className={`inline-block shrink-0 select-none ${className}`.trim()}
+    />
+  );
+}
+
+export function ChipsIcon({
+  size = 14,
+  label = 'Chips',
+  decorative = true,
+  className = '',
+}: CurrencyIconProps) {
+  const url = getCurrencyIconDataUrl('chips');
+  if (!url) return null;
+  return (
+    <img
+      src={url}
+      alt={decorative ? '' : label}
+      aria-hidden={decorative || undefined}
+      width={size}
+      height={size}
+      draggable={false}
+      style={{ width: size, height: size, imageRendering: 'pixelated' }}
+      className={`inline-block shrink-0 select-none ${className}`.trim()}
     />
   );
 }
@@ -150,13 +363,150 @@ export function TierRankIcon({
   label,
   decorative = true,
 }: TierRankIconProps) {
+  const iconId = TIER_ICON_NAMES[faction][tier - 1];
+  const asset = assetManager.resolver.resolveUi('icons');
+  useAssetRevision(asset);
+  const animFrame = useRankBadgeAnimFrame(tier === 3 && asset?.source !== 'storage');
+
+  if (asset?.source === 'storage') {
+    return (
+      <ApprovedUiIcon
+        name={iconId}
+        size={size}
+        label={label}
+        decorative={decorative}
+      />
+    );
+  }
+
+  const icon = GAME_UI_ICONS.find((item) => item.id === iconId);
+  const dataUrl = getRankBadgeDataUrl(iconId, tier === 3 ? animFrame : 0);
+  if (!icon || !dataUrl) return null;
+
   return (
-    <ApprovedUiIcon
-      name={TIER_ICON_NAMES[faction][tier - 1]}
-      size={size}
-      label={label}
-      decorative={decorative}
+    <img
+      src={dataUrl}
+      alt={decorative ? '' : label ?? icon.name}
+      aria-hidden={decorative || undefined}
+      width={size}
+      height={size}
+      draggable={false}
+      style={{ width: size, height: size, imageRendering: 'pixelated' }}
+      className="inline-block shrink-0 select-none"
     />
+  );
+}
+
+const cachedBannerFallbackUrls = new Map<BannerId, string>();
+function getBannerFallbackDataUrl(id: BannerId): string | null {
+  const cached = cachedBannerFallbackUrls.get(id);
+  if (cached) return cached;
+  if (typeof document === 'undefined') return null;
+  const banner = GAME_UI_BANNERS.find((item) => item.id === id);
+  if (!banner) return null;
+  const url = banner.drawFn().toDataURL('image/png');
+  cachedBannerFallbackUrls.set(id, url);
+  return url;
+}
+
+interface ApprovedBannerProps {
+  id: BannerId;
+  label: string;
+  width?: number;
+  className?: string;
+}
+
+export function ApprovedBanner({
+  id,
+  label,
+  width = 448,
+  className = '',
+}: ApprovedBannerProps) {
+  const asset = assetManager.resolver.resolveUi('banners');
+  useAssetRevision(asset);
+  const def = GAME_UI_BANNERS.find((item) => item.id === id);
+  if (!def) return null;
+
+  const loadedImg = asset ? assetManager.getImageSync(asset) : null;
+  const height = Math.round((width * UI_BANNER_H) / UI_BANNER_W);
+  const fallbackUrl = getBannerFallbackDataUrl(id);
+  const useSheet = Boolean(asset?.url && loadedImg);
+  const sheetW = asset?.staticMetadata?.width ?? UI_BANNER_SHEET_W;
+  const sheetH = asset?.staticMetadata?.height ?? UI_BANNER_SHEET_H;
+
+  const textStyle: React.CSSProperties =
+    id === 'victory' || id === 'epoch_complete'
+      ? {
+          color: '#1B1830',
+          textShadow: '0 1px 0 rgba(255, 229, 136, 0.72)',
+        }
+      : id === 'defeat'
+        ? {
+            color: '#F2C28D',
+            textShadow: '1px 0 0 #1B1830, -1px 0 0 #1B1830, 0 -1px 0 #1B1830, 0 2px 0 #1B1830',
+          }
+        : {
+            color: '#F4F0FA',
+            textShadow: '1px 0 0 #1B1830, -1px 0 0 #1B1830, 0 -1px 0 #1B1830, 0 2px 0 #1B1830',
+          };
+
+  return (
+    <div
+      className={`relative select-none shrink-0 ${className}`.trim()}
+      style={{
+        width: '100%',
+        maxWidth: width,
+        aspectRatio: `${UI_BANNER_W} / ${UI_BANNER_H}`,
+      }}
+      role="heading"
+      aria-level={2}
+    >
+      {useSheet && asset?.url ? (
+        <span
+          aria-hidden="true"
+          className="block w-full h-full"
+          style={{
+            backgroundImage: `url("${asset.url}")`,
+            backgroundPosition: `${(def.sheetX / (sheetW - def.width)) * 100}% ${(def.sheetY / (sheetH - def.height)) * 100}%`,
+            backgroundSize: `${(sheetW / def.width) * 100}% ${(sheetH / def.height) * 100}%`,
+            backgroundRepeat: 'no-repeat',
+            imageRendering: 'pixelated',
+          }}
+        />
+      ) : fallbackUrl ? (
+        <img
+          src={fallbackUrl}
+          alt=""
+          aria-hidden="true"
+          width={width}
+          height={height}
+          draggable={false}
+          className="block w-full h-full object-contain"
+          style={{ imageRendering: 'pixelated' }}
+        />
+      ) : null}
+
+      <div
+        className="absolute flex items-center justify-center text-center px-2 pointer-events-none"
+        style={{
+          left: `${(def.innerBox.x / UI_BANNER_W) * 100}%`,
+          top: `${(def.innerBox.y / UI_BANNER_H) * 100}%`,
+          width: `${(def.innerBox.w / UI_BANNER_W) * 100}%`,
+          height: `${(def.innerBox.h / UI_BANNER_H) * 100}%`,
+        }}
+      >
+        <span
+          className="font-display font-bold uppercase tracking-wider truncate"
+          style={{
+            fontSize: 'clamp(11px, 2.2vw, 15px)',
+            lineHeight: 1.1,
+            ...textStyle,
+          }}
+        >
+          {label}
+        </span>
+      </div>
+    </div>
   );
 }
 

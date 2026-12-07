@@ -3,7 +3,12 @@ import { Trophy } from 'lucide-react';
 import { CLASS_DEFS } from '../engine/classes';
 import { BATTLEFIELD_CONFIG } from '../engine/hex';
 import { canReplayBattle } from './battlePlayback';
-import { FactionEmblemIcon, HimCrestIcon, SplitLogoIcon } from './ApprovedAssetIcons';
+import {
+  ApprovedBanner,
+  FactionEmblemIcon,
+  HimCrestIcon,
+  SplitLogoIcon,
+} from './ApprovedAssetIcons';
 import { PixelUiIcon } from './PixelUiIcons';
 import { UnitPortrait } from './UnitPortrait';
 import { YearLog } from '../engine/types';
@@ -43,12 +48,13 @@ export const EpochSummaryScreen: React.FC<EpochSummaryScreenProps> = ({
       </header>
 
       <main className="epoch-content flex-1 w-full max-w-[1500px] mx-auto p-5 lg:p-8 flex flex-col gap-5">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--player-bright)]">Training log · Epoch {String(epoch).padStart(2, '0')}</div>
             <h1 className="pixel-title text-2xl sm:text-3xl mt-2">The Ashen Epoch</h1>
             <p className="text-xs text-[var(--text-secondary)] mt-1">Final score: Heroes {playerWins} – Machines {aiWins}. Review the formations and what H.I.M. learned.</p>
           </div>
+          <ApprovedBanner id="epoch_complete" label={`Epoch ${epoch} Complete`} width={360} />
           <div className="epoch-score font-mono flex items-center gap-3 px-4 py-2">
             <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Standings</span>
             <strong className="text-xl text-[var(--player-bright)]">{playerWins}</strong><span className="text-[var(--text-muted)]">—</span><strong className="text-xl text-[var(--ai-bright)]">{aiWins}</strong>

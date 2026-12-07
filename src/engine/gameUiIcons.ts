@@ -23,6 +23,10 @@ export const UI_ICON_GAP_X = 6;
 export const UI_ICON_GAP_Y = 6;
 export const UI_ICON_SECTION_GAP = 12;
 
+export const RANK_BADGE_OUTLINE = hex('#14121D');
+export const RANK_BADGE_ANIM_FRAMES = 4;
+export const RANK_BADGE_ANIM_FRAME_MS = 150;
+
 export const UI_ICON_SHEET_COLS = 8;
 export const UI_ICON_SHEET_W =
   UI_ICON_MARGIN * 2 + UI_ICON_SIZE * UI_ICON_SHEET_COLS + UI_ICON_GAP_X * (UI_ICON_SHEET_COLS - 1); // 186px
@@ -108,18 +112,52 @@ export interface GameUiIconDef {
   drawFn: () => HTMLCanvasElement;
 }
 
+const RANK_CHAR_COLOR: Record<string, ColorRGBA> = {
+  O: RANK_BADGE_OUTLINE,
+  K: hex('#1E182D'), // Dark recessed shield interior
+  D: hex('#171C26'), // Dark microchip die cavity
+  // Humanity Tier 1: Weathered Bronze
+  '1': hex('#E5A96C'),
+  '2': hex('#CD7F32'),
+  '3': hex('#7A4419'),
+  // Humanity Tier 2 (Silver) & Machine Tier 2 (Titanium/Chrome)
+  '4': hex('#D0DAE5'),
+  '5': hex('#8E9BAE'),
+  '6': hex('#4B5563'),
+  // Humanity Tier 3 (Radiant Gold) & Machine Tier 3 core
+  '7': hex('#FFF2B2'),
+  '8': hex('#F5B041'),
+  '9': hex('#B9770E'),
+  // Machine Tier 1: Industrial Dark Steel & Dim Teal/Cyan
+  E: hex('#6C7A89'),
+  F: hex('#434D59'),
+  C: hex('#2CE8F5'),
+  B: hex('#198D9C'),
+  // Machine Tier 2: Vivid Electric Cyan-Blue
+  Q: hex('#00F0FF'),
+  // Machine Tier 3: Obsidian & Crimson Overdrive
+  V: hex('#2B2638'),
+  M: hex('#FF2A54'),
+  R: hex('#FF3B30'),
+};
+
 /**
  * Renders a 16×16 character bitmap onto a PixelGrid, optionally auto-wrapping
- * any exposed interior pixel edge with a crisp 1px #1B1830 outline (4-connected).
+ * any exposed interior pixel edge with a crisp 1px outline (4-connected).
  */
-function buildIconGrid(rows: readonly string[], autoOutline = true): PixelGrid {
+function buildIconGrid(
+  rows: readonly string[],
+  autoOutline = true,
+  palette: Record<string, ColorRGBA> = CHAR_COLOR,
+  outlineColor: ColorRGBA = GAME_UI_ICON_PAL.outline
+): PixelGrid {
   const g = new PixelGrid(UI_ICON_SIZE, UI_ICON_SIZE);
   for (let y = 0; y < UI_ICON_SIZE; y++) {
     const row = rows[y] ?? '';
     for (let x = 0; x < UI_ICON_SIZE; x++) {
       const ch = row[x];
       if (!ch || ch === '.') continue;
-      const col = CHAR_COLOR[ch];
+      const col = palette[ch];
       if (col) g.set(x, y, col);
     }
   }
@@ -131,7 +169,7 @@ function buildIconGrid(rows: readonly string[], autoOutline = true): PixelGrid {
       for (let x = 0; x < UI_ICON_SIZE; x++) {
         if (isOpaque(x, y)) continue;
         if (isOpaque(x - 1, y) || isOpaque(x + 1, y) || isOpaque(x, y - 1) || isOpaque(x, y + 1)) {
-          g.set(x, y, GAME_UI_ICON_PAL.outline);
+          g.set(x, y, outlineColor);
         }
       }
     }
@@ -144,123 +182,243 @@ function buildIconGrid(rows: readonly string[], autoOutline = true): PixelGrid {
  *  Keep lit pixels within x=1..14, y=1..14 so the 1px #1B1830 outline fits cleanly!
  * ============================================================================ */
 
-// --- RANK BADGES: HUMANITY (gold & peach) ---
+// --- RANK BADGES: HUMANITY (Shields with 1, 2, 3 Chevrons; #14121D outlines) ---
 
+// Tier 1: Weathered Bronze shield border and single bold chevron (#E5A96C / #CD7F32 / #7A4419)
 const BM_RANK_NOVICE = [
   '................',
   '................',
-  '..WHHHHHHHHHHB..',
-  '..HPPPPPPPPPPB..',
-  '..HPPPPPPPPPPB..',
-  '..HPPPPWWPPPPB..',
-  '..HPPPWHHYPPPB..',
-  '..HPPWHPPYYPPB..',
-  '..HPPBPPPPBPPB..',
-  '..HPPPPPPPPPPB..',
-  '..HPPPPPPPPPPB..',
-  '...HPPPPPPPPB...',
-  '....HPPPPPPB....',
-  '.....BBBBBB.....',
+  '................',
+  '...1111111223...',
+  '...1KKKKKKKK3...',
+  '...1KKK11KKK3...',
+  '...1KK1122KK3...',
+  '...2K12KK23K3...',
+  '...2K23KK33K3...',
+  '...2KKKKKKKK3...',
+  '....2KKKKKK3....',
+  '.....2KKKK3.....',
+  '......2333......',
+  '................',
   '................',
   '................',
 ];
 
+// Tier 2: Polished Silver horned Knight shield & double chevrons (#D0DAE5 / #8E9BAE / #4B5563)
 const BM_RANK_VETERAN = [
   '................',
   '................',
-  '..WYYYYYYYYYYB..',
-  '..HPPPPPPPPPPB..',
-  '..HPPPPWWPPPPB..',
-  '..HPPPWHHYPPPB..',
-  '..HPPBPPPPBPPB..',
-  '..HPPPPWWPPPPB..',
-  '..HPPPWHHYPPPB..',
-  '..HPPWHPPYYPPB..',
-  '..HPPBPPPPBPPB..',
-  '...HPPPPPPPPB...',
-  '....HBBBBBBB....',
-  '.....BBBBBB.....',
+  '..44........56..',
+  '..444444445566..',
+  '..4KKKKKKKKKK6..',
+  '..4KKKK44KKKK6..',
+  '..4KKK4455KKK6..',
+  '..5KK45KK56KK6..',
+  '..5KKKKKKKKKK6..',
+  '..5KKKK44KKKK6..',
+  '...5KK4455KK6...',
+  '...5K45KK56K6...',
+  '....55KKKK66....',
+  '......5566......',
   '................',
   '................',
 ];
 
-const BM_RANK_MASTER = [
-  '................',
-  '................',
-  '..WYYYYYYYYYYB..',
-  '..HPPPPWWPPPPB..',
-  '..HPPPHPPYPPPB..',
-  '..HPPHPPPPYPPB..',
-  '..HPPPPWWPPPPB..',
-  '..HPPPHPPYPPPB..',
-  '..HPPHPPPPYPPB..',
-  '..HPPPPWWPPPPB..',
-  '..HPPPHPPYPPPB..',
-  '...HPHPPPPYPB...',
-  '....HBBBBBBB....',
-  '.....BBBBBB.....',
-  '................',
-  '................',
+// Tier 3: Radiant Gold shield, triple chevrons, and 4-frame animated golden flame aura off top corners
+const BM_RANK_MASTER_FRAMES: readonly (readonly string[])[] = [
+  [
+    '................',
+    '..78........87..',
+    '.87777777788998.',
+    '.97KKKKKKKKKK99.',
+    '..7KKKK77KKKK9..',
+    '..7KKK7KK8KKK9..',
+    '..8KK8KKKK9KK9..',
+    '..8KKKK77KKKK9..',
+    '..8KKK7KK8KKK9..',
+    '..8KK8KKKK9KK9..',
+    '..8KKKK77KKKK9..',
+    '..8KKK7KK8KKK9..',
+    '...8K8KKKK9K9...',
+    '....88KKKK99....',
+    '.....889999.....',
+    '................',
+  ],
+  [
+    '................',
+    '.78.........79..',
+    '.87777777788997.',
+    '.77KKKKKKKKKK98.',
+    '.97KKKK77KKKK9..',
+    '..7KKK7KK8KKK9..',
+    '..8KK8KKKK9KK9..',
+    '..8KKKK77KKKK9..',
+    '..8KKK7KK8KKK9..',
+    '..8KK8KKKK9KK9..',
+    '..8KKKK77KKKK9..',
+    '..8KKK7KK8KKK9..',
+    '...8K8KKKK9K9...',
+    '....88KKKK99....',
+    '.....889999.....',
+    '................',
+  ],
+  [
+    '................',
+    '..97........87..',
+    '.77777777788998.',
+    '.87KKKKKKKKKK97.',
+    '..7KKKK77KKKK99.',
+    '..7KKK7KK8KKK9..',
+    '..8KK8KKKK9KK9..',
+    '..8KKKK77KKKK9..',
+    '..8KKK7KK8KKK9..',
+    '..8KK8KKKK9KK9..',
+    '..8KKKK77KKKK9..',
+    '..8KKK7KK8KKK9..',
+    '...8K8KKKK9K9...',
+    '....88KKKK99....',
+    '.....889999.....',
+    '................',
+  ],
+  [
+    '................',
+    '..77........77..',
+    '.97777777788999.',
+    '.87KKKKKKKKKK98.',
+    '..7KKKK77KKKK9..',
+    '..7KKK7KK8KKK9..',
+    '..8KK8KKKK9KK9..',
+    '..8KKKK77KKKK9..',
+    '..8KKK7KK8KKK9..',
+    '..8KK8KKKK9KK9..',
+    '..8KKKK77KKKK9..',
+    '..8KKK7KK8KKK9..',
+    '...8K8KKKK9K9...',
+    '....88KKKK99....',
+    '.....889999.....',
+    '................',
+  ],
 ];
+const BM_RANK_MASTER = BM_RANK_MASTER_FRAMES[0];
 
-// --- RANK BADGES: MACHINES (teal microchip crests) ---
+// --- RANK BADGES: MACHINES (Microchips with 1, 2, 3 Energy Bars; #14121D outlines) ---
 
+// Tier 1: Industrial Dark Steel (#6C7A89) casing with 1 dim Teal/Cyan bar (#2CE8F5)
 const BM_RANK_GEN1 = [
   '................',
   '................',
-  '....I.T..T.D....',
-  '..ITTTTTTTTTTD..',
-  '..TPPPPPPPPPPD..',
-  '.ITPPPPPPPPPPDD.',
-  '..TPPPPIIPPPPD..',
-  '..TPPPPTTPPPPD..',
-  '..TPPPPTTPPPPD..',
-  '.ITPPPPDDPPPPDD.',
-  '..TPPPPPPPPPPD..',
-  '..TPPPPPPPPPPD..',
-  '..DDDDDDDDDDDD..',
-  '....D.D..D.D....',
+  '.....E....F.....',
+  '...EEEEEEEEEF...',
+  '...EEDDDDDDFF...',
+  '..FEDDDDDDDDEF..',
+  '...EDDDCCDDDF...',
+  '...EDDDCCDDDF...',
+  '...EDDDCCDDDF...',
+  '...EDDDBBDDDF...',
+  '..FEDDDDDDDDEF..',
+  '...EFDDDDDDFF...',
+  '...EFFFFFFFFF...',
+  '.....F....F.....',
   '................',
   '................',
 ];
 
+// Tier 2: Bright Titanium/Chrome (#D0DAE5) casing, thicker corner pins, 2 Electric Cyan bars (#00F0FF)
 const BM_RANK_GEN2 = [
   '................',
-  '................',
-  '....I.T..T.D....',
-  '..ITTTTTTTTTTD..',
-  '..TPPPPPPPPPPD..',
-  '.ITPPPPPPPPPPDD.',
-  '..TPPIIPPIIPPD..',
-  '..TPPTTPPTTPPD..',
-  '..TPPTTPPTTPPD..',
-  '.ITPPDDPPDDPPDD.',
-  '..TPPPPPPPPPPD..',
-  '..TPPPPPPPPPPD..',
-  '..DDDDDDDDDDDD..',
-  '....D.D..D.D....',
-  '................',
+  '...44......56...',
+  '..444444444456..',
+  '.444DDDDDDDD566.',
+  '.44DDDDDDDDDD56.',
+  '..4DDQQDDQQDD5..',
+  '..4DDQQDDQQDD5..',
+  '..4DDQQDDQQDD5..',
+  '..4DDQQDDQQDD5..',
+  '..4DDQQDDQQDD5..',
+  '..5DDDDDDDDDD6..',
+  '.55DDDDDDDDDD66.',
+  '.566DDDDDDDD666.',
+  '..566666666666..',
+  '...56......66...',
   '................',
 ];
 
-const BM_RANK_GEN3 = [
-  '................',
-  '................',
-  '....I.T..T.D....',
-  '..ITTTTTTTTTTD..',
-  '..TPPPPPPPPPPD..',
-  '.ITPPPPPPPPPPDD.',
-  '..TPIIPIIPIIPD..',
-  '..TPTTPTTPTTPD..',
-  '..TPTTPTTPTTPD..',
-  '.ITPDDPDDPDDPDD.',
-  '..TPPPPPPPPPPD..',
-  '..TPPPPPPPPPPD..',
-  '..DDDDDDDDDDDD..',
-  '....D.D..D.D....',
-  '................',
-  '................',
+// Tier 3: Obsidian (#2B2638) & Crimson (#FF2A54) casing, 3 white-hot/crimson bars, 4-frame crackling corner arcs
+const BM_RANK_GEN3_FRAMES: readonly (readonly string[])[] = [
+  [
+    '................',
+    '.7RMV......VM7R.',
+    '.RVMMVVMMVVMMVR.',
+    '.MMVDDDDDDDDVMM.',
+    '.VVVDDDDDDDDVVV.',
+    '..VVRRDRRDRRVV..',
+    '..MV7RD7RD7RVM..',
+    '..MV7RD7RD7RVM..',
+    '..MV7RD7RD7RVM..',
+    '..MV7RD7RD7RVM..',
+    '..VVRRDRRDRRVV..',
+    '.VVVDDDDDDDDVVV.',
+    '.MMVDDDDDDDDVMM.',
+    '.RVMMVVMMVVMMVR.',
+    '.R7MV......VM7R.',
+    '................',
+  ],
+  [
+    '................',
+    '.R7MVR....VM7R..',
+    '..VMMVVMMVVMMVR.',
+    '.MMVDDDDDDDDVMM.',
+    '.VVVDDDDDDDDVVV.',
+    '..VVRRDRRDRRVV..',
+    '..MV7RD7RD7RVM..',
+    '..MV7RD7RD7RVM..',
+    '..MV7RD7RD7RVM..',
+    '..MV7RD7RD7RVM..',
+    '..VVRRDRRDRRVV..',
+    '.VVVDDDDDDDDVVV.',
+    '.MMVDDDDDDDDVMM.',
+    '.RVMMVVMMVVMMV..',
+    '.7RMV....RVM7R..',
+    '................',
+  ],
+  [
+    '................',
+    '.7.MV.....RVM7..',
+    '..VMMVVMMVVMMV..',
+    '.MMVDDDDDDDDVMM.',
+    '.VVVDDDDDDDDVVV.',
+    '.RVVRRDRRDRRVV..',
+    '..MV7RD7RD7RVM..',
+    '..MV7RD7RD7RVM..',
+    '..MV7RD7RD7RVM..',
+    '..MV7RD7RD7RVM..',
+    '..VVRRDRRDRRVVR.',
+    '.VVVDDDDDDDDVVV.',
+    '.MMVDDDDDDDDVMM.',
+    '..VMMVVMMVVMMVR.',
+    '..7MVR.....VM.7.',
+    '................',
+  ],
+  [
+    '................',
+    '..RMV7....7VM...',
+    '.7VMMVVMMVVMMV7.',
+    '.MMVDDDDDDDDVMM.',
+    '.VVVDDDDDDDDVVV.',
+    '..VVRRDRRDRRVVR.',
+    '..MV7RD7RD7RVM..',
+    '..MV7RD7RD7RVM..',
+    '..MV7RD7RD7RVM..',
+    '..MV7RD7RD7RVM..',
+    '.RVVRRDRRDRRVV..',
+    '.VVVDDDDDDDDVVV.',
+    '.MMVDDDDDDDDVMM.',
+    '.7VMMVVMMVVMMV..',
+    '..RMV.....RVM7..',
+    '................',
+  ],
 ];
+const BM_RANK_GEN3 = BM_RANK_GEN3_FRAMES[0];
 
 // --- STATUS ICONS ROW 1 (1..8) ---
 
@@ -593,7 +751,56 @@ const STATUS_ROW2_Y = STATUS_ROW1_Y + UI_ICON_SIZE + UI_ICON_GAP_Y; // 58
 
 const iconCanvasCache = new Map<string, HTMLCanvasElement>();
 
+export function isRankBadgeId(id: string): boolean {
+  return id.startsWith('rank_humanity_') || id.startsWith('rank_machine_');
+}
+
+export function buildRankBadgeGrid(id: string, animFrame = 0): PixelGrid {
+  const f = ((animFrame % RANK_BADGE_ANIM_FRAMES) + RANK_BADGE_ANIM_FRAMES) % RANK_BADGE_ANIM_FRAMES;
+  let bitmap: readonly string[];
+  switch (id) {
+    case 'rank_humanity_novice':
+      bitmap = BM_RANK_NOVICE;
+      break;
+    case 'rank_humanity_veteran':
+      bitmap = BM_RANK_VETERAN;
+      break;
+    case 'rank_humanity_master':
+      bitmap = BM_RANK_MASTER_FRAMES[f];
+      break;
+    case 'rank_machine_gen1':
+      bitmap = BM_RANK_GEN1;
+      break;
+    case 'rank_machine_gen2':
+      bitmap = BM_RANK_GEN2;
+      break;
+    case 'rank_machine_gen3':
+      bitmap = BM_RANK_GEN3_FRAMES[f];
+      break;
+    default:
+      bitmap = BM_RANK_NOVICE;
+      break;
+  }
+  return buildIconGrid(bitmap, true, RANK_CHAR_COLOR, RANK_BADGE_OUTLINE);
+}
+
+export function getRankBadgeCanvas(id: string, animFrame = 0): HTMLCanvasElement {
+  const f =
+    id === 'rank_humanity_master' || id === 'rank_machine_gen3'
+      ? ((animFrame % RANK_BADGE_ANIM_FRAMES) + RANK_BADGE_ANIM_FRAMES) % RANK_BADGE_ANIM_FRAMES
+      : 0;
+  const key = `${id}:f${f}`;
+  const hit = iconCanvasCache.get(key);
+  if (hit) return hit;
+  const c = buildRankBadgeGrid(id, f).toCanvas();
+  iconCanvasCache.set(key, c);
+  return c;
+}
+
 function renderCachedIcon(id: string, bitmap: readonly string[]): HTMLCanvasElement {
+  if (isRankBadgeId(id)) {
+    return getRankBadgeCanvas(id, 0);
+  }
   const hit = iconCanvasCache.get(id);
   if (hit) return hit;
   const c = buildIconGrid(bitmap, true).toCanvas();
@@ -627,9 +834,9 @@ const RAW_SPECS: RawIconSpec[] = [
     col: 0,
     sheetX: colX(1),
     sheetY: RANK_ROW_Y,
-    accentHex: '#F2C28D',
-    motif: 'One chevron',
-    details: 'Humanity proficiency tier 1: warm peach shield patch carrying one chunky upward chevron.',
+    accentHex: '#CD7F32',
+    motif: 'Bronze · 1 chevron',
+    details: 'Humanity tier 1: weathered bronze shield border (#E5A96C/#CD7F32/#7A4419) with a bold single chevron.',
     bitmap: BM_RANK_NOVICE,
   },
   {
@@ -641,9 +848,9 @@ const RAW_SPECS: RawIconSpec[] = [
     col: 1,
     sheetX: colX(2),
     sheetY: RANK_ROW_Y,
-    accentHex: '#F6CA4E',
-    motif: 'Two chevrons',
-    details: 'Humanity proficiency tier 2: gold-rimmed crest with two stacked peach-and-gold chevrons.',
+    accentHex: '#D0DAE5',
+    motif: 'Silver · 2 chevrons',
+    details: 'Humanity tier 2: horned polished silver shield (#D0DAE5/#8E9BAE/#4B5563) with stacked double chevrons.',
     bitmap: BM_RANK_VETERAN,
   },
   {
@@ -655,9 +862,9 @@ const RAW_SPECS: RawIconSpec[] = [
     col: 2,
     sheetX: colX(3),
     sheetY: RANK_ROW_Y,
-    accentHex: '#F6CA4E',
-    motif: 'Three chevrons',
-    details: 'Humanity proficiency tier 3: gold-rimmed crest with three stacked peach-and-gold chevrons.',
+    accentHex: '#F5B041',
+    motif: 'Gold + flames · 3 chevrons',
+    details: 'Humanity tier 3: radiant gold shield (#FFF2B2/#F5B041/#B9770E) with triple chevrons and animated corner flame aura.',
     bitmap: BM_RANK_MASTER,
   },
   {
@@ -669,9 +876,9 @@ const RAW_SPECS: RawIconSpec[] = [
     col: 3,
     sheetX: colX(4),
     sheetY: RANK_ROW_Y,
-    accentHex: '#2EE6D0',
-    motif: 'One chip pip',
-    details: 'Machine generation tier 1: dark purple microchip crest with one central glowing teal pip.',
+    accentHex: '#2CE8F5',
+    motif: 'Steel · 1 energy bar',
+    details: 'Machine tier 1: industrial dark steel casing (#6C7A89) with thin pins and 1 dim teal-cyan energy bar (#2CE8F5).',
     bitmap: BM_RANK_GEN1,
   },
   {
@@ -683,9 +890,9 @@ const RAW_SPECS: RawIconSpec[] = [
     col: 4,
     sheetX: colX(5),
     sheetY: RANK_ROW_Y,
-    accentHex: '#2EE6D0',
-    motif: 'Two chip pips',
-    details: 'Machine generation tier 2: microchip crest holding twin glowing teal chip pips.',
+    accentHex: '#00F0FF',
+    motif: 'Chrome · 2 energy bars',
+    details: 'Machine tier 2: bright titanium casing (#D0DAE5), thicker corner pins, and 2 electric cyan bars (#00F0FF).',
     bitmap: BM_RANK_GEN2,
   },
   {
@@ -697,9 +904,9 @@ const RAW_SPECS: RawIconSpec[] = [
     col: 5,
     sheetX: colX(6),
     sheetY: RANK_ROW_Y,
-    accentHex: '#2EE6D0',
-    motif: 'Three chip pips',
-    details: 'Machine generation tier 3: microchip crest holding three glowing teal chip pips (III).',
+    accentHex: '#FF2A54',
+    motif: 'Overdrive · 3 energy bars',
+    details: 'Machine tier 3: obsidian & crimson casing (#2B2638/#FF2A54), 3 white-hot/crimson bars (#FFF2B2/#FF3B30), and crackling corner plasma arcs.',
     bitmap: BM_RANK_GEN3,
   },
 
@@ -942,14 +1149,7 @@ export const GAME_UI_ICONS: GameUiIconDef[] = RAW_SPECS.map((spec, i) => ({
 
 const iconSheetCache = new Map<UiSheetBgMode, HTMLCanvasElement>();
 
-/**
- * Generates the complete Rank Badges (6 in a row) + Status Icons (8×2) sheet (186×82 native pixels).
- * Contains ZERO text, ZERO letters, ZERO numbers, and strictly <= 16 unique flat colors.
- */
-export function makeGameUiIconSheet(bgMode: UiSheetBgMode = 'black'): HTMLCanvasElement {
-  const hit = iconSheetCache.get(bgMode);
-  if (hit) return hit;
-
+export function buildGameUiIconSheetGrid(bgMode: UiSheetBgMode = 'black'): PixelGrid {
   const sheet = new PixelGrid(UI_ICON_SHEET_W, UI_ICON_SHEET_H);
   if (bgMode === 'black') {
     sheet.fill(GAME_UI_ICON_PAL.sheetBlack);
@@ -958,7 +1158,9 @@ export function makeGameUiIconSheet(bgMode: UiSheetBgMode = 'black'): HTMLCanvas
   }
 
   for (const icon of GAME_UI_ICONS) {
-    const pg = buildIconGrid(icon.bitmap, true);
+    const pg = isRankBadgeId(icon.id)
+      ? buildRankBadgeGrid(icon.id, 0)
+      : buildIconGrid(icon.bitmap, true);
     for (let y = 0; y < pg.h; y++) {
       for (let x = 0; x < pg.w; x++) {
         const si = (y * pg.w + x) * 4;
@@ -974,7 +1176,18 @@ export function makeGameUiIconSheet(bgMode: UiSheetBgMode = 'black'): HTMLCanvas
     }
   }
 
-  const canvas = sheet.toCanvas();
+  return sheet;
+}
+
+/**
+ * Generates the complete Rank Badges (6 in a row) + Status Icons (8×2) sheet (186×82 native pixels).
+ * Contains ZERO text, ZERO letters, ZERO numbers.
+ */
+export function makeGameUiIconSheet(bgMode: UiSheetBgMode = 'black'): HTMLCanvasElement {
+  const hit = iconSheetCache.get(bgMode);
+  if (hit) return hit;
+
+  const canvas = buildGameUiIconSheetGrid(bgMode).toCanvas();
   iconSheetCache.set(bgMode, canvas);
   return canvas;
 }

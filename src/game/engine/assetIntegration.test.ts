@@ -6,11 +6,38 @@ import { getBenchSlots, UI_BENCH_H, UI_BENCH_W } from '../../engine/gameUiBench'
 import { getDiscardStates } from '../../engine/gameUiDiscard';
 import { getFactionEmblemVariants, UI_FAC_SHEET_H, UI_FAC_SHEET_W } from '../../engine/gameUiFactions';
 import { GAME_UI_HIM_LOGO_VARIANTS, UI_HIM_SHEET_H, UI_HIM_SHEET_W } from '../../engine/gameUiHimLogo';
-import { GAME_UI_ICONS, UI_ICON_SHEET_H, UI_ICON_SHEET_W } from '../../engine/gameUiIcons';
+import {
+  buildRankBadgeGrid,
+  GAME_UI_ICONS,
+  RANK_BADGE_ANIM_FRAMES,
+  UI_ICON_SHEET_H,
+  UI_ICON_SHEET_W,
+} from '../../engine/gameUiIcons';
+import { GAME_UI_BANNERS, UI_BANNER_SHEET_H, UI_BANNER_SHEET_W } from '../../engine/gameUiBanners';
 import { GAME_UI_SPLIT_LOGO_VARIANTS, UI_SPLIT_SHEET_H, UI_SPLIT_SHEET_W } from '../../engine/gameUiSplitLogo';
 import { getSynergyIcons, UI_SYN_SHEET_H, UI_SYN_SHEET_W } from '../../engine/gameUiSynergy';
 import { getArcherSuperBowTipOffset } from '../../engine/archerSprites';
 import { BOARD_EFFECT_BLUEPRINT } from '../../engine/boardEffects';
+import {
+  buildHourglassCountdownGrid,
+  buildHourglassShatterGrid,
+  buildHourglassSuddenDeathGrid,
+  HOURGLASS_COUNTDOWN_CYCLE_MS,
+  HOURGLASS_FRAME_COUNT,
+  HOURGLASS_HUD_SIZE,
+  HOURGLASS_SHATTER_FRAME_COUNT,
+  HOURGLASS_SIZE,
+  HOURGLASS_SUDDEN_DEATH_CYCLE_MS,
+} from '../../engine/gameUiHourglass';
+import {
+  buildDiamondPipGrid,
+  buildEpochBannerGrid,
+  DIAMOND_PIP_SIZE,
+  EPOCH_BANNER_BRACKET_W,
+  EPOCH_BANNER_CORE_W,
+  EPOCH_BANNER_H,
+  EPOCH_BANNER_W,
+} from '../../engine/gameUiEpochBanner';
 import {
   buildFactionRoundNodesGrid,
   ROUND_NODES_H,
@@ -20,6 +47,7 @@ import { ARENA_HEX_RADIUS, ARENA_UNIT_ANCHOR_Y, ARENA_UNIT_SPRITE_SCALE } from '
 import { getStriderSuperMuzzleOffset } from '../../engine/striderSprites';
 import { UNIT_ASSET_FOLDERS, type StaticImageMetadata } from '../../shared/assets/types';
 import { mapStatusTagToIcon } from '../components/ApprovedAssetIcons';
+import { formatBattleCountdown } from '../components/FloatingBattleControls';
 import { battlefieldAtlasFrame, getBattlefieldTerrain, getBoardPixelBounds } from '../components/battlefieldArt';
 import { computeBoardLayout } from '../components/battlefieldLayout';
 import { CLASS_DEFS, UNIT_CLASS_IDS } from './classes';
@@ -225,4 +253,136 @@ test('Archer and ==> super 6-tile ray geometry and emitter offsets resolve for b
   assert.ok(Number.isFinite(striderOff.dxPx) && Number.isFinite(striderOff.dyPx));
   assert.ok(bowOff.dxPx > 0, 'East-facing Archer bow tip offset should extend rightward');
   assert.ok(striderOff.dxPx < 0, 'West-facing ==> railgun muzzle offset should extend leftward');
+});
+
+test('arcane-tech hourglass renders at both 32x32 and 24x24 native grids as a white icon with cream #F3E6C4 edges on a transparent background, visible golden #E2B76B sand, 4 shatter frames, and 3x crimson Sudden Death loop', () => {
+  assert.equal(HOURGLASS_FRAME_COUNT, 12);
+  assert.equal(HOURGLASS_SHATTER_FRAME_COUNT, 4);
+  assert.equal(HOURGLASS_COUNTDOWN_CYCLE_MS, 2000);
+  assert.equal(HOURGLASS_HUD_SIZE, 24);
+  assert.equal(Math.round(HOURGLASS_SUDDEN_DEATH_CYCLE_MS * 3), HOURGLASS_COUNTDOWN_CYCLE_MS);
+
+  for (const nativeSize of [HOURGLASS_SIZE, HOURGLASS_HUD_SIZE]) {
+    for (let f = 0; f < HOURGLASS_FRAME_COUNT; f++) {
+      const countdown = buildHourglassCountdownGrid(f, 0.72, nativeSize);
+      assert.equal(countdown.w, nativeSize);
+      assert.equal(countdown.h, nativeSize);
+      assert.equal(countdown.data[3], 0, `Countdown ${nativeSize}px frame ${f} must have transparent background`);
+      assert.ok(gridHasHexColor(countdown.data, '#FFFFFF'), `Countdown ${nativeSize}px frame ${f} needs white body`);
+      assert.ok(gridHasHexColor(countdown.data, '#F3E6C4'), `Countdown ${nativeSize}px frame ${f} needs #F3E6C4 cream edges`);
+      assert.ok(gridHasHexColor(countdown.data, '#14121D'), `Countdown ${nativeSize}px frame ${f} needs #14121D outline`);
+      assert.ok(gridHasHexColor(countdown.data, '#E2B76B'), `Countdown ${nativeSize}px frame ${f} needs #E2B76B temporal sand`);
+
+      const sd = buildHourglassSuddenDeathGrid(f, nativeSize);
+      assert.equal(sd.w, nativeSize);
+      assert.equal(sd.h, nativeSize);
+      assert.equal(sd.data[3], 0, `Sudden Death ${nativeSize}px frame ${f} must have transparent background`);
+      assert.ok(gridHasHexColor(sd.data, '#14121D'), `Sudden Death ${nativeSize}px frame ${f} needs #14121D outline`);
+      assert.ok(gridHasHexColor(sd.data, '#FF3B30'), `Sudden Death ${nativeSize}px frame ${f} needs #FF3B30 crimson energy`);
+      assert.ok(gridHasHexColor(sd.data, '#C85A17'), `Sudden Death ${nativeSize}px frame ${f} needs #C85A17 orange energy`);
+    }
+
+    for (let s = 0; s < HOURGLASS_SHATTER_FRAME_COUNT; s++) {
+      const shatter = buildHourglassShatterGrid(s, nativeSize);
+      assert.equal(shatter.w, nativeSize);
+      assert.equal(shatter.h, nativeSize);
+      assert.ok(gridHasHexColor(shatter.data, '#FF3B30'), `Shatter ${nativeSize}px frame ${s} needs #FF3B30 flash`);
+    }
+  }
+});
+
+test('split-theme 140px HUD banner bridges both crests with gold/brown/purple left, riveted steel + red LED right, and crisp outline', () => {
+  assert.equal(EPOCH_BANNER_CORE_W, 140);
+  assert.equal(EPOCH_BANNER_W, EPOCH_BANNER_CORE_W + EPOCH_BANNER_BRACKET_W * 2);
+
+  const normal = buildEpochBannerGrid('normal');
+  assert.equal(normal.w, EPOCH_BANNER_W);
+  assert.equal(normal.h, EPOCH_BANNER_H);
+  assert.ok(gridHasHexColor(normal.data, '#E2B76B'), 'Banner left half needs gold filigree trim');
+  assert.ok(gridHasHexColor(normal.data, '#3B261C'), 'Banner left half needs warm dark-brown beveling');
+  assert.ok(gridHasHexColor(normal.data, '#B8A0FF'), 'Banner left half needs purple accent matching Machines red LED');
+  assert.ok(gridHasHexColor(normal.data, '#8A96A3'), 'Banner right half needs steel rivets');
+  assert.ok(gridHasHexColor(normal.data, '#FF3B30'), 'Banner right half needs red LED accent');
+  assert.ok(gridHasHexColor(normal.data, '#14121D'), 'Banner needs 1px #14121D outline');
+
+  const shatter = buildEpochBannerGrid('shatter');
+  assert.ok(gridHasHexColor(shatter.data, '#FFFFFF'), 'Shatter mode banner needs brief white flash highlights');
+
+  const litPip = buildDiamondPipGrid(true);
+  const darkPip = buildDiamondPipGrid(false);
+  assert.equal(litPip.w, DIAMOND_PIP_SIZE);
+  assert.equal(litPip.h, DIAMOND_PIP_SIZE);
+  assert.ok(gridHasHexColor(litPip.data, '#E2B76B'), 'Lit diamond pip needs #E2B76B gold');
+  assert.ok(!gridHasHexColor(darkPip.data, '#E2B76B'), 'Dark diamond pip must not be lit gold');
+  assert.ok(gridHasHexColor(darkPip.data, '#282E38'), 'Dark diamond pip needs #282E38 steel fill');
+});
+
+test('upgraded 16x16 unit tier rank icons use #14121D outlines, distinct tier metals/energy palettes, and 4 animated Tier 3 frames', () => {
+  const novice = buildRankBadgeGrid('rank_humanity_novice', 0);
+  const veteran = buildRankBadgeGrid('rank_humanity_veteran', 0);
+  const master0 = buildRankBadgeGrid('rank_humanity_master', 0);
+  const master1 = buildRankBadgeGrid('rank_humanity_master', 1);
+
+  assert.equal(novice.w, 16);
+  assert.equal(novice.h, 16);
+  assert.ok(gridHasHexColor(novice.data, '#14121D'));
+  assert.ok(gridHasHexColor(novice.data, '#CD7F32'));
+  assert.ok(gridHasHexColor(novice.data, '#E5A96C'));
+  assert.ok(gridHasHexColor(novice.data, '#7A4419'));
+
+  assert.ok(gridHasHexColor(veteran.data, '#14121D'));
+  assert.ok(gridHasHexColor(veteran.data, '#D0DAE5'));
+  assert.ok(gridHasHexColor(veteran.data, '#8E9BAE'));
+  assert.ok(gridHasHexColor(veteran.data, '#4B5563'));
+
+  assert.ok(gridHasHexColor(master0.data, '#14121D'));
+  assert.ok(gridHasHexColor(master0.data, '#FFF2B2'));
+  assert.ok(gridHasHexColor(master0.data, '#F5B041'));
+  assert.ok(gridHasHexColor(master0.data, '#B9770E'));
+  assert.equal(RANK_BADGE_ANIM_FRAMES, 4);
+  assert.ok(
+    Buffer.compare(Buffer.from(master0.data), Buffer.from(master1.data)) !== 0,
+    'Tier 3 Humanity master shield flame aura must animate across frames'
+  );
+
+  const gen1 = buildRankBadgeGrid('rank_machine_gen1', 0);
+  const gen2 = buildRankBadgeGrid('rank_machine_gen2', 0);
+  const gen30 = buildRankBadgeGrid('rank_machine_gen3', 0);
+  const gen31 = buildRankBadgeGrid('rank_machine_gen3', 1);
+
+  assert.ok(gridHasHexColor(gen1.data, '#14121D'));
+  assert.ok(gridHasHexColor(gen1.data, '#6C7A89'));
+  assert.ok(gridHasHexColor(gen1.data, '#2CE8F5'));
+
+  assert.ok(gridHasHexColor(gen2.data, '#14121D'));
+  assert.ok(gridHasHexColor(gen2.data, '#D0DAE5'));
+  assert.ok(gridHasHexColor(gen2.data, '#00F0FF'));
+
+  assert.ok(gridHasHexColor(gen30.data, '#14121D'));
+  assert.ok(gridHasHexColor(gen30.data, '#2B2638'));
+  assert.ok(gridHasHexColor(gen30.data, '#FF2A54'));
+  assert.ok(gridHasHexColor(gen30.data, '#FFF2B2'));
+  assert.ok(gridHasHexColor(gen30.data, '#FF3B30'));
+  assert.ok(
+    Buffer.compare(Buffer.from(gen30.data), Buffer.from(gen31.data)) !== 0,
+    'Tier 3 Machine overdrive microchip plasma arcs must animate across frames'
+  );
+});
+
+test('battle timer countdown adds 1 decimal place once at <=10s and Sprite Studio banners sheet matches bounds', () => {
+  assert.deepEqual(formatBattleCountdown(0), { text: '30', isDecimal: false, isZero: false });
+  assert.deepEqual(formatBattleCountdown(19900), { text: '11', isDecimal: false, isZero: false });
+  assert.deepEqual(formatBattleCountdown(20000), { text: '10.0', isDecimal: true, isZero: false });
+  assert.deepEqual(formatBattleCountdown(20100), { text: '9.9', isDecimal: true, isZero: false });
+  assert.deepEqual(formatBattleCountdown(29900), { text: '0.1', isDecimal: true, isZero: false });
+  assert.deepEqual(formatBattleCountdown(30000), { text: '00', isDecimal: false, isZero: true });
+
+  assert.deepEqual(
+    GAME_UI_BANNERS.map((b) => b.id),
+    ['victory', 'defeat', 'draw', 'epoch_complete']
+  );
+  for (const b of GAME_UI_BANNERS) {
+    assert.ok(b.sheetX + b.width <= UI_BANNER_SHEET_W);
+    assert.ok(b.sheetY + b.height <= UI_BANNER_SHEET_H);
+  }
 });
