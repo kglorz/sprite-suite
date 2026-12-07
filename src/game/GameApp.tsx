@@ -8,7 +8,6 @@ import {
 } from './components/FloatingBattleControls';
 import { HexBoardCanvas, HoverUnitInfo } from './components/HexBoardCanvas';
 import {
-  BalanceReportModal,
   HelpModal,
   SettingsModal,
   TutorialOverlay,
@@ -63,6 +62,7 @@ import {
   BattleResult,
   BattleSnapshot,
   CampaignState,
+  DamageMeterEntry,
   Difficulty,
   GameSettings,
   PlacedUnit,
@@ -116,13 +116,15 @@ export function GameApp(_props: GameAppProps = {}) {
   const [tickIndex, setTickIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [victoryCelebration, setVictoryCelebration] = useState(false);
-  const [battleSpeed, setBattleSpeed] = useState<1 | 2 | 4>(() => settings.animationSpeed);
+  const [battleSpeed, setBattleSpeed] = useState<1 | 2>(() =>
+    settings.animationSpeed === 2 ? 2 : 1
+  );
   const [isReplayMode, setIsReplayMode] = useState(false);
   const campaignBeforeReplay = useRef<CampaignState | null>(null);
 
-  // Modals & Tutorial
+  // Modals, Damage Meter & Tutorial
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [balanceOpen, setBalanceOpen] = useState(false);
+  const [damageMeterOpen, setDamageMeterOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [tutorialStep, setTutorialStep] = useState<number | null>(null);
   const [boardDragState, setBoardDragState] = useState<{
@@ -279,9 +281,14 @@ export function GameApp(_props: GameAppProps = {}) {
   // Persist settings
   const updateSettings = useCallback((patch: Partial<GameSettings>) => {
     setSettings((prev) => {
-      const next = { ...prev, ...patch };
+      const next: GameSettings = { ...prev, ...patch };
+      if (next.animationSpeed !== 1 && next.animationSpeed !== 2) {
+        next.animationSpeed = 2;
+      }
       saveSettings(next);
-      if (patch.animationSpeed) setBattleSpeed(patch.animationSpeed);
+      if (patch.animationSpeed) {
+        setBattleSpeed(next.animationSpeed);
+      }
       return next;
     });
   }, []);
@@ -631,6 +638,7 @@ export function GameApp(_props: GameAppProps = {}) {
       const playerWon = res.winner === 'player';
       const valorGain = currentState.year < 5 ? (playerWon ? 2 : 3) : 0;
 
+      const isEpochDone = currentState.year >= 5;
       const explanation = buildBattleExplanation({
         epoch: currentState.epoch,
         year: currentState.year,
@@ -638,11 +646,17 @@ export function GameApp(_props: GameAppProps = {}) {
         aiFormation: currentState.aiFormation,
         playerWeights: currentState.playerWeights,
         aiWeights: currentState.aiWeights,
+        previousAiWeights: currentState.lastBestAiWeights,
         currentEpochLogs: currentState.currentEpochLogs,
         trainingHistory: currentState.trainingHistory,
         isOverclock: currentState.year === 5,
         seed: res.seed,
         aiValidated: psoPayload ? psoPayload.aiValidated : false,
+        gaStats: currentState.lastGaStats,
+        psoStats: psoPayload ?? currentState.lastPsoStats,
+        telemetry: res.telemetry ?? null,
+        winner: res.winner,
+        isEpochFinished: isEpochDone,
       });
 
       const yearLog: YearLog = {
@@ -659,6 +673,15 @@ export function GameApp(_props: GameAppProps = {}) {
         aiRemainingHpPct: res.aiRemainingHpPct,
         playerSurvivors: res.playerSurvivors,
         aiSurvivors: res.aiSurvivors,
+        unitDamage: res.finalUnits
+          .map((u) => ({
+            id: u.id,
+            team: u.team,
+            classId: u.classId,
+            tier: u.tier,
+            damageDealt: u.damageDealt,
+          }))
+          .sort((a, b) => b.damageDealt - a.damageDealt || a.id.localeCompare(b.id)),
         rulesVersion: COMBAT_RULES_VERSION,
         battlefieldVersion: BATTLEFIELD_CONFIG.version,
         formationBattlefieldVersion: BATTLEFIELD_CONFIG.version,
@@ -885,7 +908,7 @@ export function GameApp(_props: GameAppProps = {}) {
     if (tickIndex >= playbackEndIndex) {
       setIsPlaying(false);
       if (!isReplayMode) {
-        const finalSnap = activeBattle.snapshots[playbackEndIndex];
+        const finalSnap = getPlaybackSnapshot(activeBattle.snapshots, playbackEndIndex);
         const hasWinnerSurvivors =
           finalSnap?.units.some((u) => u.alive && u.team === activeBattle.winner) ?? false;
         const reduced =
@@ -921,13 +944,13 @@ export function GameApp(_props: GameAppProps = {}) {
     finalizeBattleResult,
   ]);
 
-  // Hold briefly on the unobstructed battlefield so surviving winners play their victory animation before results appear.
+  // Hold for 1.5s on the unobstructed battlefield so surviving winners play their victory animation before results appear.
   useEffect(() => {
     if (!victoryCelebration || campaign.phase !== 'BATTLE' || !activeBattle || isReplayMode) return;
     const id = window.setTimeout(() => {
       setVictoryCelebration(false);
       finalizeBattleResult(activeBattle, campaign, campaign.lastPsoStats);
-    }, 1250);
+    }, 1500);
     return () => window.clearTimeout(id);
   }, [victoryCelebration, campaign, activeBattle, isReplayMode, finalizeBattleResult]);
 
@@ -1047,6 +1070,8 @@ export function GameApp(_props: GameAppProps = {}) {
 
   const handleRetryYear = useCallback(() => {
     setVictoryCelebration(false);
+    setIsPlaying(false);
+    setBattleIntroDone(true);
     setUndoStack([]);
     setRedoStack([]);
     setSelectedUnitId(null);
@@ -1290,7 +1315,6 @@ export function GameApp(_props: GameAppProps = {}) {
       if (campaign.phase === 'BATTLE') {
         if (e.key === '1') setBattleSpeed(1);
         if (e.key === '2') setBattleSpeed(2);
-        if (e.key === '3') setBattleSpeed(4);
       }
 
       if (campaign.phase === 'PLAN') {
@@ -1335,6 +1359,97 @@ export function GameApp(_props: GameAppProps = {}) {
     return activeBattle?.snapshots ? getPlaybackSnapshot(activeBattle.snapshots, tickIndex) : null;
   }, [activeBattle, tickIndex]);
 
+  const lastCompletedYearLog = useMemo(() => {
+    const prior = campaign.currentEpochLogs.filter((l) => l.year < campaign.year);
+    if (prior.length === 0) return null;
+    return [...prior].sort((a, b) => b.year - a.year)[0] ?? null;
+  }, [campaign.currentEpochLogs, campaign.year]);
+
+  const lastYearDamageEntries = useMemo<DamageMeterEntry[]>(() => {
+    if (campaign.year <= 1 || !lastCompletedYearLog) return [];
+    if (lastCompletedYearLog.unitDamage && lastCompletedYearLog.unitDamage.length > 0) {
+      return [...lastCompletedYearLog.unitDamage]
+        .sort((a, b) => b.damageDealt - a.damageDealt || a.id.localeCompare(b.id))
+        .slice(0, 5);
+    }
+    if (canReplayBattle(lastCompletedYearLog)) {
+      const sim = runBattleSimulation({
+        playerFormation: lastCompletedYearLog.playerFormation,
+        aiFormation: lastCompletedYearLog.aiFormation,
+        playerWeights: lastCompletedYearLog.playerWeights,
+        aiWeights: lastCompletedYearLog.aiWeights,
+        seed: lastCompletedYearLog.seed,
+        isOverclock: lastCompletedYearLog.year === 5,
+        recordSnapshots: false,
+        recordLogs: false,
+        recordTelemetry: false,
+      });
+      return sim.finalUnits
+        .map((u) => ({
+          id: u.id,
+          team: u.team,
+          classId: u.classId,
+          tier: u.tier,
+          damageDealt: u.damageDealt,
+        }))
+        .sort((a, b) => b.damageDealt - a.damageDealt || a.id.localeCompare(b.id))
+        .slice(0, 5);
+    }
+    return [];
+  }, [campaign.year, lastCompletedYearLog]);
+
+  const damageMeterState = useMemo(() => {
+    if (campaign.phase === 'BATTLE') {
+      const units = currentBattleSnapshot?.units ?? activeBattle?.finalUnits ?? [];
+      const entries: DamageMeterEntry[] = units
+        .map((u) => ({
+          id: u.id,
+          team: u.team,
+          classId: u.classId,
+          tier: u.tier,
+          damageDealt: u.damageDealt,
+        }))
+        .sort((a, b) => b.damageDealt - a.damageDealt || a.id.localeCompare(b.id))
+        .slice(0, 5);
+      return {
+        title: 'Total Damage',
+        entries,
+        emptyLabel: 'No Damage Recorded',
+      };
+    }
+
+    if (campaign.phase === 'RESULT') {
+      const units = campaign.lastBattleResult?.finalUnits ?? [];
+      const entries: DamageMeterEntry[] = units
+        .map((u) => ({
+          id: u.id,
+          team: u.team,
+          classId: u.classId,
+          tier: u.tier,
+          damageDealt: u.damageDealt,
+        }))
+        .sort((a, b) => b.damageDealt - a.damageDealt || a.id.localeCompare(b.id))
+        .slice(0, 5);
+      return {
+        title: 'Total Damage',
+        entries,
+        emptyLabel: 'No Battle Record Yet',
+      };
+    }
+
+    return {
+      title: "Last Year's Battle Record",
+      entries: lastYearDamageEntries,
+      emptyLabel: 'No Battle Record Yet',
+    };
+  }, [
+    campaign.phase,
+    campaign.lastBattleResult,
+    currentBattleSnapshot,
+    activeBattle,
+    lastYearDamageEntries,
+  ]);
+
   const handleExportSave = () => {
     const json = exportSaveJson(campaign, settings);
     const blob = new Blob([json], { type: 'application/json' });
@@ -1375,9 +1490,8 @@ export function GameApp(_props: GameAppProps = {}) {
   const navigationActions = {
     onGoTitle: () => setCampaign((previous) => ({ ...previous, screen: 'TITLE' })),
     onOpenSettings: () => setSettingsOpen(true),
-    onOpenBalance: () => setBalanceOpen(true),
+    onToggleDamageMeter: () => setDamageMeterOpen((open) => !open),
     onOpenHelp: () => setHelpOpen(true),
-    onReplayTutorial: () => setTutorialStep(0),
   };
 
   return (
@@ -1429,6 +1543,15 @@ export function GameApp(_props: GameAppProps = {}) {
             {/* Unobtrusive Floating Corner Actions */}
             <FloatingCornerActions
               phase={campaign.phase}
+              canRetryBattle={!campaignBeforeReplay.current}
+              damageMeterOpen={damageMeterOpen}
+              onRetryBattle={handleRetryYear}
+              {...navigationActions}
+            />
+
+            {/* Top-Center Faction Crests (64px), 3 Round-Win Nodes, Split Banner, Battle Hourglass & Enemy Scout */}
+            <TopCenterEpochHud
+              phase={campaign.phase}
               epoch={campaign.epoch}
               year={campaign.year}
               playerWins={campaign.playerWins}
@@ -1437,20 +1560,7 @@ export function GameApp(_props: GameAppProps = {}) {
               lastAiCount={campaign.lastKnownAiFormation.length}
               showLastAiOverlay={showLastAiOverlay}
               aiEvolutionSummary={aiEvolutionSummary}
-              settings={settings}
               onToggleLastAiOverlay={() => setShowLastAiOverlay((visible) => !visible)}
-              onToggleSetting={(key) => updateSettings({ [key]: !settings[key] })}
-              {...navigationActions}
-            />
-
-            {/* Top-Center Faction Crests (64px), 3 Round-Win Nodes, Split Banner & Battle Hourglass */}
-            <TopCenterEpochHud
-              phase={campaign.phase}
-              epoch={campaign.epoch}
-              year={campaign.year}
-              playerWins={campaign.playerWins}
-              aiWins={campaign.aiWins}
-              effectiveDifficulty={effectiveDifficulty}
               battleElapsedMs={currentBattleSnapshot?.elapsedMs ?? 0}
               sandRatio={
                 campaign.phase === 'BATTLE'
@@ -1464,10 +1574,17 @@ export function GameApp(_props: GameAppProps = {}) {
               }
             />
 
-            {/* Middle-Left Vertical Synergy Column */}
+            {/* Middle-Left Vertical Synergy Column & Total Damage Bar */}
             <SynergyColumn
               playerFormation={campaign.playerFormation}
               disabled={Boolean(boardDragState)}
+              damageMeter={{
+                open: damageMeterOpen,
+                title: damageMeterState.title,
+                entries: damageMeterState.entries,
+                emptyLabel: damageMeterState.emptyLabel,
+                colorBlindMode: settings.colorBlindMode,
+              }}
             />
 
             {/* Enlarged Floating-Island Hex Battlefield */}
@@ -1700,18 +1817,12 @@ export function GameApp(_props: GameAppProps = {}) {
         settings={settings}
         effectiveDifficulty={effectiveDifficulty}
         antiFrustrationActive={campaign.effectiveDifficultyDrop}
+        allowDifficultyChange={campaign.screen === 'TITLE'}
         onClose={() => setSettingsOpen(false)}
         onUpdateSettings={updateSettings}
         onExportSave={handleExportSave}
         onImportSave={handleImportSave}
         onResetSave={handleResetSave}
-      />
-
-      <BalanceReportModal
-        open={balanceOpen}
-        stats={campaign.balanceStats}
-        colorBlindMode={settings.colorBlindMode}
-        onClose={() => setBalanceOpen(false)}
       />
 
       <HelpModal

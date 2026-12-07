@@ -199,6 +199,65 @@ export interface BattleSnapshot {
   isSuddenDeath?: boolean;
 }
 
+export interface BattleUnitTelemetry {
+  id: string;
+  team: Team;
+  classId: UnitClassId;
+  tier: Tier;
+  actualDamageDealt: number;
+  actualDamageTaken: number;
+  overkillDealt: number;
+  healingDone: number;
+  overhealing: number;
+  shieldGrantedSelf: number;
+  shieldGrantedAllies: number;
+  shieldAbsorbed: number;
+  shieldAbsorbedForAllies: number;
+  allyProtectionValue: number;
+  tauntedHitsIntercepted: number;
+  kills: number;
+  supersCast: number;
+  passiveActivations: number;
+  ccInflictedMs: number;
+  basicAttacks: number;
+  survivedMs: number;
+  diedAtMs: number | null;
+  finalHp: number;
+  maxHp: number;
+  survived: boolean;
+  suddenDeathDamageTaken: number;
+  killedBySuddenDeath: boolean;
+}
+
+export interface TeamBattleTelemetry {
+  team: Team;
+  unitCount: number;
+  survivingUnits: number;
+  remainingHp: number;
+  initialHp: number;
+  remainingHpPct: number;
+  actualDamageDealt: number;
+  actualDamageTaken: number;
+  healingDone: number;
+  shieldGranted: number;
+  shieldAbsorbed: number;
+  kills: number;
+  supersCast: number;
+  passiveActivations: number;
+  ccInflictedMs: number;
+  allyProtectionValue: number;
+  suddenDeathDamageTaken: number;
+  suddenDeathDeaths: number;
+}
+
+export interface BattleTelemetrySummary {
+  normalDurationMs: number;
+  suddenDeathDurationMs: number;
+  enteredSuddenDeath: boolean;
+  teams: Record<Team, TeamBattleTelemetry>;
+  units: BattleUnitTelemetry[];
+}
+
 export interface BattleResult {
   battlefieldVersion?: number;
   rulesVersion?: number;
@@ -216,6 +275,7 @@ export interface BattleResult {
   logs: CombatLogEntry[];
   snapshots?: BattleSnapshot[];
   fitnessSnapshot: BattleFitnessSnapshot;
+  telemetry?: BattleTelemetrySummary;
 }
 
 export interface BattleFitnessSideSnapshot {
@@ -232,6 +292,14 @@ export interface BattleFitnessSnapshot {
   ai: BattleFitnessSideSnapshot;
 }
 
+export interface DamageMeterEntry {
+  id: string;
+  team: Team;
+  classId: UnitClassId;
+  tier: Tier;
+  damageDealt: number;
+}
+
 export interface YearLog {
   epoch: number;
   year: number;
@@ -246,6 +314,7 @@ export interface YearLog {
   aiRemainingHpPct: number;
   playerSurvivors: number;
   aiSurvivors: number;
+  unitDamage?: DamageMeterEntry[];
   rulesVersion?: number;
   battlefieldVersion?: number;
   formationBattlefieldVersion?: number;
@@ -326,11 +395,34 @@ export interface AblationImpact {
   deltaWinRate: number;
 }
 
+export interface PsoWeightChange {
+  classId: UnitClassId;
+  unitName: string;
+  paramKey: keyof PSOWeights;
+  label: string;
+  previous: number;
+  current: number;
+  delta: number;
+}
+
 export interface BattleExplanation {
   headline: string;
   compositionReasons: string[];
   tacticalReasons: string[];
   ablations: AblationImpact[];
+  himQuote?: string;
+  gaInsights?: {
+    summary: string;
+    findings: string[];
+  };
+  psoInsights?: {
+    ran: boolean;
+    validated: boolean;
+    summary: string;
+    weightChanges: PsoWeightChange[];
+    postBattleObservations: string[];
+    pendingNote: string;
+  };
 }
 
 export interface BalanceStats {
@@ -344,7 +436,7 @@ export interface BalanceStats {
 
 export interface GameSettings {
   difficulty: Difficulty;
-  animationSpeed: 1 | 2 | 4;
+  animationSpeed: 1 | 2;
   colorBlindMode: boolean;
   showDamageNumbers: boolean;
   showCoordinates: boolean;

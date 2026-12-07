@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Download, Trash2, Upload } from 'lucide-react';
 import { CLASS_DEFS, getTierDisplayName, TIER_BONUSES, UNIT_CLASS_IDS } from '../engine/classes';
 import { BATTLEFIELD_CONFIG, GRID_COLS, GRID_ROWS } from '../engine/hex';
-import { BalanceStats, Difficulty, GameSettings } from '../engine/types';
+import { Difficulty, GameSettings } from '../engine/types';
 import {
   ApprovedCloseButton,
   ApprovedSynergyIcon,
@@ -18,6 +18,7 @@ interface SettingsModalProps {
   settings: GameSettings;
   effectiveDifficulty: Difficulty;
   antiFrustrationActive: boolean;
+  allowDifficultyChange?: boolean;
   onClose: () => void;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
   onExportSave: () => void;
@@ -25,11 +26,52 @@ interface SettingsModalProps {
   onResetSave: () => void;
 }
 
+const PixelCheckboxRow: React.FC<{
+  checked: boolean;
+  label: string;
+  onChange: (checked: boolean) => void;
+}> = ({ checked, label, onChange }) => (
+  <label className="pixel-checkbox-row flex items-center justify-between gap-3 py-1 text-xs cursor-pointer select-none">
+    <span className="text-[#E6DEC8]">{label}</span>
+    <span className="relative inline-flex items-center justify-center shrink-0">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="sr-only pixel-checkbox-input"
+      />
+      <span className="pixel-checkbox-box" aria-hidden="true">
+        {checked && (
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 12 12"
+            fill="none"
+            shapeRendering="crispEdges"
+            style={{ imageRendering: 'pixelated' }}
+          >
+            <rect x="1" y="6" width="2" height="2" fill="#E2B76B" />
+            <rect x="2" y="7" width="2" height="2" fill="#E2B76B" />
+            <rect x="3" y="8" width="2" height="2" fill="#E2B76B" />
+            <rect x="4" y="7" width="2" height="2" fill="#E2B76B" />
+            <rect x="5" y="6" width="2" height="2" fill="#E2B76B" />
+            <rect x="6" y="5" width="2" height="2" fill="#E2B76B" />
+            <rect x="7" y="4" width="2" height="2" fill="#E2B76B" />
+            <rect x="8" y="3" width="2" height="2" fill="#E2B76B" />
+            <rect x="9" y="2" width="2" height="2" fill="#E2B76B" />
+          </svg>
+        )}
+      </span>
+    </span>
+  </label>
+);
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
   settings,
   effectiveDifficulty,
   antiFrustrationActive,
+  allowDifficultyChange = false,
   onClose,
   onUpdateSettings,
   onExportSave,
@@ -72,44 +114,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <ApprovedCloseButton onClick={onClose} label="Close Settings" />
         </div>
 
-        {/* Difficulty */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[var(--text-primary)]">AI Difficulty</span>
-            {antiFrustrationActive && (
-              <span className="text-xs font-mono text-[var(--ai-bright)]">
-                Adaptive Assist active (effective: {effectiveDifficulty})
-              </span>
-            )}
+        {/* Difficulty (Title setup only; hidden during prep and battle) */}
+        {allowDifficultyChange && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[var(--text-primary)]">AI Difficulty</span>
+              {antiFrustrationActive && (
+                <span className="text-xs font-mono text-[var(--ai-bright)]">
+                  Adaptive Assist active (effective: {effectiveDifficulty})
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {(['easy', 'normal', 'hard'] as const).map((d) => {
+                const active = settings.difficulty === d;
+                return (
+                  <button
+                    key={d}
+                    onClick={() => onUpdateSettings({ difficulty: d })}
+                    aria-pressed={active}
+                    className={`${active ? 'btn-primary' : 'btn-secondary'} px-3 py-2 text-xs capitalize`}
+                  >
+                    {d}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+              Easy: small GA (K=1), no PSO. Normal: 20 pop × 10 gens (K=3), Dual-PSO. Hard: 28 pop ×
+              14 gens (K=5), Dual-PSO. After 3 consecutive Year losses, the AI steps down one tier.
+            </p>
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            {(['easy', 'normal', 'hard'] as const).map((d) => {
-              const active = settings.difficulty === d;
-              return (
-                <button
-                  key={d}
-                  onClick={() => onUpdateSettings({ difficulty: d })}
-                  aria-pressed={active}
-                  className={`${active ? 'btn-primary' : 'btn-secondary'} px-3 py-2 text-xs capitalize`}
-                >
-                  {d}
-                </button>
-              );
-            })}
-          </div>
-          <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-            Easy: small GA (K=1), no PSO. Normal: 20 pop × 10 gens (K=3), Dual-PSO. Hard: 28 pop ×
-            14 gens (K=5), Dual-PSO. After 3 consecutive Year losses, the AI steps down one tier.
-          </p>
-        </div>
+        )}
 
         {/* Playback Speed */}
         <div className="space-y-2">
           <span className="text-xs font-semibold text-[var(--text-primary)]">
             Default Battle Speed
           </span>
-          <div className="grid grid-cols-3 gap-2">
-            {([1, 2, 4] as const).map((spd) => {
+          <div className="grid grid-cols-2 gap-2">
+            {([1, 2] as const).map((spd) => {
               const active = settings.animationSpeed === spd;
               return (
                 <button
@@ -125,30 +169,49 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
 
-        {/* Toggles */}
-        <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+        {/* Board Overlays */}
+        <div
+          role="group"
+          aria-labelledby="settings-board-overlays-heading"
+          className="space-y-1.5 border-t border-[var(--border-subtle)] pt-3"
+        >
+          <div
+            id="settings-board-overlays-heading"
+            className="text-[11px] font-bold uppercase tracking-wider text-[#E2B76B] mb-1"
+          >
+            BOARD OVERLAYS
+          </div>
+          {(
+            [
+              { key: 'showRangeOverlay', label: 'Show Attack Range' },
+              { key: 'showFacingArcs', label: 'Show Attack Arcs' },
+              { key: 'showCoordinates', label: 'Show Hex Coordinates' },
+            ] as const
+          ).map((item) => (
+            <PixelCheckboxRow
+              key={item.key}
+              checked={settings[item.key]}
+              label={item.label}
+              onChange={(checked) => onUpdateSettings({ [item.key]: checked })}
+            />
+          ))}
+        </div>
+
+        {/* General Toggles */}
+        <div className="space-y-1.5 border-t border-[var(--border-subtle)] pt-3">
           {(
             [
               { key: 'colorBlindMode', label: 'Color-blind-friendly palette (Okabe-Ito)' },
               { key: 'showDamageNumbers', label: 'Show floating damage & crit numbers' },
-              { key: 'showCoordinates', label: 'Show axial (q, r) coordinates on hexes' },
-              { key: 'showRangeOverlay', label: 'Show attack range overlay for hovered/selected unit' },
-              { key: 'showFacingArcs', label: 'Show front (4-hex) & rear (2-hex) arcs' },
               { key: 'soundEnabled', label: 'Synthesized UI audio cues' },
             ] as const
           ).map((item) => (
-            <label
+            <PixelCheckboxRow
               key={item.key}
-              className="flex items-center justify-between gap-3 py-1 text-xs text-[var(--text-primary)] cursor-pointer"
-            >
-              <span>{item.label}</span>
-              <input
-                type="checkbox"
-                checked={settings[item.key]}
-                onChange={(e) => onUpdateSettings({ [item.key]: e.target.checked })}
-                className="w-4 h-4 accent-[#B18A50] cursor-pointer"
-              />
-            </label>
+              checked={settings[item.key]}
+              label={item.label}
+              onChange={(checked) => onUpdateSettings({ [item.key]: checked })}
+            />
           ))}
         </div>
 
@@ -209,164 +272,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             )}
           </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-interface BalanceReportModalProps {
-  open: boolean;
-  stats: BalanceStats;
-  colorBlindMode: boolean;
-  onClose: () => void;
-}
-
-export const BalanceReportModal: React.FC<BalanceReportModalProps> = ({
-  open,
-  stats,
-  colorBlindMode,
-  onClose,
-}) => {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  const totalAppearances = Math.max(
-    1,
-    UNIT_CLASS_IDS.reduce((s, c) => s + stats.classTopAppearanceCounts[c], 0)
-  );
-
-  return (
-    <div
-      className="fixed inset-0 bg-[#080A0D]/85 flex items-center justify-center p-4"
-      style={{ zIndex: 'var(--z-modal)' }}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="balance-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-3xl him-panel p-5 space-y-4 max-h-[90vh] overflow-y-auto animate-modal">
-        <div className="flex items-center justify-between border-b border-[var(--fi-machine-teal)] pb-3">
-          <div>
-            <h2
-              id="balance-modal-title"
-              className="font-display text-lg font-bold tracking-wider uppercase text-[var(--fi-machine-cyan)]"
-            >
-              Balance Report · Dev Telemetry
-            </h2>
-            <p className="text-xs text-[var(--text-muted)]">
-              Aggregated across GA finalist picks ({stats.totalAiCandidatesEvaluated} picks) and
-              completed Years
-            </p>
-          </div>
-          <ApprovedCloseButton onClick={onClose} label="Close Balance Report" />
-        </div>
-
-        <div className="him-subcard overflow-x-auto">
-          <table className="w-full text-xs text-left tabular-nums">
-            <thead>
-              <tr className="border-b border-[var(--border-subtle)] text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-                <th className="py-2.5 px-3">Class (Player / AI)</th>
-                <th className="py-2.5 px-3">Slot</th>
-                <th className="py-2.5 px-3">Top GA Share</th>
-                <th className="py-2.5 px-3">Match Win Rate</th>
-                <th className="py-2.5 px-3 text-right">Avg Tier</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)] font-mono">
-              {UNIT_CLASS_IDS.map((cls) => {
-                const def = CLASS_DEFS[cls];
-                const gaPct =
-                  stats.totalAiCandidatesEvaluated > 0
-                    ? Math.round((stats.classTopAppearanceCounts[cls] / totalAppearances) * 100)
-                    : null;
-                const matches = stats.classMatches[cls];
-                const winPct = matches > 0 ? Math.round((stats.classWins[cls] / matches) * 100) : null;
-                const deployCount = stats.classDeployCount[cls];
-                const avgTier =
-                  deployCount > 0 ? (stats.classTierSum[cls] / deployCount).toFixed(2) : '—';
-
-                return (
-                  <tr key={cls} className="text-[var(--text-primary)]">
-                    <td className="py-2.5 px-3 font-sans">
-                      <div className="flex items-center gap-2">
-                        <div className="flex items-center gap-1 shrink-0">
-                          <UnitPortrait
-                            classId={cls}
-                            team="player"
-                            variant="icon"
-                            size={22}
-                            colorBlindMode={colorBlindMode}
-                          />
-                          <UnitPortrait
-                            classId={cls}
-                            team="ai"
-                            variant="icon"
-                            size={22}
-                            colorBlindMode={colorBlindMode}
-                          />
-                        </div>
-                        <span className="font-medium" title={[def.basicAttackName.ai, def.passiveName.ai, def.superName.ai].join(' · ')}>
-                          {def.playerName} / {def.aiName}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3 text-[var(--text-secondary)]">{def.space}</td>
-                    <td className="py-2.5 px-3">
-                      {gaPct !== null ? (
-                        <div className="space-y-1 min-w-[110px]">
-                          <div className="text-[var(--fi-him-red)]">
-                            {gaPct}% ({stats.classTopAppearanceCounts[cls]})
-                          </div>
-                          <div className="w-full h-1.5 bg-[#101216] border border-[var(--fi-border-standard)] overflow-hidden">
-                            <div
-                              className="h-full"
-                              style={{ width: `${gaPct}%`, backgroundColor: 'var(--fi-him-red)' }}
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="text-[var(--text-muted)]">—</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      {winPct !== null ? (
-                        <div className="space-y-1 min-w-[110px]">
-                          <div className="text-[var(--fi-machine-cyan)]">
-                            {winPct}% ({matches})
-                          </div>
-                          <div className="w-full h-1.5 bg-[#101216] border border-[var(--fi-border-standard)] overflow-hidden">
-                            <div
-                              className="h-full"
-                              style={{
-                                width: `${winPct}%`,
-                                backgroundColor: 'var(--fi-machine-cyan)',
-                              }}
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="text-[var(--text-muted)]">—</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3 text-right text-[var(--gold)] font-semibold">
-                      {avgTier}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
         </div>
       </div>
     </div>
@@ -596,7 +501,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
                 <span className="text-[var(--player-bright)]">Space</span> · Play / Pause battle
               </div>
               <div>
-                <span className="text-[var(--player-bright)]">1 / 2 / 3</span> · Speed 1x / 2x / 4x
+                <span className="text-[var(--player-bright)]">1 / 2</span> · Speed 1x / 2x
               </div>
               <div>
                 <span className="text-[var(--player-bright)]">N</span> · Ready / Next phase

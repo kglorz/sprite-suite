@@ -14,7 +14,8 @@ import {
   type SynergyTier,
 } from '../../engine/gameUiSynergy';
 import { assetManager } from '../../shared/assets';
-import type { PlacedUnit } from '../engine/types';
+import type { DamageMeterEntry, PlacedUnit } from '../engine/types';
+import { UnitPortrait } from './UnitPortrait';
 
 interface SynergyEmblemCanvasProps {
   synergyId: SynergyId;
@@ -94,14 +95,29 @@ const SynergyEmblemCanvas: React.FC<SynergyEmblemCanvasProps> = ({
   );
 };
 
+export interface SynergyDamageMeterProps {
+  open: boolean;
+  title: string;
+  entries: readonly DamageMeterEntry[];
+  emptyLabel?: string;
+  colorBlindMode?: boolean;
+}
+
+function formatDamage2dp(value: number): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return (Math.round(safe * 100) / 100).toFixed(2);
+}
+
 interface SynergyColumnProps {
   playerFormation: readonly PlacedUnit[];
   disabled?: boolean;
+  damageMeter?: SynergyDamageMeterProps;
 }
 
 export const SynergyColumn: React.FC<SynergyColumnProps> = ({
   playerFormation,
   disabled = false,
+  damageMeter,
 }) => {
   const [hoveredId, setHoveredId] = useState<SynergyId | null>(null);
   const [compact, setCompact] = useState<boolean>(() =>
@@ -135,12 +151,66 @@ export const SynergyColumn: React.FC<SynergyColumnProps> = ({
 
   const iconSize = compact ? 36 : 48;
 
+  const topDamage = useMemo(() => {
+    if (!damageMeter?.entries.length) return 0;
+    return Math.max(0, ...damageMeter.entries.map((e) => e.damageDealt));
+  }, [damageMeter?.entries]);
+
   return (
     <aside
       aria-label="Army Synergies"
       className="synergy-column-anchor"
+      data-damage-open={Boolean(damageMeter?.open)}
       style={disabled ? { pointerEvents: 'none' } : undefined}
     >
+      {damageMeter?.open && (
+        <section
+          aria-label={damageMeter.title}
+          className="damage-meter-panel pointer-events-auto"
+        >
+          <div className="damage-meter-head">{damageMeter.title}</div>
+          {damageMeter.entries.length === 0 ? (
+            <div className="damage-meter-empty">
+              {damageMeter.emptyLabel ?? 'No Battle Record Yet'}
+            </div>
+          ) : (
+            <div className="damage-meter-list">
+              {damageMeter.entries.slice(0, 5).map((entry) => {
+                const fillPct =
+                  topDamage > 0
+                    ? Math.max(4, Math.min(100, (entry.damageDealt / topDamage) * 100))
+                    : 0;
+                return (
+                  <div
+                    key={entry.id}
+                    className="damage-meter-row"
+                    data-team={entry.team}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="damage-meter-fill"
+                      style={{ width: `${fillPct}%` }}
+                    />
+                    <span className="damage-meter-icon-wrap">
+                      <UnitPortrait
+                        classId={entry.classId}
+                        team={entry.team}
+                        tier={entry.tier}
+                        variant="icon"
+                        size={compact ? 22 : 28}
+                        colorBlindMode={damageMeter.colorBlindMode}
+                      />
+                    </span>
+                    <span className="damage-meter-num tabular-nums">
+                      {formatDamage2dp(entry.damageDealt)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
       <div className="synergy-column-stack">
         {orderedSynergies.map((id) => {
           const count = counts[id];

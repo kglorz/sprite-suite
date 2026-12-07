@@ -21,7 +21,7 @@ export function getDefaultSettings(): GameSettings {
     showDamageNumbers: true,
     showCoordinates: false,
     showRangeOverlay: true,
-    showFacingArcs: false,
+    showFacingArcs: true,
     autoTunePlayer: true,
     soundEnabled: false,
   };
@@ -300,7 +300,11 @@ export function loadSettings(): GameSettings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return getDefaultSettings();
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
-    return { ...getDefaultSettings(), ...parsed };
+    const merged = { ...getDefaultSettings(), ...parsed };
+    if (merged.animationSpeed !== 1 && merged.animationSpeed !== 2) {
+      merged.animationSpeed = 2;
+    }
+    return merged;
   } catch {
     return getDefaultSettings();
   }

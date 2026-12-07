@@ -173,7 +173,7 @@ interface HexBoardCanvasProps {
   playerWeights?: ClassPSOProfile;
   aiWeights?: ClassPSOProfile;
   analysisWorkerDone?: boolean;
-  battleSpeed?: 1 | 2 | 4;
+  battleSpeed?: 1 | 2;
   victoryCelebrating?: boolean;
   battleWinner?: Team | null;
   onPortalAnalysisComplete?: () => void;
@@ -2214,7 +2214,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
               onBattleIntroCompleteRef.current?.();
             }
           } else {
-            const speedMult = st.battleSpeed === 4 ? 1.85 : st.battleSpeed === 2 ? 1.35 : 1.0;
+            const speedMult = st.battleSpeed === 2 ? 1.35 : 1.0;
             const introDt = rawDt * speedMult;
             intro.elapsed += introDt;
             intro.sparkTimer -= introDt;
@@ -3095,7 +3095,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
               frenzied: u.classId === 'barbarian' && u.frenzyTicks > 0,
               atkSpeedStacks: u.atkSpeedStacks,
               attackCount: u.attackCount,
-              stealthed: u.classId === 'assassin' && u.vanishTicks > 0,
+              stealthed: !(battleWinner && u.team === battleWinner) && u.classId === 'assassin' && u.vanishTicks > 0,
               ambushReady: u.classId === 'assassin' && u.vanishBonusReady,
               frozen: u.freezeTicks > 0 && u.freezeSourceTeam !== 'ai',
               paralyzed: u.freezeTicks > 0 && u.freezeSourceTeam === 'ai',

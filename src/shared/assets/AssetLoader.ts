@@ -204,7 +204,7 @@ export class AssetLoader {
       for (const faction of ['humanity', 'machines'] as const) {
         for (const cls of Object.keys(UNIT_ASSET_FOLDERS[faction]) as UnitClassKey[]) {
           tasks.push(
-            this.preloadUnit(faction, cls, ['idle', 'move', 'attack', 'hit', 'death', 'passive', 'super'], ['icon', 'bust'])
+            this.preloadUnit(faction, cls, ['idle', 'move', 'attack', 'hit', 'death', 'passive', 'super', 'victory'], ['icon', 'bust'])
           );
         }
       }

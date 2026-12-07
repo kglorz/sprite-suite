@@ -197,6 +197,7 @@ function runSingleSidePSO(params: {
         isOverclock: params.isOverclock,
         recordSnapshots: false,
         recordLogs: false,
+        recordTelemetry: false,
       });
       battlesSimulated += 1;
       const score = scoreBattleForTeam(result, params.team);

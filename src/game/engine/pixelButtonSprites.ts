@@ -12,6 +12,7 @@ import { ColorRGBA, PixelGrid, hex } from '../../engine/pixel';
 export type PixelButtonTone =
   | 'primary'
   | 'secondary'
+  | 'slate'
   | 'ghost'
   | 'danger'
   | 'gold'
@@ -44,6 +45,15 @@ const FORGED_BTN_PAL = {
   gunmetalDeep: hex('#14181D'),
   steelBorder: hex('#46515A'),
   steelLight: hex('#687682'),
+
+  // Dark slate HUD utility buttons (#1E222B fill, #3B4452 border)
+  slate: hex('#1E222B'),
+  slateHover: hex('#272C38'),
+  slateDark: hex('#14171E'),
+  slateBorder: hex('#3B4452'),
+  slateBorderHover: hex('#535F72'),
+  slateSide: hex('#2E3541'),
+  slateCorner: hex('#6E7D94'),
 
   // Antique & bright gold (Battle / Primary CTA)
   goldBright: hex('#E4BC78'),
@@ -252,6 +262,31 @@ function getTonePalette(tone: PixelButtonTone, state: PixelButtonInteractiveStat
     };
   }
 
+  if (tone === 'slate') {
+    if (state === 'hover') {
+      return {
+        fill: p.slateHover,
+        top: p.slateBorderHover,
+        corner: p.slateCorner,
+        left: p.slateBorder,
+        right: p.slateDark,
+        bottom: p.slateDark,
+        pressedTop: OUTLINE,
+        pressedBottom: p.slateDark,
+      };
+    }
+    return {
+      fill: p.slate,
+      top: p.slateBorder,
+      corner: p.slateBorderHover,
+      left: p.slateSide,
+      right: p.slateDark,
+      bottom: p.slateDark,
+      pressedTop: OUTLINE,
+      pressedBottom: p.slateDark,
+    };
+  }
+
   // secondary (Forged Iron Dark Gunmetal)
   if (state === 'hover') {
     return {
@@ -427,6 +462,7 @@ export function registerPixelButtonCssVars(): void {
   const tones: PixelButtonTone[] = [
     'primary',
     'secondary',
+    'slate',
     'ghost',
     'danger',
     'gold',

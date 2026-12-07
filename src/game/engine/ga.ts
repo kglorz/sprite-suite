@@ -257,7 +257,7 @@ export function runGeneticAlgorithm(input:GARunOptions):GAResultPayload {
         const key=[ind.hash,hashFormation(opp.formation),JSON.stringify(opp.weights),JSON.stringify(options.aiWeights),seed,opp.isOverclock,BATTLEFIELD_CONFIG.version,COMBAT_RULES_VERSION].join('~');
         let outcome=cache.get(key);
         if(outcome){cacheHits++;}else{
-          cacheMisses++;const result=runBattleSimulation({playerFormation:opp.formation,aiFormation:ind.units,playerWeights:opp.weights,aiWeights:options.aiWeights,seed,isOverclock:opp.isOverclock,recordSnapshots:false,recordLogs:false});
+          cacheMisses++;const result=runBattleSimulation({playerFormation:opp.formation,aiFormation:ind.units,playerWeights:opp.weights,aiWeights:options.aiWeights,seed,isOverclock:opp.isOverclock,recordSnapshots:false,recordLogs:false,recordTelemetry:false});
           battlesSimulated++;outcome=scoreBattleForTeam(result,'ai');cache.set(key,outcome);if(cache.size>12000)cache.delete(cache.keys().next().value as string);
         }
         f+=outcome.fitness*opp.weight/seedsPerOpponent;w+=outcome.won?opp.weight/seedsPerOpponent:0;

@@ -614,6 +614,7 @@ export const HexAutobattler: React.FC = () => {
   const assassinUnit = BATTLER_UNITS.find((u) => u.id === 'assassin') ?? BATTLER_UNITS[0];
 
   const [phase, setPhase] = useState<Phase>('PREP');
+  const [showResultOverlay, setShowResultOverlay] = useState(false);
   const [wave, setWave] = useState(1);
   const [placeTeam, setPlaceTeam] = useState<'player' | 'enemy'>('player');
   const [speedMult, setSpeedMult] = useState<1 | 2>(1);
@@ -677,6 +678,18 @@ export const HexAutobattler: React.FC = () => {
   } | null>(null);
   const dropAnimsRef = useRef<Map<string, { frame: number; timer: number }>>(new Map());
   const hoverHexRef = useRef<HexCoord | null>(null);
+
+  useEffect(() => {
+    if (phase !== 'VICTORY' && phase !== 'DEFEAT') {
+      setShowResultOverlay(false);
+      return;
+    }
+    setShowResultOverlay(false);
+    const id = window.setTimeout(() => {
+      setShowResultOverlay(true);
+    }, 1500);
+    return () => window.clearTimeout(id);
+  }, [phase]);
 
   const arenaAssets = useMemo(() => {
     const outerTerrainByLayout: Record<MapSideLayout, HTMLCanvasElement> = {
@@ -1678,6 +1691,7 @@ export const HexAutobattler: React.FC = () => {
       if (alivePlayers.length === 0 && !anyDying) {
         for (const u of units) {
           if (u.alive) {
+            u.vanishActiveTimer = 0;
             u.animState = 'victory';
             u.animFrame = 0;
             u.animTimer = 0;
@@ -1691,6 +1705,7 @@ export const HexAutobattler: React.FC = () => {
       if (aliveEnemies.length === 0 && !anyDying) {
         for (const u of units) {
           if (u.alive) {
+            u.vanishActiveTimer = 0;
             u.animState = 'victory';
             u.animFrame = 0;
             u.animTimer = 0;
@@ -4660,7 +4675,7 @@ export const HexAutobattler: React.FC = () => {
               </span>
             </div>
 
-            {(phase === 'VICTORY' || phase === 'DEFEAT') && (
+            {(phase === 'VICTORY' || phase === 'DEFEAT') && showResultOverlay && (
               <div className="absolute inset-0 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
                 <div className="bg-[#181d29] border border-[#2c354a] rounded-2xl p-6 max-w-sm w-full text-center space-y-4">
                   <div className="flex justify-center">

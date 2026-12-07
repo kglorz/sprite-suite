@@ -4,7 +4,6 @@ import type {
   CombatLogEntry,
   Difficulty,
   GamePhase,
-  GameSettings,
   Team,
 } from '../engine/types';
 import {
@@ -19,157 +18,91 @@ import { FactionEmblemIcon, FactionRoundNodes } from './ApprovedAssetIcons';
 import { EpochHourglass } from './EpochHourglass';
 import { PixelUiIcon } from './PixelUiIcons';
 
-type BoardOverlaySetting = 'showCoordinates' | 'showRangeOverlay' | 'showFacingArcs';
-
 interface FloatingCornerActionsProps {
   phase: GamePhase;
-  epoch: number;
-  year: number;
-  playerWins: number;
-  aiWins: number;
-  effectiveDifficulty: Difficulty;
-  lastAiCount: number;
-  showLastAiOverlay: boolean;
-  aiEvolutionSummary: string | null;
-  settings: GameSettings;
+  canRetryBattle?: boolean;
+  damageMeterOpen: boolean;
   onGoTitle: () => void;
   onOpenSettings: () => void;
-  onOpenBalance: () => void;
+  onToggleDamageMeter: () => void;
   onOpenHelp: () => void;
-  onReplayTutorial: () => void;
-  onToggleLastAiOverlay: () => void;
-  onToggleSetting: (key: BoardOverlaySetting) => void;
+  onRetryBattle?: () => void;
 }
 
 export const FloatingCornerActions: React.FC<FloatingCornerActionsProps> = ({
   phase,
-  epoch,
-  year,
-  playerWins,
-  aiWins,
-  effectiveDifficulty,
-  lastAiCount,
-  showLastAiOverlay,
-  aiEvolutionSummary,
-  settings,
+  canRetryBattle = true,
+  damageMeterOpen,
   onGoTitle,
   onOpenSettings,
-  onOpenBalance,
+  onToggleDamageMeter,
   onOpenHelp,
-  onReplayTutorial,
-  onToggleLastAiOverlay,
-  onToggleSetting,
+  onRetryBattle,
 }) => {
-  const isPlan = phase === 'PLAN';
-  const overlayOn = lastAiCount > 0 && showLastAiOverlay;
+  const isBattle = phase === 'BATTLE';
 
   return (
-    <>
-      {/* Top-Left Floating Corner Cluster (no header bar) */}
-      <div className="floating-corner is-tl pointer-events-none">
-        <div className="floating-corner-group pointer-events-auto">
-          <button
-            type="button"
-            className="floating-chip-btn"
-            onClick={onGoTitle}
-            title="Return to Main Menu"
-            aria-label="Return to Main Menu"
-          >
-            <PixelUiIcon name="home" size={12} />
-          </button>
+    <div className="floating-corner is-tl pointer-events-none">
+      <div className="floating-corner-group pointer-events-auto" aria-label="Utility actions">
+        <button
+          type="button"
+          className="floating-chip-btn"
+          onClick={onGoTitle}
+          title="Return to Main Menu"
+          aria-label="Return to Main Menu"
+        >
+          <PixelUiIcon name="home" size={12} />
+        </button>
 
+        <button
+          type="button"
+          className="floating-chip-btn"
+          aria-pressed={damageMeterOpen}
+          onClick={onToggleDamageMeter}
+          title={damageMeterOpen ? 'Hide Total Damage' : 'Show Total Damage'}
+          aria-label="Toggle Total Damage"
+        >
+          <PixelUiIcon name="chart" size={12} />
+        </button>
+
+        <button
+          type="button"
+          className="floating-chip-btn"
+          onClick={onOpenHelp}
+          title="How to Play (?)"
+          aria-label="How to Play"
+        >
+          <PixelUiIcon name="help" size={12} />
+        </button>
+
+        <button
+          type="button"
+          className="floating-chip-btn"
+          onClick={onOpenSettings}
+          title="Settings"
+          aria-label="Settings"
+        >
+          <PixelUiIcon name="settings" size={12} />
+        </button>
+
+        {isBattle && onRetryBattle && (
           <button
             type="button"
             className="floating-chip-btn"
-            onClick={onReplayTutorial}
-            title="Replay Tutorial"
-            aria-label="Replay Tutorial"
+            disabled={!canRetryBattle}
+            onClick={onRetryBattle}
+            title={
+              canRetryBattle
+                ? 'Retry Year (return to Prep)'
+                : 'Cannot retry an archived Epoch replay'
+            }
+            aria-label="Retry Year"
           >
-            <PixelUiIcon name="sparkles" size={12} />
+            <PixelUiIcon name="restart" size={12} />
           </button>
-          <button
-            type="button"
-            className="floating-chip-btn"
-            onClick={onOpenBalance}
-            title="Balance Report"
-            aria-label="Balance Report"
-          >
-            <PixelUiIcon name="chart" size={12} />
-          </button>
-          <button
-            type="button"
-            className="floating-chip-btn"
-            onClick={onOpenHelp}
-            title="How to Play (?)"
-            aria-label="How to Play"
-          >
-            <PixelUiIcon name="help" size={12} />
-          </button>
-          <button
-            type="button"
-            className="floating-chip-btn"
-            onClick={onOpenSettings}
-            title="Settings"
-            aria-label="Settings"
-          >
-            <PixelUiIcon name="settings" size={12} />
-          </button>
-        </div>
+        )}
       </div>
-
-      {/* Top-Right Floating Tactical Overlay Toggles (Army Prep only) */}
-      {isPlan && (
-        <div className="floating-corner is-tr pointer-events-none">
-          <div className="floating-corner-group pointer-events-auto" aria-label="Battlefield overlays">
-            <button
-              type="button"
-              className="floating-chip-btn is-labeled"
-              aria-pressed={overlayOn}
-              disabled={lastAiCount === 0}
-              onClick={onToggleLastAiOverlay}
-              title={
-                lastAiCount === 0
-                  ? 'Previous enemy formation appears after Year 1'
-                  : aiEvolutionSummary ?? 'Toggle previous enemy formation'
-              }
-            >
-              <PixelUiIcon name={overlayOn ? 'eye' : 'eyeOff'} size={12} />
-              <span>Enemy{lastAiCount > 0 ? ` ${lastAiCount}` : ''}</span>
-            </button>
-            <button
-              type="button"
-              className="floating-chip-btn is-labeled"
-              aria-pressed={settings.showRangeOverlay}
-              onClick={() => onToggleSetting('showRangeOverlay')}
-              title="Toggle attack range & barrage preview"
-            >
-              <PixelUiIcon name="crosshair" size={12} />
-              <span>Range</span>
-            </button>
-            <button
-              type="button"
-              className="floating-chip-btn is-labeled"
-              aria-pressed={settings.showFacingArcs}
-              onClick={() => onToggleSetting('showFacingArcs')}
-              title="Toggle front/rear facing arcs"
-            >
-              <PixelUiIcon name="compass" size={12} />
-              <span>Arcs</span>
-            </button>
-            <button
-              type="button"
-              className="floating-chip-btn is-labeled"
-              aria-pressed={settings.showCoordinates}
-              onClick={() => onToggleSetting('showCoordinates')}
-              title="Toggle hex coordinates"
-            >
-              <PixelUiIcon name="grid" size={12} />
-              <span>Coords</span>
-            </button>
-          </div>
-        </div>
-      )}
-    </>
+    </div>
   );
 };
 
@@ -183,6 +116,10 @@ interface TopCenterEpochHudProps {
   sandRatio?: number;
   battleElapsedMs?: number;
   isSuddenDeath?: boolean;
+  lastAiCount?: number;
+  showLastAiOverlay?: boolean;
+  aiEvolutionSummary?: string | null;
+  onToggleLastAiOverlay?: () => void;
 }
 
 export function formatBattleCountdown(battleElapsedMs: number): {
@@ -220,9 +157,15 @@ export const TopCenterEpochHud: React.FC<TopCenterEpochHudProps> = ({
   sandRatio = 1,
   battleElapsedMs = 0,
   isSuddenDeath = false,
+  lastAiCount = 0,
+  showLastAiOverlay = false,
+  aiEvolutionSummary = null,
+  onToggleLastAiOverlay,
 }) => {
   const [isShattering, setIsShattering] = useState(false);
   const isBattle = phase === 'BATTLE';
+  const isPlan = phase === 'PLAN';
+  const overlayOn = lastAiCount > 0 && showLastAiOverlay;
   const countdown = formatBattleCountdown(battleElapsedMs);
   const countdownText = countdown.text;
   const battleSuddenDeath = isBattle && (isSuddenDeath || countdown.isZero);
@@ -348,6 +291,30 @@ export const TopCenterEpochHud: React.FC<TopCenterEpochHudProps> = ({
           </div>
         </div>
       </div>
+
+      {isPlan && onToggleLastAiOverlay && (
+        <div className="epoch-enemy-scout-anchor pointer-events-auto">
+          <button
+            type="button"
+            className="epoch-enemy-scout-btn"
+            aria-pressed={overlayOn}
+            disabled={lastAiCount === 0}
+            onClick={onToggleLastAiOverlay}
+            title={
+              lastAiCount === 0
+                ? 'Previous enemy formation appears after Year 1'
+                : aiEvolutionSummary ?? 'Toggle previous enemy formation'
+            }
+          >
+            <PixelUiIcon
+              name={overlayOn ? 'eye' : 'eyeOff'}
+              size={12}
+              className="epoch-enemy-scout-eye"
+            />
+            <span>Enemy{lastAiCount > 0 ? ` ${lastAiCount}` : ''}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };
@@ -358,11 +325,11 @@ interface FloatingBattleDockProps {
   totalTicks: number;
   currentTickIndex: number;
   isPlaying: boolean;
-  speed: 1 | 2 | 4;
+  speed: 1 | 2;
   isReplayMode: boolean;
   logs: CombatLogEntry[];
   onTogglePlay: () => void;
-  onChangeSpeed: (s: 1 | 2 | 4) => void;
+  onChangeSpeed: (s: 1 | 2) => void;
   onStepTick: () => void;
   onSkipToResult: () => void;
   onRestartBattle: () => void;
@@ -482,7 +449,7 @@ export const FloatingBattleDock: React.FC<FloatingBattleDockProps> = ({
           </button>
 
           <div role="group" aria-label="Playback speed" className="mm-seg-group inline-flex p-0.5 gap-0.5">
-            {([1, 2, 4] as const).map((s) => (
+            {([1, 2] as const).map((s) => (
               <button
                 key={s}
                 type="button"

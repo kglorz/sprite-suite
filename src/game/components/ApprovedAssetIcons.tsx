@@ -496,9 +496,9 @@ export function ApprovedBanner({
         }}
       >
         <span
-          className="font-display font-bold uppercase tracking-wider truncate"
+          className="font-display font-bold uppercase tracking-wider whitespace-nowrap"
           style={{
-            fontSize: 'clamp(11px, 2.2vw, 15px)',
+            fontSize: 'clamp(10px, 1.5vw, 14px)',
             lineHeight: 1.1,
             ...textStyle,
           }}
