@@ -240,6 +240,70 @@ export function HimEyeMark({ size = 24 }: { size?: number }) {
   return <HimCrestIcon variant="mini_16" size={size} />;
 }
 
+const cachedFactionEmblemFallbackUrls = new Map<string, string>();
+function getFactionEmblemFallbackDataUrl(
+  emblemFaction: 'arcane' | 'void_eye',
+  variant: FactionEmblemVariantId
+): string | null {
+  const key = `${emblemFaction}:${variant}`;
+  const cached = cachedFactionEmblemFallbackUrls.get(key);
+  if (cached) return cached;
+  if (typeof document === 'undefined') return null;
+  const frame = getFactionEmblemVariants(emblemFaction).find((item) => item.id === variant);
+  if (!frame) return null;
+  const url = frame.drawFn().toDataURL('image/png');
+  cachedFactionEmblemFallbackUrls.set(key, url);
+  return url;
+}
+
+const cachedFactionEmblemSheetCropUrls = new Map<string, string>();
+function getFactionEmblemCroppedDataUrl(
+  asset: ResolvedAsset,
+  loadedImg: HTMLImageElement,
+  emblemFaction: 'arcane' | 'void_eye',
+  variant: FactionEmblemVariantId
+): string | null {
+  const key = `${asset.id}:${asset.url}:${emblemFaction}:${variant}:${loadedImg.naturalWidth}x${loadedImg.naturalHeight}`;
+  const cached = cachedFactionEmblemSheetCropUrls.get(key);
+  if (cached) return cached;
+  if (typeof document === 'undefined') return null;
+  const frame = getFactionEmblemVariants(emblemFaction).find((item) => item.id === variant);
+  if (!frame || loadedImg.naturalWidth <= 0 || loadedImg.naturalHeight <= 0) return null;
+
+  const scaleX = loadedImg.naturalWidth / UI_FAC_SHEET_W;
+  const scaleY = loadedImg.naturalHeight / UI_FAC_SHEET_H;
+  const sx = Math.round(frame.sheetX * scaleX);
+  const sy = Math.round(frame.sheetY * scaleY);
+  const sw = Math.max(1, Math.round(frame.width * scaleX));
+  const sh = Math.max(1, Math.round(frame.height * scaleY));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = sw;
+  canvas.height = sh;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(loadedImg, sx, sy, sw, sh, 0, 0, sw, sh);
+
+  try {
+    const pixels = ctx.getImageData(0, 0, sw, sh).data;
+    let hasVisiblePixel = false;
+    for (let i = 3; i < pixels.length; i += 4) {
+      if (pixels[i] > 0) {
+        hasVisiblePixel = true;
+        break;
+      }
+    }
+    if (!hasVisiblePixel) return null;
+  } catch {
+    return null;
+  }
+
+  const dataUrl = canvas.toDataURL('image/png');
+  cachedFactionEmblemSheetCropUrls.set(key, dataUrl);
+  return dataUrl;
+}
+
 interface FactionEmblemIconProps {
   faction: 'humanity' | 'machines';
   variant?: FactionEmblemVariantId;
@@ -259,24 +323,41 @@ export function FactionEmblemIcon({
   useAssetRevision(asset);
   const emblemFaction = faction === 'humanity' ? 'arcane' : 'void_eye';
   const frame = getFactionEmblemVariants(emblemFaction).find((item) => item.id === variant);
-  if (!asset?.url || !frame) return null;
+  const [imgFailed, setImgFailed] = useState(false);
 
-  const sheetW = asset.staticMetadata?.width ?? UI_FAC_SHEET_W;
-  const sheetH = asset.staticMetadata?.height ?? UI_FAC_SHEET_H;
-  const scale = size / frame.width;
+  useEffect(() => {
+    setImgFailed(false);
+  }, [asset?.url, variant, faction]);
+
+  if (!frame) return null;
+
+  const loadedImg = asset ? assetManager.getImageSync(asset) : null;
+  const croppedUrl =
+    !imgFailed && asset && loadedImg
+      ? getFactionEmblemCroppedDataUrl(asset, loadedImg, emblemFaction, variant)
+      : null;
+  const fallbackUrl = getFactionEmblemFallbackDataUrl(emblemFaction, variant);
+  const resolvedSrc = croppedUrl ?? fallbackUrl;
+
+  if (!resolvedSrc) return null;
+
+  const altText = decorative
+    ? ''
+    : label ?? (faction === 'humanity' ? 'Humanity emblem' : 'Machines emblem');
+
   return (
-    <span
-      role={decorative ? undefined : 'img'}
+    <img
+      src={resolvedSrc}
+      alt={altText}
       aria-hidden={decorative || undefined}
-      aria-label={decorative ? undefined : label ?? (faction === 'humanity' ? 'Humanity emblem' : 'Machines emblem')}
-      className="inline-block shrink-0"
+      width={size}
+      height={size}
+      draggable={false}
+      onError={() => setImgFailed(true)}
+      className="block shrink-0 select-none"
       style={{
         width: size,
         height: size,
-        backgroundImage: `url("${asset.url}")`,
-        backgroundPosition: `${-frame.sheetX * scale}px ${-frame.sheetY * scale}px`,
-        backgroundSize: `${sheetW * scale}px ${sheetH * scale}px`,
-        backgroundRepeat: 'no-repeat',
         imageRendering: 'pixelated',
       }}
     />

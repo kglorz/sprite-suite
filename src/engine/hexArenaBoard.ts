@@ -1,6 +1,6 @@
 /**
  * Exact Hex Arena Battlefield Constants, Layout, Assets & Coordinate Mapping
- * Shared source of truth so Main Game renders the exact same 7x9 (1232x700)
+ * Shared source of truth so Main Game renders the exact same 7x10 (1304x700)
  * 3-biome Castle Grounds / Ashen Clearing / Robot Crash Site arena as HexAutobattler.
  */
 import { ENV_ASHEN_CLEARING_TILES } from './ashenClearingTiles';
@@ -49,13 +49,13 @@ import {
   drawTimePortalStateFrameCanvas,
 } from './timePortalSprite';
 
-export const ARENA_BOARD_COLS = 9;
+export const ARENA_BOARD_COLS = 10;
 export const ARENA_BOARD_ROWS = 7;
 export const ARENA_SCALE = 2;
 export const ARENA_PITCH_X = 36;
 export const ARENA_PITCH_Y = 31;
 export const ARENA_HEX_RADIUS = (ARENA_PITCH_X * ARENA_SCALE) / Math.sqrt(3); // ~41.57px
-export const ARENA_CANVAS_W = BATTLEFIELD_W * ARENA_SCALE; // 1232
+export const ARENA_CANVAS_W = BATTLEFIELD_W * ARENA_SCALE; // 1304
 export const ARENA_CANVAS_H = BATTLEFIELD_H * ARENA_SCALE; // 700
 export const ARENA_UNIT_SPRITE_SCALE = 0.72;
 export const ARENA_UNIT_ANCHOR_Y = 0.65;
@@ -87,22 +87,22 @@ export const CRASH_PIECE_PLACEMENTS: Array<{
   y: number;
   layer: 'back' | 'flank' | 'front';
 }> = [
-  { id: 'crash_crater_rim', x: 382, y: 4, layer: 'back' },
-  { id: 'crash_broken_antenna', x: 452, y: 6, layer: 'back' },
-  { id: 'crash_hull_plate', x: 490, y: 36, layer: 'back' },
-  { id: 'crash_smashed_gear', x: 534, y: 58, layer: 'back' },
-  { id: 'crash_wall_panel', x: 540, y: 72, layer: 'flank' },
-  { id: 'crash_scrap_pile', x: 544, y: 128, layer: 'flank' },
-  { id: 'crash_pipes_cables', x: 542, y: 178, layer: 'flank' },
-  { id: 'crash_hull_plate', x: 538, y: 222, layer: 'flank' },
-  { id: 'crash_cockpit_fragment', x: 478, y: 224, layer: 'front' },
-  { id: 'crash_wall_panel', x: 532, y: 230, layer: 'front' },
-  { id: 'crash_pipes_cables', x: 482, y: 268, layer: 'front' },
-  { id: 'crash_scrap_pile', x: 534, y: 272, layer: 'front' },
-  { id: 'crash_crater_rim', x: 382, y: 276, layer: 'front' },
+  { id: 'crash_crater_rim', x: 418, y: 4, layer: 'back' },
+  { id: 'crash_broken_antenna', x: 488, y: 6, layer: 'back' },
+  { id: 'crash_hull_plate', x: 526, y: 36, layer: 'back' },
+  { id: 'crash_smashed_gear', x: 570, y: 58, layer: 'back' },
+  { id: 'crash_wall_panel', x: 576, y: 72, layer: 'flank' },
+  { id: 'crash_scrap_pile', x: 580, y: 128, layer: 'flank' },
+  { id: 'crash_pipes_cables', x: 578, y: 178, layer: 'flank' },
+  { id: 'crash_hull_plate', x: 574, y: 222, layer: 'flank' },
+  { id: 'crash_cockpit_fragment', x: 514, y: 224, layer: 'front' },
+  { id: 'crash_wall_panel', x: 568, y: 230, layer: 'front' },
+  { id: 'crash_pipes_cables', x: 518, y: 268, layer: 'front' },
+  { id: 'crash_scrap_pile', x: 570, y: 272, layer: 'front' },
+  { id: 'crash_crater_rim', x: 418, y: 276, layer: 'front' },
 ];
 
-export const PORTAL_PLACEMENT = { x: 475, y: 108 };
+export const PORTAL_PLACEMENT = { x: 511, y: 108 };
 
 const CASTLE_CENTER_POOL = [
   'plain_01',
@@ -145,13 +145,13 @@ export function getArenaBattlefieldTileId(col: number, visualRow: number): strin
   if (col === 2) {
     return visualRow % 2 === 0 ? 'fade_ash_25' : 'fade_ash_50';
   }
-  if (col >= 3 && col <= 5) {
+  if (col >= 3 && col <= 6) {
     return ASH_POOL[(visualRow * 5 + col * 2) % ASH_POOL.length];
   }
-  if (col === 6) {
+  if (col === 7) {
     return visualRow % 2 === 0 ? 'crash_fade_ash_50' : 'crash_fade_ash_25';
   }
-  if (col === 7) {
+  if (col === 8) {
     return visualRow === 0
       ? 'crash_edge_north_wall'
       : CRASH_CENTER_POOL[(visualRow * 3 + col) % CRASH_CENTER_POOL.length];

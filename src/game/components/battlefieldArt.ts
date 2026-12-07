@@ -114,19 +114,19 @@ export function drawBattlefieldBackdrop(ctx: CanvasRenderingContext2D, layout: B
   if (!outerTerrain) outerTerrain = makeBattlefieldOuterTerrainCanvas();
   const { boardLeft, boardRight } = getBoardPixelBounds(layout);
   const boardW = Math.max(1, boardRight - boardLeft);
-  // Align outer terrain's 3 biome bands (0..200 castle, 200..362 ashen, 362..616 crash site)
-  // to Humanity (cols 0-2), Neutral (cols 3-5), and Machines (cols 6-8).
-  const splitLeftX = Math.max(0, Math.min(width, Math.round(boardLeft + (3 / 9.5) * boardW)));
-  const splitRightX = Math.max(splitLeftX, Math.min(width, Math.round(boardLeft + (6 / 9.5) * boardW)));
+  // Align outer terrain's 3 biome bands (0..200 castle, 200..398 ashen, 398..652 crash site)
+  // to Humanity (cols 0-2), Neutral (cols 3-6), and Machines (cols 7-9).
+  const splitLeftX = Math.max(0, Math.min(width, Math.round(boardLeft + (3 / (GRID_COLS + 0.5)) * boardW)));
+  const splitRightX = Math.max(splitLeftX, Math.min(width, Math.round(boardLeft + (7 / (GRID_COLS + 0.5)) * boardW)));
   ctx.imageSmoothingEnabled = false;
   if (splitLeftX > 0) {
     ctx.drawImage(outerTerrain, 0, 0, 200, outerTerrain.height, 0, 0, splitLeftX, height);
   }
   if (splitRightX > splitLeftX) {
-    ctx.drawImage(outerTerrain, 200, 0, 162, outerTerrain.height, splitLeftX, 0, splitRightX - splitLeftX, height);
+    ctx.drawImage(outerTerrain, 200, 0, 198, outerTerrain.height, splitLeftX, 0, splitRightX - splitLeftX, height);
   }
   if (width > splitRightX) {
-    ctx.drawImage(outerTerrain, 362, 0, outerTerrain.width - 362, outerTerrain.height, splitRightX, 0, width - splitRightX, height);
+    ctx.drawImage(outerTerrain, 398, 0, outerTerrain.width - 398, outerTerrain.height, splitRightX, 0, width - splitRightX, height);
   }
 }
 

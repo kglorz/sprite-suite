@@ -30,16 +30,16 @@ function fight(playerFormation: PlacedUnit[], aiFormation: PlacedUnit[], experim
     recordLogs: true, assassinExperiment: experiment });
 }
 
-test('the 63 cells partition into 21/21/21 deployment and neutral zones and retain symmetric hex adjacency', () => {
+test('the 70 cells partition into 21/28/21 deployment and neutral zones and retain symmetric hex adjacency', () => {
   const cells = getAllHexes();
-  assert.equal(cells.length, 63);
-  assert.equal(new Set(cells.map((cell) => hexKey(cell.q, cell.r))).size, 63);
-  assert.equal(cells.filter((cell) => isNeutralHex(cell.q, cell.r)).length, 21);
+  assert.equal(cells.length, 70);
+  assert.equal(new Set(cells.map((cell) => hexKey(cell.q, cell.r))).size, 70);
+  assert.equal(cells.filter((cell) => isNeutralHex(cell.q, cell.r)).length, 28);
   for (const team of ['player', 'ai'] as const) assert.equal(getTeamHexes(team).length, 21);
   for (const cell of cells) {
     const { col, row } = axialToOffset(cell.q, cell.r);
     assert.deepEqual(offsetToAxial(col, row), cell);
-    assert.equal(getZoneForHex(cell.q, cell.r), col <= 2 ? 'player' : col >= 6 ? 'ai' : null);
+    assert.equal(getZoneForHex(cell.q, cell.r), col <= 2 ? 'player' : col >= 7 ? 'ai' : null);
     for (const neighbor of hexNeighbors(cell.q, cell.r)) {
       assert.equal(hexDistance(cell, neighbor), 1);
       assert.ok(hexNeighbors(neighbor.q, neighbor.r).some((back) => back.q === cell.q && back.r === cell.r));
@@ -47,23 +47,23 @@ test('the 63 cells partition into 21/21/21 deployment and neutral zones and reta
   }
   const center = offsetToAxial(4, 3);
   assert.equal(hexNeighbors(center.q, center.r).length, 6);
-  assert.equal(hexDistance(deploymentHex('player', 0, 3), deploymentHex('ai', 0, 3)), 4);
+  assert.equal(hexDistance(deploymentHex('player', 0, 3), deploymentHex('ai', 0, 3)), 5);
   assert.equal(isValidHex(0.5, 1), false);
   assert.equal(isValidHex(0, 7), false);
 });
 
 test('deployment applies only to preparation and enforces space, Valor and occupancy', () => {
   const player = placed('p', 'knight', 1, 2, 3);
-  const enemy = placed('a', 'knight', 1, 6, 3);
+  const enemy = placed('a', 'knight', 1, 7, 3);
   const neutral = placed('n', 'knight', 3, 3, 3);
   assert.deepEqual(validateFormation([player], 'player', 1, 0), []);
   assert.deepEqual(validateFormation([enemy], 'ai', 1, 0), []);
   const issues = validateFormation([enemy, neutral, { ...enemy, id: 'duplicate' }], 'player', 1, 0);
   assert.deepEqual(issues.map((issue) => issue.code), ['OVER_SPACE', 'OVER_VALOR', 'INVALID_ZONE', 'SHARED_HEX']);
-  assert.throws(() => fight([placed('offboard', 'knight', 1, 9, 0)], [enemy]), /outside the battlefield/);
+  assert.throws(() => fight([placed('offboard', 'knight', 1, 10, 0)], [enemy]), /outside the battlefield/);
   assert.throws(() => fight([player], [{ ...player, id: 'duplicate' }]), /occupy hex/);
   assert.ok(validateFormation([neutral], 'ai', 1, 5).some((issue) => issue.code === 'INVALID_ZONE'));
-  const lastNeutral = offsetToAxial(5, 3);
+  const lastNeutral = offsetToAxial(6, 3);
   assert.equal(isNeutralHex(lastNeutral.q, lastNeutral.r), true);
 });
 
@@ -103,10 +103,10 @@ test('ranged units enter basic range across the wider neutral zone and can keep 
 test('targeting falls back to reachable enemies when a corner backliner is completely screened', () => {
   const player = [placed('p', 'assassin', 2, 2, 6)];
   const ai = [
-    placed('archer', 'archer', 1, 8, 6),
-    placed('guard1', 'knight', 3, 7, 6),
-    placed('guard2', 'knight', 3, 7, 5),
-    placed('guard3', 'knight', 3, 8, 5),
+    placed('archer', 'archer', 1, 9, 6),
+    placed('guard1', 'knight', 3, 8, 6),
+    placed('guard2', 'knight', 3, 8, 5),
+    placed('guard3', 'knight', 3, 9, 5),
   ];
   const weights = getDefaultPSOProfile();
   const opening = selectOpeningTarget('p', player, ai, weights, weights);
@@ -117,7 +117,7 @@ test('targeting falls back to reachable enemies when a corner backliner is compl
 test('area masks clip at edges and piercing projectiles cross all three zones', () => {
   const center = offsetToAxial(4, 3);
   assert.equal(getFlowerCluster(center).length, 7);
-  const corners = [offsetToAxial(0, 0), offsetToAxial(8, 0), offsetToAxial(0, 6), offsetToAxial(8, 6)];
+  const corners = [offsetToAxial(0, 0), offsetToAxial(9, 0), offsetToAxial(0, 6), offsetToAxial(9, 6)];
   for (const corner of corners) {
     const area = getFlowerCluster(corner);
     assert.equal(area.length, 1 + hexNeighbors(corner.q, corner.r).length);
@@ -132,7 +132,7 @@ test('area masks clip at edges and piercing projectiles cross all three zones', 
   const end = offsetToAxial(8, 3);
   const middleRay = getVolleyArrowHexes(from, 0, end, 3)[1];
   assert.equal(middleRay.length, 6);
-  assert.deepEqual(getVolleyArrowHexes(from, 0, offsetToAxial(9, 3), 3), []);
+  assert.deepEqual(getVolleyArrowHexes(from, 0, offsetToAxial(10, 3), 3), []);
   for (const zone of [null, 'ai'] as const) {
     assert.ok(middleRay.some((cell) => getZoneForHex(cell.q, cell.r) === zone));
   }
@@ -140,7 +140,7 @@ test('area masks clip at edges and piercing projectiles cross all three zones', 
 
 test('mixed supers keep all recorded positions inside the battlefield', () => {
   const player = UNIT_CLASS_IDS.map((classId, index) => placed(`p${index}`, classId, 3, 2, [3, 2, 6, 5, 0][index]));
-  const ai = UNIT_CLASS_IDS.map((classId, index) => placed(`a${index}`, classId, 3, 6, [0, 2, 1, 6, 5][index]));
+  const ai = UNIT_CLASS_IDS.map((classId, index) => placed(`a${index}`, classId, 3, 7, [0, 2, 1, 6, 5][index]));
   const observed = new Set<string>();
   const cloneFactions = new Set<Team>();
   const cloneZones = new Set<Team | null>();
@@ -300,14 +300,11 @@ test('a deployment that exceeds capacity is archived intact and the player retur
   assert.equal(migrateCampaignState({ ...old, battlefieldVersion: 100 }), null);
 });
 
-test('7×10 v3 saves shift Machine deployment west to 7×9 while preserving historical battle geometry', () => {
+test('7×10 v3 saves preserve Machine deployment on cols 7..9 and 7×9 v4 saves shift Machine deployment east to 7×10', () => {
   const playerFormation = [placed('p0', 'knight', 2, 2, 1), placed('p1', 'archer', 3, 0, 4)];
   const aiFormationV3 = [placed('a0', 'knight', 1, 7, 1), placed('a1', 'archer', 3, 9, 4)];
-  const shifted = aiFormationV3.map((unit) => {
-    const { col, row } = axialToOffset(unit.q, unit.r);
-    return { ...unit, ...offsetToAxial(col - 1, row) };
-  });
-  const oldResult = fight(playerFormation, shifted);
+  const aiFormationV4 = [placed('a0', 'knight', 1, 6, 1), placed('a1', 'archer', 3, 8, 4)];
+  const oldResult = fight(playerFormation, aiFormationV3);
   const lastBattleResult = {
     ...oldResult,
     battlefieldVersion: 3,
@@ -315,7 +312,7 @@ test('7×10 v3 saves shift Machine deployment west to 7×9 while preserving hist
     finalUnits: oldResult.finalUnits.map((unit) => ({ ...unit, overdriveTicks: 25 })),
   };
   const initial = createInitialCampaignState();
-  const log: YearLog = {
+  const logV3: YearLog = {
     ...lastBattleResult,
     epoch: 1, year: 2, playerFormation, aiFormation: aiFormationV3,
     playerWeights: initial.playerWeights, aiWeights: initial.aiWeights,
@@ -324,7 +321,7 @@ test('7×10 v3 saves shift Machine deployment west to 7×9 while preserving hist
   const next = migrateCampaignState({
     ...initial, battlefieldVersion: 3, rulesVersion: 4, phase: 'RESULT',
     playerFormation, lastYearPlayerFormation: playerFormation, aiFormation: aiFormationV3, lastKnownAiFormation: aiFormationV3,
-    lastBattleResult, trainingHistory: [log], currentEpochLogs: [log],
+    lastBattleResult, trainingHistory: [logV3], currentEpochLogs: [logV3],
     balanceStats: { ...initial.balanceStats, totalAiCandidatesEvaluated: 12 },
   })!;
   assert.equal(next.rulesVersion, COMBAT_RULES_VERSION);
@@ -332,14 +329,14 @@ test('7×10 v3 saves shift Machine deployment west to 7×9 while preserving hist
   assert.equal(next.balanceStats.totalAiCandidatesEvaluated, 0);
   assert.deepEqual(next.playerFormation, playerFormation);
   assert.deepEqual(next.lastYearPlayerFormation, playerFormation);
-  assert.deepEqual(next.aiFormation, shifted);
-  assert.deepEqual(next.lastKnownAiFormation, shifted);
+  assert.deepEqual(next.aiFormation, aiFormationV3);
+  assert.deepEqual(next.lastKnownAiFormation, aiFormationV3);
   for (const archived of [...next.trainingHistory, ...next.currentEpochLogs]) {
     assert.equal(archived.battlefieldVersion, 3);
     assert.equal(archived.rulesVersion, 4);
     assert.equal(archived.formationBattlefieldVersion, BATTLEFIELD_CONFIG.version);
     assert.deepEqual(archived.originalDeployment, { playerFormation, aiFormation: aiFormationV3 });
-    assert.deepEqual(archived.aiFormation, shifted);
+    assert.deepEqual(archived.aiFormation, aiFormationV3);
     assert.equal(canReplayBattle(archived), false);
   }
   assert.equal(canReplayBattle(lastBattleResult), false);
@@ -347,6 +344,15 @@ test('7×10 v3 saves shift Machine deployment west to 7×9 while preserving hist
   assert.equal(next.lastBattleResult?.snapshots, undefined);
   assert.deepEqual(next.lastBattleResult?.finalUnits, oldResult.finalUnits);
   assert.deepEqual(migrateCampaignState(next), next);
+
+  const migratedV4 = migrateCampaignState({
+    ...initial, battlefieldVersion: 4, rulesVersion: COMBAT_RULES_VERSION, phase: 'PLAN',
+    playerFormation, lastYearPlayerFormation: playerFormation, aiFormation: aiFormationV4, lastKnownAiFormation: aiFormationV4,
+  })!;
+  assert.equal(migratedV4.battlefieldVersion, BATTLEFIELD_CONFIG.version);
+  assert.deepEqual(migratedV4.playerFormation, playerFormation);
+  assert.deepEqual(migratedV4.aiFormation, aiFormationV3);
+  assert.deepEqual(migratedV4.lastKnownAiFormation, aiFormationV3);
 });
 
 test('migrated historical formations contribute a fresh GA evaluation', (context) => {

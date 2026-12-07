@@ -70,21 +70,6 @@ export const FloatingCornerActions: React.FC<FloatingCornerActionsProps> = ({
             <PixelUiIcon name="home" size={12} />
           </button>
 
-          <div
-            className="floating-epoch-pill"
-            data-tutorial-target="phase-stepper"
-            title={`Epoch ${epoch} · Year ${year}/5 · AI Difficulty: ${effectiveDifficulty}`}
-          >
-            <span className="floating-epoch-text">
-              E{epoch}·Y{year}/5
-            </span>
-            <span className="floating-score-pips" aria-label={`Score You ${playerWins} vs AI ${aiWins}`}>
-              <span className="text-[var(--player-bright)]">{playerWins}</span>
-              <span className="text-[var(--text-muted)]">-</span>
-              <span className="text-[var(--ai-bright)]">{aiWins}</span>
-            </span>
-          </div>
-
           <button
             type="button"
             className="floating-chip-btn"
@@ -177,6 +162,140 @@ export const FloatingCornerActions: React.FC<FloatingCornerActionsProps> = ({
         </div>
       )}
     </>
+  );
+};
+
+interface TopCenterEpochHudProps {
+  epoch: number;
+  year: number;
+  playerWins: number;
+  aiWins: number;
+  effectiveDifficulty: Difficulty;
+}
+
+export const TopCenterEpochHud: React.FC<TopCenterEpochHudProps> = ({
+  epoch,
+  year,
+  playerWins,
+  aiWins,
+  effectiveDifficulty,
+}) => {
+  return (
+    <div className="top-center-epoch-anchor pointer-events-none">
+      <div
+        className="top-center-epoch-hud pointer-events-auto"
+        data-tutorial-target="phase-stepper"
+        title={`Epoch ${epoch} · Year ${year}/5 · First to 3 Year wins claims the Epoch · AI Difficulty: ${effectiveDifficulty}`}
+      >
+        {/* Left Wing: Largest Humanity Faction Crest (64x64) with 3 Round-Win Nodes wrapping its outer-left rim */}
+        <div className="epoch-faction-side is-humanity">
+          <div className="epoch-crest-orbit is-humanity">
+            <svg
+              className="epoch-orbit-arc"
+              viewBox="0 0 64 64"
+              aria-hidden="true"
+            >
+              <path
+                d="M 5.2 12.5 A 35 35 0 0 0 5.2 57.5"
+                fill="none"
+                stroke="#1B1830"
+                strokeWidth="6"
+                strokeLinecap="square"
+              />
+              <path
+                d="M 5.2 12.5 A 35 35 0 0 0 5.2 57.5"
+                fill="none"
+                stroke="#4d3f73"
+                strokeWidth="2"
+                strokeLinecap="square"
+              />
+            </svg>
+            <div className="epoch-crest-wrap">
+              <FactionEmblemIcon
+                faction="humanity"
+                variant="badge_64"
+                size={64}
+                decorative={false}
+                label="Humanity Crest"
+              />
+            </div>
+            <div
+              className="epoch-win-nodes is-humanity"
+              aria-label={`Humanity round wins: ${playerWins} of 3`}
+              title={`Humanity round wins: ${playerWins}/3`}
+            >
+              {[0, 1, 2].map((idx) => {
+                const won = idx < playerWins;
+                return (
+                  <span
+                    key={idx}
+                    className={`epoch-win-node is-humanity is-pos-${idx} ${won ? 'is-won' : ''}`}
+                    aria-hidden="true"
+                  />
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Center Label: Epoch + Number, Year / 5 below */}
+        <div className="epoch-center-plaque">
+          <span className="epoch-title-label">Epoch {epoch}</span>
+          <span className="epoch-year-label tabular-nums">Year {year}/5</span>
+        </div>
+
+        {/* Right Wing: Largest Machines Faction Crest (64x64) with 3 Round-Win Nodes wrapping its outer-right rim */}
+        <div className="epoch-faction-side is-machines">
+          <div className="epoch-crest-orbit is-machines">
+            <svg
+              className="epoch-orbit-arc"
+              viewBox="0 0 64 64"
+              aria-hidden="true"
+            >
+              <path
+                d="M 58.8 12.5 A 35 35 0 0 1 58.8 57.5"
+                fill="none"
+                stroke="#1B1830"
+                strokeWidth="6"
+                strokeLinecap="square"
+              />
+              <path
+                d="M 58.8 12.5 A 35 35 0 0 1 58.8 57.5"
+                fill="none"
+                stroke="#58344b"
+                strokeWidth="2"
+                strokeLinecap="square"
+              />
+            </svg>
+            <div className="epoch-crest-wrap">
+              <FactionEmblemIcon
+                faction="machines"
+                variant="badge_64"
+                size={64}
+                decorative={false}
+                label="Machines Crest"
+              />
+            </div>
+            <div
+              className="epoch-win-nodes is-machines"
+              aria-label={`Machines round wins: ${aiWins} of 3`}
+              title={`Machines round wins: ${aiWins}/3`}
+            >
+              {[0, 1, 2].map((idx) => {
+                const won = idx < aiWins;
+                return (
+                  <span
+                    key={idx}
+                    className={`epoch-win-node is-machines is-pos-${idx} ${won ? 'is-won' : ''}`}
+                    aria-hidden="true"
+                  />
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 };
 

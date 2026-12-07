@@ -86,7 +86,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const deckRef = useRef<number[]>(createShuffledDeck());
   const firstShowRef = useRef(true);
   const magicTextRef = useRef<SVGTextElement | null>(null);
-  const [ampX, setAmpX] = useState(244);
+  const [ampX, setAmpX] = useState(231);
   const [activeSplash, setActiveSplash] = useState<MastheadSplash | null>(null);
   const [splashSeq, setSplashSeq] = useState(0);
   const [splashFading, setSplashFading] = useState(false);
@@ -98,7 +98,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       if (cancelled || !magicTextRef.current) return;
       const magicWidth = magicTextRef.current.getComputedTextLength();
       if (magicWidth > 40) {
-        setAmpX(Math.round(4 + magicWidth + 8));
+        setAmpX(Math.round(4 + magicWidth - 1));
       }
     };
     syncAmpPosition();
@@ -275,223 +275,130 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <h1 className="select-none m-0">
                 <span className="sr-only">MAGIC &amp; MACHINES</span>
                 <svg
-                  viewBox="0 0 304 120"
+                  viewBox="0 0 304 110"
                   aria-hidden="true"
                   className="title-masthead-svg block w-[min(84vw,360px)] h-auto overflow-visible"
                 >
                   <defs>
-                    <linearGradient id="mm-magic-gold" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#fff4ce" />
-                      <stop offset="48%" stopColor="#f4c98f" />
-                      <stop offset="100%" stopColor="#c88946" />
+                    <linearGradient
+                      id="mm-magic-purple"
+                      gradientUnits="userSpaceOnUse"
+                      x1="0"
+                      y1="22"
+                      x2="0"
+                      y2="68"
+                    >
+                      <stop offset="0%" stopColor="#ffffff" />
+                      <stop offset="48%" stopColor="#ffffff" />
+                      <stop offset="100%" stopColor="#c9a0ea" />
                     </linearGradient>
 
-                    <linearGradient id="mm-amp-neutral" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#faf7f2" />
-                      <stop offset="52%" stopColor="#d1cadb" />
-                      <stop offset="100%" stopColor="#8d849c" />
+                    <linearGradient
+                      id="mm-machines-teal"
+                      gradientUnits="userSpaceOnUse"
+                      x1="0"
+                      y1="64"
+                      x2="0"
+                      y2="95"
+                    >
+                      <stop offset="0%" stopColor="#8ce0db" />
+                      <stop offset="52%" stopColor="#ffffff" />
+                      <stop offset="100%" stopColor="#ffffff" />
                     </linearGradient>
 
-                    <linearGradient id="mm-machines-steel" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#ebfcff" />
-                      <stop offset="46%" stopColor="#a9d7e2" />
-                      <stop offset="100%" stopColor="#568c9e" />
-                    </linearGradient>
-
-                    {/* Carved glowing arcane runes etched across the Jacquard 24 MAGIC glyphs */}
-                    <pattern id="mm-magic-runes" width="44" height="36" patternUnits="userSpaceOnUse">
-                      <g stroke="#6b380f" strokeWidth="2.0" fill="none" strokeLinecap="square" strokeLinejoin="miter" transform="translate(1,1)">
-                        <path d="M8 5 L8 19 M4 9 L8 14 L12 9" />
-                        <path d="M21 4 L21 18 M21 7 L26 10 L21 13 L26 17" />
-                        <path d="M33 8 L37 4 L41 8 L37 12 Z M34 13 L40 18 M40 13 L34 18" />
-                        <path d="M5 23 L11 23 L7 28 L12 28 L8 33" />
-                        <path d="M19 22 L25 27 L19 33 M25 22 L19 27" />
-                        <path d="M35 23 L35 33 M31 27 L35 22 L39 27" />
-                      </g>
-                      <g stroke="#fff6d1" strokeWidth="1.2" fill="none" strokeLinecap="square" strokeLinejoin="miter">
-                        <path d="M8 5 L8 19 M4 9 L8 14 L12 9" />
-                        <path d="M21 4 L21 18 M21 7 L26 10 L21 13 L26 17" />
-                        <path d="M33 8 L37 4 L41 8 L37 12 Z M34 13 L40 18 M40 13 L34 18" />
-                        <path d="M5 23 L11 23 L7 28 L12 28 L8 33" />
-                        <path d="M19 22 L25 27 L19 33 M25 22 L19 27" />
-                        <path d="M35 23 L35 33 M31 27 L35 22 L39 27" />
-                      </g>
-                      <circle cx="8" cy="5" r="1.05" fill="#fef08a" />
-                      <circle cx="37" cy="8" r="1.0" fill="#fffbe6" />
-                      <circle cx="22" cy="27" r="1.0" fill="#fef08a" />
-                    </pattern>
-
-                    {/* PCB circuits, pixel panel seams, and metal bolts on the robotic pixel MACHINES glyphs */}
-                    <pattern id="mm-machines-circuits" width="48" height="36" patternUnits="userSpaceOnUse">
-                      <line x1="0" y1="18" x2="48" y2="18" stroke="rgba(18, 40, 50, 0.5)" strokeWidth="1.1" />
-                      <line x1="24" y1="0" x2="24" y2="36" stroke="rgba(18, 40, 50, 0.35)" strokeWidth="1" />
-
-                      <g stroke="#1b3c48" strokeWidth="2.1" fill="none" strokeLinecap="square">
-                        <path d="M2 8 L14 8 L18 12 L29 12 L34 7 L46 7" />
-                        <path d="M4 27 L12 27 L17 22 L31 22 L36 27 L45 27" />
-                        <path d="M23 2 L23 12 M39 14 L39 27" />
-                      </g>
-                      <g stroke="#e0fcff" strokeWidth="0.95" fill="none" strokeLinecap="square">
-                        <path d="M2 8 L14 8 L18 12 L29 12 L34 7 L46 7" />
-                        <path d="M4 27 L12 27 L17 22 L31 22 L36 27 L45 27" />
-                        <path d="M23 2 L23 12 M39 14 L39 27" />
-                      </g>
-
-                      <circle cx="14" cy="8" r="1.9" fill="#132b36" />
-                      <circle cx="14" cy="8" r="1.0" fill="#e6fcff" />
-                      <circle cx="29" cy="12" r="1.9" fill="#132b36" />
-                      <circle cx="29" cy="12" r="1.0" fill="#7ee8fa" />
-                      <circle cx="17" cy="22" r="1.9" fill="#132b36" />
-                      <circle cx="17" cy="22" r="1.0" fill="#e6fcff" />
-
-                      {[
-                        [7, 15],
-                        [39, 14],
-                        [19, 31],
-                        [34, 9],
-                        [9, 31],
-                        [43, 30],
-                      ].map(([bx, by], idx) => (
-                        <g key={idx}>
-                          <circle cx={bx} cy={by} r="2.7" fill="#13252f" />
-                          <circle cx={bx} cy={by} r="1.85" fill="#d3f5fc" />
-                          <circle cx={bx - 0.4} cy={by - 0.4} r="0.7" fill="#ffffff" />
-                          <line
-                            x1={bx - 1.1}
-                            y1={by - 0.75}
-                            x2={bx + 1.1}
-                            y2={by + 0.75}
-                            stroke="#1c3947"
-                            strokeWidth="0.85"
-                          />
-                        </g>
-                      ))}
-                    </pattern>
-
-                    <clipPath id="mm-magic-clip">
-                      <text
-                        x="4"
-                        y="64"
-                        fontFamily="'Jacquard 24', serif"
-                        fontSize="88"
-                        letterSpacing="-2"
-                      >
-                        MAGIC
-                      </text>
+                    <clipPath id="mm-g-descender-zone">
+                      <rect x="122" y="50" width="48" height="32" />
                     </clipPath>
-
-                    <clipPath id="mm-machines-clip">
-                      <text
-                        x="4"
-                        y="112"
-                        fontFamily="'Silkscreen', monospace"
-                        fontWeight="700"
-                        fontSize="54"
-                        letterSpacing="-3"
-                      >
-                        MACHINES
-                      </text>
-                    </clipPath>
+                    <mask id="mm-machines-g-cutout" maskUnits="userSpaceOnUse">
+                      <rect x="-20" y="-20" width="360" height="160" fill="white" />
+                      <g clipPath="url(#mm-g-descender-zone)">
+                        <path
+                          d="M 124 60 Q 127 74.2 144.5 74.5 Q 161 74.2 165.5 60 L 165.5 50 L 124 50 Z"
+                          fill="black"
+                        />
+                        <text
+                          x="4"
+                          y="56"
+                          fill="black"
+                          stroke="black"
+                          strokeWidth="7.5"
+                          strokeLinejoin="round"
+                          fontFamily="'Lindiscule', 'Meadow Uncial', 'Jacquard 24', serif"
+                          fontSize="58"
+                          letterSpacing="-1"
+                        >
+                          MAGIC
+                        </text>
+                      </g>
+                    </mask>
                   </defs>
 
-                  {/* Line 1: MAGIC in Jacquard 24 with carved runes */}
+                  {/* Line 1: MAGIC in Lindiscule */}
                   <text
                     x="7"
-                    y="68"
+                    y="60"
                     fill="#07050e"
-                    fontFamily="'Jacquard 24', serif"
-                    fontSize="88"
-                    letterSpacing="-2"
+                    fontFamily="'Lindiscule', 'Meadow Uncial', 'Jacquard 24', serif"
+                    fontSize="58"
+                    letterSpacing="-1"
                   >
                     MAGIC
                   </text>
                   <text
                     ref={magicTextRef}
                     x="4"
-                    y="64"
-                    fill="url(#mm-magic-gold)"
-                    stroke="#1b1830"
-                    strokeWidth="4.5"
-                    strokeLinejoin="round"
-                    paintOrder="stroke"
-                    fontFamily="'Jacquard 24', serif"
-                    fontSize="88"
-                    letterSpacing="-2"
+                    y="56"
+                    fill="url(#mm-magic-purple)"
+                    fontFamily="'Lindiscule', 'Meadow Uncial', 'Jacquard 24', serif"
+                    fontSize="58"
+                    letterSpacing="-1"
                   >
                     MAGIC
                   </text>
-                  <rect
-                    x="-4"
-                    y="0"
-                    width="390"
-                    height="74"
-                    fill="url(#mm-magic-runes)"
-                    clipPath="url(#mm-magic-clip)"
-                    opacity="0.92"
-                  />
 
-                  {/* Neutral pixel ampersand bridging MAGIC and MACHINES */}
+                  {/* Enlarged Press Start 2P ampersand equally close to MAGIC and MACHINES */}
                   <text
                     x={ampX + 3}
-                    y="70"
+                    y="71"
                     fill="#07050e"
-                    fontFamily="'Pixelify Sans', sans-serif"
-                    fontWeight="700"
-                    fontSize="50"
+                    fontFamily="'Press Start 2P', monospace"
+                    fontSize="48"
                   >
                     &amp;
                   </text>
                   <text
                     x={ampX}
                     y="67"
-                    fill="url(#mm-amp-neutral)"
-                    stroke="#1b1830"
-                    strokeWidth="4"
-                    strokeLinejoin="round"
-                    paintOrder="stroke"
-                    fontFamily="'Pixelify Sans', sans-serif"
-                    fontWeight="700"
-                    fontSize="50"
+                    fill="#ffffff"
+                    fontFamily="'Press Start 2P', monospace"
+                    fontSize="48"
                   >
                     &amp;
                   </text>
 
-                  {/* Line 2: MACHINES in robotic pixel Silkscreen with circuits and bolts */}
-                  <text
-                    x="7"
-                    y="116"
-                    fill="#07050e"
-                    fontFamily="'Silkscreen', monospace"
-                    fontWeight="700"
-                    fontSize="54"
-                    letterSpacing="-3"
-                  >
-                    MACHINES
-                  </text>
-                  <text
-                    x="4"
-                    y="112"
-                    fill="url(#mm-machines-steel)"
-                    stroke="#13242e"
-                    strokeWidth="4.2"
-                    strokeLinejoin="round"
-                    paintOrder="stroke"
-                    fontFamily="'Silkscreen', monospace"
-                    fontWeight="700"
-                    fontSize="54"
-                    letterSpacing="-3"
-                  >
-                    MACHINES
-                  </text>
-                  <rect
-                    x="-4"
-                    y="66"
-                    width="390"
-                    height="58"
-                    fill="url(#mm-machines-circuits)"
-                    clipPath="url(#mm-machines-clip)"
-                    opacity="0.9"
-                  />
+                  {/* Line 2: MACHINES in Bitrune tucked close under MAGIC with G-arc cutout on H and I */}
+                  <g mask="url(#mm-machines-g-cutout)">
+                    <text
+                      x="7"
+                      y="99"
+                      fill="#07050e"
+                      fontFamily="'Bitrune', 'Mecha', monospace"
+                      fontSize="43"
+                      letterSpacing="-3"
+                    >
+                      MACHINES
+                    </text>
+                    <text
+                      x="4"
+                      y="95"
+                      fill="url(#mm-machines-teal)"
+                      fontFamily="'Bitrune', 'Mecha', monospace"
+                      fontSize="43"
+                      letterSpacing="-3"
+                    >
+                      MACHINES
+                    </text>
+                  </g>
                 </svg>
               </h1>
               {activeSplash && (

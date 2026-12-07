@@ -729,7 +729,7 @@ const AssembledHexBoardPreview: React.FC<{
       tilesetId === 'crash_pieces' ||
       tilesetId === 'time_portal';
     if (isUnifiedBoard) {
-      // Full 7×9 landscape arena: Castle Grounds (cols 0–2) -> Ashen Clearing (cols 3–5) -> Crash Site (cols 6–8)
+      // Full 7×10 landscape arena: Castle Grounds (cols 0–2) -> Ashen Clearing (cols 3–6) -> Crash Site (cols 7–9)
       const castleCenterPool = [
         'plain_01',
         'plain_02',
@@ -761,7 +761,7 @@ const AssembledHexBoardPreview: React.FC<{
 
       const cells: Array<{ col: number; row: number; tileId: string }> = [];
       for (let row = 0; row < 7; row++) {
-        for (let col = 0; col < 9; col++) {
+        for (let col = 0; col < 10; col++) {
           let tileId = 'plain_01';
           if (col === 0) {
             tileId = row === 0 ? 'edge_north_wall' : row === 6 ? 'edge_south_step' : 'edge_west_flank';
@@ -769,11 +769,11 @@ const AssembledHexBoardPreview: React.FC<{
             tileId = row === 0 ? 'edge_north_wall' : castleCenterPool[(row * 3 + col) % castleCenterPool.length];
           } else if (col === 2) {
             tileId = row % 2 === 0 ? 'fade_ash_25' : 'fade_ash_50';
-          } else if (col >= 3 && col <= 5) {
+          } else if (col >= 3 && col <= 6) {
             tileId = ashPool[(row * 5 + col * 2) % ashPool.length];
-          } else if (col === 6) {
-            tileId = row % 2 === 0 ? 'crash_fade_ash_50' : 'crash_fade_ash_25';
           } else if (col === 7) {
+            tileId = row % 2 === 0 ? 'crash_fade_ash_50' : 'crash_fade_ash_25';
+          } else if (col === 8) {
             tileId = row === 0 ? 'crash_edge_north_wall' : crashCenterPool[(row * 3 + col) % crashCenterPool.length];
           } else {
             tileId = row === 0 ? 'crash_edge_north_wall' : row === 6 ? 'crash_edge_south_step' : 'crash_edge_east_flank';
@@ -1010,25 +1010,25 @@ const AssembledHexBoardPreview: React.FC<{
     []
   );
 
-  // Scattered 2.5D Machine-unit-inspired Robot Crash Site wreckage around the 616×350 plateau (zero hex overlap)
+  // Scattered 2.5D Machine-unit-inspired Robot Crash Site wreckage around the 652×350 plateau (zero hex overlap)
   const crashPiecePlacements = useMemo<
     Array<{ id: string; x: number; y: number; layer: 'back' | 'front' }>
   >(
     () => [
-      { id: 'crash_crater_rim', x: 382, y: 4, layer: 'back' },
-      { id: 'crash_broken_antenna', x: 452, y: 6, layer: 'back' },
-      { id: 'crash_hull_plate', x: 490, y: 36, layer: 'back' },
-      { id: 'crash_smashed_gear', x: 534, y: 58, layer: 'back' },
-      { id: 'crash_cockpit_fragment', x: 478, y: 224, layer: 'front' },
-      { id: 'crash_wall_panel', x: 532, y: 230, layer: 'front' },
-      { id: 'crash_pipes_cables', x: 482, y: 268, layer: 'front' },
-      { id: 'crash_scrap_pile', x: 534, y: 272, layer: 'front' },
-      { id: 'crash_crater_rim', x: 382, y: 276, layer: 'front' },
+      { id: 'crash_crater_rim', x: 418, y: 4, layer: 'back' },
+      { id: 'crash_broken_antenna', x: 488, y: 6, layer: 'back' },
+      { id: 'crash_hull_plate', x: 526, y: 36, layer: 'back' },
+      { id: 'crash_smashed_gear', x: 570, y: 58, layer: 'back' },
+      { id: 'crash_cockpit_fragment', x: 514, y: 224, layer: 'front' },
+      { id: 'crash_wall_panel', x: 568, y: 230, layer: 'front' },
+      { id: 'crash_pipes_cables', x: 518, y: 268, layer: 'front' },
+      { id: 'crash_scrap_pile', x: 570, y: 272, layer: 'front' },
+      { id: 'crash_crater_rim', x: 418, y: 276, layer: 'front' },
     ],
     []
   );
 
-  const portalPlacement = { x: 475, y: 108 };
+  const portalPlacement = { x: 511, y: 108 };
 
   const weldedKeepCanvases = useMemo(() => {
     if (!isUnifiedBoard) return [];
@@ -2175,7 +2175,7 @@ export const EnvironmentStudio: React.FC = () => {
                   <Eye className={`w-4 h-4 ${cfg.accentTextClass}`} />
                   <span>
                     {isUnifiedTileset
-                      ? 'Connected 2.5D Battlefield: Keep Courtyard + Crash Site + Time Portal (7×9)'
+                      ? 'Connected 2.5D Battlefield: Keep Courtyard + Crash Site + Time Portal (7×10)'
                       : isOverlays
                         ? 'Assembled Board Overlay Preview'
                         : isAshen

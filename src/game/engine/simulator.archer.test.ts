@@ -130,7 +130,7 @@ test('barrage preview uses the bounded hex geometry and rejects an out-of-range 
   const farArcher = unit('p', 'archer', 3, 1, 3);
   assert.equal(previewOpeningArcherBarrage(farArcher.id, [farArcher], [unit('a', 'knight', 3, 8, 3)]), null);
   assert.equal(previewOpeningArcherBarrage(archer.id, [archer], [unit('a', 'assassin', 3, 7, 3)]), null);
-  const edge = offsetToAxial(8, 3);
+  const edge = offsetToAxial(9, 3);
   const [ray] = getArcherBarrageRays(edge, 0, undefined, 1);
   assert.equal(ray.hexes.length, 0);
   const { x, y } = axialToUnitXY(edge.q, edge.r);

@@ -2023,7 +2023,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           }
         }
 
-        // 1. Exact 7x9 Hex Tiles + Overlays + Combat Hex Pulse Waves
+        // 1. Exact 7x10 Hex Tiles + Overlays + Combat Hex Pulse Waves
         const allHexes = getAllHexes();
         const isPlan = st.phase === 'PLAN';
         const isPlacing =

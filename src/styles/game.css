@@ -1,3 +1,35 @@
+@font-face {
+  font-family: "Lindiscule";
+  src: url("/fonts/Lindiscule.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Bitrune";
+  src: url("/fonts/Bitrune.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Mecha";
+  src: url("/fonts/Mecha.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Meadow Uncial";
+  src: url("/fonts/MeadowUncial.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
   --font-display: "Press Start 2P", "Pixelify Sans", "Silkscreen", monospace;
   --font-game-sans: "Press Start 2P", "Pixelify Sans", "Silkscreen", monospace;
@@ -693,10 +725,164 @@
   font: 700 10px/1 var(--font-mono);
 }
 
+/* Top-Center Faction Crests, Round-Win Nodes & Epoch / Year Counter */
+.mm-app .top-center-epoch-anchor {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+}
+
+.mm-app .top-center-epoch-hud {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.mm-app .epoch-faction-side {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mm-app .epoch-faction-side.is-humanity {
+  padding-left: 12px;
+}
+
+.mm-app .epoch-faction-side.is-machines {
+  padding-right: 12px;
+}
+
+.mm-app .epoch-crest-orbit {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+}
+
+.mm-app .epoch-orbit-arc {
+  position: absolute;
+  inset: 0;
+  width: 64px;
+  height: 64px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.mm-app .epoch-crest-wrap {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  filter: drop-shadow(0 4px 10px rgba(4, 3, 12, 0.78));
+}
+
+.mm-app .epoch-win-nodes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.mm-app .epoch-win-node {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  transform: translate(-50%, -50%);
+  background: #14102A;
+  border: 2px solid #1B1830;
+  box-shadow:
+    inset 0 0 0 1px #524375,
+    0 2px 5px rgba(4, 3, 12, 0.85);
+  transition: background-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+/* Arc positions around circle center (32, 35), orbit radius 35px */
+.mm-app .epoch-win-node.is-humanity.is-pos-0 { left: 5.2px; top: 12.5px; }
+.mm-app .epoch-win-node.is-humanity.is-pos-1 { left: -3px; top: 35px; }
+.mm-app .epoch-win-node.is-humanity.is-pos-2 { left: 5.2px; top: 57.5px; }
+
+.mm-app .epoch-win-node.is-machines.is-pos-0 { left: 58.8px; top: 12.5px; }
+.mm-app .epoch-win-node.is-machines.is-pos-1 { left: 67px; top: 35px; }
+.mm-app .epoch-win-node.is-machines.is-pos-2 { left: 58.8px; top: 57.5px; }
+
+.mm-app .epoch-win-node.is-humanity.is-won {
+  background: #B8A0FF;
+  box-shadow:
+    inset 0 0 0 1px #FFF4D2,
+    0 0 9px rgba(184, 160, 255, 0.82);
+}
+
+.mm-app .epoch-win-node.is-machines.is-won {
+  background: #FF2A3A;
+  box-shadow:
+    inset 0 0 0 1px #FFD6DC,
+    0 0 9px rgba(255, 42, 58, 0.85);
+}
+
+.mm-app[data-theme="colorblind"] .epoch-win-node.is-humanity.is-won {
+  background: var(--player-bright);
+  box-shadow:
+    inset 0 0 0 1px #ffffff,
+    0 0 9px rgba(86, 180, 233, 0.82);
+}
+
+.mm-app[data-theme="colorblind"] .epoch-win-node.is-machines.is-won {
+  background: var(--ai-bright);
+  box-shadow:
+    inset 0 0 0 1px #ffffff,
+    0 0 9px rgba(230, 159, 0, 0.82);
+}
+
+.mm-app .epoch-center-plaque {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 108px;
+  padding: 7px 12px;
+  background: linear-gradient(180deg, rgba(28, 20, 46, 0.94) 0%, rgba(16, 11, 27, 0.94) 100%);
+  border: 2px solid #1B1830;
+  box-shadow:
+    inset 0 0 0 1px #75583a,
+    0 6px 14px rgba(4, 3, 12, 0.72);
+}
+
+.mm-app .epoch-title-label {
+  color: #F4C98F;
+  font: 700 10px/1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 0 #090612;
+  white-space: nowrap;
+}
+
+.mm-app .epoch-year-label {
+  color: #F3EADB;
+  font: 600 9px/1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-shadow: 0 2px 0 #090612;
+  white-space: nowrap;
+}
+
+@media (max-width: 1040px) {
+  .mm-app .top-center-epoch-hud {
+    gap: 6px;
+    transform: scale(0.86);
+    transform-origin: top center;
+  }
+}
+
 /* Floating Battle Top Telemetry */
 .mm-app .floating-battle-top {
   position: absolute;
-  top: 8px;
+  top: 76px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 14;

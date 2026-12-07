@@ -11,12 +11,12 @@
  *    - Subtle floating golden pollen (Castle), slow-rising embers (Ashen), and teal static motes (Crash)
  */
 import { ColorRGBA, PixelGrid, hex } from './pixel';
-import { BATTLEFIELD_MIRROR_SUM, MapSideLayout } from './battlefieldOuterTerrain';
+import { BATTLEFIELD_H, BATTLEFIELD_MIRROR_SUM, BATTLEFIELD_W, MapSideLayout } from './battlefieldOuterTerrain';
 import { Direction8, vectorToDirection8 } from './directions';
 import { AnimState } from './directionalSprites';
 
-const ARENA_W_NATIVE = 616;
-const ARENA_H_NATIVE = 350;
+const ARENA_W_NATIVE = BATTLEFIELD_W;
+const ARENA_H_NATIVE = BATTLEFIELD_H;
 
 function mapAmbienceX(x: number, layout: MapSideLayout): number {
   return layout === 'machines_west' ? BATTLEFIELD_MIRROR_SUM - 1 - x : x;
@@ -320,16 +320,16 @@ const CASTLE_GARDEN_SPOTS: Array<[number, number]> = [
 ];
 
 const CRASH_WRECK_SPOTS: Array<[number, number]> = [
-  [456, 68],
-  [468, 36],
-  [510, 56],
-  [556, 82],
-  [574, 204],
-  [498, 250],
-  [554, 258],
-  [504, 294],
-  [556, 298],
-  [444, 298],
+  [492, 68],
+  [504, 36],
+  [546, 56],
+  [592, 82],
+  [610, 204],
+  [534, 250],
+  [590, 258],
+  [540, 294],
+  [592, 298],
+  [480, 298],
 ];
 
 function pick<T>(arr: T[]): T {
@@ -423,7 +423,7 @@ function spawnCrashCritter(
   const target = pick(spots);
   const start = startInside
     ? pick(spots)
-    : [mapAmbienceX(465 + Math.random() * 115, layout), Math.random() < 0.5 ? 36 : 318];
+    : [mapAmbienceX(501 + Math.random() * 115, layout), Math.random() < 0.5 ? 36 : 318];
 
   return {
     kind,
@@ -482,7 +482,7 @@ function spawnMote(
     const isEmber = Math.random() < 0.55;
     return {
       zone,
-      x: mapAmbienceX(205 + Math.random() * 185, layout),
+      x: mapAmbienceX(205 + Math.random() * 215, layout),
       y: 48 + Math.random() * 268,
       vx: 3.5 + Math.random() * 5.0,
       vy: -(5.5 + Math.random() * 6.5),
@@ -495,7 +495,7 @@ function spawnMote(
   }
   return {
     zone: 'crash',
-    x: mapAmbienceX(410 + Math.random() * 180, layout),
+    x: mapAmbienceX(446 + Math.random() * 180, layout),
     y: 42 + Math.random() * 274,
     vx: (layout === 'machines_west' ? 1 : -1) * (2.0 + Math.random() * 4.5),
     vy: -(3.0 + Math.random() * 4.5),
@@ -521,26 +521,26 @@ function spawnLexGoblin(
   ];
   const route = pick(routes);
 
-  let startX = 280;
+  let startX = 298;
   let startY = 18;
-  let targetX = 290;
+  let targetX = 308;
   let targetY = 336;
-  let escapeX = 280;
+  let escapeX = 298;
   let escapeY = 8;
 
   switch (route) {
     case 'north_to_south':
-      startX = mapAmbienceX(248 + Math.random() * 74, layout);
+      startX = mapAmbienceX(248 + Math.random() * 108, layout);
       startY = 18;
-      targetX = mapAmbienceX(255 + Math.random() * 74, layout);
+      targetX = mapAmbienceX(255 + Math.random() * 108, layout);
       targetY = 336;
       escapeX = startX + (Math.random() - 0.5) * 28;
       escapeY = 8;
       break;
     case 'south_to_north':
-      startX = mapAmbienceX(255 + Math.random() * 74, layout);
+      startX = mapAmbienceX(255 + Math.random() * 108, layout);
       startY = 334;
-      targetX = mapAmbienceX(248 + Math.random() * 74, layout);
+      targetX = mapAmbienceX(248 + Math.random() * 108, layout);
       targetY = 16;
       escapeX = startX + (Math.random() - 0.5) * 28;
       escapeY = 342;
@@ -548,33 +548,33 @@ function spawnLexGoblin(
     case 'nw_to_se':
       startX = mapAmbienceX(222 + Math.random() * 24, layout);
       startY = 24;
-      targetX = mapAmbienceX(336 + Math.random() * 24, layout);
+      targetX = mapAmbienceX(370 + Math.random() * 24, layout);
       targetY = 332;
       escapeX = mapAmbienceX(210, layout);
       escapeY = 12;
       break;
     case 'ne_to_sw':
-      startX = mapAmbienceX(336 + Math.random() * 24, layout);
+      startX = mapAmbienceX(370 + Math.random() * 24, layout);
       startY = 24;
       targetX = mapAmbienceX(222 + Math.random() * 24, layout);
       targetY = 332;
-      escapeX = mapAmbienceX(348, layout);
+      escapeX = mapAmbienceX(384, layout);
       escapeY = 12;
       break;
     case 'sw_to_ne':
       startX = mapAmbienceX(222 + Math.random() * 24, layout);
       startY = 330;
-      targetX = mapAmbienceX(336 + Math.random() * 24, layout);
+      targetX = mapAmbienceX(370 + Math.random() * 24, layout);
       targetY = 22;
       escapeX = mapAmbienceX(210, layout);
       escapeY = 342;
       break;
     case 'se_to_nw':
-      startX = mapAmbienceX(336 + Math.random() * 24, layout);
+      startX = mapAmbienceX(370 + Math.random() * 24, layout);
       startY = 330;
       targetX = mapAmbienceX(222 + Math.random() * 24, layout);
       targetY = 22;
-      escapeX = mapAmbienceX(348, layout);
+      escapeX = mapAmbienceX(384, layout);
       escapeY = 342;
       break;
   }
@@ -784,7 +784,7 @@ export function stepArenaAmbience(
       gob.animState = 'super';
       const fleeSpeed = 88;
 
-      if (dist <= 4 || gob.y <= 12 || gob.y >= 338 || gob.x < 192 || gob.x > 380) {
+      if (dist <= 4 || gob.y <= 12 || gob.y >= 338 || gob.x < 192 || gob.x > 416) {
         state.goblin = null; // safely fled off the map!
       } else {
         gob.x += (dx / dist) * fleeSpeed * dt;
@@ -847,46 +847,46 @@ export function drawOuterWreckFlickerLights(
   // Broken E-403 wreck — faint optic
   if (tick % 5 !== 0) {
     ctx.fillStyle = tick % 7 === 0 ? '#2EE6D0' : '#14B8A6';
-    ctx.fillRect(fx(461, 1), 70 * scale, scale, scale);
+    ctx.fillRect(fx(497, 1), 70 * scale, scale, scale);
   }
   // Broken RZR wreck — faint red siren glint & spark
   if (tick % 6 === 1 || tick % 6 === 2) {
     ctx.fillStyle = '#B91C1C';
-    ctx.fillRect(fx(581, 2), 205 * scale, 2 * scale, scale);
+    ctx.fillRect(fx(617, 2), 205 * scale, 2 * scale, scale);
   }
   if ((tick + 2) % 4 === 0) {
     ctx.fillStyle = '#2EE6D0';
-    ctx.fillRect(fx(589, 1), 209 * scale, scale, scale);
+    ctx.fillRect(fx(625, 1), 209 * scale, scale, scale);
   }
   // Broken Strider wreck — faint plasma droplet spark
   if ((tick + 1) % 3 !== 0) {
     ctx.fillStyle = tick % 4 === 0 ? '#2EE6D0' : '#14B8A6';
-    ctx.fillRect(fx(457, 1), 304 * scale, scale, scale);
+    ctx.fillRect(fx(493, 1), 304 * scale, scale, scale);
   }
   // North Tech Building Pinnacle Warning Beacon
   if (Math.floor(nowMs / 600) % 2 === 0) {
     ctx.fillStyle = '#EF4444';
-    ctx.fillRect(fx(573, 3), 2 * scale, 3 * scale, 3 * scale);
+    ctx.fillRect(fx(609, 3), 2 * scale, 3 * scale, 3 * scale);
     ctx.fillStyle = '#FECACA';
-    ctx.fillRect(fx(574, 1), 3 * scale, scale, scale);
+    ctx.fillRect(fx(610, 1), 3 * scale, scale, scale);
   }
   // North Tech Building Server Telemetry Activity
   if (tick % 3 === 0) {
     ctx.fillStyle = tick % 6 === 0 ? '#2EE6D0' : '#14B8A6';
-    ctx.fillRect(fx(518, 1), 36 * scale, scale, scale);
-    ctx.fillRect(fx(540, 1), 38 * scale, scale, scale);
-    ctx.fillRect(fx(566, 1), 37 * scale, scale, scale);
+    ctx.fillRect(fx(554, 1), 36 * scale, scale, scale);
+    ctx.fillRect(fx(576, 1), 38 * scale, scale, scale);
+    ctx.fillRect(fx(602, 1), 37 * scale, scale, scale);
   }
   // South Reactor Core Breach Cyan Plasma Pulse
   const pulsePhase = Math.sin(nowMs * 0.005);
   if (pulsePhase > 0) {
     ctx.fillStyle = pulsePhase > 0.65 ? '#2EE6D0' : '#14B8A6';
-    ctx.fillRect(fx(536, 4), 308 * scale, 4 * scale, 2 * scale);
+    ctx.fillRect(fx(572, 4), 308 * scale, 4 * scale, 2 * scale);
   }
   // East Flank Pipeline Conduit Spark
   if (tick % 7 === 2) {
     ctx.fillStyle = '#2EE6D0';
-    ctx.fillRect(fx(570, 1), 172 * scale, scale, scale);
+    ctx.fillRect(fx(606, 1), 172 * scale, scale, scale);
   }
 }
 

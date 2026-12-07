@@ -9,6 +9,7 @@ import {
   makeGameUiBenchStrip,
 } from '../../engine/gameUiBench';
 import { makeGameUiDiscardFrame } from '../../engine/gameUiDiscard';
+import { ARENA_CANVAS_W } from '../../engine/hexArenaBoard';
 import { CLASS_DEFS } from '../engine/classes';
 import { getActiveBenchDragClass, setActiveBenchDragClass } from '../engine/economy';
 import type { UnitClassId } from '../engine/types';
@@ -29,7 +30,7 @@ const BENCH_NATIVE_H = UI_BENCH_H + BENCH_HEADROOM;
 const BENCH_CANVAS_W = BENCH_NATIVE_W * BENCH_SCALE;
 const BENCH_CANVAS_H = BENCH_NATIVE_H * BENCH_SCALE;
 const BENCH_UNIT_DRAW_PX = 52 * BENCH_SCALE;
-const BOARD_CANVAS_W = 1232;
+const BOARD_CANVAS_W = ARENA_CANVAS_W;
 const BOARD_UNIT_DRAW_PX = 72; // 100px sprite * ARENA_UNIT_SPRITE_SCALE (0.72)
 
 interface BenchDragCursorState {

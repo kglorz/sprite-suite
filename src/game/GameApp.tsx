@@ -5,6 +5,7 @@ import {
   FloatingBattleDock,
   FloatingBattleTelemetry,
   FloatingCornerActions,
+  TopCenterEpochHud,
 } from './components/FloatingBattleControls';
 import { HexBoardCanvas, HoverUnitInfo } from './components/HexBoardCanvas';
 import {
@@ -1260,7 +1261,7 @@ export function GameApp(_props: GameAppProps = {}) {
               isPlanning ? 'game-stage-prep' : 'game-stage-battle'
             }`}
           >
-            {/* Unobtrusive Floating Corner Actions (replaces Header) */}
+            {/* Unobtrusive Floating Corner Actions */}
             <FloatingCornerActions
               phase={campaign.phase}
               epoch={campaign.epoch}
@@ -1277,13 +1278,22 @@ export function GameApp(_props: GameAppProps = {}) {
               {...navigationActions}
             />
 
+            {/* Top-Center Faction Crests (64px), 3 Round-Win Nodes, Epoch & Year/5 */}
+            <TopCenterEpochHud
+              epoch={campaign.epoch}
+              year={campaign.year}
+              playerWins={campaign.playerWins}
+              aiWins={campaign.aiWins}
+              effectiveDifficulty={effectiveDifficulty}
+            />
+
             {/* Middle-Left Vertical Synergy Column */}
             <SynergyColumn
               playerFormation={campaign.playerFormation}
               disabled={Boolean(boardDragState)}
             />
 
-            {/* Floating Top Telemetry during Live Battle */}
+            {/* Floating Telemetry during Live Battle */}
             {campaign.phase === 'BATTLE' && (
               <FloatingBattleTelemetry
                 snapshot={currentBattleSnapshot}
@@ -1294,7 +1304,7 @@ export function GameApp(_props: GameAppProps = {}) {
             {/* Enlarged Floating-Island Hex Battlefield */}
             <section
               className={`game-board-stage flex-1 min-h-0 w-full relative overflow-hidden ${
-                campaign.phase === 'BATTLE' ? 'pt-11' : 'pt-1'
+                campaign.phase === 'BATTLE' ? 'pt-28' : 'pt-[72px]'
               }`}
             >
               <HexBoardCanvas

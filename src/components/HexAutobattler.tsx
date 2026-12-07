@@ -110,13 +110,13 @@ import {
 import { SPRITE_SIZE, ScaledPixelGrid } from '../engine/pixel';
 import { DirectCanvas } from './SpriteCanvas';
 
-const BOARD_COLS = 9;
+const BOARD_COLS = 10;
 const BOARD_ROWS = 7;
 const ARENA_SCALE = 2;
 const PITCH_X = 36;
 const PITCH_Y = 31;
 const HEX_RADIUS = (PITCH_X * ARENA_SCALE) / Math.sqrt(3); // ~41.57px matching 48x48 tiles at 2x
-const CANVAS_W = BATTLEFIELD_W * ARENA_SCALE; // 1232
+const CANVAS_W = BATTLEFIELD_W * ARENA_SCALE; // 1304
 const CANVAS_H = BATTLEFIELD_H * ARENA_SCALE; // 700
 const UNIT_SPRITE_SCALE = 0.72;
 const UNIT_ANCHOR_Y = 0.65;
@@ -148,22 +148,22 @@ const CRASH_PIECE_PLACEMENTS: Array<{
   y: number;
   layer: 'back' | 'flank' | 'front';
 }> = [
-  { id: 'crash_crater_rim', x: 382, y: 4, layer: 'back' },
-  { id: 'crash_broken_antenna', x: 452, y: 6, layer: 'back' },
-  { id: 'crash_hull_plate', x: 490, y: 36, layer: 'back' },
-  { id: 'crash_smashed_gear', x: 534, y: 58, layer: 'back' },
-  { id: 'crash_wall_panel', x: 540, y: 72, layer: 'flank' },
-  { id: 'crash_scrap_pile', x: 544, y: 128, layer: 'flank' },
-  { id: 'crash_pipes_cables', x: 542, y: 178, layer: 'flank' },
-  { id: 'crash_hull_plate', x: 538, y: 222, layer: 'flank' },
-  { id: 'crash_cockpit_fragment', x: 478, y: 224, layer: 'front' },
-  { id: 'crash_wall_panel', x: 532, y: 230, layer: 'front' },
-  { id: 'crash_pipes_cables', x: 482, y: 268, layer: 'front' },
-  { id: 'crash_scrap_pile', x: 534, y: 272, layer: 'front' },
-  { id: 'crash_crater_rim', x: 382, y: 276, layer: 'front' },
+  { id: 'crash_crater_rim', x: 418, y: 4, layer: 'back' },
+  { id: 'crash_broken_antenna', x: 488, y: 6, layer: 'back' },
+  { id: 'crash_hull_plate', x: 526, y: 36, layer: 'back' },
+  { id: 'crash_smashed_gear', x: 570, y: 58, layer: 'back' },
+  { id: 'crash_wall_panel', x: 576, y: 72, layer: 'flank' },
+  { id: 'crash_scrap_pile', x: 580, y: 128, layer: 'flank' },
+  { id: 'crash_pipes_cables', x: 578, y: 178, layer: 'flank' },
+  { id: 'crash_hull_plate', x: 574, y: 222, layer: 'flank' },
+  { id: 'crash_cockpit_fragment', x: 514, y: 224, layer: 'front' },
+  { id: 'crash_wall_panel', x: 568, y: 230, layer: 'front' },
+  { id: 'crash_pipes_cables', x: 518, y: 268, layer: 'front' },
+  { id: 'crash_scrap_pile', x: 570, y: 272, layer: 'front' },
+  { id: 'crash_crater_rim', x: 418, y: 276, layer: 'front' },
 ];
 
-const PORTAL_PLACEMENT = { x: 475, y: 108 };
+const PORTAL_PLACEMENT = { x: 511, y: 108 };
 
 const CASTLE_CENTER_POOL = [
   'plain_01',
@@ -206,13 +206,13 @@ function getBattlefieldTileId(col: number, row: number): string {
   if (col === 2) {
     return row % 2 === 0 ? 'fade_ash_25' : 'fade_ash_50';
   }
-  if (col >= 3 && col <= 5) {
+  if (col >= 3 && col <= 6) {
     return ASH_POOL[(row * 5 + col * 2) % ASH_POOL.length];
   }
-  if (col === 6) {
+  if (col === 7) {
     return row % 2 === 0 ? 'crash_fade_ash_50' : 'crash_fade_ash_25';
   }
-  if (col === 7) {
+  if (col === 8) {
     return row === 0
       ? 'crash_edge_north_wall'
       : CRASH_CENTER_POOL[(row * 3 + col) % CRASH_CENTER_POOL.length];
@@ -306,17 +306,17 @@ function arenaHexFacing(
 
 function isPlayerZone(h: HexCoord, layout: MapSideLayout = 'castle_west'): boolean {
   const col = getHexCol(h);
-  return isValidBoardHex(h) && (layout === 'castle_west' ? col >= 0 && col <= 2 : col >= 6 && col <= 8);
+  return isValidBoardHex(h) && (layout === 'castle_west' ? col >= 0 && col <= 2 : col >= 7 && col <= 9);
 }
 
 function isNeutralZone(h: HexCoord): boolean {
   const col = getHexCol(h);
-  return isValidBoardHex(h) && col >= 3 && col <= 5;
+  return isValidBoardHex(h) && col >= 3 && col <= 6;
 }
 
 function isEnemyZone(h: HexCoord, layout: MapSideLayout = 'castle_west'): boolean {
   const col = getHexCol(h);
-  return isValidBoardHex(h) && (layout === 'castle_west' ? col >= 6 && col <= 8 : col >= 0 && col <= 2);
+  return isValidBoardHex(h) && (layout === 'castle_west' ? col >= 7 && col <= 9 : col >= 0 && col <= 2);
 }
 
 function isLegalPlacementHex(h: HexCoord, layout: MapSideLayout = 'castle_west'): boolean {
@@ -3244,7 +3244,7 @@ export const HexAutobattler: React.FC = () => {
           drawKeepLayer('back');
           drawCrashLayer('back');
 
-          // 1. 7×9 Pixel-Art Hex Tiles + Prep Overlays + Combat Pulse Waves
+          // 1. 7×10 Pixel-Art Hex Tiles + Prep Overlays + Combat Pulse Waves
           const activeDragState = dragRef.current;
           const hoverHex = hoverHexRef.current;
           const selectedUnitHex =
@@ -4376,7 +4376,7 @@ export const HexAutobattler: React.FC = () => {
             Hexagonal Battlefield Arena
           </h1>
           <p className="text-sm text-[#94a3b8]">
-            Playable 3-biome 7×9 battlefield across Castle Grounds, Ashen Clearing, and Robot Crash Site with live 8-directional combat, passives, supers, and VFX.
+            Playable 3-biome 7×10 battlefield across Castle Grounds, Ashen Clearing, and Robot Crash Site with live 8-directional combat, passives, supers, and VFX.
           </p>
         </div>
 

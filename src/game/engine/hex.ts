@@ -2,13 +2,13 @@ import { AxialCoord, Team } from './types';
 import { CLASS_BALANCE } from './classes';
 
 export const BATTLEFIELD_CONFIG = {
-  version: 4,
+  version: 5,
   rows: 7,
-  columns: 9,
+  columns: 10,
   zones: {
     player: { minColumn: 0, maxColumn: 2 },
-    neutral: { minColumn: 3, maxColumn: 5 },
-    ai: { minColumn: 6, maxColumn: 8 },
+    neutral: { minColumn: 3, maxColumn: 6 },
+    ai: { minColumn: 7, maxColumn: 9 },
   },
 } as const;
 

@@ -57,14 +57,14 @@ test('battlefield manifest atlases have valid frame geometry for all 10 approved
   }
 });
 
-test('all 63 battlefield hexes map to their biome ground atlas cleanly and preserve zone boundaries', () => {
+test('all 70 battlefield hexes map to their biome ground atlas cleanly and preserve zone boundaries', () => {
   const hexes = getAllHexes();
-  assert.equal(hexes.length, 63);
+  assert.equal(hexes.length, 70);
   for (const hex of hexes) {
     const { col } = axialToOffset(hex.q, hex.r);
     const { atlas, cell } = getBattlefieldTerrain(hex);
     if (col <= 2) assert.equal(atlas, 'castle_grounds');
-    else if (col >= 6) assert.equal(atlas, 'robot_crash_site');
+    else if (col >= 7) assert.equal(atlas, 'robot_crash_site');
     else assert.equal(atlas, 'ashen_clearing');
     assert.ok(cell >= 0 && cell < 16);
   }
