@@ -1,6 +1,6 @@
 /**
  * Exact Hex Arena Battlefield Constants, Layout, Assets & Coordinate Mapping
- * Shared source of truth so Main Game renders the exact same 7x10 (1304x700)
+ * Shared source of truth so Main Game renders the exact same 7x10 (1232x700)
  * 3-biome Castle Grounds / Ashen Clearing / Robot Crash Site arena as HexAutobattler.
  */
 import { ENV_ASHEN_CLEARING_TILES } from './ashenClearingTiles';
@@ -55,7 +55,7 @@ export const ARENA_SCALE = 2;
 export const ARENA_PITCH_X = 36;
 export const ARENA_PITCH_Y = 31;
 export const ARENA_HEX_RADIUS = (ARENA_PITCH_X * ARENA_SCALE) / Math.sqrt(3); // ~41.57px
-export const ARENA_CANVAS_W = BATTLEFIELD_W * ARENA_SCALE; // 1304
+export const ARENA_CANVAS_W = BATTLEFIELD_W * ARENA_SCALE; // 1232
 export const ARENA_CANVAS_H = BATTLEFIELD_H * ARENA_SCALE; // 700
 export const ARENA_UNIT_SPRITE_SCALE = 0.72;
 export const ARENA_UNIT_ANCHOR_Y = 0.65;
@@ -87,22 +87,22 @@ export const CRASH_PIECE_PLACEMENTS: Array<{
   y: number;
   layer: 'back' | 'flank' | 'front';
 }> = [
-  { id: 'crash_crater_rim', x: 418, y: 4, layer: 'back' },
-  { id: 'crash_broken_antenna', x: 488, y: 6, layer: 'back' },
-  { id: 'crash_hull_plate', x: 526, y: 36, layer: 'back' },
-  { id: 'crash_smashed_gear', x: 570, y: 58, layer: 'back' },
-  { id: 'crash_wall_panel', x: 576, y: 72, layer: 'flank' },
-  { id: 'crash_scrap_pile', x: 580, y: 128, layer: 'flank' },
-  { id: 'crash_pipes_cables', x: 578, y: 178, layer: 'flank' },
-  { id: 'crash_hull_plate', x: 574, y: 222, layer: 'flank' },
-  { id: 'crash_cockpit_fragment', x: 514, y: 224, layer: 'front' },
-  { id: 'crash_wall_panel', x: 568, y: 230, layer: 'front' },
-  { id: 'crash_pipes_cables', x: 518, y: 268, layer: 'front' },
-  { id: 'crash_scrap_pile', x: 570, y: 272, layer: 'front' },
-  { id: 'crash_crater_rim', x: 418, y: 276, layer: 'front' },
+  { id: 'crash_crater_rim', x: 412, y: 4, layer: 'back' },
+  { id: 'crash_broken_antenna', x: 452, y: 6, layer: 'back' },
+  { id: 'crash_hull_plate', x: 490, y: 36, layer: 'back' },
+  { id: 'crash_smashed_gear', x: 534, y: 58, layer: 'back' },
+  { id: 'crash_wall_panel', x: 540, y: 72, layer: 'flank' },
+  { id: 'crash_scrap_pile', x: 544, y: 128, layer: 'flank' },
+  { id: 'crash_pipes_cables', x: 542, y: 178, layer: 'flank' },
+  { id: 'crash_hull_plate', x: 538, y: 222, layer: 'flank' },
+  { id: 'crash_cockpit_fragment', x: 488, y: 224, layer: 'front' },
+  { id: 'crash_wall_panel', x: 532, y: 230, layer: 'front' },
+  { id: 'crash_pipes_cables', x: 488, y: 268, layer: 'front' },
+  { id: 'crash_scrap_pile', x: 534, y: 272, layer: 'front' },
+  { id: 'crash_crater_rim', x: 412, y: 276, layer: 'front' },
 ];
 
-export const PORTAL_PLACEMENT = { x: 511, y: 108 };
+export const PORTAL_PLACEMENT = { x: 475, y: 108 };
 
 const CASTLE_CENTER_POOL = [
   'plain_01',
@@ -490,18 +490,20 @@ export function getArenaCombatSprite(
   frame: number,
   hasShield = false,
   hideCarryUfo = false,
-  rapidStacks = 0
+  rapidStacks = 0,
+  sirenActive = false
 ): HTMLCanvasElement {
   const f = ((Math.floor(frame) % getUnitAnimFrameCount(def, state)) + getUnitAnimFrameCount(def, state)) % getUnitAnimFrameCount(def, state);
-  const key = `${def.id}_${dir}_${state}_${f}${hasShield ? '_sh' : ''}${hideCarryUfo ? '_noufo' : ''}${rapidStacks ? `_r${rapidStacks}` : ''}`;
+  const key = `${def.id}_${dir}_${state}_${f}${hasShield ? '_sh' : ''}${hideCarryUfo ? '_noufo' : ''}${rapidStacks ? `_r${rapidStacks}` : ''}${sirenActive ? '_siren' : ''}`;
   const cached = combatSpriteCache.get(key);
   if (cached) return cached;
   const opts =
-    hasShield || hideCarryUfo || rapidStacks > 0
+    hasShield || hideCarryUfo || rapidStacks > 0 || sirenActive
       ? {
           ...(hasShield ? { hasShield: true } : {}),
           ...(hideCarryUfo ? { hideCarryUfo: true } : {}),
           ...(rapidStacks > 0 ? { rapidStacks } : {}),
+          ...(sirenActive ? { sirenActive: true } : {}),
         }
       : undefined;
   const c = def.drawFn(dir, state, f, opts);

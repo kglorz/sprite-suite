@@ -320,16 +320,16 @@ const CASTLE_GARDEN_SPOTS: Array<[number, number]> = [
 ];
 
 const CRASH_WRECK_SPOTS: Array<[number, number]> = [
-  [492, 68],
-  [504, 36],
-  [546, 56],
-  [592, 82],
-  [610, 204],
-  [534, 250],
-  [590, 258],
-  [540, 294],
-  [592, 298],
-  [480, 298],
+  [476, 68],
+  [484, 36],
+  [510, 56],
+  [556, 82],
+  [574, 204],
+  [498, 250],
+  [554, 258],
+  [504, 294],
+  [556, 298],
+  [468, 298],
 ];
 
 function pick<T>(arr: T[]): T {
@@ -423,7 +423,7 @@ function spawnCrashCritter(
   const target = pick(spots);
   const start = startInside
     ? pick(spots)
-    : [mapAmbienceX(501 + Math.random() * 115, layout), Math.random() < 0.5 ? 36 : 318];
+    : [mapAmbienceX(475 + Math.random() * 105, layout), Math.random() < 0.5 ? 36 : 318];
 
   return {
     kind,
@@ -495,7 +495,7 @@ function spawnMote(
   }
   return {
     zone: 'crash',
-    x: mapAmbienceX(446 + Math.random() * 180, layout),
+    x: mapAmbienceX(440 + Math.random() * 150, layout),
     y: 42 + Math.random() * 274,
     vx: (layout === 'machines_west' ? 1 : -1) * (2.0 + Math.random() * 4.5),
     vy: -(3.0 + Math.random() * 4.5),
@@ -847,46 +847,46 @@ export function drawOuterWreckFlickerLights(
   // Broken E-403 wreck — faint optic
   if (tick % 5 !== 0) {
     ctx.fillStyle = tick % 7 === 0 ? '#2EE6D0' : '#14B8A6';
-    ctx.fillRect(fx(497, 1), 70 * scale, scale, scale);
+    ctx.fillRect(fx(479, 1), 70 * scale, scale, scale);
   }
   // Broken RZR wreck — faint red siren glint & spark
   if (tick % 6 === 1 || tick % 6 === 2) {
     ctx.fillStyle = '#B91C1C';
-    ctx.fillRect(fx(617, 2), 205 * scale, 2 * scale, scale);
+    ctx.fillRect(fx(581, 2), 205 * scale, 2 * scale, scale);
   }
   if ((tick + 2) % 4 === 0) {
     ctx.fillStyle = '#2EE6D0';
-    ctx.fillRect(fx(625, 1), 209 * scale, scale, scale);
+    ctx.fillRect(fx(589, 1), 209 * scale, scale, scale);
   }
   // Broken Strider wreck — faint plasma droplet spark
   if ((tick + 1) % 3 !== 0) {
     ctx.fillStyle = tick % 4 === 0 ? '#2EE6D0' : '#14B8A6';
-    ctx.fillRect(fx(493, 1), 304 * scale, scale, scale);
+    ctx.fillRect(fx(477, 1), 304 * scale, scale, scale);
   }
   // North Tech Building Pinnacle Warning Beacon
   if (Math.floor(nowMs / 600) % 2 === 0) {
     ctx.fillStyle = '#EF4444';
-    ctx.fillRect(fx(609, 3), 2 * scale, 3 * scale, 3 * scale);
+    ctx.fillRect(fx(573, 3), 2 * scale, 3 * scale, 3 * scale);
     ctx.fillStyle = '#FECACA';
-    ctx.fillRect(fx(610, 1), 3 * scale, scale, scale);
+    ctx.fillRect(fx(574, 1), 3 * scale, scale, scale);
   }
   // North Tech Building Server Telemetry Activity
   if (tick % 3 === 0) {
     ctx.fillStyle = tick % 6 === 0 ? '#2EE6D0' : '#14B8A6';
-    ctx.fillRect(fx(554, 1), 36 * scale, scale, scale);
-    ctx.fillRect(fx(576, 1), 38 * scale, scale, scale);
-    ctx.fillRect(fx(602, 1), 37 * scale, scale, scale);
+    ctx.fillRect(fx(518, 1), 36 * scale, scale, scale);
+    ctx.fillRect(fx(540, 1), 38 * scale, scale, scale);
+    ctx.fillRect(fx(566, 1), 37 * scale, scale, scale);
   }
   // South Reactor Core Breach Cyan Plasma Pulse
   const pulsePhase = Math.sin(nowMs * 0.005);
   if (pulsePhase > 0) {
     ctx.fillStyle = pulsePhase > 0.65 ? '#2EE6D0' : '#14B8A6';
-    ctx.fillRect(fx(572, 4), 308 * scale, 4 * scale, 2 * scale);
+    ctx.fillRect(fx(536, 4), 308 * scale, 4 * scale, 2 * scale);
   }
   // East Flank Pipeline Conduit Spark
   if (tick % 7 === 2) {
     ctx.fillStyle = '#2EE6D0';
-    ctx.fillRect(fx(606, 1), 172 * scale, scale, scale);
+    ctx.fillRect(fx(570, 1), 172 * scale, scale, scale);
   }
 }
 

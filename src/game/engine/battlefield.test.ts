@@ -181,11 +181,11 @@ test('mixed supers keep all recorded positions inside the battlefield', () => {
 
 test('promotion stats match the codex on the new board', () => {
   const expected = [
-    { hpAtkDef: [[76, 9, 7], [84, 10, 8], [100, 12, 9]], combat: [0.8, 2, 1, 0.05, 4] },
-    { hpAtkDef: [[60, 11, 4], [66, 12, 4], [79, 15, 5]], combat: [1, 2, 1, 0.15, 4] },
-    { hpAtkDef: [[40, 13, 2], [44, 14, 2], [53, 17, 3]], combat: [1.5, 2, 1, 0.25, 3] },
-    { hpAtkDef: [[38, 8, 2], [42, 9, 2], [50, 11, 3]], combat: [1.3, 1, 4, 0.20, 4] },
-    { hpAtkDef: [[42, 11, 2], [46, 12, 2], [55, 15, 3]], combat: [0.9, 1, 3, 0.10, 5] },
+    { hpAtkDef: [[227, 11, 7], [250, 12, 8], [300, 15, 9]], combat: [0.8, 2, 1, 0.05, 5] },
+    { hpAtkDef: [[180, 14, 4], [198, 15, 4], [238, 18, 5]], combat: [1, 2, 1, 0.15, 5] },
+    { hpAtkDef: [[120, 16, 2], [132, 18, 2], [158, 21, 3]], combat: [1.5, 2, 1, 0.25, 4] },
+    { hpAtkDef: [[114, 10, 2], [125, 11, 2], [150, 13, 3]], combat: [1.3, 1, 4, 0.20, 6] },
+    { hpAtkDef: [[126, 14, 2], [139, 15, 2], [166, 18, 3]], combat: [0.9, 1, 3, 0.10, 7] },
   ];
   for (const [index, classId] of UNIT_CLASS_IDS.entries()) {
     for (const tier of [1, 2, 3] as const) {

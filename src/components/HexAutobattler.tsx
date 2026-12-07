@@ -116,7 +116,7 @@ const ARENA_SCALE = 2;
 const PITCH_X = 36;
 const PITCH_Y = 31;
 const HEX_RADIUS = (PITCH_X * ARENA_SCALE) / Math.sqrt(3); // ~41.57px matching 48x48 tiles at 2x
-const CANVAS_W = BATTLEFIELD_W * ARENA_SCALE; // 1304
+const CANVAS_W = BATTLEFIELD_W * ARENA_SCALE; // 1232
 const CANVAS_H = BATTLEFIELD_H * ARENA_SCALE; // 700
 const UNIT_SPRITE_SCALE = 0.72;
 const UNIT_ANCHOR_Y = 0.65;
@@ -148,22 +148,22 @@ const CRASH_PIECE_PLACEMENTS: Array<{
   y: number;
   layer: 'back' | 'flank' | 'front';
 }> = [
-  { id: 'crash_crater_rim', x: 418, y: 4, layer: 'back' },
-  { id: 'crash_broken_antenna', x: 488, y: 6, layer: 'back' },
-  { id: 'crash_hull_plate', x: 526, y: 36, layer: 'back' },
-  { id: 'crash_smashed_gear', x: 570, y: 58, layer: 'back' },
-  { id: 'crash_wall_panel', x: 576, y: 72, layer: 'flank' },
-  { id: 'crash_scrap_pile', x: 580, y: 128, layer: 'flank' },
-  { id: 'crash_pipes_cables', x: 578, y: 178, layer: 'flank' },
-  { id: 'crash_hull_plate', x: 574, y: 222, layer: 'flank' },
-  { id: 'crash_cockpit_fragment', x: 514, y: 224, layer: 'front' },
-  { id: 'crash_wall_panel', x: 568, y: 230, layer: 'front' },
-  { id: 'crash_pipes_cables', x: 518, y: 268, layer: 'front' },
-  { id: 'crash_scrap_pile', x: 570, y: 272, layer: 'front' },
-  { id: 'crash_crater_rim', x: 418, y: 276, layer: 'front' },
+  { id: 'crash_crater_rim', x: 412, y: 4, layer: 'back' },
+  { id: 'crash_broken_antenna', x: 452, y: 6, layer: 'back' },
+  { id: 'crash_hull_plate', x: 490, y: 36, layer: 'back' },
+  { id: 'crash_smashed_gear', x: 534, y: 58, layer: 'back' },
+  { id: 'crash_wall_panel', x: 540, y: 72, layer: 'flank' },
+  { id: 'crash_scrap_pile', x: 544, y: 128, layer: 'flank' },
+  { id: 'crash_pipes_cables', x: 542, y: 178, layer: 'flank' },
+  { id: 'crash_hull_plate', x: 538, y: 222, layer: 'flank' },
+  { id: 'crash_cockpit_fragment', x: 488, y: 224, layer: 'front' },
+  { id: 'crash_wall_panel', x: 532, y: 230, layer: 'front' },
+  { id: 'crash_pipes_cables', x: 488, y: 268, layer: 'front' },
+  { id: 'crash_scrap_pile', x: 534, y: 272, layer: 'front' },
+  { id: 'crash_crater_rim', x: 412, y: 276, layer: 'front' },
 ];
 
-const PORTAL_PLACEMENT = { x: 511, y: 108 };
+const PORTAL_PLACEMENT = { x: 475, y: 108 };
 
 const CASTLE_CENTER_POOL = [
   'plain_01',

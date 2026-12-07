@@ -171,7 +171,7 @@ export function drawRzrDirectional(
   dir: Direction8,
   state: AnimState,
   rawFrame: number,
-  options?: { hideCarryUfo?: boolean; bodyMaskOnly?: boolean }
+  options?: { hideCarryUfo?: boolean; bodyMaskOnly?: boolean; sirenActive?: boolean }
 ): HTMLCanvasElement {
   const maxF = state === 'super' ? 12 : 8;
   const frame = ((rawFrame % maxF) + maxF) % maxF;
@@ -573,6 +573,17 @@ export function drawRzrDirectional(
     } else {
       pose.splitGap = 0.25;
     }
+  }
+
+  // Ongoing Frenzy alarm state across idle/move/attack/super when buff is active in combat
+  if (options?.sirenActive && state !== 'death' && !pose.sirenActive) {
+    const sirenSweeps = [-1.0, -0.35, 0.4, 1.0, 0.55, -0.25, -0.95, 0.25];
+    const sirenFlashes = [1.0, 0.45, 1.0, 0.38, 1.0, 0.45, 1.0, 0.9];
+    const sIdx = frame % 8;
+    pose.sirenActive = true;
+    pose.sirenSweep = sirenSweeps[sIdx];
+    pose.sirenBright = sirenFlashes[sIdx];
+    pose.sawActive = true;
   }
 
   // DEATH ANIMATION (8 frames): thruster sputters out and sphere drops onto the floor

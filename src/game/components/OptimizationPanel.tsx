@@ -17,7 +17,7 @@ const FitnessSparkline: React.FC<{ values: number[]; color: string; gradId: stri
 }) => {
   if (values.length === 0) {
     return (
-      <div className="h-24 war-subpanel flex items-center justify-center text-xs font-mono text-[var(--text-muted)]">
+      <div className="h-24 him-subcard flex items-center justify-center text-xs font-mono text-[var(--text-muted)]">
         Initializing simulations...
       </div>
     );
@@ -41,7 +41,7 @@ const FitnessSparkline: React.FC<{ values: number[]; color: string; gradId: stri
   const areaPoints = `${first.x.toFixed(1)},${h - 4} ${linePoints} ${last.x.toFixed(1)},${h - 4}`;
 
   return (
-    <div className="war-subpanel p-2">
+    <div className="him-subcard p-2">
       <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-20 overflow-visible">
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -49,7 +49,7 @@ const FitnessSparkline: React.FC<{ values: number[]; color: string; gradId: stri
             <stop offset="100%" stopColor={color} stopOpacity="0.02" />
           </linearGradient>
         </defs>
-        <line x1="8" y1={h / 2} x2={w - 8} y2={h / 2} stroke="rgba(148,163,184,0.12)" strokeDasharray="3 3" />
+        <line x1="8" y1={h / 2} x2={w - 8} y2={h / 2} stroke="rgba(169,181,191,0.16)" strokeDasharray="3 3" />
         <polygon fill={`url(#${gradId})`} points={areaPoints} />
         <polyline
           fill="none"
@@ -59,7 +59,7 @@ const FitnessSparkline: React.FC<{ values: number[]; color: string; gradId: stri
           strokeLinecap="round"
           points={linePoints}
         />
-        <circle cx={last.x} cy={last.y} r="3.2" fill="#FFFFFF" stroke={color} strokeWidth="2" />
+        <circle cx={last.x} cy={last.y} r="3.2" fill="#EADCC0" stroke={color} strokeWidth="2" />
       </svg>
     </div>
   );
@@ -69,7 +69,7 @@ const LabNodeVisualizer: React.FC<{ isGa: boolean; progressRatio: number }> = ({
   isGa,
   progressRatio,
 }) => {
-  const accent = isGa ? 'var(--ai-bright)' : 'var(--player-bright)';
+  const accent = isGa ? 'var(--fi-him-red)' : 'var(--fi-machine-cyan)';
   const nodes = [
     { x: 26, y: 20 },
     { x: 84, y: 14 },
@@ -83,7 +83,7 @@ const LabNodeVisualizer: React.FC<{ isGa: boolean; progressRatio: number }> = ({
   ];
 
   return (
-    <div className="war-subpanel px-3 py-2 relative overflow-hidden" aria-hidden="true">
+    <div className="him-subcard px-3 py-2 relative overflow-hidden" aria-hidden="true">
       <svg viewBox="0 0 286 56" className="w-full h-12">
         {nodes.slice(0, -1).map((n, i) => {
           const next = nodes[i + 1];
@@ -136,24 +136,27 @@ export const OptimizationPanel: React.FC<OptimizationPanelProps> = ({
       : 0.1;
 
   return (
-    <aside className="optimization-panel w-full lg:w-[320px] war-panel p-4 flex flex-col gap-3.5 shrink-0">
-      <div className="flex items-start gap-2.5 border-b border-[var(--border-subtle)] pb-3">
+    <aside className="optimization-panel him-panel w-full lg:w-[320px] p-4 flex flex-col gap-3.5 shrink-0">
+      <div className="flex items-start gap-2.5 border-b border-[var(--fi-machine-teal)] pb-3">
         <div
-          className="p-1.5 rounded-[var(--radius-sm)] border shrink-0"
+          className="p-1.5 border shrink-0"
           style={{
-            backgroundColor: isGa ? 'var(--ai-soft)' : 'var(--player-soft)',
-            borderColor: isGa ? 'var(--ai-border)' : 'var(--player-border)',
-            color: isGa ? 'var(--ai-bright)' : 'var(--player-bright)',
+            backgroundColor: '#101418',
+            borderColor: isGa ? 'var(--fi-him-red)' : 'var(--fi-machine-teal)',
+            color: isGa ? 'var(--fi-him-red)' : 'var(--fi-machine-cyan)',
           }}
         >
           <HimEyeAnimation size={32} active={isOptimizing} />
         </div>
         <div>
-          <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+          <div
+            className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider"
+            style={{ color: isGa ? 'var(--fi-him-red)' : 'var(--fi-machine-cyan)' }}
+          >
             <FactionEmblemIcon faction="machines" variant="badge_16" size={12} />
             <span>H.I.M. Lab · Epoch {epoch} Year {year}</span>
           </div>
-          <h2 className="font-display text-base font-bold tracking-wide uppercase text-[var(--text-primary)]">
+          <h2 className="font-display text-base font-bold tracking-wide uppercase text-[var(--fi-text-primary)]">
             {isGa ? 'Strategic Adaptation (GA)' : 'Tactical Recalibration (Dual-PSO)'}
           </h2>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-snug">
@@ -173,31 +176,31 @@ export const OptimizationPanel: React.FC<OptimizationPanelProps> = ({
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
               <span className="text-[var(--text-secondary)]">Generation Progress</span>
-              <span className="font-mono font-semibold text-[var(--text-primary)]">
+              <span className="font-mono font-semibold text-[var(--fi-text-primary)]">
                 {gaProgress.generation} / {gaProgress.totalGenerations}
               </span>
             </div>
-            <div className="w-full h-2 bg-slate-950 border border-[var(--border-subtle)] rounded-[3px] overflow-hidden">
+            <div className="w-full h-2 bg-[#101216] border border-[var(--fi-machine-teal)] overflow-hidden">
               <div
                 className="h-full transition-all duration-150"
                 style={{
                   width: `${ratio * 100}%`,
-                  backgroundColor: 'var(--ai-bright)',
+                  backgroundColor: 'var(--fi-him-red)',
                 }}
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-xs font-mono war-subpanel p-2.5">
+          <div className="grid grid-cols-2 gap-2 text-xs font-mono him-subcard p-2.5">
             <div>
               <div className="text-[10px] uppercase text-[var(--text-muted)]">Best Fitness</div>
-              <div className="text-sm font-bold text-[var(--ai-bright)]">
+              <div className="text-sm font-bold text-[var(--fi-him-red)]">
                 {gaProgress.bestFitness.toFixed(3)}
               </div>
             </div>
             <div>
               <div className="text-[10px] uppercase text-[var(--text-muted)]">Simulations</div>
-              <div className="text-sm font-bold text-[var(--text-primary)]">
+              <div className="text-sm font-bold text-[var(--fi-text-primary)]">
                 {gaProgress.battlesSimulated}
               </div>
             </div>
@@ -207,10 +210,10 @@ export const OptimizationPanel: React.FC<OptimizationPanelProps> = ({
             <div className="text-[11px] font-mono text-[var(--text-muted)]">
               Fitness Over Generations
             </div>
-            <FitnessSparkline values={gaProgress.fitnessHistory} color="#FB923C" gradId="gaSparkGrad" />
+            <FitnessSparkline values={gaProgress.fitnessHistory} color="#DA454B" gradId="gaSparkGrad" />
           </div>
 
-          <div className="war-subpanel px-2.5 py-2 text-xs text-[var(--text-secondary)]">
+          <div className="him-subcard px-2.5 py-2 text-xs text-[var(--text-secondary)]">
             {gaProgress.statusText}
           </div>
         </div>
@@ -221,32 +224,32 @@ export const OptimizationPanel: React.FC<OptimizationPanelProps> = ({
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
               <span className="text-[var(--text-secondary)]">Active Swarm</span>
-              <span className="font-mono font-semibold text-[var(--player-bright)]">
+              <span className="font-mono font-semibold text-[var(--fi-machine-cyan)]">
                 {psoProgress.stage === 'AI' ? 'AI Swarm' : 'Player Swarm'} · {psoProgress.iteration}/
                 {psoProgress.totalIterations}
               </span>
             </div>
-            <div className="w-full h-2 bg-slate-950 border border-[var(--border-subtle)] rounded-[3px] overflow-hidden">
+            <div className="w-full h-2 bg-[#101216] border border-[var(--fi-machine-teal)] overflow-hidden">
               <div
                 className="h-full transition-all duration-150"
                 style={{
                   width: `${ratio * 100}%`,
-                  backgroundColor: 'var(--player-bright)',
+                  backgroundColor: 'var(--fi-machine-cyan)',
                 }}
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-xs font-mono war-subpanel p-2.5">
+          <div className="grid grid-cols-2 gap-2 text-xs font-mono him-subcard p-2.5">
             <div>
               <div className="text-[10px] uppercase text-[var(--text-muted)]">Swarm Best</div>
-              <div className="text-sm font-bold text-[var(--player-bright)]">
+              <div className="text-sm font-bold text-[var(--fi-machine-cyan)]">
                 {psoProgress.bestFitness.toFixed(3)}
               </div>
             </div>
             <div>
               <div className="text-[10px] uppercase text-[var(--text-muted)]">Simulations</div>
-              <div className="text-sm font-bold text-[var(--text-primary)]">
+              <div className="text-sm font-bold text-[var(--fi-text-primary)]">
                 {psoProgress.battlesSimulated}
               </div>
             </div>
@@ -258,12 +261,12 @@ export const OptimizationPanel: React.FC<OptimizationPanelProps> = ({
             </div>
             <FitnessSparkline
               values={psoProgress.fitnessHistory}
-              color="#38BDF8"
+              color="#64BFC5"
               gradId="psoSparkGrad"
             />
           </div>
 
-          <div className="war-subpanel px-2.5 py-2 text-[11px] text-[var(--text-secondary)] leading-relaxed">
+          <div className="him-subcard px-2.5 py-2 text-[11px] text-[var(--text-secondary)] leading-relaxed">
             After 12 swarm particles converge, a 30-seed held-out check verifies improvements over
             0.50 baseline weights.
           </div>

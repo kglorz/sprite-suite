@@ -350,7 +350,12 @@ export interface UnitDef {
     dir: Direction8,
     state: AnimState,
     frame: number,
-    options?: { hasShield?: boolean; hideCarryUfo?: boolean; rapidStacks?: number } & CampSitOptions
+    options?: {
+      hasShield?: boolean;
+      hideCarryUfo?: boolean;
+      rapidStacks?: number;
+      sirenActive?: boolean;
+    } & CampSitOptions
   ) => HTMLCanvasElement;
 }
 

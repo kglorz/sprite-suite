@@ -52,7 +52,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 bg-[#080A0D]/85 flex items-center justify-center p-4"
       style={{ zIndex: 'var(--z-modal)' }}
       role="dialog"
       aria-modal="true"
@@ -61,7 +61,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg war-panel p-5 space-y-5 max-h-[90vh] overflow-y-auto animate-modal">
+      <div className="w-full max-w-lg modal-panel p-5 space-y-5 max-h-[90vh] overflow-y-auto animate-modal">
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
           <h2
             id="settings-modal-title"
@@ -146,7 +146,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="checkbox"
                 checked={settings[item.key]}
                 onChange={(e) => onUpdateSettings({ [item.key]: e.target.checked })}
-                className="w-4 h-4 accent-sky-400 cursor-pointer"
+                className="w-4 h-4 accent-[#B18A50] cursor-pointer"
               />
             </label>
           ))}
@@ -246,7 +246,7 @@ export const BalanceReportModal: React.FC<BalanceReportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 bg-[#080A0D]/85 flex items-center justify-center p-4"
       style={{ zIndex: 'var(--z-modal)' }}
       role="dialog"
       aria-modal="true"
@@ -255,12 +255,12 @@ export const BalanceReportModal: React.FC<BalanceReportModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-3xl war-panel p-5 space-y-4 max-h-[90vh] overflow-y-auto animate-modal">
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+      <div className="w-full max-w-3xl him-panel p-5 space-y-4 max-h-[90vh] overflow-y-auto animate-modal">
+        <div className="flex items-center justify-between border-b border-[var(--fi-machine-teal)] pb-3">
           <div>
             <h2
               id="balance-modal-title"
-              className="font-display text-lg font-bold tracking-wider uppercase text-[var(--text-primary)]"
+              className="font-display text-lg font-bold tracking-wider uppercase text-[var(--fi-machine-cyan)]"
             >
               Balance Report · Dev Telemetry
             </h2>
@@ -272,7 +272,7 @@ export const BalanceReportModal: React.FC<BalanceReportModalProps> = ({
           <ApprovedCloseButton onClick={onClose} label="Close Balance Report" />
         </div>
 
-        <div className="war-subpanel overflow-x-auto">
+        <div className="him-subcard overflow-x-auto">
           <table className="w-full text-xs text-left tabular-nums">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
@@ -325,13 +325,13 @@ export const BalanceReportModal: React.FC<BalanceReportModalProps> = ({
                     <td className="py-2.5 px-3">
                       {gaPct !== null ? (
                         <div className="space-y-1 min-w-[110px]">
-                          <div className="text-[var(--ai-bright)]">
+                          <div className="text-[var(--fi-him-red)]">
                             {gaPct}% ({stats.classTopAppearanceCounts[cls]})
                           </div>
-                          <div className="w-full h-1.5 bg-slate-950 rounded-[2px] overflow-hidden">
+                          <div className="w-full h-1.5 bg-[#101216] border border-[var(--fi-border-standard)] overflow-hidden">
                             <div
                               className="h-full"
-                              style={{ width: `${gaPct}%`, backgroundColor: 'var(--ai-bright)' }}
+                              style={{ width: `${gaPct}%`, backgroundColor: 'var(--fi-him-red)' }}
                             />
                           </div>
                         </div>
@@ -342,15 +342,15 @@ export const BalanceReportModal: React.FC<BalanceReportModalProps> = ({
                     <td className="py-2.5 px-3">
                       {winPct !== null ? (
                         <div className="space-y-1 min-w-[110px]">
-                          <div className="text-[var(--player-bright)]">
+                          <div className="text-[var(--fi-machine-cyan)]">
                             {winPct}% ({matches})
                           </div>
-                          <div className="w-full h-1.5 bg-slate-950 rounded-[2px] overflow-hidden">
+                          <div className="w-full h-1.5 bg-[#101216] border border-[var(--fi-border-standard)] overflow-hidden">
                             <div
                               className="h-full"
                               style={{
                                 width: `${winPct}%`,
-                                backgroundColor: 'var(--player-bright)',
+                                backgroundColor: 'var(--fi-machine-cyan)',
                               }}
                             />
                           </div>
@@ -393,7 +393,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
 
   return (
     <div
-      className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 bg-[#080A0D]/85 flex items-center justify-center p-4"
       style={{ zIndex: 'var(--z-modal)' }}
       role="dialog"
       aria-modal="true"
@@ -402,7 +402,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-xl war-panel p-5 space-y-4 max-h-[90vh] overflow-y-auto animate-modal">
+      <div className="w-full max-w-xl modal-panel p-5 space-y-4 max-h-[90vh] overflow-y-auto animate-modal">
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
           <h2
             id="help-modal-title"
@@ -429,20 +429,35 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
             </div>
             {(['player', 'ai'] as const).map((team) => {
               const faction = team === 'player' ? 'humanity' : 'machines';
+              const isHuman = team === 'player';
               return (
-              <section key={team} className="space-y-2 pt-2">
-                <h3 className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
+              <section
+                key={team}
+                className={`space-y-2 p-2.5 ${isHuman ? 'panel-humanity' : 'panel-machines'}`}
+              >
+                <h3
+                  className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider"
+                  style={{
+                    color: isHuman ? 'var(--fi-human-gold-bright)' : 'var(--fi-machine-cyan)',
+                  }}
+                >
                   <FactionEmblemIcon faction={faction} variant="badge_16" size={16} />
-                  <span>{team === 'player' ? 'Humanity' : 'Machines'}</span>
+                  <span>{isHuman ? 'Humanity' : 'Machines'}</span>
                 </h3>
                 {UNIT_CLASS_IDS.map((classId) => {
                   const def = CLASS_DEFS[classId];
                   return (
-                    <details key={classId} className="border-t border-[var(--border-subtle)] py-1">
-                      <summary className="font-semibold flex items-center justify-between gap-2 cursor-pointer">
+                    <details
+                      key={classId}
+                      className="border-t py-1"
+                      style={{
+                        borderColor: isHuman ? 'var(--fi-human-bronze)' : 'var(--fi-machine-teal)',
+                      }}
+                    >
+                      <summary className="font-semibold flex items-center justify-between gap-2 cursor-pointer text-[var(--fi-text-primary)]">
                         <span className="flex items-center gap-2">
                           <UnitPortrait classId={classId} team={team} variant="icon" size={20} />
-                          <span>{team === 'player' ? def.playerName : def.aiName}</span>
+                          <span>{isHuman ? def.playerName : def.aiName}</span>
                           <span className="text-[10px] font-mono text-[var(--text-muted)]">· {def.role}</span>
                         </span>
                         <span className="flex items-center gap-1">
@@ -458,13 +473,43 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
                           ))}
                         </span>
                       </summary>
-                      <dl className="mt-1 space-y-1">
-                        <div><dt className="text-[var(--player-bright)] font-semibold">Basic Attack · {def.basicAttackName[team]}</dt>
-                          <dd>{def.basicAttackDescription[team]} Range {def.range} · {def.atkSpeed} attacks/s · {Math.round(def.critRate * 100)}% crit.</dd></div>
-                        <div><dt className="text-[var(--player-bright)] font-semibold">Passive · {def.passiveName[team]}</dt><dd>{def.passiveTier1[team]}</dd>
-                          <dd>Tier 2 · {def.passiveTier2[team]}</dd></div>
-                        <div><dt className="text-[var(--gold)] font-semibold">Super · {def.superName[team]} · {def.energyCost} Mana</dt><dd>{def.superTier1[team]}</dd>
-                          <dd>Tier 3 · {def.superTier3[team]}</dd></div>
+                      <dl className="mt-1 space-y-1 text-[var(--fi-text-primary)]">
+                        <div>
+                          <dt
+                            className="font-semibold"
+                            style={{
+                              color: isHuman
+                                ? 'var(--fi-human-gold-bright)'
+                                : 'var(--fi-machine-cyan)',
+                            }}
+                          >
+                            Basic Attack · {def.basicAttackName[team]}
+                          </dt>
+                          <dd className="text-[var(--text-secondary)]">
+                            {def.basicAttackDescription[team]} Range {def.range} · {def.atkSpeed} attacks/s · {Math.round(def.critRate * 100)}% crit.
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[var(--fi-success)] font-semibold">
+                            Passive · {def.passiveName[team]}
+                          </dt>
+                          <dd className="text-[var(--text-secondary)]">{def.passiveTier1[team]}</dd>
+                          <dd className="text-[var(--text-secondary)]">Tier 2 · {def.passiveTier2[team]}</dd>
+                        </div>
+                        <div>
+                          <dt
+                            className="font-semibold"
+                            style={{
+                              color: isHuman
+                                ? 'var(--fi-human-gold-bright)'
+                                : 'var(--fi-machine-cyan)',
+                            }}
+                          >
+                            Super · {def.superName[team]} · {def.energyCost} {isHuman ? 'Mana' : 'Energy'}
+                          </dt>
+                          <dd className="text-[var(--text-secondary)]">{def.superTier1[team]}</dd>
+                          <dd className="text-[var(--text-secondary)]">Tier 3 · {def.superTier3[team]}</dd>
+                        </div>
                       </dl>
                     </details>
                   );
@@ -488,7 +533,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
                   ['status_slowed', 'Slowed'],
                   ['status_overdrive', 'ATK Speed'],
                 ] as const).map(([iconId, label]) => (
-                  <span key={iconId} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] border border-[var(--border-subtle)] bg-slate-950/60">
+                  <span key={iconId} className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[var(--fi-border-standard)] bg-[#151A1F]">
                     <ApprovedUiIcon name={iconId} size={13} />
                     <span>{label}</span>
                   </span>
@@ -507,16 +552,16 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-mono text-[11px]">
               {[
-                { name: 'Northern Snowy Mountains', detail: 'Barbarian homeland', tone: 'var(--player-bright)' },
-                { name: 'Northeastern & Eastern Volcanic Region', detail: 'Volcanic ridge along the eastern frontier', tone: 'var(--gold)' },
-                { name: 'Land of Ice and Fire', detail: 'Snowy-volcanic intersection · Mage homeland and magic tower', tone: 'var(--gold)' },
-                { name: 'Central Plains', detail: 'Kingdom and Knight homeland', tone: 'var(--player-bright)' },
-                { name: 'Western Deep Forest', detail: 'Elven and Archer homeland', tone: 'var(--status-ok)' },
+                { name: 'Northern Snowy Mountains', detail: 'Barbarian homeland', tone: 'var(--fi-human-gold-bright)' },
+                { name: 'Northeastern & Eastern Volcanic Region', detail: 'Volcanic ridge along the eastern frontier', tone: 'var(--fi-warning)' },
+                { name: 'Land of Ice and Fire', detail: 'Snowy-volcanic intersection · Mage homeland and magic tower', tone: 'var(--fi-human-gold-bright)' },
+                { name: 'Central Plains', detail: 'Kingdom and Knight homeland', tone: 'var(--fi-human-gold-bright)' },
+                { name: 'Western Deep Forest', detail: 'Elven and Archer homeland', tone: 'var(--fi-success)' },
                 { name: 'Southern Desert', detail: "Assassin's Guild", tone: 'var(--text-secondary)' },
-                { name: 'Extreme Southern Edge', detail: 'Time Portal Crash Site', tone: 'var(--ai-bright)' },
-                { name: 'Cybernetic Infection', detail: 'Spreading outward from the crash site through surrounding terrain', tone: 'var(--ai-bright)' },
+                { name: 'Extreme Southern Edge', detail: 'Time Portal Crash Site', tone: 'var(--fi-machine-cyan)' },
+                { name: 'Cybernetic Infection', detail: 'Spreading outward from the crash site through surrounding terrain', tone: 'var(--fi-him-red)' },
               ].map((region) => (
-                <div key={region.name} className="p-2 rounded-[3px] border border-[var(--border-subtle)] bg-slate-950/60">
+                <div key={region.name} className="p-2 border border-[var(--fi-border-standard)] bg-[#151A1F]">
                   <div className="font-semibold" style={{ color: region.tone }}>{region.name}</div>
                   <div className="text-[10px] text-[var(--text-secondary)] mt-0.5 font-sans">{region.detail}</div>
                 </div>
@@ -538,8 +583,9 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
             <div className="font-semibold text-[var(--text-primary)]">Combat &amp; Mana</div>
             <p>
               Damage = max(1, ATK − DEF); crits deal 1.5× rounded up. Units gain +1 Mana per
-              basic attack and +1 per takedown; Tanks &amp; Bruisers also gain +1 Mana per 4 HP lost.
-              Year 5 triggers Singularity Overclock (+1 Mana every 2s for both sides).
+              basic attack and +1 per takedown; active Vanguard synergy grants +1 Mana per 10 / 8
+              HP lost. Year 5 triggers Singularity Overclock (+1 Mana every 2s for both sides), and
+              battles exceeding 30s enter Sudden Death (60 HP/s drain).
             </p>
           </div>
 
@@ -700,7 +746,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
                   y={spotRect.top}
                   width={spotRect.width}
                   height={spotRect.height}
-                  rx="8"
+                  rx="0"
                   fill="black"
                 />
               </mask>
@@ -708,7 +754,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
             <rect
               width="100%"
               height="100%"
-              fill="rgba(5, 8, 15, 0.68)"
+              fill="rgba(8, 10, 12, 0.72)"
               mask="url(#epoch-tutorial-mask)"
             />
             <rect
@@ -716,9 +762,9 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
               y={spotRect.top}
               width={spotRect.width}
               height={spotRect.height}
-              rx="8"
+              rx="0"
               fill="none"
-              stroke="var(--player-bright)"
+              stroke="var(--fi-human-gold-bright)"
               strokeWidth="2"
             />
           </svg>
@@ -730,10 +776,10 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
         role="dialog"
         aria-label="Interactive Tutorial"
         style={{ zIndex: 'calc(var(--z-tutorial) + 1)' }}
-        className="fixed bottom-4 right-4 w-[396px] max-w-[calc(100vw-2rem)] war-panel border border-[var(--player-bright)] p-4 space-y-3 animate-modal"
+        className="fixed bottom-4 right-4 w-[396px] max-w-[calc(100vw-2rem)] panel-humanity p-4 space-y-3 animate-modal"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="font-display text-sm font-bold tracking-wide uppercase text-[var(--player-bright)]">
+          <span className="font-display text-sm font-bold tracking-wide uppercase text-[var(--fi-human-gold-bright)]">
             {current.title}
           </span>
           <button
@@ -759,14 +805,14 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
             {TUTORIAL_STEPS.map((_, idx) => (
               <span
                 key={idx}
-                className="w-2.5 h-1.5 rounded-[2px] transition-colors"
+                className="w-2.5 h-1.5 transition-colors"
                 style={{
                   backgroundColor:
                     idx === step
-                      ? 'var(--player-bright)'
+                      ? 'var(--fi-human-gold-bright)'
                       : idx < step
-                        ? 'var(--status-ok)'
-                        : 'rgba(148, 163, 184, 0.25)',
+                        ? 'var(--fi-success)'
+                        : 'var(--fi-disabled-border)',
                 }}
               />
             ))}

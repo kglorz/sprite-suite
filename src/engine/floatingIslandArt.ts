@@ -1,14 +1,14 @@
 /**
  * Thin Slanted Muted-Gray 3D Edge Renderer for the 7x10 Floating Battlefield
  *
- * Clears the outer #0D0E14 void perimeter from the base 652x350 outer terrain
+ * Clears the outer #0D0E14 void perimeter from the base 616x350 outer terrain
  * canvas (preserving Castle Keep towers, Crash structures, and Portal) and
  * replaces the flat bottom skirt with a thin, slanted muted-gray 3D slab edge.
  */
 import { BATTLEFIELD_W } from './battlefieldOuterTerrain';
 import { ColorRGBA, PixelGrid, hex } from './pixel';
 
-export const ISLAND_EXTRA_NATIVE_H = 6; // +6px native (canvas 1304x712 at ARENA_SCALE=2)
+export const ISLAND_EXTRA_NATIVE_H = 6; // +6px native (canvas 1232x712 at ARENA_SCALE=2)
 export const ISLAND_NATIVE_W = BATTLEFIELD_W;
 export const ISLAND_NATIVE_H = 350 + ISLAND_EXTRA_NATIVE_H; // 356
 
@@ -29,7 +29,7 @@ export function makeFloatingIslandCanvas(baseOuterTerrain: HTMLCanvasElement): H
   if (!ctx) return out;
   ctx.imageSmoothingEnabled = false;
 
-  // 1. Copy base 652x350 outer terrain and flood-clear the outer #0D0E14 void from borders
+  // 1. Copy base 616x350 outer terrain and flood-clear the outer #0D0E14 void from borders
   ctx.drawImage(baseOuterTerrain, 0, 0);
   const img = ctx.getImageData(0, 0, ISLAND_NATIVE_W, 350);
   const d = img.data;
@@ -77,7 +77,7 @@ export function makeFloatingIslandCanvas(baseOuterTerrain: HTMLCanvasElement): H
 
   // Clear the original flat bottom skirt (y = 333..349) along the plateau width
   for (let y = 333; y < H; y++) {
-    for (let x = 23; x <= 634; x++) {
+    for (let x = 23; x <= 598; x++) {
       d[(y * W + x) * 4 + 3] = 0;
     }
   }
@@ -89,7 +89,7 @@ export function makeFloatingIslandCanvas(baseOuterTerrain: HTMLCanvasElement): H
   // begins at (x=23, y=340) right at the outer edge of the castle wall rather than slanting behind it.
   const bevel = new PixelGrid(ISLAND_NATIVE_W, ISLAND_NATIVE_H);
   const startX = 23;
-  const endX = 634;
+  const endX = 598;
   const topY = 333;
   const leftSlantStartY = 340;
   const thickness = 16; // 16px native 3D bevel slab (y = 333..348, within 356px height)

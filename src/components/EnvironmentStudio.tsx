@@ -1010,25 +1010,25 @@ const AssembledHexBoardPreview: React.FC<{
     []
   );
 
-  // Scattered 2.5D Machine-unit-inspired Robot Crash Site wreckage around the 652×350 plateau (zero hex overlap)
+  // Scattered 2.5D Machine-unit-inspired Robot Crash Site wreckage around the 616×350 plateau (zero hex overlap)
   const crashPiecePlacements = useMemo<
     Array<{ id: string; x: number; y: number; layer: 'back' | 'front' }>
   >(
     () => [
-      { id: 'crash_crater_rim', x: 418, y: 4, layer: 'back' },
-      { id: 'crash_broken_antenna', x: 488, y: 6, layer: 'back' },
-      { id: 'crash_hull_plate', x: 526, y: 36, layer: 'back' },
-      { id: 'crash_smashed_gear', x: 570, y: 58, layer: 'back' },
-      { id: 'crash_cockpit_fragment', x: 514, y: 224, layer: 'front' },
-      { id: 'crash_wall_panel', x: 568, y: 230, layer: 'front' },
-      { id: 'crash_pipes_cables', x: 518, y: 268, layer: 'front' },
-      { id: 'crash_scrap_pile', x: 570, y: 272, layer: 'front' },
-      { id: 'crash_crater_rim', x: 418, y: 276, layer: 'front' },
+      { id: 'crash_crater_rim', x: 412, y: 4, layer: 'back' },
+      { id: 'crash_broken_antenna', x: 452, y: 6, layer: 'back' },
+      { id: 'crash_hull_plate', x: 490, y: 36, layer: 'back' },
+      { id: 'crash_smashed_gear', x: 534, y: 58, layer: 'back' },
+      { id: 'crash_cockpit_fragment', x: 488, y: 224, layer: 'front' },
+      { id: 'crash_wall_panel', x: 532, y: 230, layer: 'front' },
+      { id: 'crash_pipes_cables', x: 488, y: 268, layer: 'front' },
+      { id: 'crash_scrap_pile', x: 534, y: 272, layer: 'front' },
+      { id: 'crash_crater_rim', x: 412, y: 276, layer: 'front' },
     ],
     []
   );
 
-  const portalPlacement = { x: 511, y: 108 };
+  const portalPlacement = { x: 475, y: 108 };
 
   const weldedKeepCanvases = useMemo(() => {
     if (!isUnifiedBoard) return [];

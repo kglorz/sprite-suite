@@ -1,16 +1,25 @@
 /**
  * Procedural 9-Slice Pixel-Art Button Sprite Generator for Game Mode UI
  *
- * Uses the MAGIC & MACHINES Calm Night palette (#1B1830 outlines, flat shading,
+ * Uses the MAGIC & MACHINES Forged Iron palette (#101216 outlines, flat shading,
  * stepped pixel corners, hard 1px drop shadow, and +1px physical press depression).
  * Sprites are pre-upscaled 2x using nearest-neighbor before exporting to PNG data URIs
  * so CSS `border-image` corners stay razor-sharp on all displays and browsers.
  */
 
-import { GAME_UI_BUTTON_PAL } from '../../engine/gameUiButtons';
 import { ColorRGBA, PixelGrid, hex } from '../../engine/pixel';
 
-export type PixelButtonTone = 'primary' | 'secondary' | 'ghost' | 'danger' | 'gold' | 'disabled';
+export type PixelButtonTone =
+  | 'primary'
+  | 'secondary'
+  | 'ghost'
+  | 'danger'
+  | 'gold'
+  | 'bronze'
+  | 'darkBronze'
+  | 'teal'
+  | 'disabled';
+
 export type PixelButtonInteractiveState = 'normal' | 'hover' | 'pressed';
 
 interface TonePalette {
@@ -24,134 +33,254 @@ interface TonePalette {
   pressedBottom: ColorRGBA;
 }
 
-const HARD_SHADOW = hex('#090612');
-const OUTLINE = GAME_UI_BUTTON_PAL.outline;
+const OUTLINE = hex('#101216');
+const HARD_SHADOW = hex('#080A0C');
+
+const FORGED_BTN_PAL = {
+  // Gunmetal & steel
+  gunmetal: hex('#2B343C'),
+  gunmetalHover: hex('#3B454D'),
+  gunmetalDark: hex('#1C2228'),
+  gunmetalDeep: hex('#14181D'),
+  steelBorder: hex('#46515A'),
+  steelLight: hex('#687682'),
+
+  // Antique & bright gold (Battle / Primary CTA)
+  goldBright: hex('#E4BC78'),
+  goldHover: hex('#ECCB8E'),
+  goldTop: hex('#F4DBA8'),
+  goldAntique: hex('#B18A50'),
+  goldShade: hex('#826134'),
+
+  // Bronze & dark bronze (Upgrade / Army Preset)
+  bronze: hex('#60452E'),
+  bronzeHover: hex('#735338'),
+  bronzeLight: hex('#8F6A49'),
+  bronzeDark: hex('#3F2C1D'),
+  darkBronze: hex('#453222'),
+  darkBronzeHover: hex('#563E2B'),
+  darkBronzeDark: hex('#2A1D13'),
+
+  // Muted burgundy (Clear All / Danger / Recall)
+  burgundy: hex('#642F32'),
+  burgundyHover: hex('#7B3A3D'),
+  burgundyTop: hex('#C65B59'),
+  burgundyLight: hex('#9E4A4A'),
+  burgundyDark: hex('#3F1D1F'),
+
+  // Mechanical teal (Active battlefield toggles)
+  teal: hex('#30646C'),
+  tealHover: hex('#3B7882'),
+  tealTop: hex('#64BFC5'),
+  tealCorner: hex('#98DCE0'),
+  tealSide: hex('#478A94'),
+  tealDark: hex('#183338'),
+
+  // Disabled desaturated dark grey
+  disabledBg: hex('#20252A'),
+  disabledBorder: hex('#30363C'),
+  disabledDark: hex('#161A1E'),
+
+  parchment: hex('#EADCC0'),
+} as const;
 
 function getTonePalette(tone: PixelButtonTone, state: PixelButtonInteractiveState): TonePalette {
-  const p = GAME_UI_BUTTON_PAL;
+  const p = FORGED_BTN_PAL;
 
   if (tone === 'disabled') {
     return {
-      fill: p.gray,
-      top: p.grayLight,
-      corner: p.cream,
-      left: p.grayLight,
-      right: p.grayDark,
-      bottom: p.grayDark,
-      pressedTop: p.grayDark,
-      pressedBottom: p.grayDark,
+      fill: p.disabledBg,
+      top: p.disabledBorder,
+      corner: p.steelBorder,
+      left: p.disabledBorder,
+      right: p.disabledDark,
+      bottom: p.disabledDark,
+      pressedTop: p.disabledDark,
+      pressedBottom: p.disabledDark,
     };
   }
 
   if (tone === 'primary' || tone === 'gold') {
     if (state === 'hover') {
       return {
-        fill: p.peachLight,
-        top: p.cream,
-        corner: p.cream,
-        left: p.cream,
-        right: p.peach,
-        bottom: p.peachDark,
-        pressedTop: p.peachDark,
-        pressedBottom: p.peachDark,
+        fill: p.goldHover,
+        top: p.goldTop,
+        corner: p.parchment,
+        left: p.goldTop,
+        right: p.goldAntique,
+        bottom: p.goldShade,
+        pressedTop: p.goldShade,
+        pressedBottom: p.goldShade,
       };
     }
     return {
-      fill: p.peach,
-      top: p.peachLight,
-      corner: p.cream,
-      left: p.peachLight,
-      right: p.peachDark,
-      bottom: p.peachDark,
-      pressedTop: p.peachDark,
-      pressedBottom: p.peachDark,
+      fill: p.goldBright,
+      top: p.goldTop,
+      corner: p.parchment,
+      left: p.goldHover,
+      right: p.goldAntique,
+      bottom: p.goldShade,
+      pressedTop: p.goldShade,
+      pressedBottom: p.goldShade,
+    };
+  }
+
+  if (tone === 'bronze') {
+    if (state === 'hover') {
+      return {
+        fill: p.bronzeHover,
+        top: p.goldBright,
+        corner: p.parchment,
+        left: p.goldAntique,
+        right: p.bronzeDark,
+        bottom: p.bronzeDark,
+        pressedTop: p.bronzeDark,
+        pressedBottom: p.bronzeDark,
+      };
+    }
+    return {
+      fill: p.bronze,
+      top: p.goldAntique,
+      corner: p.goldBright,
+      left: p.bronzeLight,
+      right: p.bronzeDark,
+      bottom: p.bronzeDark,
+      pressedTop: p.bronzeDark,
+      pressedBottom: p.bronzeDark,
+    };
+  }
+
+  if (tone === 'darkBronze') {
+    if (state === 'hover') {
+      return {
+        fill: p.darkBronzeHover,
+        top: p.bronzeLight,
+        corner: p.goldAntique,
+        left: p.bronze,
+        right: p.darkBronzeDark,
+        bottom: p.darkBronzeDark,
+        pressedTop: p.darkBronzeDark,
+        pressedBottom: p.darkBronzeDark,
+      };
+    }
+    return {
+      fill: p.darkBronze,
+      top: p.bronze,
+      corner: p.bronzeLight,
+      left: p.bronze,
+      right: p.darkBronzeDark,
+      bottom: p.darkBronzeDark,
+      pressedTop: p.darkBronzeDark,
+      pressedBottom: p.darkBronzeDark,
+    };
+  }
+
+  if (tone === 'teal') {
+    if (state === 'hover') {
+      return {
+        fill: p.tealHover,
+        top: p.tealCorner,
+        corner: p.parchment,
+        left: p.tealTop,
+        right: p.tealDark,
+        bottom: p.tealDark,
+        pressedTop: p.tealDark,
+        pressedBottom: p.tealDark,
+      };
+    }
+    return {
+      fill: p.teal,
+      top: p.tealTop,
+      corner: p.tealCorner,
+      left: p.tealSide,
+      right: p.tealDark,
+      bottom: p.tealDark,
+      pressedTop: p.tealDark,
+      pressedBottom: p.tealDark,
     };
   }
 
   if (tone === 'danger') {
     if (state === 'hover') {
       return {
-        fill: p.redLight,
-        top: p.peach,
-        corner: p.cream,
-        left: p.redLight,
-        right: p.red,
-        bottom: p.redDark,
-        pressedTop: p.redDark,
-        pressedBottom: p.redDark,
+        fill: p.burgundyHover,
+        top: p.burgundyTop,
+        corner: p.parchment,
+        left: p.burgundyTop,
+        right: p.burgundyDark,
+        bottom: p.burgundyDark,
+        pressedTop: p.burgundyDark,
+        pressedBottom: p.burgundyDark,
       };
     }
     return {
-      fill: p.red,
-      top: p.redLight,
-      corner: p.peach,
-      left: p.redLight,
-      right: p.redDark,
-      bottom: p.redDark,
-      pressedTop: p.redDark,
-      pressedBottom: p.redDark,
+      fill: p.burgundy,
+      top: p.burgundyLight,
+      corner: p.burgundyTop,
+      left: p.burgundyLight,
+      right: p.burgundyDark,
+      bottom: p.burgundyDark,
+      pressedTop: p.burgundyDark,
+      pressedBottom: p.burgundyDark,
     };
   }
 
   if (tone === 'ghost') {
-    const ghostFill = hex('#1D1734', 238);
-    const ghostHover = hex('#2E2650', 248);
-    const ghostTop = hex('#4B3F78');
-    const ghostHi = hex('#6B5CA0');
-    const ghostShade = hex('#130E24');
+    const ghostFill = hex('#1C2228', 238);
+    const ghostHover = hex('#2B343C', 248);
     if (state === 'hover') {
       return {
         fill: ghostHover,
-        top: ghostHi,
-        corner: p.grayLight,
-        left: ghostTop,
-        right: ghostShade,
-        bottom: ghostShade,
+        top: p.steelLight,
+        corner: p.parchment,
+        left: p.steelBorder,
+        right: p.gunmetalDeep,
+        bottom: p.gunmetalDeep,
         pressedTop: OUTLINE,
-        pressedBottom: ghostShade,
+        pressedBottom: p.gunmetalDeep,
       };
     }
     return {
       fill: ghostFill,
-      top: ghostTop,
-      corner: p.purpleHi,
-      left: p.purpleLight,
-      right: ghostShade,
-      bottom: ghostShade,
+      top: p.steelBorder,
+      corner: p.steelLight,
+      left: p.gunmetalHover,
+      right: p.gunmetalDeep,
+      bottom: p.gunmetalDeep,
       pressedTop: OUTLINE,
-      pressedBottom: ghostShade,
+      pressedBottom: p.gunmetalDeep,
     };
   }
 
-  // secondary (Calm Night deep purple)
+  // secondary (Forged Iron Dark Gunmetal)
   if (state === 'hover') {
     return {
-      fill: p.purpleLight,
-      top: p.grayLight,
-      corner: p.cream,
-      left: p.purpleHi,
-      right: p.purpleDark,
-      bottom: p.purpleDark,
+      fill: p.gunmetalHover,
+      top: p.steelLight,
+      corner: p.parchment,
+      left: p.steelBorder,
+      right: p.gunmetalDark,
+      bottom: p.gunmetalDeep,
       pressedTop: OUTLINE,
-      pressedBottom: p.purpleDark,
+      pressedBottom: p.gunmetalDeep,
     };
   }
   return {
-    fill: p.purple,
-    top: p.purpleHi,
-    corner: p.grayLight,
-    left: p.purpleLight,
-    right: p.purpleDark,
-    bottom: p.purpleDark,
+    fill: p.gunmetal,
+    top: p.steelBorder,
+    corner: p.steelLight,
+    left: p.gunmetalHover,
+    right: p.gunmetalDark,
+    bottom: p.gunmetalDeep,
     pressedTop: OUTLINE,
-    pressedBottom: p.purpleDark,
+    pressedBottom: p.gunmetalDeep,
   };
 }
 
 /**
  * 24×24 pixel-notched 9-slice grid (slice = 6 on each side).
  * Features 2-step chamfered pixel corners, crisp 1px dark outline, corner glints,
- * chunky bottom bevel, and 1px hard shadow. Pressed state drops down 1 exact pixel.
+ * subtle bottom bevel, and 1px hard shadow. Pressed state drops down 1 exact pixel.
  */
 function buildWideSprite(tone: PixelButtonTone, state: PixelButtonInteractiveState): PixelGrid {
   const S = 24;
@@ -165,17 +294,17 @@ function buildWideSprite(tone: PixelButtonTone, state: PixelButtonInteractiveSta
     g.rect(1, 3, 1, 16, c.left);
     g.rect(S - 2, 3, 1, 16, c.right);
 
-    // Top lip & corner highlights
+    // Subtle upper-edge highlight & corner catch-lights
     g.rect(3, 1, S - 6, 1, c.top);
     g.set(2, 2, c.corner);
     g.set(S - 3, 2, c.corner);
 
-    // Chunky bottom bevel y=19..21
+    // Darker lower edge bevel y=19..21
     g.rect(1, 19, S - 2, 1, c.bottom);
     g.rect(2, 20, S - 4, 1, c.bottom);
     g.rect(3, 21, S - 6, 1, c.bottom);
 
-    // Stepped #1B1830 outline
+    // Thin stepped #101216 pixel outline
     g.rect(2, 0, S - 4, 1, OUTLINE);
     g.rect(1, 1, 2, 1, OUTLINE);
     g.rect(S - 3, 1, 2, 1, OUTLINE);
@@ -189,7 +318,7 @@ function buildWideSprite(tone: PixelButtonTone, state: PixelButtonInteractiveSta
     g.rect(S - 3, 21, 2, 1, OUTLINE);
     g.rect(2, 22, S - 4, 1, OUTLINE);
 
-    // Hard 1px pixel shadow beneath bottom outline
+    // Minimal hard 1px pixel shadow beneath bottom outline
     g.set(0, 21, HARD_SHADOW);
     g.set(S - 1, 21, HARD_SHADOW);
     g.set(1, 22, HARD_SHADOW);
@@ -230,7 +359,7 @@ function buildWideSprite(tone: PixelButtonTone, state: PixelButtonInteractiveSta
 
 /**
  * 16×16 compact pixel-notched 9-slice grid (slice = 4 on each side).
- * Ideal for small square HUD chips, undo/redo tokens, and segmented buttons.
+ * Ideal for small square HUD chips, undo/redo tokens, and battlefield toggles.
  */
 function buildCompactSprite(tone: PixelButtonTone, state: PixelButtonInteractiveState): PixelGrid {
   const S = 16;
@@ -249,13 +378,13 @@ function buildCompactSprite(tone: PixelButtonTone, state: PixelButtonInteractive
 
     g.rect(1, 12, S - 2, 2, c.bottom);
 
-    // 1-step pixel-notched #1B1830 outline
+    // 1-step pixel-notched #101216 outline
     g.rect(1, 0, S - 2, 1, OUTLINE);
     g.rect(0, 1, 1, 13, OUTLINE);
     g.rect(S - 1, 1, 1, 13, OUTLINE);
     g.rect(1, 14, S - 2, 1, OUTLINE);
 
-    // Hard 1px pixel shadow
+    // Minimal hard 1px pixel shadow
     g.set(0, 14, HARD_SHADOW);
     g.set(S - 1, 14, HARD_SHADOW);
     g.rect(1, 15, S - 2, 1, HARD_SHADOW);
@@ -295,7 +424,16 @@ export function registerPixelButtonCssVars(): void {
   registered = true;
 
   const rootStyle = document.documentElement.style;
-  const tones: PixelButtonTone[] = ['primary', 'secondary', 'ghost', 'danger', 'gold'];
+  const tones: PixelButtonTone[] = [
+    'primary',
+    'secondary',
+    'ghost',
+    'danger',
+    'gold',
+    'bronze',
+    'darkBronze',
+    'teal',
+  ];
   const states: PixelButtonInteractiveState[] = ['normal', 'hover', 'pressed'];
 
   for (const tone of tones) {

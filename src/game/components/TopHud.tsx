@@ -47,7 +47,7 @@ export const TopHud: React.FC<TopHudProps> = ({
 
   return (
     <header
-      className="bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] px-4 py-2 shrink-0 backdrop-blur-md"
+      className="bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] px-4 py-2 shrink-0"
       style={{ zIndex: 'var(--z-hud)' }}
     >
       {/* Row 1: Campaign Identity, Score, Phase Stepper, Utility Actions */}
@@ -85,10 +85,10 @@ export const TopHud: React.FC<TopHudProps> = ({
                 {[0, 1, 2].map((i) => (
                   <span
                     key={i}
-                    className="w-2.5 h-2.5 rounded-[2px] border transition-colors"
+                    className="w-2.5 h-2.5 border transition-colors"
                     style={{
                       backgroundColor:
-                        i < campaign.playerWins ? 'var(--player-bright)' : 'rgba(15, 23, 42, 0.9)',
+                        i < campaign.playerWins ? 'var(--player-bright)' : '#101216',
                       borderColor:
                         i < campaign.playerWins ? 'var(--player-bright)' : 'var(--border-strong)',
                     }}
@@ -100,10 +100,10 @@ export const TopHud: React.FC<TopHudProps> = ({
                 {[0, 1, 2].map((i) => (
                   <span
                     key={i}
-                    className="w-2.5 h-2.5 rounded-[2px] border border-dashed transition-colors"
+                    className="w-2.5 h-2.5 border border-dashed transition-colors"
                     style={{
                       backgroundColor:
-                        i < campaign.aiWins ? 'var(--ai-bright)' : 'rgba(15, 23, 42, 0.9)',
+                        i < campaign.aiWins ? 'var(--ai-bright)' : '#101216',
                       borderColor:
                         i < campaign.aiWins ? 'var(--ai-bright)' : 'var(--border-strong)',
                     }}
@@ -118,7 +118,7 @@ export const TopHud: React.FC<TopHudProps> = ({
 
             {/* Difficulty Indicator */}
             <span
-              className="font-mono text-[11px] uppercase tracking-wider px-2 py-0.5 rounded-[4px] border border-[var(--border-subtle)] text-[var(--text-secondary)] whitespace-nowrap"
+              className="font-mono text-[11px] uppercase tracking-wider px-2 py-0.5 border border-[var(--border-subtle)] text-[var(--text-secondary)] whitespace-nowrap"
               title={
                 campaign.effectiveDifficultyDrop
                   ? `Adaptive Assist active after 3 consecutive losses (effective AI: ${effectiveDifficulty})`
@@ -144,17 +144,17 @@ export const TopHud: React.FC<TopHudProps> = ({
               <div
                 key={p.id}
                 aria-current={active ? 'step' : undefined}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-[4px] whitespace-nowrap shrink-0 transition-colors border"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors border"
                 style={{
                   backgroundColor: active
                     ? 'var(--player-soft)'
                     : completed
-                      ? 'rgba(52, 211, 153, 0.08)'
+                      ? 'rgba(120, 184, 138, 0.1)'
                       : 'transparent',
                   borderColor: active
                     ? 'var(--player-border)'
                     : completed
-                      ? 'rgba(52, 211, 153, 0.25)'
+                      ? 'rgba(120, 184, 138, 0.35)'
                       : 'transparent',
                   color: active
                     ? 'var(--player-bright)'
@@ -234,7 +234,7 @@ export const TopHud: React.FC<TopHudProps> = ({
             >
               {usedSpace}/{spaceCap}
             </span>
-            <div className="w-24 h-2 bg-slate-900/90 border border-[var(--border-subtle)] rounded-[3px] overflow-hidden">
+            <div className="w-24 h-2 bg-[#101216] border border-[var(--border-subtle)] overflow-hidden">
               <div
                 className="h-full transition-all duration-150"
                 style={{
@@ -287,11 +287,11 @@ export const TopHud: React.FC<TopHudProps> = ({
             return (
               <div
                 key={y.year}
-                className="px-2 py-0.5 rounded-[4px] font-mono text-[11px] whitespace-nowrap border"
+                className="px-2 py-0.5 font-mono text-[11px] whitespace-nowrap border"
                 style={{
                   backgroundColor: isCurrent
                     ? 'var(--player-soft)'
-                    : 'rgba(10, 15, 24, 0.7)',
+                    : '#101216',
                   borderColor: isCurrent
                     ? 'var(--player-border)'
                     : 'var(--border-subtle)',

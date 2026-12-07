@@ -23,6 +23,7 @@ import { TitleScreen } from './components/TitleScreen';
 import { UnitTooltip } from './components/UnitTooltip';
 import { preloadScreenAssets } from './components/unitSprites';
 import { registerPixelButtonCssVars } from './engine/pixelButtonSprites';
+import { registerPixelPanelCssVars } from './engine/pixelPanelSprites';
 import { runGAInWorker, runPSOInWorker } from './engine/aiWorkerClient';
 import {
   CLASS_DEFS,
@@ -71,6 +72,7 @@ import {
 } from './engine/types';
 
 registerPixelButtonCssVars();
+registerPixelPanelCssVars();
 
 function dropDifficultyTier(d: Difficulty): Difficulty {
   if (d === 'hard') return 'normal';
@@ -1516,7 +1518,7 @@ export function GameApp(_props: GameAppProps = {}) {
           role="status"
           aria-live="polite"
           style={{ zIndex: 'var(--z-toast)' }}
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 bg-[var(--bg-elevated)] border border-[var(--border-luminous)] text-[var(--text-primary)] text-xs font-medium px-4 py-2 rounded-[var(--radius-md)] shadow-[var(--shadow-tooltip)] backdrop-blur-md"
+          className="mm-toast fixed bottom-4 left-1/2 -translate-x-1/2 text-[var(--fi-text-primary)] text-xs font-medium px-4 py-1.5"
         >
           {toast}
         </div>

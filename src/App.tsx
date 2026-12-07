@@ -48,7 +48,7 @@ export default function App() {
       <div
         role="region"
         aria-label="Application Mode Switcher"
-        className="sticky top-0 z-50 h-10 shrink-0 bg-[#0b0e16]/95 backdrop-blur-xs border-b border-[#232b3d] px-4 sm:px-6 flex items-center justify-between gap-4 text-xs"
+        className="sticky top-0 z-50 h-10 shrink-0 bg-[#101216] border-b border-[#46515A] px-4 sm:px-6 flex items-center justify-between gap-4 text-xs"
       >
         <div className="flex items-center gap-2 text-[#94a3b8] font-mono tracking-tight">
           <span className="font-semibold text-[#e6ebf5]">Magic &amp; Machines</span>
@@ -68,8 +68,8 @@ export default function App() {
             onClick={() => setMode('game')}
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm font-medium transition-colors cursor-pointer ${
               mode === 'game'
-                ? 'bg-[#754f83] text-[#f3eadb]'
-                : 'text-[#94a3b8] hover:text-white'
+                ? 'bg-[#B18A50] text-[#101216] font-semibold'
+                : 'text-[#A9B5BF] hover:text-[#EADCC0]'
             }`}
           >
             <Gamepad2 className="w-3.5 h-3.5" />
@@ -82,8 +82,8 @@ export default function App() {
             onClick={() => setMode('studio')}
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm font-medium transition-colors cursor-pointer ${
               mode === 'studio'
-                ? 'bg-amber-500 text-slate-950 font-semibold'
-                : 'text-[#94a3b8] hover:text-white'
+                ? 'bg-[#E4BC78] text-[#101216] font-semibold'
+                : 'text-[#A9B5BF] hover:text-[#EADCC0]'
             }`}
           >
             <Wrench className="w-3.5 h-3.5" />

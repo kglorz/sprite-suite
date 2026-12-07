@@ -6,6 +6,12 @@ import {
   type FactionEmblemVariantId,
 } from '../../engine/gameUiFactions';
 import {
+  getFactionRoundNodesDataUrl,
+  ROUND_NODES_H,
+  ROUND_NODES_W,
+  type RoundNodeFaction,
+} from '../../engine/gameUiRoundNodes';
+import {
   GAME_UI_HIM_LOGO_VARIANTS,
   UI_HIM_SHEET_H,
   UI_HIM_SHEET_W,
@@ -358,6 +364,47 @@ export function FactionEmblemIcon({
       style={{
         width: size,
         height: size,
+        imageRendering: 'pixelated',
+      }}
+    />
+  );
+}
+
+interface FactionRoundNodesProps {
+  faction: RoundNodeFaction;
+  wins: number;
+  height?: number;
+  className?: string;
+}
+
+export function FactionRoundNodes({
+  faction,
+  wins,
+  height = ROUND_NODES_H,
+  className = '',
+}: FactionRoundNodesProps) {
+  const clampedWins = Math.max(0, Math.min(3, Math.floor(wins)));
+  const src = getFactionRoundNodesDataUrl(faction, clampedWins);
+  if (!src) return null;
+
+  const width = Math.round((ROUND_NODES_W / ROUND_NODES_H) * height);
+  const label =
+    faction === 'humanity'
+      ? `Humanity round wins: ${clampedWins} of 3`
+      : `Machines round wins: ${clampedWins} of 3`;
+
+  return (
+    <img
+      src={src}
+      alt={label}
+      title={`${faction === 'humanity' ? 'Humanity' : 'Machines'} round wins: ${clampedWins}/3`}
+      width={width}
+      height={height}
+      draggable={false}
+      className={`block shrink-0 select-none ${className}`}
+      style={{
+        width,
+        height,
         imageRendering: 'pixelated',
       }}
     />

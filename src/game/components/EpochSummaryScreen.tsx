@@ -102,9 +102,18 @@ export const EpochSummaryScreen: React.FC<EpochSummaryScreenProps> = ({
         </section>
 
         <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] gap-4 flex-1 min-h-[190px]">
-          <section className="war-panel p-4 lg:p-5 flex flex-col justify-between">
+          <section
+            className={`${playerWonEpoch ? 'panel-humanity' : 'panel-machines'} p-4 lg:p-5 flex flex-col justify-between`}
+          >
             <div>
-              <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--player-bright)]">Campaign result</div>
+              <div
+                className="font-mono text-[10px] uppercase tracking-widest"
+                style={{
+                  color: playerWonEpoch ? 'var(--fi-human-gold-bright)' : 'var(--fi-machine-cyan)',
+                }}
+              >
+                Campaign result
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-4 mt-4">
                 <div className="flex items-center gap-3">
                   <FactionEmblemIcon
@@ -112,29 +121,75 @@ export const EpochSummaryScreen: React.FC<EpochSummaryScreenProps> = ({
                     variant="badge_32"
                     size={28}
                   />
-                  <Trophy className={`w-7 h-7 ${playerWonEpoch ? 'text-[var(--gold)]' : 'text-[var(--ai-bright)]'}`} />
-                  <div><h2 className="font-display text-xl">{playerWonEpoch ? 'Heroes claim the Ashen Clearing.' : 'Machines hold the Ashen Clearing.'}</h2><p className="text-xs text-[var(--text-secondary)] mt-1">{playerWonEpoch ? `The Machines carry their trained counter-strategies into Epoch ${epoch + 1}.` : 'Retry with a different deployment to break their counter-strategy.'}</p></div>
+                  <Trophy
+                    className={`w-7 h-7 ${
+                      playerWonEpoch
+                        ? 'text-[var(--fi-human-gold-bright)]'
+                        : 'text-[var(--fi-machine-cyan)]'
+                    }`}
+                  />
+                  <div>
+                    <h2
+                      className="font-display text-xl"
+                      style={{
+                        color: playerWonEpoch
+                          ? 'var(--fi-human-gold-bright)'
+                          : 'var(--fi-machine-cyan)',
+                      }}
+                    >
+                      {playerWonEpoch
+                        ? 'Heroes claim the Ashen Clearing.'
+                        : 'Machines hold the Ashen Clearing.'}
+                    </h2>
+                    <p className="text-xs text-[var(--text-secondary)] mt-1">
+                      {playerWonEpoch
+                        ? `The Machines carry their trained counter-strategies into Epoch ${epoch + 1}.`
+                        : 'Retry with a different deployment to break their counter-strategy.'}
+                    </p>
+                  </div>
                 </div>
-                <div className="text-right"><div className="font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]">Saved battle records</div><div className="font-display text-2xl text-[var(--gold)]">{yearLogs.length}</div></div>
+                <div className="text-right">
+                  <div className="font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
+                    Saved battle records
+                  </div>
+                  <div className="font-display text-2xl text-[var(--fi-human-gold-bright)]">
+                    {yearLogs.length}
+                  </div>
+                </div>
               </div>
             </div>
             <div className="flex justify-end gap-2 mt-5 pt-4 border-t border-[var(--border-subtle)]">
-              <button onClick={onRetryEpoch} className="btn-secondary px-4 py-2 text-xs"><PixelUiIcon name="restart" size={12} /> Replay Epoch {epoch}</button>
-              <button onClick={onCommitAndAdvance} className="btn-primary px-5 py-2.5 text-xs font-display uppercase">Start Epoch {epoch + 1}<PixelUiIcon name="arrowRight" size={12} /></button>
+              <button onClick={onRetryEpoch} className="btn-secondary px-4 py-2 text-xs">
+                <PixelUiIcon name="restart" size={12} /> Replay Epoch {epoch}
+              </button>
+              <button onClick={onCommitAndAdvance} className="btn-primary px-5 py-2.5 text-xs font-display uppercase">
+                Start Epoch {epoch + 1}
+                <PixelUiIcon name="arrowRight" size={12} />
+              </button>
             </div>
           </section>
 
-          <aside className="war-panel p-4 lg:p-5 border-l-2 border-l-[var(--ai-bright)]">
-            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-[var(--ai-bright)]">
+          <aside className="him-panel p-4 lg:p-5">
+            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-[var(--fi-him-red)]">
               <HimCrestIcon variant="badge_32" size={20} />
               <span>H.I.M.’s memory</span>
             </div>
-            <h2 className="font-display text-lg mt-2">Training log</h2>
-            <p className="text-xs text-[var(--text-secondary)] mt-1">The Machine Overlord keeps your past formations to plan its next counter.</p>
+            <h2 className="font-display text-lg mt-2 text-[var(--fi-machine-cyan)]">Training log</h2>
+            <p className="text-xs text-[var(--text-secondary)] mt-1">
+              The Machine Overlord keeps your past formations to plan its next counter.
+            </p>
             <div className="mt-4 space-y-3">
-              <div className="flex justify-between border-b border-[var(--border-subtle)] pb-2 text-xs"><span className="text-[var(--text-secondary)]">Records before this Epoch</span><strong className="font-mono text-[var(--text-primary)]">{trainingHistoryCount}</strong></div>
-              <div className="flex justify-between border-b border-[var(--border-subtle)] pb-2 text-xs"><span className="text-[var(--text-secondary)]">New records to commit</span><strong className="font-mono text-[var(--gold)]">+{yearLogs.length}</strong></div>
-              <div className="text-[10px] text-[var(--text-muted)] leading-relaxed">Your deployed formations and battle outcomes are added to H.I.M.’s training history when you continue.</div>
+              <div className="flex justify-between border-b border-[var(--fi-machine-teal)] pb-2 text-xs">
+                <span className="text-[var(--text-secondary)]">Records before this Epoch</span>
+                <strong className="font-mono text-[var(--fi-text-primary)]">{trainingHistoryCount}</strong>
+              </div>
+              <div className="flex justify-between border-b border-[var(--fi-machine-teal)] pb-2 text-xs">
+                <span className="text-[var(--text-secondary)]">New records to commit</span>
+                <strong className="font-mono text-[var(--fi-human-gold-bright)]">+{yearLogs.length}</strong>
+              </div>
+              <div className="text-[10px] text-[var(--text-muted)] leading-relaxed">
+                Your deployed formations and battle outcomes are added to H.I.M.’s training history when you continue.
+              </div>
             </div>
           </aside>
         </div>

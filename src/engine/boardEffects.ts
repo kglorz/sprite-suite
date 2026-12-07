@@ -2183,6 +2183,11 @@ function drawAirPiercingTrail(
   const turns = Math.max(1.25, windDist / 11.4);
   const spinAngle = frame * 1.18;
 
+  const bpMaxX = Math.max(2, g.grid.w / g.scale - 1.2);
+  const bpMaxY = Math.max(2, g.grid.h / g.scale - 1.2);
+  const clampGridX = (v: number) => Math.max(1.2, Math.min(bpMaxX, v));
+  const clampGridY = (v: number) => Math.max(1.2, Math.min(bpMaxY, v));
+
   const pts: Array<{ x: number; y: number; depth: number; alphaEnv: number; hw: number }> = [];
   if (windStartT < 0.96) {
     const windSegs = Math.max(16, Math.round(segs * spanT));
@@ -2202,8 +2207,8 @@ function drawAirPiercingTrail(
       const lat = Math.sin(phi) * rad;
       const depth = Math.cos(phi);
       pts.push({
-        x: clampBp(x0 + dx * t + px * lat),
-        y: clampBp(y0 + dy * t + py * lat),
+        x: clampGridX(x0 + dx * t + px * lat),
+        y: clampGridY(y0 + dy * t + py * lat),
         depth,
         alphaEnv: leadIn,
         hw,
@@ -2259,20 +2264,20 @@ function drawAirPiercingTrail(
   if (spineHalfW0 <= 0.5 && spineHalfW1 <= 0.5) {
     drawThin1PxLine(
       g,
-      clampBp(x0) * sc,
-      clampBp(y0) * sc,
-      clampBp(x1) * sc,
-      clampBp(y1) * sc,
+      clampGridX(x0) * sc,
+      clampGridY(y0) * sc,
+      clampGridX(x1) * sc,
+      clampGridY(y1) * sc,
       tint(AIR_ARROW_PAL.whitePure, 0.92),
       blendSpine
     );
   } else {
     drawThickTaperedLine(
       g,
-      clampBp(x0) * sc,
-      clampBp(y0) * sc,
-      clampBp(x1) * sc,
-      clampBp(y1) * sc,
+      clampGridX(x0) * sc,
+      clampGridY(y0) * sc,
+      clampGridX(x1) * sc,
+      clampGridY(y1) * sc,
       spineHalfW0,
       spineHalfW1,
       tint(AIR_ARROW_PAL.whitePure, 0.99),
@@ -2508,6 +2513,152 @@ export function drawArcherLightningArrowsBoardEffect(
   const canvas = g.toCanvas();
   lightningArrowCache.set(key, canvas);
   return canvas;
+}
+
+export interface Volley6TileFrame {
+  canvas: HTMLCanvasElement;
+  originBpX: number;
+  originBpY: number;
+  widthBp: number;
+  heightBp: number;
+}
+
+const archer6TileCache = new Map<string, Volley6TileFrame>();
+
+/**
+ * Full 6-tile combat renderer for Archer's Super Volley (both T1 3-ray and T3 5-ray).
+ * Draws along +X from (originBpX, originBpY) at exact relative ray angles and full 6-tile lengths (~125.5 bp).
+ */
+export function drawArcherVolley6TileBoardEffect(
+  rawFrame: number,
+  baseAngleRad: number,
+  rayAnglesRad: readonly number[],
+  rayLengthsBp: readonly number[],
+  spreadTier: 1 | 3 = 1
+): Volley6TileFrame {
+  const frame = ((rawFrame % 12) + 12) % 12;
+  const widthBp = 160;
+  const heightBp = 112;
+  const widthPx = 500; // 160 * 3.125 exact scale matching BOARD_EFFECT_SIZE/BOARD_EFFECT_BLUEPRINT
+  const heightPx = 350; // 112 * 3.125
+  const originBpX = 16;
+  const originBpY = 56;
+
+  const fallbackRel = spreadTier === 3 ? [-0.26, -0.13, 0, 0.13, 0.26] : [-0.16, 0, 0.16];
+  const relAngles = (rayAnglesRad.length > 0 ? rayAnglesRad : fallbackRel).map((ang) => {
+    const raw = rayAnglesRad.length > 0 ? normalizeAngleDiff(ang, baseAngleRad) : ang;
+    return Math.round(raw * 1000) / 1000;
+  });
+  const normLengths = relAngles.map((_, i) => {
+    const len = rayLengthsBp[i] ?? 125.5;
+    return Math.max(12, Math.min(138, Math.round(len * 2) / 2));
+  });
+
+  const key = `archer6_${spreadTier}_${frame}_${relAngles.join(',')}_${normLengths.join(',')}`;
+  const cached = archer6TileCache.get(key);
+  if (cached) return cached;
+  if (archer6TileCache.size > 360) archer6TileCache.clear();
+
+  const g = new ScaledPixelGrid(widthPx, heightPx, widthBp);
+  const sc = g.scale;
+  const headRad = spreadTier === 3 ? 2.15 : 2.55;
+  const tailRad = spreadTier === 3 ? 0.72 : 0.85;
+
+  if (frame >= 3 && frame <= 6) {
+    // Frames 3..6: Sightlines extend out toward the full 6-tile corridor
+    const reachFrac = frame === 3 ? 0.22 : frame === 4 ? 0.45 : frame === 5 ? 0.72 : 1.0;
+    const sightAlpha = frame === 3 ? 52 : frame === 4 ? 86 : frame === 5 ? 124 : 165;
+    const startOffset = 0.85;
+    for (let idx = 0; idx < relAngles.length; idx++) {
+      const a = relAngles[idx];
+      const aux = Math.cos(a);
+      const auy = Math.sin(a);
+      const reach = Math.max(4, normLengths[idx] * reachFrac);
+      const sx0 = Math.max(1.2, Math.min(widthBp - 1.2, originBpX + aux * startOffset)) * sc;
+      const sy0 = Math.max(1.2, Math.min(heightBp - 1.2, originBpY + auy * startOffset)) * sc;
+      const sx1 = Math.max(1.2, Math.min(widthBp - 1.2, originBpX + aux * reach)) * sc;
+      const sy1 = Math.max(1.2, Math.min(heightBp - 1.2, originBpY + auy * reach)) * sc;
+      drawThin1PxLine(g, sx0, sy0, sx1, sy1, [255, 255, 255, sightAlpha], true);
+    }
+  } else if (frame >= 7 && frame <= 10) {
+    // Frames 7..10: Piercing air arrows streak across full 6-tile range
+    const travelFrac = frame === 7 ? 0.44 : frame === 8 ? 0.76 : frame === 9 ? 0.94 : 1.0;
+    const tailFrac = frame === 7 ? 0.0 : frame === 8 ? 0.06 : frame === 9 ? 0.22 : 0.42;
+    const trailIntensity = frame === 10 ? 0.9 : 1.0;
+    const arrowAlpha = frame === 10 ? 0.94 : 1.0;
+    const windStartT = frame === 7 ? 0.3 : frame === 8 ? 0.16 : frame === 9 ? 0.08 : 0.04;
+
+    for (let idx = 0; idx < relAngles.length; idx++) {
+      const a = relAngles[idx];
+      const aux = Math.cos(a);
+      const auy = Math.sin(a);
+      const targetDist = normLengths[idx];
+      const travelDist = targetDist * travelFrac;
+      const trailBackStart = targetDist * tailFrac;
+      const arrowX = originBpX + aux * travelDist;
+      const arrowY = originBpY + auy * travelDist;
+      const headCollarX = arrowX + aux * 0.25;
+      const headCollarY = arrowY + auy * 0.25;
+      const tailX = originBpX + aux * trailBackStart;
+      const tailY = originBpY + auy * trailBackStart;
+      const arrowInBounds =
+        arrowX > 1.8 && arrowX < widthBp - 1.8 && arrowY > 1.8 && arrowY < heightBp - 1.8;
+
+      drawAirPiercingTrail(g, tailX, tailY, headCollarX, headCollarY, frame, idx * 2.7 + 1.3, trailIntensity, {
+        spineHalfW0: frame === 7 ? 1.15 : 0.85,
+        spineHalfW1: 2.08,
+        windHalfW0: 0.25,
+        windHalfW1: 2.08,
+        windStartT,
+        windRadTail: tailRad,
+        windRadHead: headRad,
+        onDrawBeforeFrontWind: arrowInBounds
+          ? () => drawPureWhiteAirArrow(g, arrowX, arrowY, a, 11.2, arrowAlpha)
+          : undefined,
+      });
+    }
+  } else if (frame === 11) {
+    // Frame 11: Fading residual 6-tile arrow streaks
+    const fade = 0.44;
+    for (let idx = 0; idx < relAngles.length; idx++) {
+      const a = relAngles[idx];
+      const aux = Math.cos(a);
+      const auy = Math.sin(a);
+      const targetDist = normLengths[idx];
+      const startD = targetDist * 0.46;
+      const endD = targetDist;
+      drawAirPiercingTrail(
+        g,
+        originBpX + aux * startD,
+        originBpY + auy * startD,
+        originBpX + aux * endD,
+        originBpY + auy * endD,
+        frame,
+        idx * 3.1,
+        fade,
+        {
+          spineHalfW0: 0.65,
+          spineHalfW1: 1.25,
+          windHalfW0: 0.25,
+          windHalfW1: 1.25,
+          windStartT: 0.08,
+          windRadTail: tailRad,
+          windRadHead: headRad * 0.88,
+          blendSpine: true,
+        }
+      );
+    }
+  }
+
+  const out: Volley6TileFrame = {
+    canvas: g.toCanvas(),
+    originBpX,
+    originBpY,
+    widthBp,
+    heightBp,
+  };
+  archer6TileCache.set(key, out);
+  return out;
 }
 
 export function getLightningVolleyHexes(
@@ -3378,6 +3529,233 @@ export function drawStriderPlasmaVolleyBoardEffect(
   const canvas = g.toCanvas();
   plasmaVolleyCache.set(key, canvas);
   return canvas;
+}
+
+const strider6TileCache = new Map<string, Volley6TileFrame>();
+
+/**
+ * Full 6-tile combat renderer for ==>'s Super Tri/Penta Plasma Volley (both T1 3-beam and T3 5-beam).
+ * Renders braided electric-cyan double-helix beams extending all the way to the 6-tile tips (~125.5 bp).
+ */
+export function drawStriderPlasmaVolley6TileBoardEffect(
+  rawFrame: number,
+  baseAngleRad: number,
+  rayAnglesRad: readonly number[],
+  rayLengthsBp: readonly number[],
+  spreadTier: 1 | 3 = 1
+): Volley6TileFrame {
+  const frame = ((rawFrame % 12) + 12) % 12;
+  const widthBp = 160;
+  const heightBp = 112;
+  const widthPx = 500;
+  const heightPx = 350;
+  const originBpX = 16;
+  const originBpY = 56;
+
+  const isT3 = spreadTier === 3;
+  const fallbackRel = isT3 ? [-0.26, -0.13, 0, 0.13, 0.26] : [-0.17, 0, 0.17];
+  const relAngles = (rayAnglesRad.length > 0 ? rayAnglesRad : fallbackRel).map((ang) => {
+    const raw = rayAnglesRad.length > 0 ? normalizeAngleDiff(ang, baseAngleRad) : ang;
+    return Math.round(raw * 1000) / 1000;
+  });
+  const normLengths = relAngles.map((_, i) => {
+    const len = rayLengthsBp[i] ?? 125.5;
+    return Math.max(12, Math.min(138, Math.round(len * 2) / 2));
+  });
+
+  const key = `strider6_${spreadTier}_${frame}_${relAngles.join(',')}_${normLengths.join(',')}`;
+  const cached = strider6TileCache.get(key);
+  if (cached) return cached;
+  if (strider6TileCache.size > 360) strider6TileCache.clear();
+
+  const g = new ScaledPixelGrid(widthPx, heightPx, widthBp);
+  const sc = g.scale;
+
+  const lensOffsets = isT3 ? [-1.5, -0.75, 0, 0.75, 1.5] : [-1.05, 0, 1.05];
+
+  interface Beam6Spec {
+    idx: number;
+    ox: number;
+    oy: number;
+    ex: number;
+    ey: number;
+    aux: number;
+    auy: number;
+    len: number;
+  }
+
+  const buildBeams = (reachFrac: number, startOffset = 0): Beam6Spec[] =>
+    relAngles.map((a, idx) => {
+      const aux = Math.cos(a);
+      const auy = Math.sin(a);
+      const lensLat =
+        lensOffsets[idx] ??
+        ((idx - (relAngles.length - 1) / 2) * (isT3 ? 0.75 : 1.05));
+      const bx = originBpX;
+      const by = originBpY + lensLat;
+      const desiredLen = Math.max(2, normLengths[idx] * reachFrac);
+      const maxX = widthBp - 6.5;
+      const maxY = heightBp - 6.5;
+      let clamped = desiredLen;
+      if (aux > 1e-4) clamped = Math.min(clamped, (maxX - bx) / aux);
+      if (auy > 1e-4) clamped = Math.min(clamped, (maxY - by) / auy);
+      else if (auy < -1e-4) clamped = Math.min(clamped, (6.5 - by) / auy);
+      const ox = bx + aux * startOffset;
+      const oy = by + auy * startOffset;
+      const effLen = Math.max(1.2, clamped - startOffset);
+      return {
+        idx,
+        ox,
+        oy,
+        ex: ox + aux * effLen,
+        ey: oy + auy * effLen,
+        aux,
+        auy,
+        len: effLen,
+      };
+    });
+
+  if (frame <= 2) {
+    if (frame >= 1) {
+      drawPlasmaRadialBloom(g, originBpX, originBpY, frame === 1 ? 3.2 : 4.8, [12, 220, 238, 80], 1, 2.2);
+      const speckCount = frame === 1 ? 4 : 6;
+      for (let i = 0; i < speckCount; i++) {
+        const a = (i - (speckCount - 1) / 2) * 0.95 + frame * 0.38;
+        const r = frame === 1 ? 2.6 : 1.75;
+        plasmaAddPx(
+          g,
+          Math.round((originBpX + Math.cos(a) * r) * sc),
+          Math.round((originBpY + Math.sin(a) * r) * sc),
+          120,
+          250,
+          255,
+          frame === 1 ? 155 : 225
+        );
+      }
+    }
+  } else if (frame >= 3 && frame <= 5) {
+    const chargeFade = frame === 3 ? 0.48 : frame === 4 ? 0.74 : 0.98;
+    const reachFrac = frame === 3 ? 0.28 : frame === 4 ? 0.62 : 1.0;
+    const bulbR = frame === 3 ? 0.68 : frame === 4 ? 0.92 : 1.22;
+    const beams = buildBeams(reachFrac, 0);
+
+    drawPlasmaRadialBloom(g, originBpX, originBpY, 4.4 + (frame - 3) * 1.2, [8, 208, 228, 92], chargeFade, 2.2);
+
+    for (const b of beams) {
+      drawPlasmaThin1PxLine(
+        g,
+        (b.ox + b.aux * 0.9) * sc,
+        (b.oy + b.auy * 0.9) * sc,
+        b.ex * sc,
+        b.ey * sc,
+        [52, 242, 255, Math.round(125 * chargeFade)]
+      );
+      if (frame >= 4) {
+        const beadD = b.len * (frame === 4 ? 0.55 : 0.72);
+        drawPlasmaRadialBloom(g, b.ox + b.aux * beadD, b.oy + b.auy * beadD, 0.9, PLASMA_VOLLEY_PAL.paleIce, chargeFade * 0.75, 1.8);
+      }
+      drawPlasmaMuzzleBulb(g, b.ox, b.oy, b.aux, b.auy, bulbR * (isT3 ? 0.82 : 1.0), chargeFade, b.idx * 5.1 + frame, false);
+    }
+
+    if (frame === 5) {
+      drawPlasmaSegmentedRing(g, originBpX, originBpY, isT3 ? 3.2 : 2.6, [142, 252, 255, 178], 1.2, 3, -0.35);
+    }
+  } else if (frame >= 6 && frame <= 8) {
+    const reachFrac = frame === 6 ? 0.78 : 1.0;
+    const helixAmp = (frame === 6 ? 1.56 : frame === 7 ? 1.82 : 1.56) * (isT3 ? 0.75 : 1.0);
+    const baseHalfW = helixAmp * 0.94;
+    const coreHalfW = (frame === 6 ? 0.28 : frame === 7 ? 0.34 : 0.27) * (isT3 ? 0.84 : 1.0);
+    const waveLen = isT3 ? 5.2 : 5.6;
+    const alphaScale = frame === 8 ? 0.94 : 1.0;
+    const phaseBase = (frame - 6) * 2.15;
+    const impactScale = (frame === 6 ? 0.84 : frame === 7 ? 1.06 : 0.95) * (isT3 ? 0.72 : 1.0);
+    const ringExpand = frame === 6 ? 0.0 : frame === 7 ? 0.42 : 0.98;
+    const bulbR = (frame === 6 ? 1.52 : frame === 7 ? 1.44 : 1.22) * (isT3 ? 0.78 : 1.0);
+
+    const beams = buildBeams(reachFrac, 0);
+
+    drawPlasmaRadialBloom(g, originBpX, originBpY, isT3 ? 7.6 : 6.8, [6, 198, 222, 112], alphaScale, 2.25);
+
+    for (const b of beams) {
+      drawPlasmaBeamSheath(g, b.ox, b.oy, b.ex, b.ey, baseHalfW, waveLen, phaseBase + b.idx * 0.95, alphaScale, true);
+    }
+    for (const b of beams) {
+      drawPlasmaBraidedHelix(g, b.ox, b.oy, b.ex, b.ey, helixAmp, waveLen, phaseBase + b.idx * 0.95, alphaScale, b.idx * 11.3 + frame * 3.1, true);
+    }
+    for (const b of beams) {
+      drawPlasmaCoreAndNodes(g, b.ox, b.oy, b.ex, b.ey, coreHalfW, waveLen, phaseBase + b.idx * 0.95, alphaScale);
+    }
+    for (const b of beams) {
+      drawPlasmaMuzzleBulb(g, b.ox, b.oy, b.aux, b.auy, bulbR, alphaScale, b.idx * 4.7 + frame, false);
+    }
+    for (const b of beams) {
+      drawPlasmaImpactBurst(g, b.ex, b.ey, b.aux, b.auy, impactScale, frame, b.idx * 17.3 + 2.5, alphaScale, ringExpand);
+    }
+  } else {
+    const fade = frame === 9 ? 0.68 : frame === 10 ? 0.38 : 0.19;
+    const helixAmp = (frame === 9 ? 1.32 : frame === 10 ? 1.05 : 0.78) * (isT3 ? 0.75 : 1.0);
+    const baseHalfW = helixAmp * (frame === 9 ? 0.74 : frame === 10 ? 0.56 : 0.42);
+    const coreHalfW = (frame === 9 ? 0.2 : 0.14) * (isT3 ? 0.85 : 1.0);
+    const avgLen = normLengths[0] ?? 125.5;
+    const startOffset = avgLen * (frame === 9 ? 0.08 : frame === 10 ? 0.28 : 0.48);
+    const waveLen = isT3 ? 5.2 : 5.6;
+    const phaseBase = (frame - 6) * 2.15;
+    const beams = buildBeams(1.0, startOffset);
+
+    for (const b of beams) {
+      drawPlasmaBeamSheath(g, b.ox, b.oy, b.ex, b.ey, baseHalfW, waveLen, phaseBase + b.idx * 0.95, fade, false);
+    }
+    if (frame <= 10) {
+      for (const b of beams) {
+        drawPlasmaBraidedHelix(g, b.ox, b.oy, b.ex, b.ey, helixAmp, waveLen, phaseBase + b.idx * 0.95, fade * 0.92, b.idx * 11.3 + frame * 3.1, false);
+      }
+    }
+    for (const b of beams) {
+      drawPlasmaCoreAndNodes(g, b.ox, b.oy, b.ex, b.ey, coreHalfW, waveLen, phaseBase + b.idx * 0.95, fade * 0.88);
+    }
+    if (frame === 9) {
+      drawPlasmaRadialBloom(g, originBpX, originBpY, 3.6, [24, 224, 246, 118], 0.55, 2.0);
+    }
+    for (const b of beams) {
+      const expand = (frame - 8) * 1.1;
+      const ringScale = isT3 ? 0.72 : 1.0;
+      if (frame <= 10) {
+        drawPlasmaSegmentedRing(
+          g,
+          b.ex,
+          b.ey,
+          (3.1 + expand) * ringScale,
+          [48, 238, 255, Math.round(150 * fade)],
+          frame * 1.1 + b.idx,
+          4,
+          -0.05 + (frame - 9) * 0.25
+        );
+      }
+      const backAng = Math.atan2(-b.auy, -b.aux);
+      const count = frame === 9 ? 6 : frame === 10 ? 4 : 3;
+      for (let i = 0; i < count; i++) {
+        const hA = plasmaHash(b.idx * 9.7 + i * 13.3);
+        const hD = plasmaHash(b.idx * 4.3 + i * 19.1);
+        const fa = backAng + (i % 2 === 0 ? -1 : 1) * (0.35 + hA * 1.35);
+        const r = (3.4 + hD * 2.8 + expand * 1.25) * ringScale;
+        const sx0 = b.ex + Math.cos(fa) * r;
+        const sy0 = b.ey + Math.sin(fa) * r;
+        const sx1 = sx0 + Math.cos(fa) * (0.72 * ringScale);
+        const sy1 = sy0 + Math.sin(fa) * (0.72 * ringScale);
+        drawPlasmaThin1PxLine(g, sx0 * sc, sy0 * sc, sx1 * sc, sy1 * sc, [92, 248, 255, Math.round(215 * fade)]);
+      }
+    }
+  }
+
+  const out: Volley6TileFrame = {
+    canvas: g.toCanvas(),
+    originBpX,
+    originBpY,
+    widthBp,
+    heightBp,
+  };
+  strider6TileCache.set(key, out);
+  return out;
 }
 
 // -------------------------------------------------------------

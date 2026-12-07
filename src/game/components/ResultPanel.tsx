@@ -53,11 +53,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
     <aside className="result-panel w-full lg:w-[376px] war-panel p-4 flex flex-col gap-3 overflow-y-auto shrink-0">
       {/* Victory / Defeat Banner */}
       <div
-        className="rounded-[var(--radius-md)] p-3.5 border"
-        style={{
-          backgroundColor: playerWon ? 'var(--player-soft)' : 'var(--ai-soft)',
-          borderColor: playerWon ? 'var(--player-border)' : 'var(--ai-border)',
-        }}
+        className={`p-3.5 ${playerWon ? 'panel-humanity' : 'panel-machines'}`}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-display text-lg font-bold tracking-wide uppercase">
@@ -67,13 +63,13 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
               size={22}
             />
             {playerWon ? (
-              <Trophy className="w-5 h-5 text-[var(--player-bright)]" />
+              <Trophy className="w-5 h-5 text-[var(--fi-human-gold-bright)]" />
             ) : (
-              <Shield className="w-5 h-5 text-[var(--ai-bright)]" />
+              <Shield className="w-5 h-5 text-[var(--fi-machine-cyan)]" />
             )}
             <span
               style={{
-                color: playerWon ? 'var(--player-bright)' : 'var(--ai-bright)',
+                color: playerWon ? 'var(--fi-human-gold-bright)' : 'var(--fi-machine-cyan)',
               }}
             >
               {playerWon ? `Year ${year} Victory` : `Year ${year} Defeat`}
@@ -87,12 +83,12 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
         <div className="mt-2 flex flex-wrap items-center gap-3 text-xs tabular-nums">
           <span className="text-[var(--text-secondary)]">
             Epoch {epoch} Score:{' '}
-            <strong className="font-mono text-[var(--text-primary)]">
+            <strong className="font-mono text-[var(--fi-text-primary)]">
               {playerWins} - {aiWins}
             </strong>
           </span>
           {year < 5 && !isEpochFinished && (
-            <span className="font-mono font-bold text-[var(--gold)]">
+            <span className="font-mono font-bold text-[var(--fi-human-gold-bright)]">
               +{valorGainedThisYear} Valor earned
             </span>
           )}
@@ -103,45 +99,45 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
       <div className="grid grid-cols-2 gap-2 text-xs font-mono tabular-nums war-subpanel p-3">
         <div>
           <div className="text-[10px] uppercase text-[var(--text-muted)]">Your Survivors</div>
-          <div className="text-[var(--player-bright)] font-bold mt-0.5">
+          <div className="text-[var(--fi-human-gold-bright)] font-bold mt-0.5">
             {result.playerSurvivors} · {Math.round(result.playerRemainingHpPct * 100)}% HP
           </div>
         </div>
         <div>
           <div className="text-[10px] uppercase text-[var(--text-muted)]">AI Survivors</div>
-          <div className="text-[var(--ai-bright)] font-bold mt-0.5">
+          <div className="text-[var(--fi-machine-cyan)] font-bold mt-0.5">
             {result.aiSurvivors} · {Math.round(result.aiRemainingHpPct * 100)}% HP
           </div>
         </div>
         <div className="pt-1 border-t border-[var(--border-subtle)]">
           <div className="text-[10px] uppercase text-[var(--text-muted)]">Your Damage</div>
-          <div className="text-[var(--text-primary)] font-semibold">{result.playerTotalDamage}</div>
+          <div className="text-[var(--fi-text-primary)] font-semibold">{result.playerTotalDamage}</div>
         </div>
         <div className="pt-1 border-t border-[var(--border-subtle)]">
           <div className="text-[10px] uppercase text-[var(--text-muted)]">AI Damage</div>
-          <div className="text-[var(--text-primary)] font-semibold">{result.aiTotalDamage}</div>
+          <div className="text-[var(--fi-text-primary)] font-semibold">{result.aiTotalDamage}</div>
         </div>
       </div>
 
-      {/* Why the AI Picked This */}
+      {/* Why the AI Picked This — H.I.M. Intelligence Debrief */}
       {explanation && (
-        <div className="war-subpanel p-3 space-y-3 text-xs">
+        <div className="him-panel p-3 space-y-3 text-xs">
           <div>
-            <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[var(--ai-bright)]">
+            <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[var(--fi-him-red)]">
               <HimCrestIcon variant="mini_16" size={14} decorative />
               <span>H.I.M. Debrief · Why the AI Picked This</span>
             </div>
-            <div className="font-display font-bold text-sm text-[var(--text-primary)] mt-0.5">
+            <div className="font-display font-bold text-sm text-[var(--fi-text-primary)] mt-0.5">
               {explanation.headline}
             </div>
           </div>
 
           {aiFormation.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[var(--border-subtle)]" aria-label="H.I.M. fielded Machine units">
+            <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[var(--fi-machine-teal)]" aria-label="H.I.M. fielded Machine units">
               {aiFormation.map((unit) => (
                 <span
                   key={unit.id}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] border border-[var(--ai-border)] bg-slate-950/70 font-mono text-[10px] text-[var(--ai-bright)]"
+                  className="him-chip inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-[10px] text-[var(--fi-machine-cyan)]"
                 >
                   <UnitPortrait classId={unit.classId} team="ai" tier={unit.tier} variant="icon" size={16} />
                   <span>{CLASS_DEFS[unit.classId].aiName}</span>
@@ -160,8 +156,8 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
           </div>
 
           {explanation.tacticalReasons.length > 0 && (
-            <div className="pt-2 border-t border-[var(--border-subtle)] space-y-1">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+            <div className="pt-2 border-t border-[var(--fi-machine-teal)] space-y-1">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--fi-machine-cyan)]">
                 PSO Tactical Deltas
               </div>
               {explanation.tacticalReasons.map((r, i) => (
@@ -173,8 +169,8 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
           )}
 
           {explanation.ablations.length > 0 && (
-            <div className="pt-2 border-t border-[var(--border-subtle)] space-y-1.5">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+            <div className="pt-2 border-t border-[var(--fi-machine-teal)] space-y-1.5">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--fi-machine-cyan)]">
                 Class Threat Ablation (Impact if Removed)
               </div>
               <div className="space-y-1.5 font-mono text-[11px] tabular-nums">
@@ -192,22 +188,22 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
                           style={{
                             color:
                               delta > 0
-                                ? 'var(--ai-bright)'
+                                ? 'var(--fi-him-red)'
                                 : delta < 0
-                                  ? 'var(--status-ok)'
+                                  ? 'var(--fi-success)'
                                   : 'var(--text-muted)',
                           }}
                         >
                           AI Win {delta >= 0 ? `+${delta}%` : `${delta}%`}
                         </span>
                       </div>
-                      <div className="w-full h-1.5 bg-slate-950 rounded-[2px] overflow-hidden">
+                      <div className="w-full h-1.5 bg-[#101216] border border-[var(--fi-border-standard)] overflow-hidden">
                         <div
                           className="h-full"
                           style={{
                             width: `${barPct}%`,
                             backgroundColor:
-                              delta >= 0 ? 'var(--ai-bright)' : 'var(--status-ok)',
+                              delta >= 0 ? 'var(--fi-him-red)' : 'var(--fi-success)',
                           }}
                         />
                       </div>
@@ -222,16 +218,16 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 
       {/* Collapsible Dev Telemetry */}
       {(gaStats || psoStats) && (
-        <div className="war-subpanel">
+        <div className="him-subcard">
           <button
             onClick={() => setDevOpen(!devOpen)}
-            className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-[var(--fi-machine-cyan)] hover:text-[var(--fi-text-primary)] cursor-pointer"
           >
             <span>AI Thinking Metrics (Dev Telemetry)</span>
             {devOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
           {devOpen && (
-            <div className="px-3 pb-2.5 pt-1.5 border-t border-[var(--border-subtle)] space-y-1 font-mono text-[11px] text-[var(--text-secondary)] tabular-nums">
+            <div className="px-3 pb-2.5 pt-1.5 border-t border-[var(--fi-machine-teal)] space-y-1 font-mono text-[11px] text-[var(--text-secondary)] tabular-nums">
               {gaStats && (
                 <>
                   <div>GA Generations: {gaStats.generationsRun}</div>

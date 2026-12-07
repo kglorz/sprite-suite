@@ -299,7 +299,7 @@ export function RightInspectorPanel({
                     {def.tags.map((tag) => (
                       <span
                         key={tag}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[#3a2d4d] bg-[#1e162b] text-[10px] font-mono uppercase text-[#cab3e2]"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[var(--fi-border-standard)] bg-[var(--fi-bg-subpanel)] text-[10px] font-mono uppercase text-[var(--fi-text-primary)]"
                       >
                         <ApprovedSynergyIcon
                           faction={team === 'player' ? 'humanity' : 'machines'}

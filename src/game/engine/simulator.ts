@@ -1367,7 +1367,7 @@ function performBasicAttack(ctx: SimContext, unit: BattleUnitState, target: Batt
 
   gainEnergy(unit, 1);
 
-  // Barbarian / rzr Passive: heal 2 HP every 3rd basic attack; Tier 2 cleave 2 adjacent hexes for 3 dmg
+  // Barbarian / rzr Passive: heal 5% max HP (rounded up) every 3rd basic attack
   if (unit.classId === 'barbarian') {
     if (unit.attackCount % CLASS_BALANCE.barbarianHealEveryAttacks === 0 && unit.alive) {
       const healed = Math.min(unit.maxHp - unit.hp, Math.ceil(unit.maxHp * CLASS_BALANCE.barbarianHealPctMaxHp));
@@ -1663,7 +1663,7 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
       for (const u of ctx.units) {
         if (!u.alive) continue;
         if (u.hitFlashTicks > 0) u.hitFlashTicks -= 1;
-        u.hp = Math.max(0, u.hp - 1);
+        u.hp = Math.max(0, u.hp - CLASS_BALANCE.suddenDeathDamagePerTick);
         if (sdStep % 4 === 1 && u.hp > 0) {
           u.hitFlashTicks = 1;
         }

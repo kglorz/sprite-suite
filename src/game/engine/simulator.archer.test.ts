@@ -69,7 +69,7 @@ for (const [tier, seed] of [[1, 1], [2, 13], [3, 7]] as const) {
       { ...result, snapshots: undefined, logs: [] });
     const ranges = new Set<number>();
     const { projectileCount, rawDamage, ignoreDef } = getArcherSuper(tier);
-    assert.deepEqual([projectileCount, rawDamage, ignoreDef], tier === 3 ? [5, 12, 2] : [3, 14, 0]);
+    assert.deepEqual([projectileCount, rawDamage, ignoreDef], tier === 3 ? [5, 18, 2] : [3, 21, 0]);
     let checkedPreview = false;
     let checkedHitCap = false;
     for (const log of result.logs) {

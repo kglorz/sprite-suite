@@ -65,6 +65,7 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
 
   return (
     <aside
+      data-faction={faction}
       aria-label={`${unitName} ability inspector`}
       className="ability-inspector-dock pointer-events-auto"
     >
@@ -83,12 +84,23 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
               <span
                 className="text-[12px] font-bold truncate"
                 style={{
-                  color: team === 'player' ? 'var(--player-bright)' : 'var(--ai-bright)',
+                  color:
+                    team === 'player'
+                      ? 'var(--fi-human-gold-bright)'
+                      : 'var(--fi-machine-cyan)',
                 }}
               >
                 {unitName}
               </span>
-              <span className="inline-flex items-center gap-1 text-[9px] font-bold text-[#F2C28D] shrink-0">
+              <span
+                className="inline-flex items-center gap-1 text-[9px] font-bold shrink-0"
+                style={{
+                  color:
+                    team === 'player'
+                      ? 'var(--fi-human-gold-bright)'
+                      : 'var(--fi-machine-cyan)',
+                }}
+              >
                 <TierRankIcon faction={faction} tier={tier} size={12} />
                 <span>{tierName}</span>
               </span>
@@ -96,8 +108,12 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
             <div className="flex items-center gap-2 mt-1 flex-wrap">
               {def.tags.map((tag, idx) => (
                 <React.Fragment key={tag}>
-                  {idx > 0 && <span className="text-[8px] text-[#6B628A]" aria-hidden="true">·</span>}
-                  <span className="inline-flex items-center gap-1 text-[8px] text-[#C7B8DB]">
+                  {idx > 0 && (
+                    <span className="text-[8px] text-[var(--fi-text-muted)]" aria-hidden="true">
+                      ·
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1 text-[8px] text-[var(--fi-text-primary)]">
                     <ApprovedSynergyIcon faction={faction} synergyId={tag} tier="inactive" size={10} />
                     <span>{SYNERGY_TOOLTIP_META[tag].name}</span>
                   </span>
@@ -142,12 +158,12 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-[8px] font-semibold text-[#6EE7B7]">Passive</div>
-                <h3 className="text-[12px] font-bold text-[#FCE2BE] mt-0.5">
+                <div className="text-[8px] font-semibold text-[var(--fi-success)]">Passive</div>
+                <h3 className="text-[12px] font-bold text-[var(--fi-text-primary)] mt-0.5">
                   {def.passiveName[team]}
                 </h3>
               </div>
-              <span className="text-[9px] font-mono text-[#B9ADBF]">
+              <span className="text-[9px] font-mono text-[var(--fi-text-muted)]">
                 {tier >= 2 ? `${tier2Name}+ Active` : `${tierName} Base`}
               </span>
             </div>
@@ -156,7 +172,9 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
               <div
                 className="ability-inspector-subcard text-[9px] leading-relaxed"
                 style={{
-                  color: liveStatus.passiveActiveHighlight ? 'var(--status-ok)' : '#D7CEEA',
+                  color: liveStatus.passiveActiveHighlight
+                    ? 'var(--fi-success)'
+                    : 'var(--fi-text-primary)',
                 }}
               >
                 {liveStatus.passiveStatus}
@@ -165,10 +183,18 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
 
             {(classId !== 'archer' || tier === 1) && (
               <div className="ability-inspector-subcard">
-                <div className="text-[8px] font-semibold text-[#A9D7E2] mb-1">
+                <div
+                  className="text-[8px] font-semibold mb-1"
+                  style={{
+                    color:
+                      team === 'player'
+                        ? 'var(--fi-human-gold-bright)'
+                        : 'var(--fi-machine-cyan)',
+                  }}
+                >
                   {TIER_BONUSES[1].label[team]} Effect
                 </div>
-                <p className="text-[10px] leading-relaxed text-[#E8E0D0]">
+                <p className="text-[10px] leading-relaxed text-[var(--fi-text-primary)]">
                   {def.passiveTier1[team]}
                 </p>
               </div>
@@ -180,13 +206,22 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
             >
               <div
                 className="text-[8px] font-semibold mb-1"
-                style={{ color: tier >= 2 ? '#F2C28D' : '#94A3B8' }}
+                style={{
+                  color:
+                    tier >= 2
+                      ? team === 'player'
+                        ? 'var(--fi-human-gold-bright)'
+                        : 'var(--fi-machine-cyan)'
+                      : 'var(--fi-text-muted)',
+                }}
               >
                 {tier >= 2 ? `${tier2Name} Upgrade Active` : `Unlocks at ${tier2Name} (+2 Valor)`}
               </div>
               <p
                 className="text-[10px] leading-relaxed"
-                style={{ color: tier >= 2 ? '#FCE2BE' : '#A6A0C2' }}
+                style={{
+                  color: tier >= 2 ? 'var(--fi-text-primary)' : 'var(--fi-text-muted)',
+                }}
               >
                 {def.passiveTier2[team]}
               </p>
@@ -198,24 +233,40 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[8px] font-semibold text-[#F5C451]">Super</div>
-                <h3 className="text-[12px] font-bold text-[#FCE2BE] mt-0.5 truncate">
+                <div
+                  className="text-[8px] font-semibold"
+                  style={{
+                    color:
+                      team === 'player'
+                        ? 'var(--fi-human-gold-bright)'
+                        : 'var(--fi-machine-cyan)',
+                  }}
+                >
+                  Super
+                </div>
+                <h3 className="text-[12px] font-bold text-[var(--fi-text-primary)] mt-0.5 truncate">
                   {def.superName[team]}
                 </h3>
               </div>
-              <div className="inline-flex items-center gap-1 px-2 py-1 bg-[#120d1b] border border-[#3B3360] text-[10px] font-bold text-[#F3EADB] shrink-0">
+              <div className="ability-inspector-chip inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-[var(--fi-text-primary)] shrink-0">
                 <ApprovedTooltipStatIcon id={resourceIconId} size={13} />
                 <span className="tabular-nums">
                   {liveUnit ? `${liveUnit.energy}/${liveUnit.maxEnergy}` : def.energyCost}
                 </span>
-                <span className="text-[8px] font-normal text-[#B9ADBF]">{resourceName}</span>
+                <span className="text-[8px] font-normal text-[var(--fi-text-muted)]">
+                  {resourceName}
+                </span>
               </div>
             </div>
 
             {liveStatus && (
               <div
                 className="ability-inspector-subcard text-[9px] leading-relaxed"
-                style={{ color: liveStatus.superReady ? 'var(--gold)' : '#D7CEEA' }}
+                style={{
+                  color: liveStatus.superReady
+                    ? 'var(--fi-human-gold-bright)'
+                    : 'var(--fi-text-primary)',
+                }}
               >
                 {liveStatus.superStatus}
               </div>
@@ -223,10 +274,18 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
 
             {(!['assassin', 'archer', 'mage'].includes(classId) || tier < 3) && (
               <div className="ability-inspector-subcard">
-                <div className="text-[8px] font-semibold text-[#A9D7E2] mb-1">
+                <div
+                  className="text-[8px] font-semibold mb-1"
+                  style={{
+                    color:
+                      team === 'player'
+                        ? 'var(--fi-human-gold-bright)'
+                        : 'var(--fi-machine-cyan)',
+                  }}
+                >
                   {TIER_BONUSES[1].label[team]} Effect
                 </div>
-                <p className="text-[10px] leading-relaxed text-[#E8E0D0]">
+                <p className="text-[10px] leading-relaxed text-[var(--fi-text-primary)]">
                   {def.superTier1[team]}
                 </p>
               </div>
@@ -238,13 +297,22 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
             >
               <div
                 className="text-[8px] font-semibold mb-1"
-                style={{ color: tier >= 3 ? '#F2C28D' : '#94A3B8' }}
+                style={{
+                  color:
+                    tier >= 3
+                      ? team === 'player'
+                        ? 'var(--fi-human-gold-bright)'
+                        : 'var(--fi-machine-cyan)'
+                      : 'var(--fi-text-muted)',
+                }}
               >
                 {tier >= 3 ? `${tier3Name} Upgrade Active` : `Unlocks at ${tier3Name} (5 Valor total)`}
               </div>
               <p
                 className="text-[10px] leading-relaxed"
-                style={{ color: tier >= 3 ? '#FCE2BE' : '#A6A0C2' }}
+                style={{
+                  color: tier >= 3 ? 'var(--fi-text-primary)' : 'var(--fi-text-muted)',
+                }}
               >
                 {def.superTier3[team]}
               </p>
@@ -255,14 +323,16 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
         {abilityKind === 'basic' && (
           <div className="space-y-2.5">
             <div>
-              <div className="text-[8px] font-semibold text-[#C8D0E4]">Basic Attack</div>
-              <h3 className="text-[12px] font-bold text-[#FCE2BE] mt-0.5">
+              <div className="text-[8px] font-semibold text-[var(--fi-text-muted)]">
+                Basic Attack
+              </div>
+              <h3 className="text-[12px] font-bold text-[var(--fi-text-primary)] mt-0.5">
                 {def.basicAttackName[team]}
               </h3>
             </div>
 
             <div className="ability-inspector-subcard">
-              <p className="text-[10px] leading-relaxed text-[#E8E0D0]">
+              <p className="text-[10px] leading-relaxed text-[var(--fi-text-primary)]">
                 {def.basicAttackDescription[team]}
               </p>
             </div>
@@ -270,25 +340,25 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
             <div className="grid grid-cols-2 gap-1.5 text-[9px]">
               <div className="ability-inspector-subcard flex items-center gap-1.5">
                 <ApprovedTooltipStatIcon id="stat_attack" size={12} />
-                <span className="tabular-nums text-[#F3EADB]">
+                <span className="tabular-nums text-[var(--fi-text-primary)]">
                   {liveUnit ? liveUnit.atk : stats.atk} ATK
                 </span>
               </div>
               <div className="ability-inspector-subcard flex items-center gap-1.5">
                 <ApprovedTooltipStatIcon id="stat_range" size={12} />
-                <span className="tabular-nums text-[#F3EADB]">
+                <span className="tabular-nums text-[var(--fi-text-primary)]">
                   {liveUnit ? liveUnit.range : stats.range} Hex Range
                 </span>
               </div>
               <div className="ability-inspector-subcard flex items-center gap-1.5">
                 <ApprovedTooltipStatIcon id="stat_attack_speed" size={12} />
-                <span className="tabular-nums text-[#F3EADB]">
+                <span className="tabular-nums text-[var(--fi-text-primary)]">
                   {liveUnit ? liveUnit.baseAtkSpeed : stats.atkSpeed}/s Rate
                 </span>
               </div>
               <div className="ability-inspector-subcard flex items-center gap-1.5">
                 <ApprovedTooltipStatIcon id="stat_crit" size={12} />
-                <span className="tabular-nums text-[#F3EADB]">
+                <span className="tabular-nums text-[var(--fi-text-primary)]">
                   {Math.round((liveUnit ? liveUnit.critRate : stats.critRate) * 100)}% Crit
                 </span>
               </div>
@@ -298,22 +368,28 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
 
         {/* Active Battle Status Effects (when inspecting a live unit) */}
         {liveStatus && liveStatus.activeTags.length > 0 && (
-          <div className="pt-2 border-t border-[#3A2D4D] flex flex-wrap gap-1.5">
+          <div
+            className="pt-2 border-t flex flex-wrap gap-1.5"
+            style={{
+              borderColor:
+                team === 'player' ? 'var(--fi-human-bronze)' : 'var(--fi-machine-teal)',
+            }}
+          >
             {liveStatus.activeTags.map((tag, i) => (
               <span
                 key={i}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-[#120d1b] border border-[#3B3360] text-[8px]"
+                className="ability-inspector-chip inline-flex items-center gap-1 px-1.5 py-0.5 text-[8px]"
                 style={{
                   color:
                     tag.tone === 'cyan'
-                      ? '#67E8F9'
+                      ? 'var(--fi-machine-cyan)'
                       : tag.tone === 'rose'
-                        ? '#FDA4AF'
+                        ? '#E08684'
                         : tag.tone === 'violet'
                           ? '#D8B4FE'
                           : tag.tone === 'emerald'
-                            ? '#6EE7B7'
-                            : 'var(--ai-bright)',
+                            ? 'var(--fi-success)'
+                            : 'var(--fi-human-gold-bright)',
                 }}
               >
                 <ApprovedStatusIcon label={tag.label} size={11} />

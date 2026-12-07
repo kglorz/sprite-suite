@@ -110,13 +110,13 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
         snapshot?.overclockCountdownMs !== null &&
         snapshot?.overclockCountdownMs !== undefined && (
           <div
-            className="rounded-[var(--radius-md)] px-3 py-2 space-y-1 border"
+            className="px-3 py-2 space-y-1 border"
             style={{
               backgroundColor: 'var(--status-overclock-soft)',
-              borderColor: 'rgba(255, 122, 69, 0.48)',
+              borderColor: 'rgba(217, 166, 90, 0.5)',
             }}
           >
-            <div className="flex items-center justify-between text-xs font-semibold text-[#FFA77F]">
+            <div className="flex items-center justify-between text-xs font-semibold text-[var(--fi-warning)]">
               <span className="inline-flex items-center gap-1.5">
                 <Zap className="w-3.5 h-3.5" />
                 Singularity Overclock
@@ -125,9 +125,9 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
                 +1 Mana in {(snapshot.overclockCountdownMs / 1000).toFixed(1)}s
               </span>
             </div>
-            <div className="w-full h-1.5 bg-slate-950 rounded-[2px] overflow-hidden">
+            <div className="w-full h-1.5 bg-[#101216] overflow-hidden">
               <div
-                className="h-full bg-[#FF7A45] transition-all duration-75"
+                className="h-full bg-[var(--fi-warning)] transition-all duration-75"
                 style={{ width: `${((2000 - snapshot.overclockCountdownMs) / 2000) * 100}%` }}
               />
             </div>
@@ -137,10 +137,10 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
       {/* Time-Up Sudden Death Banner */}
       {snapshot?.isSuddenDeath && (
         <div
-          className="rounded-[var(--radius-md)] px-3 py-2 border border-rose-500/50 bg-rose-950/50 text-xs font-semibold text-rose-200 flex items-center justify-between"
+          className="px-3 py-2 border border-[var(--fi-him-red)] bg-[#301215] text-xs font-semibold text-[var(--fi-text-primary)] flex items-center justify-between"
         >
           <span className="font-display tracking-wider uppercase">Time Up · Sudden Death</span>
-          <span className="font-mono text-[11px] text-rose-300">HP Draining</span>
+          <span className="font-mono text-[11px] text-[#E08684]">HP Draining</span>
         </div>
       )}
 
@@ -168,7 +168,7 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
               {pHpNow}/{pHpMax} HP
             </span>
           </div>
-          <div className="w-full h-2 bg-slate-950 border border-[var(--border-subtle)] rounded-[3px] overflow-hidden">
+          <div className="w-full h-2 bg-[#101216] border border-[var(--border-subtle)] overflow-hidden">
             <div
               className="h-full transition-all duration-75"
               style={{
@@ -190,7 +190,7 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
               {aHpNow}/{aHpMax} HP
             </span>
           </div>
-          <div className="w-full h-2 bg-slate-950 border border-[var(--border-subtle)] rounded-[3px] overflow-hidden">
+          <div className="w-full h-2 bg-[#101216] border border-[var(--border-subtle)] overflow-hidden">
             <div
               className="h-full transition-all duration-75"
               style={{
@@ -300,7 +300,7 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
             value={seedInput}
             onChange={(e) => setSeedInput(e.target.value.replace(/[^0-9]/g, ''))}
             aria-label="Deterministic battle seed"
-            className="w-24 bg-[#1B1830] border-2 border-[#3B3360] px-2 py-0.5 font-mono text-xs text-[var(--text-primary)] tabular-nums"
+            className="w-24 bg-[var(--fi-bg-subpanel)] border-2 border-[var(--fi-border-standard)] px-2 py-0.5 font-mono text-xs text-[var(--text-primary)] tabular-nums"
           />
           <button
             onClick={() => {
@@ -355,7 +355,7 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
               : null;
           const targetTeam = liveTarget?.team ?? predictedFirst?.targetTeam ?? null;
           return (
-            <div className="war-subpanel p-2.5 space-y-2 text-xs tabular-nums border border-[var(--player-border)]">
+            <div className="war-subpanel p-2.5 space-y-2 text-xs tabular-nums">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <UnitPortrait
@@ -468,14 +468,10 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
                   {Array.from({ length: followed.maxEnergy }).map((_, i) => (
                     <div
                       key={i}
-                      className="h-1.5 flex-1 rounded-[2px]"
+                      className="h-1.5 flex-1"
                       style={{
                         backgroundColor:
-                          i < followed.energy ? 'var(--gold)' : 'rgba(15, 23, 42, 0.95)',
-                        boxShadow:
-                          skillStatus.superReady && i < followed.energy
-                            ? '0 0 6px rgba(245, 197, 66, 0.55)'
-                            : undefined,
+                          i < followed.energy ? 'var(--gold)' : '#101216',
                       }}
                     />
                   ))}
@@ -487,17 +483,17 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
                   {skillStatus.activeTags.map((tag, i) => (
                     <span
                       key={i}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] border border-[var(--border-subtle)] bg-slate-950/70"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[var(--border-subtle)] bg-[#101216]"
                       style={{
                         color:
                           tag.tone === 'cyan'
-                            ? '#67E8F9'
+                            ? '#64BFC5'
                             : tag.tone === 'rose'
-                              ? '#FDA4AF'
+                              ? '#E08684'
                               : tag.tone === 'violet'
                                 ? '#D8B4FE'
                                 : tag.tone === 'emerald'
-                                  ? '#6EE7B7'
+                                  ? '#78B88A'
                                   : 'var(--ai-bright)',
                       }}
                     >
@@ -560,16 +556,16 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
                   style={{
                     color:
                       entry.type === 'kill'
-                        ? '#FDA4AF'
+                        ? '#E08684'
                         : entry.type === 'super'
                           ? 'var(--gold)'
                           : entry.type === 'crit'
-                            ? '#BAE6FD'
+                            ? 'var(--fi-warning)'
                             : entry.type === 'overclock'
-                              ? '#FFA77F'
+                              ? 'var(--fi-warning)'
                               : entry.team === 'player'
-                                ? '#BAE6FD'
-                                : '#FED7AA',
+                                ? 'var(--fi-human-gold-bright)'
+                                : 'var(--fi-machine-cyan)',
                     fontWeight: entry.type === 'kill' || entry.type === 'super' ? 600 : 400,
                   }}
                 >

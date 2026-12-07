@@ -1602,3 +1602,63 @@ export function drawStriderDirectional(
   spriteCache.set(key, finalOut);
   return finalOut;
 }
+
+/**
+ * Returns the pixel offset from ==>'s unit anchor (caster.x, caster.y)
+ * to its center railgun lens emitter during Super frames, matching drawStriderDirectional.
+ */
+export function getStriderSuperMuzzleOffset(
+  dir: Direction8,
+  rawFrame: number,
+  unitScale: number,
+  anchorYRatio = 0.64
+): { dxPx: number; dyPx: number } {
+  const maxF = 12;
+  const frame = ((rawFrame % maxF) + maxF) % maxF;
+  // Lock at frame 6 firing apex once beams have launched (frames 6..11)
+  const evalFrame = frame <= 6 ? frame : 6;
+  const info = DIRECTION_MAP[dir];
+  const base = info.baseSide;
+  const baseDirRad = (DIRECTION_MAP[base].degrees * Math.PI) / 180;
+  const fwdX = Math.cos(baseDirRad);
+  const fwdY = Math.sin(baseDirRad);
+
+  let bodyHeight = 4.5;
+  let alongOffset = 0;
+  let gunRecoil = 0;
+  let pitchRad = 0;
+
+  if (evalFrame <= 1) {
+    bodyHeight = evalFrame === 0 ? 4.0 : 3.5;
+  } else if (evalFrame <= 5) {
+    bodyHeight = 3.4;
+    if (evalFrame === 5) gunRecoil = 0.3;
+  } else {
+    bodyHeight = 3.5;
+    alongOffset = -1.15;
+    gunRecoil = -2.75;
+    pitchRad = 0.38;
+  }
+
+  const GROUND_Y = 27.3;
+  const CX = 16;
+  const bodyX = CX + fwdX * alongOffset;
+  const bodyY = GROUND_Y - bodyHeight + fwdY * alongOffset * 0.48;
+  const pylonTopX = bodyX + fwdX * -0.35;
+  const pylonTopY = bodyY + fwdY * -0.35 * 0.48 - 6.25;
+
+  const pitchCos = Math.cos(pitchRad);
+  const pitchSin = Math.sin(pitchRad);
+  const aPitched = (6.45 - 0.25 + gunRecoil) * pitchCos - 0.08 * pitchSin;
+  const upPitched = (6.45 - 0.25 + gunRecoil) * pitchSin + 0.08 * pitchCos;
+
+  const rawLensX = pylonTopX + fwdX * aPitched;
+  const lensY = pylonTopY + fwdY * aPitched * 0.48 - upPitched;
+  const lensX = info.isFlippedX ? 32 - rawLensX : rawLensX;
+
+  const pxPerBp = (SPRITE_SIZE * unitScale) / 32;
+  return {
+    dxPx: (lensX - 16) * pxPerBp,
+    dyPx: (lensY - 32 * anchorYRatio) * pxPerBp,
+  };
+}

@@ -9,12 +9,21 @@ import { GAME_UI_HIM_LOGO_VARIANTS, UI_HIM_SHEET_H, UI_HIM_SHEET_W } from '../..
 import { GAME_UI_ICONS, UI_ICON_SHEET_H, UI_ICON_SHEET_W } from '../../engine/gameUiIcons';
 import { GAME_UI_SPLIT_LOGO_VARIANTS, UI_SPLIT_SHEET_H, UI_SPLIT_SHEET_W } from '../../engine/gameUiSplitLogo';
 import { getSynergyIcons, UI_SYN_SHEET_H, UI_SYN_SHEET_W } from '../../engine/gameUiSynergy';
+import { getArcherSuperBowTipOffset } from '../../engine/archerSprites';
+import { BOARD_EFFECT_BLUEPRINT } from '../../engine/boardEffects';
+import {
+  buildFactionRoundNodesGrid,
+  ROUND_NODES_H,
+  ROUND_NODES_W,
+} from '../../engine/gameUiRoundNodes';
+import { ARENA_HEX_RADIUS, ARENA_UNIT_ANCHOR_Y, ARENA_UNIT_SPRITE_SCALE } from '../../engine/hexArenaBoard';
+import { getStriderSuperMuzzleOffset } from '../../engine/striderSprites';
 import { UNIT_ASSET_FOLDERS, type StaticImageMetadata } from '../../shared/assets/types';
 import { mapStatusTagToIcon } from '../components/ApprovedAssetIcons';
 import { battlefieldAtlasFrame, getBattlefieldTerrain, getBoardPixelBounds } from '../components/battlefieldArt';
 import { computeBoardLayout } from '../components/battlefieldLayout';
 import { CLASS_DEFS, UNIT_CLASS_IDS } from './classes';
-import { axialToOffset, getAllHexes } from './hex';
+import { axialToOffset, getAllHexes, getArcherBarrageRays, offsetToAxial } from './hex';
 
 const ASSETS_ROOT = path.resolve(process.cwd(), 'src/assets');
 
@@ -136,10 +145,10 @@ test('approved branding, faction emblems, rank/status icons, and synergy sprite 
   }
 });
 
-test('gameplay Mana requirements preserve transferred engine truth (4-4-3-4-5) and status mappings resolve', () => {
+test('gameplay Mana requirements preserve transferred engine truth (5-5-4-6-7) and status mappings resolve', () => {
   assert.deepEqual(
     UNIT_CLASS_IDS.map((id) => CLASS_DEFS[id].energyCost),
-    [4, 4, 3, 4, 5]
+    [5, 5, 4, 6, 7]
   );
   assert.equal(mapStatusTagToIcon('Shield 18 (4.0s)'), 'status_shield');
   assert.equal(mapStatusTagToIcon('Taunted (1.5s)'), 'status_taunt');
@@ -163,4 +172,57 @@ test('Sprite Studio Humanity camp bench and discard overlays align cleanly with 
     assert.ok(slot.stripY >= 0 && slot.stripY + slot.height <= UI_BENCH_H);
   }
   assert.deepEqual(getDiscardStates('humanity').map((s) => s.state), ['normal', 'hover', 'refund']);
+});
+
+function gridHasHexColor(data: Uint8ClampedArray, hexStr: string): boolean {
+  const n = parseInt(hexStr.replace('#', ''), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] > 0 && data[i] === r && data[i + 1] === g && data[i + 2] === b) {
+      return true;
+    }
+  }
+  return false;
+}
+
+test('round-win node pixel art renders gold sun-ray purple mana sockets for Humanity and spiked black red cores for Machines', () => {
+  const hEmpty = buildFactionRoundNodesGrid('humanity', 0);
+  const hWon3 = buildFactionRoundNodesGrid('humanity', 3);
+  assert.equal(hEmpty.w, ROUND_NODES_W);
+  assert.equal(hEmpty.h, ROUND_NODES_H);
+  assert.ok(gridHasHexColor(hEmpty.data, '#E0B050'), 'Humanity node must have gold container');
+  assert.ok(!gridHasHexColor(hEmpty.data, '#B8A0FF'), 'Humanity 0 wins must have no purple mana fill');
+  assert.ok(gridHasHexColor(hWon3.data, '#B8A0FF'), 'Humanity 3 wins must fill with purple mana');
+
+  const mEmpty = buildFactionRoundNodesGrid('machines', 0);
+  const mWon3 = buildFactionRoundNodesGrid('machines', 3);
+  assert.equal(mEmpty.w, ROUND_NODES_W);
+  assert.equal(mEmpty.h, ROUND_NODES_H);
+  assert.ok(gridHasHexColor(mEmpty.data, '#0E0D15'), 'Machines node must have black spiked container');
+  assert.ok(!gridHasHexColor(mEmpty.data, '#FF2A3A'), 'Machines 0 wins must have no red fill');
+  assert.ok(gridHasHexColor(mWon3.data, '#FF2A3A'), 'Machines 3 wins must fill with red');
+});
+
+test('Archer and ==> super 6-tile ray geometry and emitter offsets resolve for both T1 (3 rays) and T3 (5 rays)', () => {
+  const origin = offsetToAxial(0, 3);
+  const t1Rays = getArcherBarrageRays(origin, 0, undefined, 3);
+  const t3Rays = getArcherBarrageRays(origin, 0, undefined, 5);
+  assert.equal(t1Rays.length, 3);
+  assert.equal(t3Rays.length, 5);
+
+  const effSize = Math.round(ARENA_HEX_RADIUS * 5.3);
+  const pxPerBp = effSize / BOARD_EFFECT_BLUEPRINT;
+  for (const ray of [...t1Rays, ...t3Rays]) {
+    const bpLen = (ray.length * ARENA_HEX_RADIUS) / pxPerBp;
+    assert.ok(bpLen > 120, `6-tile super ray length in bp (${bpLen.toFixed(1)}) must span >= 120bp`);
+  }
+
+  const bowOff = getArcherSuperBowTipOffset('E', 7, ARENA_UNIT_SPRITE_SCALE, ARENA_UNIT_ANCHOR_Y);
+  const striderOff = getStriderSuperMuzzleOffset('W', 6, ARENA_UNIT_SPRITE_SCALE, ARENA_UNIT_ANCHOR_Y);
+  assert.ok(Number.isFinite(bowOff.dxPx) && Number.isFinite(bowOff.dyPx));
+  assert.ok(Number.isFinite(striderOff.dxPx) && Number.isFinite(striderOff.dyPx));
+  assert.ok(bowOff.dxPx > 0, 'East-facing Archer bow tip offset should extend rightward');
+  assert.ok(striderOff.dxPx < 0, 'West-facing ==> railgun muzzle offset should extend leftward');
 });

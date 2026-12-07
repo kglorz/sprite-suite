@@ -8,7 +8,7 @@ import type {
   GameSettings,
   Team,
 } from '../engine/types';
-import { FactionEmblemIcon } from './ApprovedAssetIcons';
+import { FactionEmblemIcon, FactionRoundNodes } from './ApprovedAssetIcons';
 import { PixelUiIcon } from './PixelUiIcons';
 
 type BoardOverlaySetting = 'showCoordinates' | 'showRangeOverlay' | 'showFacingArcs';
@@ -187,29 +187,12 @@ export const TopCenterEpochHud: React.FC<TopCenterEpochHudProps> = ({
         data-tutorial-target="phase-stepper"
         title={`Epoch ${epoch} · Year ${year}/5 · First to 3 Year wins claims the Epoch · AI Difficulty: ${effectiveDifficulty}`}
       >
-        {/* Left Wing: Largest Humanity Faction Crest (64x64) with 3 Round-Win Nodes wrapping its outer-left rim */}
+        {/* Left Wing: Humanity Round-Win Gold Sun-Ray Container + 64x64 Humanity Crest */}
         <div className="epoch-faction-side is-humanity">
           <div className="epoch-crest-orbit is-humanity">
-            <svg
-              className="epoch-orbit-arc"
-              viewBox="0 0 64 64"
-              aria-hidden="true"
-            >
-              <path
-                d="M 5.2 12.5 A 35 35 0 0 0 5.2 57.5"
-                fill="none"
-                stroke="#1B1830"
-                strokeWidth="6"
-                strokeLinecap="square"
-              />
-              <path
-                d="M 5.2 12.5 A 35 35 0 0 0 5.2 57.5"
-                fill="none"
-                stroke="#4d3f73"
-                strokeWidth="2"
-                strokeLinecap="square"
-              />
-            </svg>
+            <div className="epoch-round-nodes-wing is-humanity">
+              <FactionRoundNodes faction="humanity" wins={playerWins} height={64} />
+            </div>
             <div className="epoch-crest-wrap">
               <FactionEmblemIcon
                 faction="humanity"
@@ -218,22 +201,6 @@ export const TopCenterEpochHud: React.FC<TopCenterEpochHudProps> = ({
                 decorative={false}
                 label="Humanity Crest"
               />
-            </div>
-            <div
-              className="epoch-win-nodes is-humanity"
-              aria-label={`Humanity round wins: ${playerWins} of 3`}
-              title={`Humanity round wins: ${playerWins}/3`}
-            >
-              {[0, 1, 2].map((idx) => {
-                const won = idx < playerWins;
-                return (
-                  <span
-                    key={idx}
-                    className={`epoch-win-node is-humanity is-pos-${idx} ${won ? 'is-won' : ''}`}
-                    aria-hidden="true"
-                  />
-                );
-              })}
             </div>
           </div>
         </div>
@@ -244,29 +211,9 @@ export const TopCenterEpochHud: React.FC<TopCenterEpochHudProps> = ({
           <span className="epoch-year-label tabular-nums">Year {year}/5</span>
         </div>
 
-        {/* Right Wing: Largest Machines Faction Crest (64x64) with 3 Round-Win Nodes wrapping its outer-right rim */}
+        {/* Right Wing: 64x64 Machines Crest + Machines Round-Win Spiked Black Container */}
         <div className="epoch-faction-side is-machines">
           <div className="epoch-crest-orbit is-machines">
-            <svg
-              className="epoch-orbit-arc"
-              viewBox="0 0 64 64"
-              aria-hidden="true"
-            >
-              <path
-                d="M 58.8 12.5 A 35 35 0 0 1 58.8 57.5"
-                fill="none"
-                stroke="#1B1830"
-                strokeWidth="6"
-                strokeLinecap="square"
-              />
-              <path
-                d="M 58.8 12.5 A 35 35 0 0 1 58.8 57.5"
-                fill="none"
-                stroke="#58344b"
-                strokeWidth="2"
-                strokeLinecap="square"
-              />
-            </svg>
             <div className="epoch-crest-wrap">
               <FactionEmblemIcon
                 faction="machines"
@@ -276,21 +223,8 @@ export const TopCenterEpochHud: React.FC<TopCenterEpochHudProps> = ({
                 label="Machines Crest"
               />
             </div>
-            <div
-              className="epoch-win-nodes is-machines"
-              aria-label={`Machines round wins: ${aiWins} of 3`}
-              title={`Machines round wins: ${aiWins}/3`}
-            >
-              {[0, 1, 2].map((idx) => {
-                const won = idx < aiWins;
-                return (
-                  <span
-                    key={idx}
-                    className={`epoch-win-node is-machines is-pos-${idx} ${won ? 'is-won' : ''}`}
-                    aria-hidden="true"
-                  />
-                );
-              })}
+            <div className="epoch-round-nodes-wing is-machines">
+              <FactionRoundNodes faction="machines" wins={aiWins} height={64} />
             </div>
           </div>
         </div>
@@ -347,16 +281,17 @@ export const FloatingBattleTelemetry: React.FC<FloatingBattleTelemetryProps> = (
         {/* Center Timer & Special State */}
         <div className="floating-clock-cell">
           <span
-            className={`tabular-nums ${
-              snapshot?.isSuddenDeath ? 'text-rose-400' : 'text-[var(--gold)]'
-            }`}
+            className="tabular-nums"
+            style={{
+              color: snapshot?.isSuddenDeath ? 'var(--fi-him-red)' : 'var(--gold)',
+            }}
           >
             {elapsedSec}s
           </span>
           {snapshot?.isSuddenDeath ? (
-            <small className="text-rose-300">SUDDEN DEATH</small>
+            <small style={{ color: '#E08684' }}>SUDDEN DEATH</small>
           ) : isOverclock ? (
-            <small className="inline-flex items-center gap-1 text-[#FFA77F]">
+            <small className="inline-flex items-center gap-1" style={{ color: 'var(--fi-warning)' }}>
               <Zap size={10} />
               OVERCLOCK
             </small>
@@ -476,12 +411,12 @@ export const FloatingBattleDock: React.FC<FloatingBattleDockProps> = ({
                     style={{
                       color:
                         entry.type === 'kill'
-                          ? '#FDA4AF'
+                          ? '#E08684'
                           : entry.type === 'super'
-                            ? 'var(--gold)'
+                            ? 'var(--fi-human-gold-bright)'
                             : entry.team === 'player'
-                              ? '#BAE6FD'
-                              : '#FED7AA',
+                              ? 'var(--fi-text-primary)'
+                              : 'var(--fi-machine-cyan)',
                     }}
                   >
                     <span className="text-[var(--text-muted)] mr-1.5">

@@ -300,7 +300,7 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
       id: 'stat_health',
       label: 'HP',
       value: String(live ? live.hp : stats.hp),
-      tone: live && live.hp < live.maxHp ? '#FDA4AF' : undefined,
+      tone: live && live.hp < live.maxHp ? '#E08684' : undefined,
     },
     {
       id: 'stat_attack',
@@ -357,6 +357,7 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
     <div
       ref={cardRef}
       role="dialog"
+      data-faction={faction}
       aria-label={`${name} (${tierName}) details`}
       onMouseEnter={onTooltipMouseEnter}
       onMouseLeave={onTooltipMouseLeave}
@@ -372,7 +373,10 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
             <span
               className="unit-tooltip-name truncate"
               style={{
-                color: info.team === 'player' ? 'var(--player-bright)' : 'var(--ai-bright)',
+                color:
+                  info.team === 'player'
+                    ? 'var(--fi-human-gold-bright)'
+                    : 'var(--fi-machine-cyan)',
               }}
             >
               {name}
@@ -404,14 +408,14 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
                   style={{
                     color:
                       tag.tone === 'cyan'
-                        ? '#67E8F9'
+                        ? 'var(--fi-machine-cyan)'
                         : tag.tone === 'rose'
-                          ? '#FDA4AF'
+                          ? '#E08684'
                           : tag.tone === 'violet'
                             ? '#D8B4FE'
                             : tag.tone === 'emerald'
-                              ? '#6EE7B7'
-                              : 'var(--ai-bright)',
+                              ? 'var(--fi-success)'
+                              : 'var(--fi-human-gold-bright)',
                   }}
                 >
                   <ApprovedStatusIcon label={tag.label} size={10} />

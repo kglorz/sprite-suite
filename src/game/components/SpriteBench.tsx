@@ -303,9 +303,9 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
         const bw = slot.width * BENCH_SCALE;
         const bh = slot.height * BENCH_SCALE;
         ctx.save();
-        ctx.fillStyle = isArmed ? 'rgba(242, 194, 141, 0.14)' : 'rgba(56, 189, 248, 0.11)';
+        ctx.fillStyle = isArmed ? 'rgba(228, 188, 120, 0.16)' : 'rgba(177, 138, 80, 0.14)';
         ctx.fillRect(bx, by, bw, bh);
-        ctx.strokeStyle = isArmed ? '#F2C28D' : '#38BDF8';
+        ctx.strokeStyle = isArmed ? '#E4BC78' : '#B18A50';
         ctx.lineWidth = BENCH_SCALE;
         ctx.strokeRect(
           bx + BENCH_SCALE * 0.5,

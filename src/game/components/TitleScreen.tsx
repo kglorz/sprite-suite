@@ -191,15 +191,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </div>
           <div className="grid grid-cols-1 md:grid-cols-[0.95fr_1.25fr] gap-4">
             <section className="setup-card setup-card-new p-5 flex flex-col">
-              <div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-widest text-[var(--gold)]">
+              <div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-widest text-[var(--fi-human-gold-bright)]">
                 <FactionEmblemIcon faction="humanity" variant="badge_16" size={14} />
                 <span>01. New campaign</span>
               </div>
-              <h2 className="font-display text-2xl mt-3">New Game</h2>
+              <h2 className="font-display text-2xl mt-3 text-[var(--fi-human-gold-bright)]">New Game</h2>
               <p className="text-xs text-[var(--text-secondary)] mt-2 leading-relaxed">
                 Start at Epoch 01, Year 01. The Machines begin with no memory of your formations.
               </p>
-              <div className="border-t border-[var(--border-subtle)] mt-5 pt-4">
+              <div className="border-t border-[var(--fi-human-bronze)] mt-5 pt-4">
                 <div className="font-mono text-[9px] uppercase tracking-widest text-[var(--text-muted)] mb-2">
                   Difficulty
                 </div>
@@ -227,12 +227,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 Start new campaign <PixelUiIcon name="play" size={12} />
               </button>
             </section>
-            <section className="setup-card p-5 flex flex-col">
-              <div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-widest text-[var(--player-bright)]">
+            <section className="setup-card setup-card-machines p-5 flex flex-col">
+              <div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-widest text-[var(--fi-machine-cyan)]">
                 <FactionEmblemIcon faction="machines" variant="badge_16" size={14} />
                 <span>02. Save slot</span>
               </div>
-              <h2 className="font-display text-xl mt-3">Continue</h2>
+              <h2 className="font-display text-xl mt-3 text-[var(--fi-machine-cyan)]">Continue</h2>
               {savedCampaign ? (
                 <button
                   onClick={onContinue}
