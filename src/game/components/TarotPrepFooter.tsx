@@ -1,22 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ArrowUpCircle,
-  Coins,
-  History,
-  Redo2,
-  Shield,
-  Sparkles,
-  Swords,
-  Trash2,
-  Undo2,
-  Users,
-  Wand2,
-  X,
-} from 'lucide-react';
+import { Coins, Users } from 'lucide-react';
 import { CLASS_DEFS } from '../engine/classes';
 import { getUpgradeCostToNextTier } from '../engine/economy';
 import type { PlacedUnit, UnitClassId, ValidationIssue } from '../engine/types';
 import type { HoverUnitInfo } from './HexBoardCanvas';
+import { PixelUiIcon } from './PixelUiIcons';
 import { SpriteBench } from './SpriteBench';
 
 export type ArmyPresetId = 'auto' | 'last_year' | 'vanguard' | 'arcane';
@@ -125,12 +113,6 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
         aria-label="Army Preparation Tarot Table"
         className="tarot-table pointer-events-auto"
       >
-        {/* Ornate tarot cloth corner medallions */}
-        <span className="tarot-corner is-tl" aria-hidden="true" />
-        <span className="tarot-corner is-tr" aria-hidden="true" />
-        <span className="tarot-corner is-bl" aria-hidden="true" />
-        <span className="tarot-corner is-br" aria-hidden="true" />
-
         {/* LEFT TAROT WING: Staggered Preset + Clear All + Undo/Redo Tokens */}
         <div className="tarot-wing tarot-wing-left">
           <div className="tarot-left-cluster">
@@ -143,7 +125,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                 title="Undo (Ctrl+Z)"
                 aria-label="Undo"
               >
-                <Undo2 size={13} />
+                <PixelUiIcon name="undo" size={12} />
               </button>
               <button
                 type="button"
@@ -153,7 +135,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                 title="Redo (Ctrl+Y)"
                 aria-label="Redo"
               >
-                <Redo2 size={13} />
+                <PixelUiIcon name="redo" size={12} />
               </button>
             </div>
 
@@ -174,7 +156,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                         setPresetOpen(false);
                       }}
                     >
-                      <Wand2 size={12} />
+                      <PixelUiIcon name="wand" size={12} />
                       <span>Balanced Squad</span>
                     </button>
                     <button
@@ -186,7 +168,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                         setPresetOpen(false);
                       }}
                     >
-                      <History size={12} />
+                      <PixelUiIcon name="history" size={12} />
                       <span>Last Year&apos;s Squad</span>
                     </button>
                     <button
@@ -197,7 +179,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                         setPresetOpen(false);
                       }}
                     >
-                      <Shield size={12} />
+                      <PixelUiIcon name="shield" size={12} />
                       <span>Iron Vanguard</span>
                     </button>
                     <button
@@ -208,7 +190,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                         setPresetOpen(false);
                       }}
                     >
-                      <Sparkles size={12} />
+                      <PixelUiIcon name="sparkles" size={12} />
                       <span>Arcane Volley</span>
                     </button>
                   </div>
@@ -221,7 +203,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                   onClick={() => setPresetOpen((o) => !o)}
                   title="Choose an army preset formation"
                 >
-                  <Wand2 size={14} className="tarot-card-icon" />
+                  <PixelUiIcon name="wand" size={14} className="tarot-card-icon" />
                   <span>Army Preset</span>
                 </button>
               </div>
@@ -233,7 +215,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                 disabled={!hasUnits}
                 title="Clear all units and refund 100% Valor"
               >
-                <Trash2 size={13} className="tarot-card-icon" />
+                <PixelUiIcon name="trash" size={14} className="tarot-card-icon" />
                 <span>Clear All</span>
               </button>
             </div>
@@ -313,7 +295,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                   }}
                   title={upgradeTitle}
                 >
-                  <ArrowUpCircle size={14} className="tarot-card-icon" />
+                  <PixelUiIcon name="arrowUp" size={14} className="tarot-card-icon" />
                   <span>
                     {!selectedUnit
                       ? 'Upgrade'
@@ -331,7 +313,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                     title={`Recall ${selectedLabel} (+100% Valor refund)`}
                     aria-label={`Recall ${selectedLabel}`}
                   >
-                    <X size={13} />
+                    <PixelUiIcon name="x" size={12} />
                   </button>
                 )}
               </div>
@@ -351,7 +333,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                   disabled={issues.length > 0}
                   onClick={onReady}
                 >
-                  <Swords size={15} className="tarot-card-icon" />
+                  <PixelUiIcon name="swords" size={15} className="tarot-card-icon" />
                   <span>Battle</span>
                 </button>
               </div>

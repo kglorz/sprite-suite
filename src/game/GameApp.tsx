@@ -15,10 +15,13 @@ import {
 } from './components/Modals';
 import { OptimizationPanel } from './components/OptimizationPanel';
 import { ResultPanel } from './components/ResultPanel';
+import { SynergyColumn } from './components/SynergyColumn';
 import { ArmyPresetId, TarotPrepFooter } from './components/TarotPrepFooter';
+import { AbilityInspector, type InspectedAbilityTarget } from './components/AbilityInspector';
 import { TitleScreen } from './components/TitleScreen';
 import { UnitTooltip } from './components/UnitTooltip';
 import { preloadScreenAssets } from './components/unitSprites';
+import { registerPixelButtonCssVars } from './engine/pixelButtonSprites';
 import { runGAInWorker, runPSOInWorker } from './engine/aiWorkerClient';
 import {
   CLASS_DEFS,
@@ -66,6 +69,8 @@ import {
   YearLog,
 } from './engine/types';
 
+registerPixelButtonCssVars();
+
 function dropDifficultyTier(d: Difficulty): Difficulty {
   if (d === 'hard') return 'normal';
   return 'easy';
@@ -90,8 +95,11 @@ export function GameApp(_props: GameAppProps = {}) {
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [armedBenchClass, setArmedBenchClass] = useState<UnitClassId | null>(null);
   const [showLastAiOverlay, setShowLastAiOverlay] = useState(true);
-  // Pure UI hover & feedback state
+  // Pure UI hover & ability inspector state
   const [hoverInfo, setHoverInfo] = useState<HoverUnitInfo | null>(null);
+  const [inspectedAbility, setInspectedAbility] = useState<InspectedAbilityTarget | null>(null);
+  const hoverClearTimerRef = useRef<number | null>(null);
+  const tooltipHoveredRef = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Worker Progress
@@ -122,6 +130,60 @@ export function GameApp(_props: GameAppProps = {}) {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
+
+  const clearHoverImmediately = useCallback(() => {
+    if (hoverClearTimerRef.current !== null) {
+      window.clearTimeout(hoverClearTimerRef.current);
+      hoverClearTimerRef.current = null;
+    }
+    tooltipHoveredRef.current = false;
+    setHoverInfo(null);
+  }, []);
+
+  const handleHoverUnit = useCallback((next: HoverUnitInfo | null) => {
+    if (next) {
+      if (hoverClearTimerRef.current !== null) {
+        window.clearTimeout(hoverClearTimerRef.current);
+        hoverClearTimerRef.current = null;
+      }
+      setHoverInfo(next);
+      return;
+    }
+    if (tooltipHoveredRef.current) return;
+    if (hoverClearTimerRef.current !== null) {
+      window.clearTimeout(hoverClearTimerRef.current);
+    }
+    hoverClearTimerRef.current = window.setTimeout(() => {
+      hoverClearTimerRef.current = null;
+      if (!tooltipHoveredRef.current) {
+        setHoverInfo(null);
+      }
+    }, 180);
+  }, []);
+
+  useEffect(() => {
+    if (boardDragState) {
+      clearHoverImmediately();
+    }
+  }, [boardDragState, clearHoverImmediately]);
+
+  useEffect(() => {
+    const onDragStart = () => clearHoverImmediately();
+    window.addEventListener('dragstart', onDragStart, true);
+    return () => {
+      window.removeEventListener('dragstart', onDragStart, true);
+      if (hoverClearTimerRef.current !== null) {
+        window.clearTimeout(hoverClearTimerRef.current);
+      }
+    };
+  }, [clearHoverImmediately]);
+
+  useEffect(() => {
+    if (campaign.screen !== 'GAME') {
+      clearHoverImmediately();
+      setInspectedAbility(null);
+    }
+  }, [campaign.screen, clearHoverImmediately]);
 
   // Persist settings
   const updateSettings = useCallback((patch: Partial<GameSettings>) => {
@@ -1215,6 +1277,12 @@ export function GameApp(_props: GameAppProps = {}) {
               {...navigationActions}
             />
 
+            {/* Middle-Left Vertical Synergy Column */}
+            <SynergyColumn
+              playerFormation={campaign.playerFormation}
+              disabled={Boolean(boardDragState)}
+            />
+
             {/* Floating Top Telemetry during Live Battle */}
             {campaign.phase === 'BATTLE' && (
               <FloatingBattleTelemetry
@@ -1246,7 +1314,7 @@ export function GameApp(_props: GameAppProps = {}) {
                 onMoveUnit={handleMoveUnit}
                 onSelectUnit={setSelectedUnitId}
                 onRecallUnit={handleRecallUnit}
-                onHoverUnit={setHoverInfo}
+                onHoverUnit={handleHoverUnit}
                 onDragUnitStateChange={setBoardDragState}
               />
             </section>
@@ -1267,7 +1335,7 @@ export function GameApp(_props: GameAppProps = {}) {
                 hasUnits={campaign.playerFormation.length > 0}
                 validationIssues={validationIssues}
                 onArmBenchClass={setArmedBenchClass}
-                onHoverBench={setHoverInfo}
+                onHoverBench={handleHoverUnit}
                 onUndo={handleUndo}
                 onRedo={handleRedo}
                 onSelectPreset={handleSelectPreset}
@@ -1348,12 +1416,90 @@ export function GameApp(_props: GameAppProps = {}) {
                 onRetryYear={handleRetryYear}
               />
             )}
+            {/* Right-Side Ability Inspector Panel */}
+            <AbilityInspector
+              target={(() => {
+                if (!inspectedAbility) return null;
+                if (
+                  (campaign.phase === 'BATTLE' || campaign.phase === 'RESULT') &&
+                  currentBattleSnapshot &&
+                  inspectedAbility.unitId
+                ) {
+                  const synced = currentBattleSnapshot.units.find(
+                    (u) => u.id === inspectedAbility.unitId
+                  );
+                  if (synced) {
+                    return {
+                      ...inspectedAbility,
+                      tier: synced.tier,
+                      liveUnit: synced,
+                      allLiveUnits: currentBattleSnapshot.units,
+                    };
+                  }
+                }
+                return inspectedAbility;
+              })()}
+              onSelectKind={(abilityKind) =>
+                setInspectedAbility((prev) => (prev ? { ...prev, abilityKind } : prev))
+              }
+              onClose={() => setInspectedAbility(null)}
+            />
           </main>
         </div>
       )}
 
       {/* Floating Tooltip & Toast */}
-      <UnitTooltip info={hoverInfo} />
+      <UnitTooltip
+        info={(() => {
+          if (!hoverInfo) return null;
+          if (
+            (campaign.phase === 'BATTLE' || campaign.phase === 'RESULT') &&
+            currentBattleSnapshot &&
+            hoverInfo.unitId
+          ) {
+            const synced = currentBattleSnapshot.units.find(
+              (u) => u.id === hoverInfo.unitId && u.alive
+            );
+            if (synced) {
+              return {
+                ...hoverInfo,
+                tier: synced.tier,
+                hp: synced.hp,
+                maxHp: synced.maxHp,
+                shield: synced.shield,
+                energy: synced.energy,
+                maxEnergy: synced.maxEnergy,
+                liveUnit: synced,
+                allLiveUnits: currentBattleSnapshot.units,
+              };
+            }
+          }
+          return hoverInfo;
+        })()}
+        onInspectAbility={(req) => {
+          clearHoverImmediately();
+          setInspectedAbility(req);
+        }}
+        onTooltipMouseEnter={() => {
+          tooltipHoveredRef.current = true;
+          if (hoverClearTimerRef.current !== null) {
+            window.clearTimeout(hoverClearTimerRef.current);
+            hoverClearTimerRef.current = null;
+          }
+        }}
+        onTooltipMouseLeave={() => {
+          tooltipHoveredRef.current = false;
+          if (hoverClearTimerRef.current !== null) {
+            window.clearTimeout(hoverClearTimerRef.current);
+          }
+          hoverClearTimerRef.current = window.setTimeout(() => {
+            hoverClearTimerRef.current = null;
+            if (!tooltipHoveredRef.current) {
+              setHoverInfo(null);
+            }
+          }, 90);
+        }}
+      />
 
       {toast && (
         <div

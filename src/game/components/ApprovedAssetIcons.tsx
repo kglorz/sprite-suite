@@ -31,6 +31,11 @@ import {
   type SynergyId,
   type SynergyTier,
 } from '../../engine/gameUiSynergy';
+import {
+  GAME_UI_TOOLTIP_PIECES,
+  UI_TOOLTIP_SHEET_H,
+  UI_TOOLTIP_SHEET_W,
+} from '../../engine/gameUiTooltip';
 import { assetManager, type ResolvedAsset } from '../../shared/assets';
 
 const TIER_ICON_NAMES = {
@@ -445,6 +450,87 @@ export function ApprovedCloseButton({
         backgroundRepeat: 'no-repeat',
         imageRendering: 'pixelated',
       }}
+    />
+  );
+}
+
+export type TooltipStatIconId =
+  | 'stat_health'
+  | 'stat_attack'
+  | 'stat_defense'
+  | 'stat_move_speed'
+  | 'stat_attack_speed'
+  | 'stat_range'
+  | 'stat_crit'
+  | 'stat_mana'
+  | 'stat_energy';
+
+const cachedTooltipStatUrls = new Map<string, string>();
+function getTooltipPieceDataUrl(id: TooltipStatIconId): string | null {
+  const cached = cachedTooltipStatUrls.get(id);
+  if (cached) return cached;
+  if (typeof document === 'undefined') return null;
+  const piece = GAME_UI_TOOLTIP_PIECES.find((item) => item.id === id);
+  if (!piece) return null;
+  const url = piece.drawFn().toDataURL('image/png');
+  cachedTooltipStatUrls.set(id, url);
+  return url;
+}
+
+interface ApprovedTooltipStatIconProps {
+  id: TooltipStatIconId;
+  size?: number;
+  label?: string;
+  decorative?: boolean;
+}
+
+export function ApprovedTooltipStatIcon({
+  id,
+  size = 12,
+  label,
+  decorative = true,
+}: ApprovedTooltipStatIconProps) {
+  const asset = assetManager.resolver.resolveUi('tooltips');
+  useAssetRevision(asset);
+  const piece = GAME_UI_TOOLTIP_PIECES.find((item) => item.id === id);
+  if (!piece) return null;
+
+  const loadedImg = asset ? assetManager.getImageSync(asset) : null;
+  if (asset?.url && loadedImg) {
+    const sheetW = asset.staticMetadata?.width ?? UI_TOOLTIP_SHEET_W;
+    const sheetH = asset.staticMetadata?.height ?? UI_TOOLTIP_SHEET_H;
+    const scale = size / piece.width;
+    return (
+      <span
+        role={decorative ? undefined : 'img'}
+        aria-hidden={decorative || undefined}
+        aria-label={decorative ? undefined : label ?? piece.shortLabel}
+        className="inline-block shrink-0"
+        style={{
+          width: size,
+          height: size,
+          backgroundImage: `url("${asset.url}")`,
+          backgroundPosition: `${-piece.sheetX * scale}px ${-piece.sheetY * scale}px`,
+          backgroundSize: `${sheetW * scale}px ${sheetH * scale}px`,
+          backgroundRepeat: 'no-repeat',
+          imageRendering: 'pixelated',
+        }}
+      />
+    );
+  }
+
+  const dataUrl = getTooltipPieceDataUrl(id);
+  if (!dataUrl) return null;
+  return (
+    <img
+      src={dataUrl}
+      alt={decorative ? '' : label ?? piece.shortLabel}
+      aria-hidden={decorative || undefined}
+      width={size}
+      height={size}
+      draggable={false}
+      style={{ width: size, height: size, imageRendering: 'pixelated' }}
+      className="inline-block shrink-0 select-none"
     />
   );
 }

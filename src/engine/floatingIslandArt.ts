@@ -76,25 +76,29 @@ export function makeFloatingIslandCanvas(baseOuterTerrain: HTMLCanvasElement): H
 
   // Clear the original flat bottom skirt (y = 333..349) along the plateau width
   for (let y = 333; y < H; y++) {
-    for (let x = 24; x <= 598; x++) {
+    for (let x = 23; x <= 598; x++) {
       d[(y * W + x) * 4 + 3] = 0;
     }
   }
 
   ctx.putImageData(img, 0, 0);
 
-  // 2. Draw a thin slanted muted-gray 3D bevel slab (y = 333..346)
+  // 2. Draw a thin slanted muted-gray 3D bevel slab (y = 333..348)
+  // On the west side, keep_corner_tower_b sits at x=23..58 down to y=340, so the left slant
+  // begins at (x=23, y=340) right at the outer edge of the castle wall rather than slanting behind it.
   const bevel = new PixelGrid(ISLAND_NATIVE_W, ISLAND_NATIVE_H);
-  const startX = 24;
+  const startX = 23;
   const endX = 598;
   const topY = 333;
-  const thickness = 14; // thin 14px native 3D slant
+  const leftSlantStartY = 340;
+  const thickness = 16; // 16px native 3D bevel slab (y = 333..348, within 356px height)
 
   for (let dy = 0; dy < thickness; dy++) {
     const y = topY + dy;
-    const slant = Math.round(dy * 1.25);
-    const leftX = startX + slant;
-    const rightX = endX - slant;
+    const leftSlant = y <= leftSlantStartY ? 0 : Math.floor((y - leftSlantStartY) * 1.25);
+    const rightSlant = Math.round(dy * 1.25);
+    const leftX = startX + leftSlant;
+    const rightX = endX - rightSlant;
     const isBottomBorder = dy === thickness - 1;
 
     for (let x = leftX; x <= rightX; x++) {
@@ -106,7 +110,7 @@ export function makeFloatingIslandCanvas(baseOuterTerrain: HTMLCanvasElement): H
       } else if (dy >= thickness - 3) {
         col = GRAY_PAL.deep;
       } else if (x < leftX + 5) {
-        col = dy < 7 ? GRAY_PAL.lit : GRAY_PAL.mid;
+        col = dy < thickness - 5 ? GRAY_PAL.lit : GRAY_PAL.mid;
       } else if (x > rightX - 5) {
         col = GRAY_PAL.dark;
       } else if (dy <= 4) {

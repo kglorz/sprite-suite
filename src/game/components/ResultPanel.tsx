@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronUp, Eye, RotateCcw, Shield, Trophy } from 'lucide-react';
+import { ChevronDown, ChevronUp, Shield, Trophy } from 'lucide-react';
 import { CLASS_DEFS } from '../engine/classes';
 import { canReplayBattle } from './battlePlayback';
 import { FactionEmblemIcon, HimCrestIcon, TierRankIcon } from './ApprovedAssetIcons';
+import { PixelUiIcon } from './PixelUiIcons';
 import { UnitPortrait } from './UnitPortrait';
 import {
   BattleExplanation,
@@ -269,13 +270,13 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
           className="btn-primary w-full px-4 py-2.5 text-sm font-display tracking-wide uppercase"
         >
           {isEpochFinished ? 'View Epoch Summary' : `Proceed to Year ${year + 1}`}
-          <ArrowRight className="w-4 h-4" />
+          <PixelUiIcon name="arrowRight" size={14} />
         </button>
 
         <div className="grid grid-cols-2 gap-2">
           {canReplayBattle(result) ? (
             <button onClick={onWatchAgain} className="btn-secondary px-3 py-2 text-xs">
-              <Eye className="w-3.5 h-3.5" />
+              <PixelUiIcon name="eye" size={12} />
               Watch Again
             </button>
           ) : (
@@ -287,7 +288,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
             className="btn-secondary px-3 py-2 text-xs"
             title="Discard this Year's result, reset earned Valor, and plan again (R)"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <PixelUiIcon name="restart" size={12} />
             Retry Year
           </button>
         </div>

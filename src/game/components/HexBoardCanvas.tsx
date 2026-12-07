@@ -74,8 +74,9 @@ import {
   drawStunnedStatusSprites,
 } from '../../engine/statusEffects';
 import { PORTAL_FRAMES, PortalAnimMode } from '../../engine/timePortalSprite';
+import { GAME_UI_ICONS, type GameUiIconDef } from '../../engine/gameUiIcons';
 import { getZ4pSuperTipOffset } from '../../engine/z4pSprites';
-import { facingAngleToDirection8, hexDirIndexToAngleRad } from '../../shared/assets';
+import { assetManager, facingAngleToDirection8, hexDirIndexToAngleRad } from '../../shared/assets';
 import { CLASS_DEFS } from '../engine/classes';
 import {
   getActiveBenchDragClass,
@@ -114,12 +115,21 @@ import { predictFirstTarget } from './targetingPreview';
 import { loadUnitSprites } from './unitSprites';
 import { UnitPortrait } from './UnitPortrait';
 
+export interface HoverAnchorRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export interface HoverUnitInfo {
+  unitId?: string;
   team: Team;
   classId: UnitClassId;
   tier: 1 | 2 | 3;
   q: number;
   r: number;
+  source?: 'board' | 'bench';
   hp?: number;
   maxHp?: number;
   shield?: number;
@@ -129,6 +139,7 @@ export interface HoverUnitInfo {
   allLiveUnits?: BattleUnitState[];
   screenX: number;
   screenY: number;
+  anchorRect?: HoverAnchorRect;
 }
 
 interface HexBoardCanvasProps {
@@ -1043,6 +1054,41 @@ function drawArenaVisualEffect(
   }
 }
 
+const TIER_RANK_ICON_BY_TEAM: Record<Team, Record<1 | 2 | 3, GameUiIconDef | undefined>> = {
+  player: {
+    1: GAME_UI_ICONS.find((ic) => ic.id === 'rank_humanity_novice'),
+    2: GAME_UI_ICONS.find((ic) => ic.id === 'rank_humanity_veteran'),
+    3: GAME_UI_ICONS.find((ic) => ic.id === 'rank_humanity_master'),
+  },
+  ai: {
+    1: GAME_UI_ICONS.find((ic) => ic.id === 'rank_machine_gen1'),
+    2: GAME_UI_ICONS.find((ic) => ic.id === 'rank_machine_gen2'),
+    3: GAME_UI_ICONS.find((ic) => ic.id === 'rank_machine_gen3'),
+  },
+};
+
+function traceRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number
+): void {
+  const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+}
+
 export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
   phase,
   playerFormation,
@@ -1163,6 +1209,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
   const levelUpAnimsRef = useRef<Map<string, { frame: number; timer: number }>>(new Map());
   const prevTiersRef = useRef<Map<string, number>>(new Map());
   const prevPlayerIdsRef = useRef<Set<string>>(new Set());
+  const hasInitializedPlanTrackRef = useRef(false);
 
   const deathRemnantsRef = useRef<DeathRemnant[]>([]);
   const deathSoulsRef = useRef<DeathSoulEffect[]>([]);
@@ -1189,20 +1236,23 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     if (phase !== 'PLAN') {
       prevPlayerIdsRef.current = new Set(playerFormation.map((u) => u.id));
       prevTiersRef.current = new Map(playerFormation.map((u) => [u.id, u.tier]));
+      hasInitializedPlanTrackRef.current = true;
       return;
     }
     const nextIds = new Set<string>();
     const nextTiers = new Map<string, number>();
+    const canAnimateNewDrop = hasInitializedPlanTrackRef.current;
     for (const u of playerFormation) {
       nextIds.add(u.id);
       nextTiers.set(u.id, u.tier);
       const oldTier = prevTiersRef.current.get(u.id);
       if (oldTier !== undefined && u.tier > oldTier) {
         levelUpAnimsRef.current.set(u.id, { frame: 0, timer: 0 });
-      } else if (!prevPlayerIdsRef.current.has(u.id) && prevPlayerIdsRef.current.size > 0) {
+      } else if (canAnimateNewDrop && !prevPlayerIdsRef.current.has(u.id)) {
         dropAnimsRef.current.set(u.id, { frame: 0, timer: 0 });
       }
     }
+    hasInitializedPlanTrackRef.current = true;
     prevPlayerIdsRef.current = nextIds;
     prevTiersRef.current = nextTiers;
   }, [phase, playerFormation]);
@@ -1241,6 +1291,26 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
   const getHexFromPointer = (clientX: number, clientY: number): AxialCoord | null => {
     const { px, py } = clientToCanvasCoords(clientX, clientY);
     return arenaPixelToGameAxial(px, py, 'castle_west');
+  };
+
+  const getHexAnchorRect = (q: number, r: number): HoverAnchorRect | undefined => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const rect = canvas.getBoundingClientRect();
+    const px = gameAxialToArenaPixel(q, r, 'castle_west');
+    const scaleX = rect.width / ARENA_CANVAS_W;
+    const scaleY = rect.height / displayCanvasH;
+    const cx = rect.left + px.x * scaleX;
+    const cy = rect.top + px.y * scaleY;
+    const rx = ARENA_HEX_RADIUS * 0.95 * scaleX;
+    const topPad = ARENA_HEX_RADIUS * 1.15 * scaleY;
+    const bottomPad = ARENA_HEX_RADIUS * 0.85 * scaleY;
+    return {
+      left: cx - rx,
+      top: cy - topPad,
+      right: cx + rx,
+      bottom: cy + bottomPad,
+    };
   };
 
   // Sync combat tweens, death VFX (souls & flying scraps), shield breaks, and hex pulse waves
@@ -2470,7 +2540,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
               } else if (dropAnim) {
                 animState = 'drop';
                 animFrame = dropAnim.frame;
-                facing = 'N';
+                facing = 'SE';
               }
 
               const maxHp = def.hp + (u.tier === 2 ? 6 : u.tier === 3 ? 12 : 0);
@@ -2523,20 +2593,19 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           }
           addPlanUnits(st.playerFormation, 'player', false);
 
-          // Placement Ghost on hovered legal player hex
+          // Placement Ghost on hovered legal player hex (click-to-arm preview only; no silhouette while dragging from bench or lifting board units)
           if (
             isPlan &&
+            !st.draggingUnitId &&
+            !st.dragBenchActive &&
+            !getActiveBenchDragClass() &&
             st.hoveredHex &&
             isHexInTeamZone(st.hoveredHex.q, st.hoveredHex.r, 'player')
           ) {
             const occupied = st.playerFormation.some(
               (u) => u.q === st.hoveredHex!.q && u.r === st.hoveredHex!.r
             );
-            const draggedPlaced = st.draggingUnitId
-              ? st.playerFormation.find((u) => u.id === st.draggingUnitId)
-              : null;
-            const ghostClass =
-              draggedPlaced?.classId ?? st.armedBenchClass ?? getActiveBenchDragClass();
+            const ghostClass = st.armedBenchClass;
             if (ghostClass && !occupied) {
               const gPt = gameAxialToArenaPixel(st.hoveredHex.q, st.hoveredHex.r, 'castle_west');
               const def = CLASS_DEFS[ghostClass];
@@ -2544,13 +2613,13 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
                 id: '__ghost_preview__',
                 classId: ghostClass,
                 team: 'player',
-                tier: draggedPlaced?.tier ?? 1,
+                tier: 1,
                 q: st.hoveredHex.q,
                 r: st.hoveredHex.r,
                 visualX: gPt.x,
                 visualY: gPt.y - 2,
                 glideLiftY: 0,
-                facing: getActiveBenchDragClass() || st.dragBenchActive ? 'S' : 'SE',
+                facing: 'SE',
                 animState: 'float',
                 animFrame: reduced ? 0 : Math.floor(now / 120) % 8,
                 alive: true,
@@ -2881,52 +2950,117 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         drawArenaEasterEggCritters(ctx, ambienceRef.current, now, ARENA_SCALE);
         drawArenaAmbientParticles(ctx, ambienceRef.current, ARENA_SCALE);
 
-        // 2d. HP, Shield, Mana Bars, Tier Pips, Callouts, and Target Indicators (above walls for 100% legibility)
+        // 2d. Tier Rank Icon + Rounded HP, Shield & Mana/Energy Bars, Callouts, and Target Indicators (above walls for 100% legibility)
+        const uiIconsAsset = assetManager.resolver.resolveUi('icons');
+        const uiIconsOverrideImg =
+          uiIconsAsset?.source === 'storage' ? assetManager.getImageSync(uiIconsAsset) : null;
+
         for (const u of renderEntries) {
           if (!u.alive || u.isPlacementGhost) continue;
           const dh = Math.round(SPRITE_SIZE * ARENA_UNIT_SPRITE_SCALE);
           const drawY = Math.round(u.visualY - dh * ARENA_UNIT_ANCHOR_Y + u.glideLiftY);
-          const barW = 44;
-          const bx = Math.round(u.visualX - barW / 2);
+          const barW = 42;
+          const hpH = 5;
+          const barGap = 1.5;
+          const manaH = 3.5;
+          const totalBarH = hpH + barGap + manaH;
+          const iconSize = 16;
+          const iconGap = 2;
+          const clusterW = iconSize + iconGap + barW;
+          const clusterLeft = Math.round(u.visualX - clusterW / 2);
+          const bx = clusterLeft + iconSize + iconGap;
           const topAnchorY =
             u.isLiveUfoDrag && activeDrag ? Math.min(drawY, activeDrag.ufoY - 16) : drawY;
-          const by = Math.round(topAnchorY - 6);
+          const by = Math.round(topAnchorY - 9);
 
+          // Sprite Studio Tier Rank Badge to the left of the health and mana/energy bar
+          const clampedTier = (u.tier >= 3 ? 3 : u.tier <= 1 ? 1 : 2) as 1 | 2 | 3;
+          const rankIcon = TIER_RANK_ICON_BY_TEAM[u.team][clampedTier];
+          if (rankIcon) {
+            const iconX = clusterLeft;
+            const iconY = Math.round(by + (totalBarH - iconSize) / 2);
+            ctx.imageSmoothingEnabled = false;
+            if (uiIconsOverrideImg && uiIconsOverrideImg.complete && uiIconsOverrideImg.naturalWidth > 0) {
+              ctx.drawImage(
+                uiIconsOverrideImg,
+                rankIcon.sheetX,
+                rankIcon.sheetY,
+                rankIcon.width,
+                rankIcon.height,
+                iconX,
+                iconY,
+                iconSize,
+                iconSize
+              );
+            } else {
+              ctx.drawImage(rankIcon.drawFn(), iconX, iconY, iconSize, iconSize);
+            }
+          }
+
+          // Rounded Health Bar Track + Clipped Rounded Fill
+          const hpRadius = hpH / 2;
+          traceRoundedRect(ctx, bx - 1, by - 1, barW + 2, hpH + 2, hpRadius + 0.75);
           ctx.fillStyle = '#0f172a';
-          ctx.fillRect(bx - 1, by - 1, barW + 2, 8);
+          ctx.fill();
+          ctx.strokeStyle = '#1B1830';
+          ctx.lineWidth = 1;
+          ctx.stroke();
 
           const hpPct = Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp)));
+          ctx.save();
+          traceRoundedRect(ctx, bx, by, barW, hpH, hpRadius);
+          ctx.clip();
+
           if (u.hpGhost !== undefined && u.hpGhost > u.hp) {
             const ghostPct = Math.max(hpPct, Math.min(1, u.hpGhost / Math.max(1, u.maxHp)));
             ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
-            ctx.fillRect(bx, by, Math.round(barW * ghostPct), 4);
+            ctx.fillRect(bx, by, Math.round(barW * ghostPct), hpH);
           }
-          ctx.fillStyle = st.settings.colorBlindMode
-            ? u.team === 'player'
-              ? '#56B4E9'
-              : '#E69F00'
-            : u.team === 'player'
-              ? '#10b981'
-              : '#ef4444';
-          ctx.fillRect(bx, by, Math.round(barW * hpPct), 4);
+
+          const hpFillW = Math.round(barW * hpPct);
+          if (hpFillW > 0) {
+            ctx.fillStyle = st.settings.colorBlindMode
+              ? u.team === 'player'
+                ? '#56B4E9'
+                : '#E69F00'
+              : u.team === 'player'
+                ? '#10b981'
+                : '#ef4444';
+            traceRoundedRect(ctx, bx, by, hpFillW, hpH, hpRadius);
+            ctx.fill();
+          }
 
           if (u.shield > 0) {
             const shPct = Math.min(1, u.shield / Math.max(1, u.maxShield));
-            ctx.fillStyle = u.team === 'ai' ? '#fca5a5' : '#7dd3fc';
-            ctx.fillRect(bx, by, Math.round(barW * shPct), 2);
+            const shW = Math.round(barW * shPct);
+            if (shW > 0) {
+              ctx.fillStyle = u.team === 'ai' ? '#fca5a5' : '#7dd3fc';
+              ctx.fillRect(bx, by, shW, 2);
+            }
           }
+          ctx.restore();
+
+          // Rounded Mana / Energy Bar below the Health Bar
+          const manaY = by + hpH + barGap;
+          const manaRadius = manaH / 2;
+          traceRoundedRect(ctx, bx - 1, manaY - 0.75, barW + 2, manaH + 1.5, manaRadius + 0.5);
+          ctx.fillStyle = '#0f172a';
+          ctx.fill();
+          ctx.strokeStyle = '#1B1830';
+          ctx.lineWidth = 1;
+          ctx.stroke();
 
           const manaPct = Math.max(0, Math.min(1, u.energy / Math.max(1, u.maxEnergy)));
-          const superReady = isBattleView && u.energy >= u.maxEnergy && u.maxEnergy > 0;
-          ctx.fillStyle = superReady ? '#F5C542' : '#38bdf8';
-          ctx.fillRect(bx, by + 5, Math.round(barW * manaPct), 2);
-
-          // Tier gold pips beside HP bar for Tier 2 & Tier 3
-          if (u.tier >= 2) {
-            for (let p = 0; p < u.tier; p++) {
-              ctx.fillStyle = '#F5C542';
-              ctx.fillRect(bx + barW + 3 + p * 3, by, 2, 4);
-            }
+          const manaFillW = Math.round(barW * manaPct);
+          if (manaFillW > 0) {
+            const superReady = isBattleView && u.energy >= u.maxEnergy && u.maxEnergy > 0;
+            ctx.save();
+            traceRoundedRect(ctx, bx, manaY, barW, manaH, manaRadius);
+            ctx.clip();
+            ctx.fillStyle = superReady ? '#F5C542' : '#38bdf8';
+            traceRoundedRect(ctx, bx, manaY, manaFillW, manaH, manaRadius);
+            ctx.fill();
+            ctx.restore();
           }
 
           // Taunted / Angry callout bubbles anchored cleanly above head
@@ -3174,11 +3308,13 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       );
       if (bu) {
         onHoverUnit({
+          unitId: bu.id,
           team: bu.team,
           classId: bu.classId,
           tier: bu.tier,
           q: bu.q,
           r: bu.r,
+          source: 'board',
           hp: bu.hp,
           maxHp: bu.maxHp,
           shield: bu.shield,
@@ -3188,6 +3324,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           allLiveUnits: battleSnapshot.units,
           screenX: e.clientX,
           screenY: e.clientY,
+          anchorRect: getHexAnchorRect(bu.q, bu.r),
         });
         return;
       }
@@ -3195,13 +3332,16 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       const pu = playerFormation.find((u) => u.q === hex.q && u.r === hex.r);
       if (pu) {
         onHoverUnit({
+          unitId: pu.id,
           team: 'player',
           classId: pu.classId,
           tier: pu.tier,
           q: pu.q,
           r: pu.r,
+          source: 'board',
           screenX: e.clientX,
           screenY: e.clientY,
+          anchorRect: getHexAnchorRect(pu.q, pu.r),
         });
         return;
       }
@@ -3209,13 +3349,16 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         const au = aiFormation.find((u) => u.q === hex.q && u.r === hex.r);
         if (au) {
           onHoverUnit({
+            unitId: au.id,
             team: 'ai',
             classId: au.classId,
             tier: au.tier,
             q: au.q,
             r: au.r,
+            source: 'board',
             screenX: e.clientX,
             screenY: e.clientY,
+            anchorRect: getHexAnchorRect(au.q, au.r),
           });
           return;
         }
@@ -3224,13 +3367,16 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         const ghost = lastKnownAiFormation.find((u) => u.q === hex.q && u.r === hex.r);
         if (ghost) {
           onHoverUnit({
+            unitId: `ghost:${ghost.id}`,
             team: 'ai',
             classId: ghost.classId,
             tier: ghost.tier,
             q: ghost.q,
             r: ghost.r,
+            source: 'board',
             screenX: e.clientX,
             screenY: e.clientY,
+            anchorRect: getHexAnchorRect(ghost.q, ghost.r),
           });
           return;
         }
@@ -3391,8 +3537,10 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           );
           if (dragged && (dragged.q !== hex.q || dragged.r !== hex.r)) {
             dragCallbacksRef.current.onMoveUnit(draggingUnitId, hex.q, hex.r);
-            dropAnimsRef.current.set(draggingUnitId, { frame: 0, timer: 0 });
           }
+        }
+        if (moved) {
+          dropAnimsRef.current.set(draggingUnitId, { frame: 0, timer: 0 });
         }
       }
       cleanup();

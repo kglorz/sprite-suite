@@ -1,23 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  BarChart3,
-  Compass,
-  Crosshair,
-  Eye,
-  EyeOff,
-  FastForward,
-  Grid2x2,
-  HelpCircle,
-  Home,
-  Pause,
-  Play,
-  RotateCcw,
-  ScrollText,
-  Settings,
-  Sparkles,
-  StepForward,
-  Zap,
-} from 'lucide-react';
+import { Zap } from 'lucide-react';
 import type {
   BattleSnapshot,
   CombatLogEntry,
@@ -27,6 +9,7 @@ import type {
   Team,
 } from '../engine/types';
 import { FactionEmblemIcon } from './ApprovedAssetIcons';
+import { PixelUiIcon } from './PixelUiIcons';
 
 type BoardOverlaySetting = 'showCoordinates' | 'showRangeOverlay' | 'showFacingArcs';
 
@@ -84,7 +67,7 @@ export const FloatingCornerActions: React.FC<FloatingCornerActionsProps> = ({
             title="Return to Main Menu"
             aria-label="Return to Main Menu"
           >
-            <Home size={13} />
+            <PixelUiIcon name="home" size={12} />
           </button>
 
           <div
@@ -109,7 +92,7 @@ export const FloatingCornerActions: React.FC<FloatingCornerActionsProps> = ({
             title="Replay Tutorial"
             aria-label="Replay Tutorial"
           >
-            <Sparkles size={13} />
+            <PixelUiIcon name="sparkles" size={12} />
           </button>
           <button
             type="button"
@@ -118,7 +101,7 @@ export const FloatingCornerActions: React.FC<FloatingCornerActionsProps> = ({
             title="Balance Report"
             aria-label="Balance Report"
           >
-            <BarChart3 size={13} />
+            <PixelUiIcon name="chart" size={12} />
           </button>
           <button
             type="button"
@@ -127,7 +110,7 @@ export const FloatingCornerActions: React.FC<FloatingCornerActionsProps> = ({
             title="How to Play (?)"
             aria-label="How to Play"
           >
-            <HelpCircle size={13} />
+            <PixelUiIcon name="help" size={12} />
           </button>
           <button
             type="button"
@@ -136,7 +119,7 @@ export const FloatingCornerActions: React.FC<FloatingCornerActionsProps> = ({
             title="Settings"
             aria-label="Settings"
           >
-            <Settings size={13} />
+            <PixelUiIcon name="settings" size={12} />
           </button>
         </div>
       </div>
@@ -157,7 +140,7 @@ export const FloatingCornerActions: React.FC<FloatingCornerActionsProps> = ({
                   : aiEvolutionSummary ?? 'Toggle previous enemy formation'
               }
             >
-              {overlayOn ? <Eye size={12} /> : <EyeOff size={12} />}
+              <PixelUiIcon name={overlayOn ? 'eye' : 'eyeOff'} size={12} />
               <span>Enemy{lastAiCount > 0 ? ` ${lastAiCount}` : ''}</span>
             </button>
             <button
@@ -167,7 +150,7 @@ export const FloatingCornerActions: React.FC<FloatingCornerActionsProps> = ({
               onClick={() => onToggleSetting('showRangeOverlay')}
               title="Toggle attack range & barrage preview"
             >
-              <Crosshair size={12} />
+              <PixelUiIcon name="crosshair" size={12} />
               <span>Range</span>
             </button>
             <button
@@ -177,7 +160,7 @@ export const FloatingCornerActions: React.FC<FloatingCornerActionsProps> = ({
               onClick={() => onToggleSetting('showFacingArcs')}
               title="Toggle front/rear facing arcs"
             >
-              <Compass size={12} />
+              <PixelUiIcon name="compass" size={12} />
               <span>Arcs</span>
             </button>
             <button
@@ -187,7 +170,7 @@ export const FloatingCornerActions: React.FC<FloatingCornerActionsProps> = ({
               onClick={() => onToggleSetting('showCoordinates')}
               title="Toggle hex coordinates"
             >
-              <Grid2x2 size={12} />
+              <PixelUiIcon name="grid" size={12} />
               <span>Coords</span>
             </button>
           </div>
@@ -400,7 +383,7 @@ export const FloatingBattleDock: React.FC<FloatingBattleDockProps> = ({
             className="btn-primary px-3 py-1.5 text-[10px]"
             title="Play / Pause (Space)"
           >
-            {isPlaying ? <Pause size={12} /> : <Play size={12} />}
+            <PixelUiIcon name={isPlaying ? 'pause' : 'play'} size={12} />
             <span>{isPlaying ? 'Pause' : 'Play'}</span>
           </button>
 
@@ -411,7 +394,7 @@ export const FloatingBattleDock: React.FC<FloatingBattleDockProps> = ({
             className="btn-secondary px-2.5 py-1.5 text-[10px]"
             title="Step forward 1 tick"
           >
-            <StepForward size={12} />
+            <PixelUiIcon name="step" size={12} />
             <span>Step</span>
           </button>
 
@@ -449,7 +432,7 @@ export const FloatingBattleDock: React.FC<FloatingBattleDockProps> = ({
             className="btn-secondary px-2.5 py-1.5 text-[10px]"
             title="Restart battle"
           >
-            <RotateCcw size={12} />
+            <PixelUiIcon name="restart" size={12} />
             <span>Restart</span>
           </button>
 
@@ -460,7 +443,7 @@ export const FloatingBattleDock: React.FC<FloatingBattleDockProps> = ({
               className="btn-secondary px-2.5 py-1.5 text-[10px]"
               title="Skip straight to Result"
             >
-              <FastForward size={12} />
+              <PixelUiIcon name="skip" size={12} />
               <span>Skip</span>
             </button>
           ) : (
@@ -482,7 +465,7 @@ export const FloatingBattleDock: React.FC<FloatingBattleDockProps> = ({
             className="btn-ghost px-2.5 py-1.5 text-[10px]"
             title="Toggle Combat Log"
           >
-            <ScrollText size={12} />
+            <PixelUiIcon name="log" size={12} />
             <span>Log</span>
           </button>
         </div>

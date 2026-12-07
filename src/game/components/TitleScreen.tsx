@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BookOpen, Play, RotateCcw, Settings } from 'lucide-react';
 import { CampaignState, Difficulty } from '../engine/types';
 import { FactionEmblemIcon } from './ApprovedAssetIcons';
 import { CampfireTitleScene } from './CampfireTitleScene';
+import { PixelUiIcon } from './PixelUiIcons';
 
 type MastheadSplashKind = 'tip' | 'lore' | 'funny' | 'eerie';
 
@@ -224,7 +224,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </p>
               </div>
               <button onClick={onNewGame} className="btn-primary w-full mt-5 py-2.5 text-xs">
-                Start new campaign <Play className="w-3.5 h-3.5" />
+                Start new campaign <PixelUiIcon name="play" size={12} />
               </button>
             </section>
             <section className="setup-card p-5 flex flex-col">
@@ -247,7 +247,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       {savedCampaign.playerWins} wins · {savedCampaign.aiWins} losses
                     </span>
                   </span>
-                  <Play className="w-4 h-4 text-[var(--gold)]" />
+                  <PixelUiIcon name="play" size={14} className="text-[var(--gold)]" />
                 </button>
               ) : (
                 <div className="save-slot-row mt-3 flex-1 min-h-[150px] flex items-center justify-center text-center text-xs text-[var(--text-muted)]">
@@ -518,7 +518,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   className="btn-primary justify-between px-4 py-3 text-[11px]"
                 >
                   <span className="inline-flex items-center gap-2.5">
-                    <Play className="w-3.5 h-3.5 shrink-0" />
+                    <PixelUiIcon name="play" size={12} />
                     Continue campaign
                   </span>
                   <span className="font-mono text-[9px] opacity-80">
@@ -530,14 +530,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 onClick={() => setSetupOpen(true)}
                 className={`${savedCampaign ? 'btn-secondary' : 'btn-primary'} justify-start gap-2.5 px-4 py-3 text-[11px]`}
               >
-                {savedCampaign ? <RotateCcw className="w-3.5 h-3.5 shrink-0" /> : <Play className="w-3.5 h-3.5 shrink-0" />}
+                <PixelUiIcon name={savedCampaign ? 'restart' : 'play'} size={12} />
                 Play
               </button>
               <button onClick={onOpenHelp} className="btn-secondary justify-start gap-2.5 px-4 py-3 text-[11px]">
-                <BookOpen className="w-3.5 h-3.5 shrink-0" /> How to play
+                <PixelUiIcon name="book" size={12} /> How to play
               </button>
               <button onClick={onOpenSettings} className="btn-secondary justify-start gap-2.5 px-4 py-3 text-[11px]">
-                <Settings className="w-3.5 h-3.5 shrink-0" /> Settings
+                <PixelUiIcon name="settings" size={12} /> Settings
               </button>
             </nav>
           </section>

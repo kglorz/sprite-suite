@@ -1,9 +1,10 @@
 import React from 'react';
-import { ArrowRight, Eye, RotateCcw, Trophy } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import { CLASS_DEFS } from '../engine/classes';
 import { BATTLEFIELD_CONFIG } from '../engine/hex';
 import { canReplayBattle } from './battlePlayback';
 import { FactionEmblemIcon, HimCrestIcon, SplitLogoIcon } from './ApprovedAssetIcons';
+import { PixelUiIcon } from './PixelUiIcons';
 import { UnitPortrait } from './UnitPortrait';
 import { YearLog } from '../engine/types';
 
@@ -86,7 +87,7 @@ export const EpochSummaryScreen: React.FC<EpochSummaryScreenProps> = ({
                       </div>
                       <div className="text-[9px] font-mono text-[var(--text-muted)] mt-2">{(log.durationMs / 1000).toFixed(1)}s · {log.playerFormation.length} vs {log.aiFormation.length} units</div>
                       {canReplayBattle(log) && log.formationBattlefieldVersion === BATTLEFIELD_CONFIG.version ? (
-                          <button className="epoch-replay mt-3" onClick={() => onReplayYearLog(log)}><Eye className="w-3 h-3" /> Replay year</button>
+                          <button className="epoch-replay mt-3" onClick={() => onReplayYearLog(log)}><PixelUiIcon name="eye" size={12} /> Replay year</button>
                         ) : (
                           <div className="mt-3 text-[10px] text-[var(--text-muted)]">Archived battlefield result</div>
                         )}
@@ -118,8 +119,8 @@ export const EpochSummaryScreen: React.FC<EpochSummaryScreenProps> = ({
               </div>
             </div>
             <div className="flex justify-end gap-2 mt-5 pt-4 border-t border-[var(--border-subtle)]">
-              <button onClick={onRetryEpoch} className="btn-secondary px-4 py-2 text-xs"><RotateCcw className="w-3.5 h-3.5" /> Replay Epoch {epoch}</button>
-              <button onClick={onCommitAndAdvance} className="btn-primary px-5 py-2.5 text-xs font-display uppercase">Start Epoch {epoch + 1}<ArrowRight className="w-4 h-4" /></button>
+              <button onClick={onRetryEpoch} className="btn-secondary px-4 py-2 text-xs"><PixelUiIcon name="restart" size={12} /> Replay Epoch {epoch}</button>
+              <button onClick={onCommitAndAdvance} className="btn-primary px-5 py-2.5 text-xs font-display uppercase">Start Epoch {epoch + 1}<PixelUiIcon name="arrowRight" size={12} /></button>
             </div>
           </section>
 

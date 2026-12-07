@@ -1,4 +1,4 @@
-import { ClassPSOProfile, PSOWeights, PlacedUnit, ShapeType, Tier, UnitClassId } from './types';
+import { ClassPSOProfile, PSOWeights, PlacedUnit, ShapeType, Team, Tier, UnitClassId } from './types';
 
 type FactionText = Record<'player' | 'ai', string>;
 
@@ -24,9 +24,11 @@ export interface ClassDefinition {
   basicAttackName: FactionText;
   basicAttackDescription: FactionText;
   passiveName: FactionText;
+  passiveShort: FactionText;
   passiveTier1: FactionText;
   passiveTier2: FactionText;
   superName: FactionText;
+  superShort: FactionText;
   superTier1: FactionText;
   superTier3: FactionText;
 }
@@ -178,12 +180,20 @@ export const CLASS_DEFS: Record<UnitClassId, ClassDefinition> = {
     basicAttackName: { player: 'Sword Strike', ai: 'Steel Strike' },
     basicAttackDescription: { player: 'Strikes with a sword.', ai: 'Strikes with a mechanical melee weapon.' },
     passiveName: { player: 'Iron Resolve', ai: 'Aggro Protocol' },
+    passiveShort: {
+      player: 'Taunts nearby foes every 7 hits taken.',
+      ai: 'Redirects nearby foes every 7 hits taken.',
+    },
     passiveTier1: {
       player: `Provokes enemies within ${b.knightProvocationRadiusT1} hex for ${b.knightProvocationDurationT1Sec} second after every ${b.knightProvocationEveryAttacks} incoming attacks.`,
       ai: `Redirects enemies within ${b.knightProvocationRadiusT1} hex for ${b.knightProvocationDurationT1Sec} second after every ${b.knightProvocationEveryAttacks} incoming attacks.`,
     },
     passiveTier2: sameText(`Taunt radius increases to ${b.knightProvocationRadiusT2} hexes and duration to ${b.knightProvocationDurationT2Sec} seconds.`),
     superName: { player: 'Aegis Bastion', ai: 'Code: Block' },
+    superShort: {
+      player: 'Raises a 20% max HP barrier (30% + allies at Master).',
+      ai: 'Activates a 20% max HP shield (30% + allies at Gen 3).',
+    },
     superTier1: {
       player: `Raises a barrier worth ${pct(b.knightShieldPctT1)}% of max HP for ${b.knightShieldDurationSec} seconds.`,
       ai: `Activates an energy shield worth ${pct(b.knightShieldPctT1)}% of max HP for ${b.knightShieldDurationSec} seconds.`,
@@ -212,12 +222,20 @@ export const CLASS_DEFS: Record<UnitClassId, ClassDefinition> = {
     basicAttackName: { player: 'Savage Chop', ai: 'Razor Cleave' },
     basicAttackDescription: { player: 'Chops with a heavy axe.', ai: 'Cuts with mechanical saw blades.' },
     passiveName: { player: 'Bloodrage', ai: 'Redline' },
+    passiveShort: {
+      player: 'Gains frenzy below 50% HP; heals every 3rd hit.',
+      ai: 'Enters Redline below 50% HP; repairs every 3rd hit.',
+    },
     passiveTier1: {
       player: `Enters a martial frenzy. ${frenzyDescription()}`,
       ai: `Pushes its systems beyond operating limits. ${frenzyDescription()}`,
     },
     passiveTier2: sameText(`Bonuses increase to +${pct(b.barbarianFrenzyAtkPctT2)}% ATK, +${pct(b.barbarianFrenzySpeedPctT2)}% attack speed, and +${pct(b.barbarianFrenzyMovePctT2)}% movement speed.`),
     superName: { player: 'Whirlwind Cleave', ai: 'Searing Saws' },
+    superShort: {
+      player: 'Cleaves all adjacent hexes; knocks back at Master.',
+      ai: 'Sweeps adjacent hexes; knocks back at Gen 3.',
+    },
     superTier1: {
       player: `Sweeps its axe through all 6 adjacent hexes for ${b.barbarianSuperRawT1} raw damage.`,
       ai: `Sweeps its rotating saws through all 6 adjacent hexes for ${b.barbarianSuperRawT1} raw damage.`,
@@ -246,9 +264,17 @@ export const CLASS_DEFS: Record<UnitClassId, ClassDefinition> = {
     basicAttackName: { player: 'Dagger Strike', ai: 'Ghastly Grasp' },
     basicAttackDescription: { player: 'Strikes with a dagger.', ai: 'Strikes with mechanical claws.' },
     passiveName: { player: 'Shadow Veil', ai: 'Cloak Protocol' },
+    passiveShort: {
+      player: 'Starts invisible; kills grant brief stealth.',
+      ai: 'Opens cloaked; kills grant brief stealth.',
+    },
     passiveTier1: sameText('Starts each battle invisible for 1 second. Basic attacks and Supers do not break opening invisibility. Each basic attack or Super kill starts or refreshes a separate 1-second invisibility that breaks on the next basic attack or Super. Enemies cannot target invisible Assassins directly. Area damage and crowd control still apply.'),
     passiveTier2: sameText(`Both invisibility timers last ${2 * b.assassinStealthSec} seconds. Each activation grants a single +${pct(b.assassinAmbushMultiplier - 1)}% damage bonus for the next basic attack. A new activation refreshes any unused bonus.`),
     superName: { player: 'Shadow Slash', ai: 'Phantom Execution' },
+    superShort: {
+      player: 'Blinks to farthest foe for missing-HP burst.',
+      ai: 'Teleports to farthest foe for execute burst.',
+    },
     superTier1: {
       player: `Blinks through shadows to the farthest reachable enemy within ${b.assassinSuperRadiusT1} hexes and deals ${b.assassinSuperRawT1} raw damage plus ${pct(b.assassinSuperMissingHpPct)}% of its missing HP.`,
       ai: `Teleports to execute the farthest reachable enemy within ${b.assassinSuperRadiusT1} hexes and deals ${b.assassinSuperRawT1} raw damage plus ${pct(b.assassinSuperMissingHpPct)}% of its missing HP.`,
@@ -277,9 +303,17 @@ export const CLASS_DEFS: Record<UnitClassId, ClassDefinition> = {
     basicAttackName: { player: 'Swift Shot', ai: 'Pulse Shot' },
     basicAttackDescription: { player: 'Fires an arrow.', ai: 'Fires an energy pulse.' },
     passiveName: { player: 'Rapid Rhythm', ai: 'Accelerated Cycle' },
+    passiveShort: {
+      player: 'Attacks ramp attack speed up to +45% (+75% Veteran+).',
+      ai: 'Attacks ramp cycle speed up to +45% (+75% Gen 2+).',
+    },
     passiveTier1: sameText(archerRampDescription(1)),
     passiveTier2: sameText(archerRampDescription(2)),
     superName: { player: 'Piercing Barrage', ai: 'Rail Barrage' },
+    superShort: {
+      player: 'Fires piercing arrows across up to 6 hexes.',
+      ai: 'Fires piercing energy bolts up to 6 hexes.',
+    },
     superTier1: { player: archerSuperDescription(1, 'arrows'), ai: archerSuperDescription(1, 'energy bolts') },
     superTier3: { player: archerSuperDescription(3, 'arrows'), ai: archerSuperDescription(3, 'energy bolts') },
   },
@@ -305,12 +339,20 @@ export const CLASS_DEFS: Record<UnitClassId, ClassDefinition> = {
     basicAttackName: { player: 'Firebolt', ai: 'Twin Discharge' },
     basicAttackDescription: { player: 'Launches a fire projectile.', ai: 'Both drones fire lightning at the same target as one basic attack.' },
     passiveName: { player: 'Fiery Cascade', ai: 'Chain Surge' },
+    passiveShort: {
+      player: 'Basic attacks splash fire to rear-adjacent hexes.',
+      ai: 'Basic attacks arc lightning to rear-adjacent hexes.',
+    },
     passiveTier1: {
       player: `Basic attacks spread fire to the two rear-adjacent hexes for ${pct(b.mageSplashPctT1)}% ATK.`,
       ai: `Basic attacks arc lightning to the two rear-adjacent hexes for ${pct(b.mageSplashPctT1)}% ATK.`,
     },
     passiveTier2: sameText(`Splash increases to ${pct(b.mageSplashPctT2)}% ATK across the four adjacent far-side hexes.`),
     superName: { player: 'Glacial Nova', ai: 'Thunder Pillar' },
+    superShort: {
+      player: 'Blasts and freezes a 7-hex cluster.',
+      ai: 'Drops a thunder pillar that paralyzes 7 hexes.',
+    },
     superTier1: {
       player: `Detonates a freezing blast across a 7-hex cluster for ${b.mageSuperRawT1} raw damage. Targets are frozen for ${b.mageSuperFreezeSecT1} seconds.`,
       ai: `Both drones converge a lightning pillar on a 7-hex cluster for ${b.mageSuperRawT1} raw damage. Targets are paralyzed for ${b.mageSuperFreezeSecT1} seconds.`,
@@ -318,6 +360,10 @@ export const CLASS_DEFS: Record<UnitClassId, ClassDefinition> = {
     superTier3: { player: mageSuperUpgrade('player'), ai: mageSuperUpgrade('ai') },
   },
 };
+
+export function getTierDisplayName(tier: Tier, team: Team): string {
+  return TIER_BONUSES[tier].label[team];
+}
 
 export function getUnitStatsForTier(classId: UnitClassId, tier: Tier) {
   const base = CLASS_DEFS[classId];
