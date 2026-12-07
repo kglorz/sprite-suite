@@ -194,88 +194,116 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
 
   useLayoutEffect(() => {
     if (!info) return;
-    const el = cardRef.current;
-    const cardW = el ? el.offsetWidth : 404;
-    const cardH = el ? el.offsetHeight : 196;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const pad = 10;
-    const gap = 10;
 
-    const anchor = info.anchorRect ?? {
-      left: info.screenX - 18,
-      top: info.screenY - 18,
-      right: info.screenX + 18,
-      bottom: info.screenY + 18,
-    };
-    const anchorCx = (anchor.left + anchor.right) / 2;
-    const anchorCy = (anchor.top + anchor.bottom) / 2;
+    const updatePosition = () => {
+      const el = cardRef.current;
+      const cardW = el ? el.offsetWidth : 404;
+      const cardH = el ? el.offsetHeight : 196;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const pad = 10;
+      const gap = 10;
 
-    if (info.source === 'bench') {
-      const left = clamp(Math.round(anchorCx - cardW / 2), pad, vw - cardW - pad);
-      const top = clamp(Math.round(anchor.top - cardH - gap), pad, vh - cardH - pad);
-      setCoords({ left, top });
-      return;
-    }
+      // In Army Prep (PLAN), anchor top-center relative to the BATTLE button,
+      // sitting in the empty dark space directly above the Space/Valor counter box.
+      const battleBtn = document.querySelector<HTMLElement>('[data-tutorial-target="ready-cta"]');
+      if (battleBtn) {
+        const battleRect = battleBtn.getBoundingClientRect();
+        const budgetBox = document.querySelector<HTMLElement>('[data-tutorial-target="top-budget"]');
+        const budgetRect = budgetBox?.getBoundingClientRect();
+        const anchorTop = budgetRect
+          ? Math.min(battleRect.top, budgetRect.top)
+          : battleRect.top;
 
-    const candidates = [
-      {
-        left: anchor.right + gap,
-        top: clamp(anchorCy - cardH / 2, pad, vh - cardH - pad),
-      },
-      {
-        left: anchor.left - cardW - gap,
-        top: clamp(anchorCy - cardH / 2, pad, vh - cardH - pad),
-      },
-      {
-        left: clamp(anchorCx - cardW / 2, pad, vw - cardW - pad),
-        top: anchor.top - cardH - gap,
-      },
-      {
-        left: clamp(anchorCx - cardW / 2, pad, vw - cardW - pad),
-        top: anchor.bottom + gap,
-      },
-    ];
-
-    const fitsCleanly = candidates.find(
-      (c) =>
-        c.left >= pad &&
-        c.top >= pad &&
-        c.left + cardW <= vw - pad &&
-        c.top + cardH <= vh - pad
-    );
-
-    if (fitsCleanly) {
-      setCoords({ left: Math.round(fitsCleanly.left), top: Math.round(fitsCleanly.top) });
-      return;
-    }
-
-    let best = candidates[0];
-    let bestScore = -Infinity;
-    for (const c of candidates) {
-      const ix0 = Math.max(pad, c.left);
-      const iy0 = Math.max(pad, c.top);
-      const ix1 = Math.min(vw - pad, c.left + cardW);
-      const iy1 = Math.min(vh - pad, c.top + cardH);
-      const visibleArea = Math.max(0, ix1 - ix0) * Math.max(0, iy1 - iy0);
-
-      const ox0 = Math.max(anchor.left, c.left);
-      const oy0 = Math.max(anchor.top, c.top);
-      const ox1 = Math.min(anchor.right, c.left + cardW);
-      const oy1 = Math.min(anchor.bottom, c.top + cardH);
-      const overlapArea = Math.max(0, ox1 - ox0) * Math.max(0, oy1 - oy0);
-
-      const score = visibleArea - overlapArea * 3;
-      if (score > bestScore) {
-        bestScore = score;
-        best = c;
+        const left = clamp(
+          Math.round(battleRect.left + battleRect.width / 2 - cardW / 2),
+          pad,
+          vw - cardW - pad
+        );
+        const top = clamp(Math.round(anchorTop - cardH - gap), pad, vh - cardH - pad);
+        setCoords({ left, top });
+        return;
       }
-    }
 
-    setCoords({
-      left: Math.round(clamp(best.left, pad, vw - cardW - pad)),
-      top: Math.round(clamp(best.top, pad, vh - cardH - pad)),
-    });
+      const anchor = info.anchorRect ?? {
+        left: info.screenX - 18,
+        top: info.screenY - 18,
+        right: info.screenX + 18,
+        bottom: info.screenY + 18,
+      };
+      const anchorCx = (anchor.left + anchor.right) / 2;
+      const anchorCy = (anchor.top + anchor.bottom) / 2;
+
+      if (info.source === 'bench') {
+        const left = clamp(Math.round(anchorCx - cardW / 2), pad, vw - cardW - pad);
+        const top = clamp(Math.round(anchor.top - cardH - gap), pad, vh - cardH - pad);
+        setCoords({ left, top });
+        return;
+      }
+
+      const candidates = [
+        {
+          left: anchor.right + gap,
+          top: clamp(anchorCy - cardH / 2, pad, vh - cardH - pad),
+        },
+        {
+          left: anchor.left - cardW - gap,
+          top: clamp(anchorCy - cardH / 2, pad, vh - cardH - pad),
+        },
+        {
+          left: clamp(anchorCx - cardW / 2, pad, vw - cardW - pad),
+          top: anchor.top - cardH - gap,
+        },
+        {
+          left: clamp(anchorCx - cardW / 2, pad, vw - cardW - pad),
+          top: anchor.bottom + gap,
+        },
+      ];
+
+      const fitsCleanly = candidates.find(
+        (c) =>
+          c.left >= pad &&
+          c.top >= pad &&
+          c.left + cardW <= vw - pad &&
+          c.top + cardH <= vh - pad
+      );
+
+      if (fitsCleanly) {
+        setCoords({ left: Math.round(fitsCleanly.left), top: Math.round(fitsCleanly.top) });
+        return;
+      }
+
+      let best = candidates[0];
+      let bestScore = -Infinity;
+      for (const c of candidates) {
+        const ix0 = Math.max(pad, c.left);
+        const iy0 = Math.max(pad, c.top);
+        const ix1 = Math.min(vw - pad, c.left + cardW);
+        const iy1 = Math.min(vh - pad, c.top + cardH);
+        const visibleArea = Math.max(0, ix1 - ix0) * Math.max(0, iy1 - iy0);
+
+        const ox0 = Math.max(anchor.left, c.left);
+        const oy0 = Math.max(anchor.top, c.top);
+        const ox1 = Math.min(anchor.right, c.left + cardW);
+        const oy1 = Math.min(anchor.bottom, c.top + cardH);
+        const overlapArea = Math.max(0, ox1 - ox0) * Math.max(0, oy1 - oy0);
+
+        const score = visibleArea - overlapArea * 3;
+        if (score > bestScore) {
+          bestScore = score;
+          best = c;
+        }
+      }
+
+      setCoords({
+        left: Math.round(clamp(best.left, pad, vw - cardW - pad)),
+        top: Math.round(clamp(best.top, pad, vh - cardH - pad)),
+      });
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    return () => window.removeEventListener('resize', updatePosition);
   }, [info]);
 
   if (!info) return null;

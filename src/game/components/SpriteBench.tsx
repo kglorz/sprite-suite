@@ -32,6 +32,26 @@ const BENCH_CANVAS_H = BENCH_NATIVE_H * BENCH_SCALE;
 const BENCH_UNIT_DRAW_PX = 52 * BENCH_SCALE;
 const BOARD_CANVAS_W = ARENA_CANVAS_W;
 const BOARD_UNIT_DRAW_PX = 72; // 100px sprite * ARENA_UNIT_SPRITE_SCALE (0.72)
+const BIN_MOUTH_X = UI_BENCH_W / 2;
+const BIN_MOUTH_Y = BENCH_HEADROOM + 25;
+const DISCARD_TOTAL_SEC = 1.85;
+
+function easeInOutQuad(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c < 0.5 ? 2 * c * c : 1 - Math.pow(-2 * c + 2, 2) / 2;
+}
+
+function easeOutCubic(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return 1 - Math.pow(1 - c, 3);
+}
+
+export interface BenchDiscardEvent {
+  key: number;
+  classId: UnitClassId;
+  clientX: number;
+  clientY: number;
+}
 
 interface BenchDragCursorState {
   cls: UnitClassId;
@@ -46,11 +66,20 @@ interface DragSizeMetrics {
   boardZoneY: number;
 }
 
+interface DiscardAnimState {
+  key: number;
+  classId: UnitClassId;
+  startX: number;
+  startY: number;
+  t: number;
+}
+
 interface SpriteBenchProps {
   spaceLeft: number;
   armedBenchClass: UnitClassId | null;
   isDraggingBoardUnit: boolean;
   boardDragOverBench: boolean;
+  discardEvent?: BenchDiscardEvent | null;
   onArmBenchClass: (cls: UnitClassId | null) => void;
   onHoverBench: (info: HoverUnitInfo | null) => void;
 }
@@ -60,6 +89,7 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
   armedBenchClass,
   isDraggingBoardUnit,
   boardDragOverBench,
+  discardEvent = null,
   onArmBenchClass,
   onHoverBench,
 }) => {
@@ -72,8 +102,9 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
   const dragCursorRef = useRef<BenchDragCursorState | null>(null);
   const dragMetricsRef = useRef<DragSizeMetrics | null>(null);
   const currentDragSizeRef = useRef<number>(68);
-  const [absorbStep, setAbsorbStep] = useState<'refund' | 'closing' | null>(null);
-  const prevDragOverRef = useRef(false);
+  const [hoverLidOpen, setHoverLidOpen] = useState(false);
+  const [discardAnim, setDiscardAnim] = useState<DiscardAnimState | null>(null);
+  const lastDiscardKeyRef = useRef<number>(0);
 
   const measureDragMetrics = (): DragSizeMetrics => {
     const benchRect = canvasRef.current?.getBoundingClientRect();
@@ -126,6 +157,7 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
   const discardFrames = useMemo(
     () => ({
       normalAjar: makeGameUiDiscardFrame('humanity', 'normal', 'ajar', 'transparent'),
+      hoverAjar: makeGameUiDiscardFrame('humanity', 'hover', 'ajar', 'transparent'),
       hoverOpen: makeGameUiDiscardFrame('humanity', 'hover', 'open', 'transparent'),
       refundOpen: makeGameUiDiscardFrame('humanity', 'refund', 'open', 'transparent'),
       normalClosed: makeGameUiDiscardFrame('humanity', 'normal', 'closed', 'transparent'),
@@ -133,24 +165,99 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
     []
   );
 
-  // Trigger brief Sprite Studio barrel absorb animation when dropping a board unit onto the bench
+  // Swing barrel lid cleanly from ajar -> open when dragged board unit hovers onto bench
   useEffect(() => {
-    if (isDraggingBoardUnit) {
-      prevDragOverRef.current = boardDragOverBench;
+    if (!isDraggingBoardUnit || !boardDragOverBench) {
+      setHoverLidOpen(false);
       return;
     }
-    if (prevDragOverRef.current) {
-      prevDragOverRef.current = false;
-      setAbsorbStep('refund');
-      const t1 = window.setTimeout(() => setAbsorbStep('closing'), 280);
-      const t2 = window.setTimeout(() => setAbsorbStep(null), 540);
-      return () => {
-        window.clearTimeout(t1);
-        window.clearTimeout(t2);
-      };
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      setHoverLidOpen(true);
+      return;
     }
-    prevDragOverRef.current = false;
+    setHoverLidOpen(false);
+    const t = window.setTimeout(() => setHoverLidOpen(true), 100);
+    return () => window.clearTimeout(t);
   }, [isDraggingBoardUnit, boardDragOverBench]);
+
+  // Cancel lingering fade-out if user grabs another unit
+  useEffect(() => {
+    if (isDraggingBoardUnit) {
+      setDiscardAnim(null);
+    }
+  }, [isDraggingBoardUnit]);
+
+  // Run full Sprite Studio discard choreography (absorb -> lid_close -> disappear) when released over bench
+  useEffect(() => {
+    if (!discardEvent || discardEvent.key === lastDiscardKeyRef.current) return;
+    lastDiscardKeyRef.current = discardEvent.key;
+
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      setDiscardAnim(null);
+      return;
+    }
+
+    const rect = canvasRef.current?.getBoundingClientRect();
+    let startX = BIN_MOUTH_X;
+    let startY = BIN_MOUTH_Y - 10;
+    if (rect && rect.width > 0 && rect.height > 0) {
+      startX = Math.max(
+        18,
+        Math.min(
+          BENCH_NATIVE_W - 18,
+          ((discardEvent.clientX - rect.left) / rect.width) * BENCH_NATIVE_W
+        )
+      );
+      startY = Math.max(
+        6,
+        Math.min(
+          BENCH_NATIVE_H - 6,
+          ((discardEvent.clientY - rect.top) / rect.height) * BENCH_NATIVE_H
+        )
+      );
+    }
+
+    setDiscardAnim({
+      key: discardEvent.key,
+      classId: discardEvent.classId,
+      startX,
+      startY,
+      t: 0,
+    });
+
+    let rafId = 0;
+    let lastTs = performance.now();
+    const tickDiscard = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      let keepRunning = true;
+      setDiscardAnim((prev) => {
+        if (!prev || prev.key !== discardEvent.key) {
+          keepRunning = false;
+          return prev;
+        }
+        const nextT = prev.t + dt;
+        if (nextT >= DISCARD_TOTAL_SEC) {
+          keepRunning = false;
+          return null;
+        }
+        return { ...prev, t: nextT };
+      });
+      if (keepRunning) {
+        rafId = window.requestAnimationFrame(tickDiscard);
+      }
+    };
+    rafId = window.requestAnimationFrame(tickDiscard);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [discardEvent]);
 
   // Gentle idle animation (respecting prefers-reduced-motion)
   useEffect(() => {
@@ -338,24 +445,111 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
       ctx.restore();
     });
 
-    // 3. Sprite Studio Humanity Discard Overlay when dragging a deployed unit over/toward bench
-    if (isDraggingBoardUnit || absorbStep !== null) {
-      let overlay = discardFrames.normalAjar;
-      let alpha = 0.88;
-      if (absorbStep === 'refund') {
-        overlay = discardFrames.refundOpen;
-        alpha = 1;
-      } else if (absorbStep === 'closing') {
-        overlay = discardFrames.normalClosed;
-        alpha = 0.9;
-      } else if (boardDragOverBench) {
-        overlay = discardFrames.hoverOpen;
-        alpha = 1;
-      }
+    // 3. Sprite Studio Humanity Discard Overlay & Full Absorb Choreography
+    if (isDraggingBoardUnit) {
+      const overlay = boardDragOverBench
+        ? hoverLidOpen
+          ? discardFrames.hoverOpen
+          : discardFrames.hoverAjar
+        : discardFrames.normalAjar;
+      const alpha = boardDragOverBench ? 1 : 0.9;
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.drawImage(overlay, 0, stripTopPx, UI_BENCH_W * BENCH_SCALE, UI_BENCH_H * BENCH_SCALE);
       ctx.restore();
+    } else if (discardAnim) {
+      const t = discardAnim.t;
+      let overlay = discardFrames.normalClosed;
+      let overlayOpacity = 1;
+      let overlayBounceY = 0;
+      let absorbBurst = 0;
+      let unitVisible = false;
+      let unitX = BIN_MOUTH_X;
+      let unitY = BIN_MOUTH_Y;
+      let unitScale = 1;
+      let unitAlpha = 0;
+      let unitRotation = 0;
+      let unitAnchorLerp = 0;
+
+      if (t < 0.6) {
+        const p = easeOutCubic(t / 0.6);
+        unitScale = Math.max(0.1, 1.06 - p * 0.96);
+        unitAlpha = p < 0.72 ? 1 : Math.max(0, 1 - (p - 0.72) / 0.28);
+        unitVisible = unitAlpha > 0.02;
+        unitX = discardAnim.startX + (BIN_MOUTH_X - discardAnim.startX) * easeInOutQuad(t / 0.6);
+        unitY = discardAnim.startY + (BIN_MOUTH_Y - discardAnim.startY) * easeInOutQuad(t / 0.6);
+        unitRotation = p * 0.42;
+        unitAnchorLerp = p;
+        overlay = p > 0.3 ? discardFrames.refundOpen : discardFrames.hoverOpen;
+        absorbBurst = p > 0.22 ? Math.sin(((p - 0.22) / 0.78) * Math.PI) : 0;
+      } else if (t < 1.15) {
+        const p = (t - 0.6) / 0.55;
+        if (p < 0.22) {
+          overlay = discardFrames.hoverOpen;
+        } else if (p < 0.52) {
+          overlay = discardFrames.normalAjar;
+        } else {
+          overlay = discardFrames.normalClosed;
+          overlayBounceY = p < 0.68 ? 1 : 0;
+        }
+      } else {
+        const p = (t - 1.15) / 0.7;
+        overlayOpacity = p < 0.22 ? 1 : Math.max(0, 1 - (p - 0.22) / 0.55);
+        overlay = discardFrames.normalClosed;
+      }
+
+      if (overlayOpacity > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = overlayOpacity;
+        ctx.drawImage(
+          overlay,
+          0,
+          (BENCH_HEADROOM + overlayBounceY) * BENCH_SCALE,
+          UI_BENCH_W * BENCH_SCALE,
+          UI_BENCH_H * BENCH_SCALE
+        );
+        ctx.restore();
+      }
+
+      if (absorbBurst > 0.05) {
+        ctx.save();
+        ctx.globalAlpha = absorbBurst * 0.78;
+        ctx.strokeStyle = '#D4CAC0';
+        ctx.lineWidth = BENCH_SCALE;
+        const rx = (6 + (1 - absorbBurst) * 14) * BENCH_SCALE;
+        const ry = (3 + (1 - absorbBurst) * 6) * BENCH_SCALE;
+        ctx.beginPath();
+        ctx.ellipse(
+          BIN_MOUTH_X * BENCH_SCALE,
+          BIN_MOUTH_Y * BENCH_SCALE,
+          rx,
+          ry,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (unitVisible) {
+        const uDef =
+          BATTLER_UNITS.find((u) => u.id === discardAnim.classId) ?? BATTLER_UNITS[0];
+        const floatIdx = Math.floor(t * 10) % 8;
+        const spr = uDef.drawFn('S', 'float', floatIdx);
+        const drawSize = 50 * BENCH_SCALE * unitScale;
+        const ux = unitX * BENCH_SCALE;
+        // Blend cleanly from pointer drop center (-0.14 * drawSize) directly into bin mouth center
+        const uy = unitY * BENCH_SCALE - drawSize * (0.14 * (1 - unitAnchorLerp));
+        ctx.save();
+        ctx.globalAlpha = unitAlpha;
+        ctx.translate(ux, uy);
+        if (unitRotation !== 0) {
+          ctx.rotate(unitRotation);
+        }
+        ctx.drawImage(spr, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+        ctx.restore();
+      }
     }
   }, [
     activeStrip,
@@ -368,7 +562,8 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
     animFrame,
     isDraggingBoardUnit,
     boardDragOverBench,
-    absorbStep,
+    hoverLidOpen,
+    discardAnim,
     dragCursor,
   ]);
 
@@ -529,34 +724,6 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
           />,
           document.body
         )}
-
-      <div className="sprite-bench-labels" aria-hidden="true">
-        {SPRITE_BENCH_ORDER.map((cls, idx) => {
-          const slot = activeSlots[idx];
-          const def = CLASS_DEFS[cls];
-          if (!slot) return null;
-          const armed = armedBenchClass === cls;
-          const hovered = hoveredClass === cls;
-          const fits = spaceLeft >= def.space;
-          const leftPct = (slot.stripX / UI_BENCH_W) * 100;
-          const widthPct = (slot.width / UI_BENCH_W) * 100;
-
-          return (
-            <div
-              key={cls}
-              className="sprite-bench-caption"
-              data-armed={armed}
-              data-hovered={hovered}
-              data-fits={fits}
-              style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-            >
-              <span className="sprite-bench-tag">
-                <strong>{def.playerName}</strong>
-              </span>
-            </div>
-          );
-        })}
-      </div>
     </div>
   );
 };

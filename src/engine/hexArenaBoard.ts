@@ -587,3 +587,21 @@ export function drawArenaTimePortal(
     PORTAL_FRAME_SIZE * ARENA_SCALE
   );
 }
+
+export function drawArenaTimePortalCanvas(
+  ctx: CanvasRenderingContext2D,
+  layout: MapSideLayout,
+  frame: HTMLCanvasElement
+): void {
+  const portalDrawX =
+    (layout === 'machines_west'
+      ? BATTLEFIELD_MIRROR_SUM - PORTAL_PLACEMENT.x - PORTAL_FRAME_SIZE
+      : PORTAL_PLACEMENT.x) * ARENA_SCALE;
+  ctx.drawImage(
+    frame,
+    portalDrawX,
+    PORTAL_PLACEMENT.y * ARENA_SCALE,
+    PORTAL_FRAME_SIZE * ARENA_SCALE,
+    PORTAL_FRAME_SIZE * ARENA_SCALE
+  );
+}

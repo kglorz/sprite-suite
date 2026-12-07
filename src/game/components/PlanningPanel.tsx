@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { BarChart3, ChevronDown, CircleHelp, Coins, Eye, EyeOff, Menu, Settings, Wand2 } from 'lucide-react';
+import { BarChart3, ChevronDown, CircleHelp, Eye, EyeOff, Menu, Settings, Wand2 } from 'lucide-react';
 import { CLASS_DEFS, UNIT_CLASS_IDS, getUnitStatsForTier } from '../engine/classes';
 import { getUpgradeCostToNextTier } from '../engine/economy';
 import { axialToOffset } from '../engine/hex';
 import type { ClassPSOProfile, GameSettings, PSOWeights, PlacedUnit, Team, UnitClassId, ValidationIssue } from '../engine/types';
 import {
   ApprovedSynergyIcon,
+  ApprovedUiIcon,
   FactionEmblemIcon,
   HimCrestIcon,
   SplitLogoIcon,
@@ -56,7 +57,7 @@ export function ArmyPrepHud(props: ArmyPrepHudProps) {
           </div>
           <div className="prep-budget prep-valor" data-over={props.availableValor < 0}>
             <span className="prep-label">Valor</span>
-            <strong><Coins size={14} aria-hidden="true" />{String(props.availableValor).padStart(2, '0')}</strong>
+            <strong><ApprovedUiIcon name="status_invulnerable" size={14} />{String(props.availableValor).padStart(2, '0')}</strong>
           </div>
         </div>
         <details className="prep-utility">

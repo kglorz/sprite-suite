@@ -14,10 +14,10 @@ import {
   SettingsModal,
   TutorialOverlay,
 } from './components/Modals';
-import { OptimizationPanel } from './components/OptimizationPanel';
 import { ResultPanel } from './components/ResultPanel';
 import { SynergyColumn } from './components/SynergyColumn';
 import { ArmyPresetId, TarotPrepFooter } from './components/TarotPrepFooter';
+import type { BenchDiscardEvent } from './components/SpriteBench';
 import { AbilityInspector, type InspectedAbilityTarget } from './components/AbilityInspector';
 import { TitleScreen } from './components/TitleScreen';
 import { UnitTooltip } from './components/UnitTooltip';
@@ -62,9 +62,7 @@ import {
   BattleSnapshot,
   CampaignState,
   Difficulty,
-  GAProgress,
   GameSettings,
-  PSOProgress,
   PlacedUnit,
   Tier,
   UnitClassId,
@@ -105,9 +103,11 @@ export function GameApp(_props: GameAppProps = {}) {
   const tooltipHoveredRef = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Worker Progress
-  const [gaProgress, setGaProgress] = useState<GAProgress | null>(null);
-  const [psoProgress, setPsoProgress] = useState<PSOProgress | null>(null);
+  // Portal Analysis & Battle Intro Coordination
+  const [analysisWorkerDone, setAnalysisWorkerDone] = useState(false);
+  const [battleIntroDone, setBattleIntroDone] = useState(true);
+  const portalAnalysisResolverRef = useRef<(() => void) | null>(null);
+  const pipelineRunIdRef = useRef(0);
 
   // Battle Playback & Replay
   const [activeBattle, setActiveBattle] = useState<BattleResult | null>(null);
@@ -126,6 +126,8 @@ export function GameApp(_props: GameAppProps = {}) {
     unitId: string;
     overBench: boolean;
   } | null>(null);
+  const [benchDiscardEvent, setBenchDiscardEvent] = useState<BenchDiscardEvent | null>(null);
+  const discardSeqRef = useRef(0);
 
   const toastTimerRef = useRef<number | null>(null);
   const showToast = useCallback((msg: string) => {
@@ -185,8 +187,28 @@ export function GameApp(_props: GameAppProps = {}) {
     if (campaign.screen !== 'GAME') {
       clearHoverImmediately();
       setInspectedAbility(null);
+      pipelineRunIdRef.current += 1;
+      portalAnalysisResolverRef.current?.();
+      portalAnalysisResolverRef.current = null;
     }
   }, [campaign.screen, clearHoverImmediately]);
+
+  const waitForPortalAnalysisDone = useCallback(() => {
+    return new Promise<void>((resolve) => {
+      portalAnalysisResolverRef.current?.();
+      portalAnalysisResolverRef.current = resolve;
+    });
+  }, []);
+
+  const handlePortalAnalysisComplete = useCallback(() => {
+    const resolve = portalAnalysisResolverRef.current;
+    portalAnalysisResolverRef.current = null;
+    resolve?.();
+  }, []);
+
+  const handleBattleIntroComplete = useCallback(() => {
+    setBattleIntroDone(true);
+  }, []);
 
   // Persist settings
   const updateSettings = useCallback((patch: Partial<GameSettings>) => {
@@ -378,10 +400,21 @@ export function GameApp(_props: GameAppProps = {}) {
   );
 
   const handleRecallUnit = useCallback(
-    (unitId: string) => {
+    (
+      unitId: string,
+      discardOrigin?: { source: 'bench_drop'; clientX: number; clientY: number }
+    ) => {
       if (campaign.phase !== 'PLAN') return;
       const target = campaign.playerFormation.find((u) => u.id === unitId);
       if (!target) return;
+      if (discardOrigin?.source === 'bench_drop') {
+        setBenchDiscardEvent({
+          key: ++discardSeqRef.current,
+          classId: target.classId,
+          clientX: discardOrigin.clientX,
+          clientY: discardOrigin.clientY,
+        });
+      }
       const refund = TIER_BONUSES[target.tier].valorTotal;
       const next = campaign.playerFormation.filter((u) => u.id !== unitId);
       applyFormationChange(next);
@@ -607,11 +640,14 @@ export function GameApp(_props: GameAppProps = {}) {
     setSelectedUnitId(null);
     setArmedBenchClass(null);
     setIsReplayMode(false);
+    const runId = ++pipelineRunIdRef.current;
 
-    // 1. AI PREPARING
+    // 1. AI PREPARING (H.I.M. eye GA analysis inside the Time Portal)
     let chosenAiFormation: PlacedUnit[] = [];
     let gaStatsPayload = null as CampaignState['lastGaStats'];
 
+    setAnalysisWorkerDone(false);
+    const gaAnimPromise = waitForPortalAnalysisDone();
     setCampaign((prev) => ({
       ...prev,
       phase: 'AI_PREPARING',
@@ -630,12 +666,20 @@ export function GameApp(_props: GameAppProps = {}) {
         aiWeights: campaign.lastBestAiWeights,
         seed: campaign.battleSeed + campaign.epoch * 1000 + campaign.year * 77,
       },
-      (progress) => setGaProgress(progress)
+      () => {}
     );
+    if (pipelineRunIdRef.current !== runId) return;
+
     chosenAiFormation = gaRes.formation;
     gaStatsPayload = gaRes;
+    setAnalysisWorkerDone(true);
+    await gaAnimPromise;
+    if (pipelineRunIdRef.current !== runId) return;
 
-    // Update balance stats from GA
+    // 2. PSO TUNING (H.I.M. eye PSO analysis inside the Time Portal)
+    setAnalysisWorkerDone(false);
+    const psoAnimPromise = waitForPortalAnalysisDone();
+
     setCampaign((prev) => {
       const nextBalance = {
         ...prev.balanceStats,
@@ -656,26 +700,13 @@ export function GameApp(_props: GameAppProps = {}) {
       };
     });
 
-    // 2. PSO TUNING
     let nextAiWeights = getDefaultPSOProfile();
     let nextPlayerWeights = settings.autoTunePlayer
       ? getDefaultPSOProfile()
       : clonePSOProfile(campaign.playerWeights);
     let psoStatsPayload: CampaignState['lastPsoStats'] = null;
 
-    if (effectiveDifficulty === 'easy') {
-      setPsoProgress({
-        stage: 'AI',
-        iteration: 1,
-        totalIterations: 1,
-        bestFitness: 0.5,
-        fitnessHistory: [0.5],
-        battlesSimulated: 0,
-        elapsedMs: 100,
-        done: true,
-      });
-      await new Promise((r) => setTimeout(r, 350));
-    } else {
+    if (effectiveDifficulty !== 'easy') {
       const psoRes = await runPSOInWorker(
         {
           playerFormation: campaign.playerFormation,
@@ -684,7 +715,8 @@ export function GameApp(_props: GameAppProps = {}) {
           previousPlayerWeights: campaign.lastBestPlayerWeights,
           previousAiFormation: campaign.lastKnownAiFormation,
           previousPlayerFormation: [...campaign.trainingHistory, ...campaign.currentEpochLogs]
-            .reverse().find((log) => log.formationBattlefieldVersion === BATTLEFIELD_CONFIG.version)?.playerFormation,
+            .reverse()
+            .find((log) => log.formationBattlefieldVersion === BATTLEFIELD_CONFIG.version)?.playerFormation,
           epoch: campaign.epoch,
           year: campaign.year,
           autoTunePlayer: settings.autoTunePlayer,
@@ -692,14 +724,19 @@ export function GameApp(_props: GameAppProps = {}) {
           isOverclock: campaign.year === 5,
           seed: campaign.battleSeed + campaign.year * 313,
         },
-        (progress) => setPsoProgress(progress)
+        () => {}
       );
+      if (pipelineRunIdRef.current !== runId) return;
       nextAiWeights = psoRes.aiWeights;
       nextPlayerWeights = psoRes.playerWeights;
       psoStatsPayload = psoRes;
     }
 
-    // 3. Run full deterministic simulation with snapshots & transition to BATTLE playback
+    setAnalysisWorkerDone(true);
+    await psoAnimPromise;
+    if (pipelineRunIdRef.current !== runId) return;
+
+    // 3. Run full deterministic simulation with snapshots & transition to BATTLE deployment intro
     const simResult = runBattleSimulation({
       playerFormation: campaign.playerFormation,
       aiFormation: chosenAiFormation,
@@ -711,6 +748,7 @@ export function GameApp(_props: GameAppProps = {}) {
       recordLogs: true,
     });
 
+    setBattleIntroDone(false);
     setCampaign((prev) => ({
       ...prev,
       phase: 'BATTLE',
@@ -738,12 +776,14 @@ export function GameApp(_props: GameAppProps = {}) {
     campaign.trainingHistory,
     campaign.lastBestAiWeights,
     campaign.lastBestPlayerWeights,
+    campaign.lastKnownAiFormation,
     campaign.battleSeed,
     campaign.playerFormation,
     campaign.playerWeights,
     validationIssues.length,
     effectiveDifficulty,
     settings.autoTunePlayer,
+    waitForPortalAnalysisDone,
   ]);
 
   const playbackEndIndex = activeBattle?.snapshots
@@ -753,6 +793,7 @@ export function GameApp(_props: GameAppProps = {}) {
   // Playback may finish a visual effect after the last combat snapshot.
   useEffect(() => {
     if (campaign.phase !== 'BATTLE' || !isPlaying || !activeBattle?.snapshots) return;
+    if (!battleIntroDone && tickIndex === 0) return;
 
     if (tickIndex >= playbackEndIndex) {
       setIsPlaying(false);
@@ -764,7 +805,7 @@ export function GameApp(_props: GameAppProps = {}) {
 
     const delayMs =
       tickIndex === 0
-        ? Math.max(90, Math.round(320 / battleSpeed))
+        ? Math.max(80, Math.round(220 / battleSpeed))
         : Math.max(12, Math.round(50 / battleSpeed));
     const id = window.setTimeout(() => {
       setTickIndex((prev) => Math.min(playbackEndIndex, prev + 1));
@@ -774,6 +815,7 @@ export function GameApp(_props: GameAppProps = {}) {
   }, [
     campaign,
     isPlaying,
+    battleIntroDone,
     activeBattle,
     tickIndex,
     playbackEndIndex,
@@ -784,6 +826,7 @@ export function GameApp(_props: GameAppProps = {}) {
 
   const handleSkipToResult = useCallback(() => {
     if (!activeBattle?.snapshots) return;
+    setBattleIntroDone(true);
     setIsPlaying(false);
     setTickIndex(playbackEndIndex);
     if (!isReplayMode) {
@@ -804,6 +847,7 @@ export function GameApp(_props: GameAppProps = {}) {
         recordSnapshots: true,
         recordLogs: true,
       });
+      setBattleIntroDone(false);
       setCampaign((prev) => ({ ...prev, battleSeed: seedToUse, phase: 'BATTLE' }));
       setActiveBattle(simResult);
       setTickIndex(0);
@@ -829,6 +873,7 @@ export function GameApp(_props: GameAppProps = {}) {
       setActiveBattle(sim);
     }
     setIsReplayMode(true);
+    setBattleIntroDone(false);
     setTickIndex(0);
     setIsPlaying(true);
     setCampaign((prev) => ({ ...prev, phase: 'BATTLE' }));
@@ -847,6 +892,7 @@ export function GameApp(_props: GameAppProps = {}) {
       recordLogs: true,
     });
     setActiveBattle(sim);
+    setBattleIntroDone(false);
     setTickIndex(0);
     setIsPlaying(true);
     setIsReplayMode(true);
@@ -1322,6 +1368,10 @@ export function GameApp(_props: GameAppProps = {}) {
                 settings={settings}
                 playerWeights={campaign.playerWeights}
                 aiWeights={campaign.aiWeights}
+                analysisWorkerDone={analysisWorkerDone}
+                battleSpeed={battleSpeed}
+                onPortalAnalysisComplete={handlePortalAnalysisComplete}
+                onBattleIntroComplete={handleBattleIntroComplete}
                 onPlaceNewUnit={handlePlaceNewUnit}
                 onMoveUnit={handleMoveUnit}
                 onSelectUnit={setSelectedUnitId}
@@ -1341,6 +1391,7 @@ export function GameApp(_props: GameAppProps = {}) {
                 selectedUnit={selectedPlacedUnit}
                 isDraggingBoardUnit={Boolean(boardDragState)}
                 boardDragOverBench={Boolean(boardDragState?.overBench)}
+                discardEvent={benchDiscardEvent}
                 canUndo={undoStack.length > 0}
                 canRedo={redoStack.length > 0}
                 hasLastYearFormation={campaign.lastYearPlayerFormation.length > 0}
@@ -1372,18 +1423,21 @@ export function GameApp(_props: GameAppProps = {}) {
                 onChangeSpeed={setBattleSpeed}
                 onStepTick={() => {
                   if (!isPlaying && activeBattle?.snapshots) {
+                    setBattleIntroDone(true);
                     setTickIndex((t) => Math.min(playbackEndIndex, t + 1));
                   }
                 }}
                 onSkipToResult={handleSkipToResult}
                 onRestartBattle={handleRestartBattle}
                 onScrubTick={(idx) => {
+                  setBattleIntroDone(true);
                   setIsPlaying(false);
                   setTickIndex(idx);
                 }}
                 onExitReplayToResult={
                   isReplayMode
                     ? () => {
+                        setBattleIntroDone(true);
                         setIsPlaying(false);
                         setIsReplayMode(false);
                         const original = campaignBeforeReplay.current;
@@ -1394,19 +1448,6 @@ export function GameApp(_props: GameAppProps = {}) {
                     : undefined
                 }
               />
-            )}
-
-            {/* Floating Optimization Overlay during AI GA / Dual-PSO */}
-            {(campaign.phase === 'AI_PREPARING' || campaign.phase === 'PSO_TUNING') && (
-              <div className="floating-opt-overlay">
-                <OptimizationPanel
-                  phase={campaign.phase}
-                  epoch={campaign.epoch}
-                  year={campaign.year}
-                  gaProgress={gaProgress}
-                  psoProgress={psoProgress}
-                />
-              </div>
             )}
 
             {/* Floating Result Overlay */}

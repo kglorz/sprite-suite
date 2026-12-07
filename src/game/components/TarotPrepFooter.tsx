@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Coins, Users } from 'lucide-react';
 import { CLASS_DEFS } from '../engine/classes';
 import { getUpgradeCostToNextTier } from '../engine/economy';
 import type { PlacedUnit, UnitClassId, ValidationIssue } from '../engine/types';
+import { ApprovedUiIcon } from './ApprovedAssetIcons';
 import type { HoverUnitInfo } from './HexBoardCanvas';
 import { PixelUiIcon } from './PixelUiIcons';
-import { SpriteBench } from './SpriteBench';
+import { SpriteBench, type BenchDiscardEvent } from './SpriteBench';
 
 export type ArmyPresetId = 'auto' | 'last_year' | 'vanguard' | 'arcane';
 
@@ -17,6 +17,7 @@ interface TarotPrepFooterProps {
   selectedUnit: PlacedUnit | null;
   isDraggingBoardUnit: boolean;
   boardDragOverBench: boolean;
+  discardEvent?: BenchDiscardEvent | null;
   canUndo: boolean;
   canRedo: boolean;
   hasLastYearFormation: boolean;
@@ -41,6 +42,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
   selectedUnit,
   isDraggingBoardUnit,
   boardDragOverBench,
+  discardEvent = null,
   canUndo,
   canRedo,
   hasLastYearFormation,
@@ -222,7 +224,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
           </div>
         </div>
 
-        {/* CENTER TAROT ALTAR: Compact Sprite Bench + White Unit Name Tag Bars */}
+        {/* CENTER TAROT ALTAR: Compact Sprite Bench */}
         <div
           className="tarot-center-altar"
           data-tutorial-target="left-bench"
@@ -240,6 +242,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
             armedBenchClass={armedBenchClass}
             isDraggingBoardUnit={isDraggingBoardUnit}
             boardDragOverBench={boardDragOverBench}
+            discardEvent={discardEvent}
             onArmBenchClass={onArmBenchClass}
             onHoverBench={onHoverBench}
           />
@@ -259,7 +262,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                 }
               >
                 <span className="tarot-plaque-label">
-                  <Users size={11} aria-hidden="true" />
+                  <PixelUiIcon name="army" size={12} />
                   Space
                 </span>
                 <strong className="tarot-plaque-value tabular-nums">
@@ -273,7 +276,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
                 title={`${availableValor} Valor available for Tier upgrades`}
               >
                 <span className="tarot-plaque-label">
-                  <Coins size={11} aria-hidden="true" />
+                  <ApprovedUiIcon name="status_invulnerable" size={13} />
                   Valor
                 </span>
                 <strong className="tarot-plaque-value tabular-nums">

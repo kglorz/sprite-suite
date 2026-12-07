@@ -28,7 +28,8 @@ export type PixelUiIconName =
   | 'arrowRight'
   | 'history'
   | 'shield'
-  | 'book';
+  | 'book'
+  | 'army';
 
 // 12x12 monochrome crisp pixel bitmaps ('#' = opaque pixel)
 const ICON_BITMAPS: Record<PixelUiIconName, readonly string[]> = {
@@ -408,6 +409,20 @@ const ICON_BITMAPS: Record<PixelUiIconName, readonly string[]> = {
     '.####..####.',
     '............',
     '............',
+    '............',
+  ],
+  army: [
+    '..##....##..',
+    '.####..####.',
+    '.####..####.',
+    '..##....##..',
+    '............',
+    '.####..####.',
+    '#####..#####',
+    '#####..#####',
+    '.####..####.',
+    '.#..#..#..#.',
+    '.#..#..#..#.',
     '............',
   ],
 };

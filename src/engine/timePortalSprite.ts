@@ -1587,3 +1587,468 @@ export function buildTimePortalMetadata(mode: PortalAnimMode = 'dormant') {
     })),
   };
 }
+
+export type PortalAnalysisKind = 'ga' | 'pso';
+
+const PORTAL_ANALYSIS_TIMING = {
+  eyeIntroDur: 0.62,
+  iconDur: 0.98,
+  loadingMinDur: 1.15,
+  badgeDur: 1.06,
+  eyeReappearDur: 0.28,
+  eyeVanishDur: 0.42,
+} as const;
+
+const ANALYSIS_GLYPHS_3X5: Record<string, string[]> = {
+  G: ['###', '#..', '#.#', '#.#', '###'],
+  A: ['.#.', '#.#', '###', '#.#', '#.#'],
+  P: ['##.', '#.#', '##.', '#..', '#..'],
+  S: ['.##', '#..', '.#.', '..#', '##.'],
+  O: ['###', '#.#', '#.#', '#.#', '###'],
+  check: ['....#', '...#.', '#.#..', '.#...'],
+};
+
+function renderCrimsonEyeballShell(
+  g: PixelGrid,
+  apertureMask: Uint8Array,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number
+): void {
+  const minX = Math.floor(cx - rx - 1);
+  const maxX = Math.ceil(cx + rx + 1);
+  const minY = Math.floor(cy - ry - 1);
+  const maxY = Math.ceil(cy + ry + 1);
+
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      if (x < 0 || x >= PORTAL_FRAME_SIZE || y < 0 || y >= PORTAL_FRAME_SIZE) continue;
+      if (apertureMask[y * PORTAL_FRAME_SIZE + x] !== 1) continue;
+
+      const nx = Math.abs(x - cx) / rx;
+      if (nx > 1) continue;
+      const maxDy = ry * (1 - nx * nx);
+      const ady = Math.abs(y - cy);
+      if (ady > maxDy) continue;
+
+      const edgeDist = maxDy - ady;
+      let col: ColorRGBA = PORTAL_PAL.himRed;
+      if (edgeDist < 1.1) col = PORTAL_PAL.himDark;
+      else if (edgeDist < 2.2) col = PORTAL_PAL.himMid;
+      g.set(x, y, col);
+    }
+  }
+}
+
+function setIfInEyeball(
+  g: PixelGrid,
+  apertureMask: Uint8Array,
+  x: number,
+  y: number,
+  cx: number,
+  cy: number,
+  col: ColorRGBA
+): void {
+  const px = Math.round(x);
+  const py = Math.round(y);
+  if (px < 0 || px >= PORTAL_FRAME_SIZE || py < 0 || py >= PORTAL_FRAME_SIZE) return;
+  if (apertureMask[py * PORTAL_FRAME_SIZE + px] !== 1) return;
+  const nx = Math.abs(px - cx) / 16.5;
+  if (nx >= 0.94) return;
+  const maxDy = 10.2 * (1 - nx * nx) - 1.3;
+  if (Math.abs(py - cy) > maxDy) return;
+  g.set(px, py, col);
+}
+
+function drawDoubleHelixInEyeball(
+  g: PixelGrid,
+  apertureMask: Uint8Array,
+  cx: number,
+  cy: number,
+  iconT: number
+): void {
+  const spin = iconT * Math.PI * 2.1;
+  const amp = 3.35;
+  for (let dy = -6; dy <= 6; dy++) {
+    const angle = dy * 0.56 + spin;
+    const s = Math.sin(angle);
+    const c = Math.cos(angle);
+    const x1 = Math.round(cx + s * amp);
+    const x2 = Math.round(cx - s * amp);
+
+    // Base-pair horizontal rungs every 3 rows
+    if ((dy + 6) % 3 === 1 && Math.abs(x1 - x2) >= 2) {
+      const lo = Math.min(x1, x2) + 1;
+      const hi = Math.max(x1, x2) - 1;
+      for (let rx = lo; rx <= hi; rx++) {
+        setIfInEyeball(
+          g,
+          apertureMask,
+          rx,
+          cy + dy,
+          cx,
+          cy,
+          rx === cx ? PORTAL_PAL.himPupil : PORTAL_PAL.himGlow
+        );
+      }
+    }
+
+    // Back strand first, front strand second for clean 3D depth
+    const backX = c >= 0 ? x2 : x1;
+    const frontX = c >= 0 ? x1 : x2;
+    setIfInEyeball(g, apertureMask, backX, cy + dy, cx, cy, PORTAL_PAL.himGlow);
+    if (Math.abs(s) < 0.72) {
+      setIfInEyeball(
+        g,
+        apertureMask,
+        backX + (c >= 0 ? -1 : 1),
+        cy + dy,
+        cx,
+        cy,
+        PORTAL_PAL.himMid
+      );
+    }
+    setIfInEyeball(g, apertureMask, frontX, cy + dy, cx, cy, PORTAL_PAL.himSpec);
+    setIfInEyeball(
+      g,
+      apertureMask,
+      frontX + (frontX >= cx ? -1 : 1),
+      cy + dy,
+      cx,
+      cy,
+      PORTAL_PAL.himPupil
+    );
+  }
+}
+
+function drawScatteredParticlesInEyeball(
+  g: PixelGrid,
+  apertureMask: Uint8Array,
+  cx: number,
+  cy: number,
+  iconT: number
+): void {
+  const swarmPhase = iconT * Math.PI * 2;
+  const particleCount = 9;
+  for (let i = 0; i < particleCount; i++) {
+    const baseA = i * 2.39996;
+    const radFrac = 0.3 + ((i * 37) % 10) / 14;
+    const orbitSpeed = 0.65 + (i % 3) * 0.25;
+    const px =
+      cx +
+      Math.cos(baseA + swarmPhase * orbitSpeed) * 9.5 * radFrac +
+      Math.sin(swarmPhase * 1.8 + i) * 1.1;
+    const py =
+      cy +
+      Math.sin(baseA + swarmPhase * (0.7 + (i % 2) * 0.28)) * 4.8 * radFrac;
+    const ix = Math.round(px);
+    const iy = Math.round(py);
+
+    if (i % 3 === 0) {
+      // Larger circular pixel particle (3x3 rounded cross + bright center)
+      setIfInEyeball(g, apertureMask, ix, iy, cx, cy, PORTAL_PAL.himSpec);
+      setIfInEyeball(g, apertureMask, ix - 1, iy, cx, cy, PORTAL_PAL.himPupil);
+      setIfInEyeball(g, apertureMask, ix + 1, iy, cx, cy, PORTAL_PAL.himPupil);
+      setIfInEyeball(g, apertureMask, ix, iy - 1, cx, cy, PORTAL_PAL.himPupil);
+      setIfInEyeball(g, apertureMask, ix, iy + 1, cx, cy, PORTAL_PAL.himPupil);
+    } else if (i % 3 === 1) {
+      // Medium glowing orb particle
+      setIfInEyeball(g, apertureMask, ix, iy, cx, cy, PORTAL_PAL.himSpec);
+      setIfInEyeball(g, apertureMask, ix + 1, iy, cx, cy, PORTAL_PAL.himGlow);
+      setIfInEyeball(g, apertureMask, ix, iy + 1, cx, cy, PORTAL_PAL.himGlow);
+    } else {
+      // Crisp micro-orb
+      setIfInEyeball(g, apertureMask, ix, iy, cx, cy, PORTAL_PAL.himPupil);
+      setIfInEyeball(g, apertureMask, ix - 1, iy, cx, cy, PORTAL_PAL.himGlow);
+    }
+  }
+}
+
+function drawBrokenLoadingCircleInEyeball(
+  g: PixelGrid,
+  apertureMask: Uint8Array,
+  cx: number,
+  cy: number,
+  loadSec: number
+): void {
+  const morphT = Math.min(1, loadSec / 0.16);
+  const rx = 3.8 + 2.4 * morphT;
+  const ry = 3.4 + 2.1 * morphT;
+  const spin = loadSec * 1.85; // Slow broken-line rotation
+  const totalSteps = 48;
+  const activeHeadSeg = Math.floor((loadSec * 2.2) % 6);
+
+  for (let i = 0; i < totalSteps; i++) {
+    const segIdx = Math.floor(i / 8);
+    const stepInSeg = i % 8;
+    // 5 pixels drawn, 3 pixels blank => unmistakable broken-line loading circle
+    if (stepInSeg >= 5) continue;
+
+    const a = spin + (i / totalSteps) * Math.PI * 2;
+    const px = Math.round(cx + Math.cos(a) * rx);
+    const py = Math.round(cy + Math.sin(a) * ry);
+    const isHotSeg = segIdx === activeHeadSeg;
+
+    const col =
+      stepInSeg >= 4 || (isHotSeg && stepInSeg >= 2)
+        ? PORTAL_PAL.himSpec
+        : stepInSeg >= 2 || isHotSeg
+          ? PORTAL_PAL.himPupil
+          : PORTAL_PAL.himGlow;
+    setIfInEyeball(g, apertureMask, px, py, cx, cy, col);
+  }
+}
+
+function drawPixelBadgeGlyph(
+  g: PixelGrid,
+  apertureMask: Uint8Array,
+  glyph: string[],
+  gx: number,
+  gy: number,
+  cx: number,
+  cy: number,
+  col: ColorRGBA,
+  shadowCol?: ColorRGBA
+): void {
+  if (shadowCol) {
+    for (let r = 0; r < glyph.length; r++) {
+      const row = glyph[r];
+      for (let c = 0; c < row.length; c++) {
+        if (row[c] === '#') {
+          setIfInEyeball(g, apertureMask, gx + c + 1, gy + r + 1, cx, cy, shadowCol);
+        }
+      }
+    }
+  }
+  for (let r = 0; r < glyph.length; r++) {
+    const row = glyph[r];
+    for (let c = 0; c < row.length; c++) {
+      if (row[c] === '#') {
+        setIfInEyeball(g, apertureMask, gx + c, gy + r, cx, cy, col);
+      }
+    }
+  }
+}
+
+function drawEyeballResultBadge(
+  g: PixelGrid,
+  apertureMask: Uint8Array,
+  cx: number,
+  cy: number,
+  kind: PortalAnalysisKind,
+  doneSec: number
+): void {
+  const letters = kind === 'ga' ? ['G', 'A'] : ['P', 'S', 'O'];
+  const checkGlyph = ANALYSIS_GLYPHS_3X5.check;
+  const textWidth = letters.length * 3 + (letters.length - 1) * 1;
+  const checkWidth = 5;
+  const gapBetweenTextAndCheck = 2;
+  const totalW = textWidth + gapBetweenTextAndCheck + checkWidth;
+  const startX = Math.round(cx - totalW / 2);
+  const startY = Math.round(cy - 2);
+
+  // Clean blink cadence inside red eyeball:
+  // GA: blinking "GA" beside blinking check mark
+  // PSO: "PSO" appears briefly then "PSO" beside blinking check mark
+  const blinkCycle = doneSec % 0.34;
+  const showLabel = blinkCycle < 0.21;
+  const showCheck =
+    kind === 'ga'
+      ? blinkCycle < 0.21
+      : doneSec >= 0.18 && (doneSec < 0.34 || blinkCycle < 0.21);
+
+  if (showLabel) {
+    let cursorX = startX;
+    for (const ch of letters) {
+      const glyph = ANALYSIS_GLYPHS_3X5[ch];
+      if (glyph) {
+        drawPixelBadgeGlyph(
+          g,
+          apertureMask,
+          glyph,
+          cursorX,
+          startY,
+          cx,
+          cy,
+          PORTAL_PAL.himSpec,
+          PORTAL_PAL.himDark
+        );
+      }
+      cursorX += 4;
+    }
+  }
+
+  if (showCheck) {
+    const checkX = startX + textWidth + gapBetweenTextAndCheck;
+    drawPixelBadgeGlyph(
+      g,
+      apertureMask,
+      checkGlyph,
+      checkX,
+      startY + 1,
+      cx,
+      cy,
+      PORTAL_PAL.himSpec,
+      PORTAL_PAL.himDark
+    );
+  }
+}
+
+let cachedPortalAnalysisKey = '';
+let cachedPortalAnalysisCanvas: HTMLCanvasElement | null = null;
+
+export interface PortalAnalysisRenderResult {
+  canvas: HTMLCanvasElement;
+  readyToLatchDone: boolean;
+  finished: boolean;
+}
+
+export function drawTimePortalAnalysisCanvas(
+  kind: PortalAnalysisKind,
+  elapsedSec: number,
+  workerDone: boolean,
+  doneElapsedSec: number
+): PortalAnalysisRenderResult {
+  const t = Math.max(0, elapsedSec);
+  const T = PORTAL_ANALYSIS_TIMING;
+  const minDoneTime = T.eyeIntroDur + T.iconDur + T.loadingMinDur;
+  const readyToLatchDone = t >= minDoneTime;
+  const totalDoneSequence = T.badgeDur + T.eyeReappearDur + T.eyeVanishDur;
+  const inDonePhase = workerDone && readyToLatchDone && doneElapsedSec >= 0;
+  const doneT = inDonePhase ? Math.min(totalDoneSequence, Math.max(0, doneElapsedSec)) : 0;
+  const finished = inDonePhase && doneElapsedSec >= totalDoneSequence;
+
+  // Return cleanly to normal dormant frame at the very end
+  if (finished || (inDonePhase && doneT >= totalDoneSequence - 0.08)) {
+    return {
+      canvas: drawTimePortalFrameCanvas(0),
+      readyToLatchDone,
+      finished,
+    };
+  }
+
+  const quantT = Math.floor(t * 18);
+  const quantDoneT = inDonePhase ? Math.floor(doneT * 18) : -1;
+  const key = `${kind}_${quantT}_${quantDoneT}`;
+  if (key === cachedPortalAnalysisKey && cachedPortalAnalysisCanvas) {
+    return {
+      canvas: cachedPortalAnalysisCanvas,
+      readyToLatchDone,
+      finished,
+    };
+  }
+
+  const stepIdx = inDonePhase ? quantDoneT : quantT;
+  const shakeX =
+    !inDonePhase || doneT < T.badgeDur + T.eyeReappearDur
+      ? stepIdx % 11 === 3
+        ? -1
+        : stepIdx % 11 === 8
+          ? 1
+          : 0
+      : 0;
+  const shakeY = 0;
+
+  const { grid: g, apertureMask } = clonePortalBaseWithShake(shakeX, shakeY);
+  blackenPortalTealLights(g);
+  const cx = 55 + shakeX;
+  const cy = 57 + shakeY;
+
+  let swirlRatio = 1.0;
+  if (t < 0.24) {
+    swirlRatio = 0.4 + (t / 0.24) * 0.6;
+  } else if (inDonePhase && doneT > T.badgeDur + T.eyeReappearDur) {
+    const closeFrac = (doneT - (T.badgeDur + T.eyeReappearDur)) / T.eyeVanishDur;
+    swirlRatio = Math.max(0.15, 1.0 - closeFrac * 0.85);
+  }
+
+  renderBlackSwirlVortex(g, apertureMask, {
+    cx,
+    cy,
+    radiusRatio: swirlRatio,
+    spinAngle: (t + (inDonePhase ? doneT * 0.4 : 0)) * 2.6,
+    crimsonTint: swirlRatio > 0.35,
+  });
+
+  if (!inDonePhase) {
+    if (t < T.eyeIntroDur) {
+      // 1. Same H.I.M. eye appears briefly & scans
+      const p = t / T.eyeIntroDur;
+      const openRy = p < 0.28 ? 3.5 + (p / 0.28) * 6.7 : 10.2;
+      const pupilShiftX = p < 0.35 ? 0 : p < 0.62 ? -3 : p < 0.85 ? 3 : 0;
+      renderSingleGiantHimEyeInVoid(g, apertureMask, {
+        cx,
+        cy,
+        openRy,
+        pupilShiftX,
+        dimLevel: p < 0.18 ? 0.78 : 1.0,
+      });
+    } else if (t < T.eyeIntroDur + T.iconDur) {
+      // 2. Iris transforms into double helix (GA) or scattered circular particles (PSO)
+      const iconSec = t - T.eyeIntroDur;
+      const iconT = iconSec / T.iconDur;
+      renderCrimsonEyeballShell(g, apertureMask, cx, cy, 16.5, 10.2);
+      if (kind === 'ga') {
+        drawDoubleHelixInEyeball(g, apertureMask, cx, cy, iconT);
+      } else {
+        drawScatteredParticlesInEyeball(g, apertureMask, cx, cy, iconT);
+      }
+    } else {
+      // 3. Transforms into slow broken-line loading circle inside the red eyeball
+      const loadSec = t - (T.eyeIntroDur + T.iconDur);
+      renderCrimsonEyeballShell(g, apertureMask, cx, cy, 16.5, 10.2);
+      drawBrokenLoadingCircleInEyeball(g, apertureMask, cx, cy, loadSec);
+    }
+  } else if (doneT < T.badgeDur) {
+    // 4. Finished loading: blinking "GA" + check mark OR "PSO" + check mark inside red eyeball
+    renderCrimsonEyeballShell(g, apertureMask, cx, cy, 16.5, 10.2);
+    drawEyeballResultBadge(g, apertureMask, cx, cy, kind, doneT);
+  } else {
+    // 5. H.I.M. eye reappears briefly and vanishes turning the portal back to normal
+    const closeElapsed = doneT - T.badgeDur;
+    if (closeElapsed < T.eyeReappearDur) {
+      renderSingleGiantHimEyeInVoid(g, apertureMask, {
+        cx,
+        cy,
+        openRy: 10.2,
+        pupilShiftX: 0,
+        dimLevel: 1.0,
+      });
+    } else {
+      const vanishFrac = Math.min(1, (closeElapsed - T.eyeReappearDur) / T.eyeVanishDur);
+      if (vanishFrac < 0.78) {
+        renderSingleGiantHimEyeInVoid(g, apertureMask, {
+          cx,
+          cy,
+          openRy: Math.max(1.8, 10.2 * (1 - vanishFrac * 0.95)),
+          pupilShiftX: 0,
+          dimLevel: Math.max(0.45, 0.95 - vanishFrac * 0.5),
+        });
+      }
+    }
+  }
+
+  // Subtle crimson reflection along the dark lower inner threshold while eye is open
+  if (swirlRatio > 0.55) {
+    for (const [rx, ry, col] of [
+      [49, 82, PORTAL_PAL.himDark],
+      [55, 83, PORTAL_PAL.himMid],
+      [61, 82, PORTAL_PAL.himDark],
+    ] as const) {
+      if (apertureMask[ry * PORTAL_FRAME_SIZE + rx] === 1) {
+        g.set(rx, ry, col);
+      }
+    }
+  }
+
+  const outCanvas = g.toCanvas();
+  cachedPortalAnalysisKey = key;
+  cachedPortalAnalysisCanvas = outCanvas;
+  return {
+    canvas: outCanvas,
+    readyToLatchDone,
+    finished,
+  };
+}
+

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getArcherSuperBowTipOffset } from '../../engine/archerSprites';
 import { getAssassinStealthAuraSprite } from '../../engine/assassinSprites';
 import {
@@ -34,7 +35,7 @@ import {
 } from '../../engine/calloutEffects';
 import { GatehouseAnimMode } from '../../engine/castleKeepPieces';
 import { DIRECTION_MAP, Direction8, vectorToDirection8 } from '../../engine/directions';
-import { AnimState, getUnitAnimFrameCount } from '../../engine/directionalSprites';
+import { AnimState, BATTLER_UNITS, getUnitAnimFrameCount } from '../../engine/directionalSprites';
 import { ENV_TILE_SIZE } from '../../engine/environmentTiles';
 import { getExeVanishGhostSprite } from '../../engine/exeSprites';
 import {
@@ -49,11 +50,13 @@ import {
   drawArenaCrashLayer,
   drawArenaKeepLayer,
   drawArenaTimePortal,
+  drawArenaTimePortalCanvas,
   gameAxialToArenaPixel,
   gameAxialToArenaTileTopLeft,
   getArenaAssets,
   getArenaBattlefieldTileId,
   getArenaCombatSprite,
+  getArenaSpawnOrigins,
   getBarrierAssets,
   getSpriteSuiteUnitDef,
   isSpriteSuiteFloatingUnit,
@@ -75,7 +78,12 @@ import {
   drawParalyzedStatusSprites,
   drawStunnedStatusSprites,
 } from '../../engine/statusEffects';
-import { PORTAL_FRAMES, PortalAnimMode } from '../../engine/timePortalSprite';
+import {
+  PORTAL_FRAMES,
+  PortalAnalysisKind,
+  PortalAnimMode,
+  drawTimePortalAnalysisCanvas,
+} from '../../engine/timePortalSprite';
 import { GAME_UI_ICONS, type GameUiIconDef } from '../../engine/gameUiIcons';
 import { getStriderSuperMuzzleOffset } from '../../engine/striderSprites';
 import { getZ4pSuperTipOffset } from '../../engine/z4pSprites';
@@ -158,10 +166,17 @@ interface HexBoardCanvasProps {
   settings: GameSettings;
   playerWeights?: ClassPSOProfile;
   aiWeights?: ClassPSOProfile;
+  analysisWorkerDone?: boolean;
+  battleSpeed?: 1 | 2 | 4;
+  onPortalAnalysisComplete?: () => void;
+  onBattleIntroComplete?: () => void;
   onPlaceNewUnit: (classId: UnitClassId, q: number, r: number) => void;
   onMoveUnit: (unitId: string, q: number, r: number) => void;
   onSelectUnit: (unitId: string | null) => void;
-  onRecallUnit: (unitId: string) => void;
+  onRecallUnit: (
+    unitId: string,
+    discardOrigin?: { source: 'bench_drop'; clientX: number; clientY: number }
+  ) => void;
   onHoverUnit: (info: HoverUnitInfo | null) => void;
   onDragUnitStateChange?: (state: { unitId: string; overBench: boolean } | null) => void;
 }
@@ -258,6 +273,46 @@ interface PortalIdleState {
   nextEventIn: number;
   himCooldown: number;
   misfireCount: number;
+}
+
+interface PortalAnalysisAnimState {
+  phase: 'AI_PREPARING' | 'PSO_TUNING';
+  kind: PortalAnalysisKind;
+  startMs: number;
+  doneStartMs: number | null;
+  completedNotified: boolean;
+}
+
+interface BattleIntroUnitSchedule {
+  unitId: string;
+  team: Team;
+  classId: UnitClassId;
+  source: 'gate' | 'portal';
+  originX: number;
+  originY: number;
+  targetX: number;
+  targetY: number;
+  startTime: number;
+  travelDur: number;
+  landed: boolean;
+  visible: boolean;
+  x: number;
+  y: number;
+  glideLiftY: number;
+  facing: Direction8;
+  animState: AnimState;
+  animFrame: number;
+  alpha: number;
+}
+
+interface BattleIntroState {
+  elapsed: number;
+  openDur: number;
+  closeStart: number;
+  closeDur: number;
+  totalDur: number;
+  sparkTimer: number;
+  schedules: Map<string, BattleIntroUnitSchedule>;
 }
 
 function easeOutCubic(t: number): number {
@@ -1189,6 +1244,10 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
   settings,
   playerWeights,
   aiWeights,
+  analysisWorkerDone = false,
+  battleSpeed = 1,
+  onPortalAnalysisComplete,
+  onBattleIntroComplete,
   onPlaceNewUnit,
   onMoveUnit,
   onSelectUnit,
@@ -1196,6 +1255,11 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
   onHoverUnit,
   onDragUnitStateChange,
 }) => {
+  const onPortalAnalysisCompleteRef = useRef(onPortalAnalysisComplete);
+  onPortalAnalysisCompleteRef.current = onPortalAnalysisComplete;
+  const onBattleIntroCompleteRef = useRef(onBattleIntroComplete);
+  onBattleIntroCompleteRef.current = onBattleIntroComplete;
+
   const barragePreview = useMemo(() => {
     if (!selectedUnitId || !settings.showRangeOverlay || battleSnapshot?.isSuddenDeath) return null;
     let plan;
@@ -1206,8 +1270,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       if (!unit) return null;
       plan = previewArcherBarrage(battleSnapshot.units, unit, playerWeights, aiWeights);
     } else {
-      const enemies =
-        phase === 'PSO_TUNING' ? aiFormation : showLastAiOverlay ? lastKnownAiFormation : [];
+      const enemies = phase === 'PLAN' && showLastAiOverlay ? lastKnownAiFormation : [];
       if (
         !enemies.length ||
         !playerFormation.length ||
@@ -1249,11 +1312,14 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
   const [hoveredHex, setHoveredHex] = useState<AxialCoord | null>(null);
   const [draggingUnitId, setDraggingUnitId] = useState<string | null>(null);
   const [dragBenchActive, setDragBenchActive] = useState(false);
+  const portalDragCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [portalFloatFrame, setPortalFloatFrame] = useState(0);
   const [dragOverlay, setDragOverlay] = useState<{
     unitId: string;
     x: number;
     y: number;
     overBench: boolean;
+    inPortal: boolean;
   } | null>(null);
 
   const arenaAssets = useMemo(() => getArenaAssets(), []);
@@ -1279,6 +1345,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     canvasX: number;
     canvasY: number;
     moved: boolean;
+    inPortal: boolean;
     animState: 'lift' | 'float';
     frame: number;
     timer: number;
@@ -1304,7 +1371,9 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
   const wispsRef = useRef<WispParticle[]>([]);
   const hexPulsesRef = useRef<HexPulseWave[]>([]);
   const seenEffectIdsRef = useRef<Set<string>>(new Set());
-  const battleIntroStartMsRef = useRef<number | null>(null);
+  const portalAnalysisRef = useRef<PortalAnalysisAnimState | null>(null);
+  const battleIntroRef = useRef<BattleIntroState | null>(null);
+  const battleIntroCompletedRef = useRef(false);
 
   const animRef = useRef<{
     lastTick: number | null;
@@ -1413,7 +1482,8 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       wispsRef.current = [];
       hexPulsesRef.current = [];
       seenEffectIdsRef.current.clear();
-      battleIntroStartMsRef.current = null;
+      battleIntroRef.current = null;
+      battleIntroCompletedRef.current = false;
       return;
     }
 
@@ -1436,8 +1506,99 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       wispsRef.current = [];
       hexPulsesRef.current = [];
       seenEffectIdsRef.current.clear();
-      if (battleSnapshot.tick <= 1) {
-        battleIntroStartMsRef.current = now;
+      if (phase === 'BATTLE' && battleSnapshot.tick <= 1) {
+        if (reduced) {
+          battleIntroRef.current = null;
+          if (!battleIntroCompletedRef.current) {
+            battleIntroCompletedRef.current = true;
+            onBattleIntroCompleteRef.current?.();
+          }
+        } else {
+          const { gateX, gateY, portalX, portalY } = getArenaSpawnOrigins('castle_west');
+          const castleUnits = battleSnapshot.units
+            .filter((u) => u.alive && u.team === 'player')
+            .map((u) => ({ u, target: gameAxialToArenaPixel(u.q, u.r, 'castle_west') }))
+            .sort((a, b) => b.target.x - a.target.x);
+          const portalUnits = battleSnapshot.units
+            .filter((u) => u.alive && u.team === 'ai')
+            .map((u) => ({ u, target: gameAxialToArenaPixel(u.q, u.r, 'castle_west') }))
+            .sort((a, b) => a.target.x - b.target.x);
+
+          const openDur = 0.64;
+          const stagger = 0.14;
+          const travelDur = 0.42;
+          const schedules = new Map<string, BattleIntroUnitSchedule>();
+
+          castleUnits.forEach(({ u, target }, idx) => {
+            schedules.set(u.id, {
+              unitId: u.id,
+              team: u.team,
+              classId: u.classId,
+              source: 'gate',
+              originX: gateX,
+              originY: gateY,
+              targetX: target.x,
+              targetY: target.y,
+              startTime: openDur + idx * stagger,
+              travelDur,
+              landed: false,
+              visible: false,
+              x: gateX,
+              y: gateY,
+              glideLiftY: 0,
+              facing: 'SE',
+              animState: 'move',
+              animFrame: 0,
+              alpha: 0,
+            });
+          });
+
+          portalUnits.forEach(({ u, target }, idx) => {
+            schedules.set(u.id, {
+              unitId: u.id,
+              team: u.team,
+              classId: u.classId,
+              source: 'portal',
+              originX: portalX,
+              originY: portalY,
+              targetX: target.x,
+              targetY: target.y,
+              startTime: openDur + idx * stagger,
+              travelDur,
+              landed: false,
+              visible: false,
+              x: portalX,
+              y: portalY,
+              glideLiftY: 0,
+              facing: 'SW',
+              animState: 'move',
+              animFrame: 0,
+              alpha: 0,
+            });
+          });
+
+          const maxSideCount = Math.max(castleUnits.length, portalUnits.length, 1);
+          const lastLandTime = openDur + (maxSideCount - 1) * stagger + travelDur;
+          const closeStart = lastLandTime + 0.16;
+          const closeDur = 0.64;
+
+          battleIntroRef.current = {
+            elapsed: 0,
+            openDur,
+            closeStart,
+            closeDur,
+            totalDur: closeStart + closeDur,
+            sparkTimer: 0,
+            schedules,
+          };
+          battleIntroCompletedRef.current = false;
+        }
+      } else {
+        battleIntroRef.current = null;
+        if (battleSnapshot.tick > 1 && !battleIntroCompletedRef.current) {
+          battleIntroCompletedRef.current = true;
+          onBattleIntroCompleteRef.current?.();
+        }
       }
       for (const u of battleSnapshot.units) {
         const openingVanish = !reduced && u.classId === 'assassin' && u.vanishTicks > 0;
@@ -1738,6 +1899,8 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     barragePreview,
     playerWeights,
     aiWeights,
+    analysisWorkerDone,
+    battleSpeed,
     hoveredHex,
     draggingUnitId,
     dragBenchActive,
@@ -1756,6 +1919,8 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     barragePreview,
     playerWeights,
     aiWeights,
+    analysisWorkerDone,
+    battleSpeed,
     hoveredHex,
     draggingUnitId,
     dragBenchActive,
@@ -1968,38 +2133,225 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         ctx.clearRect(0, 0, ARENA_CANVAS_W, displayCanvasH);
         drawFloatingIslandVoidEffects(ctx, now, ARENA_CANVAS_W, displayCanvasH, reduced);
 
+        // Step GA / PSO H.I.M. Eye Portal Analysis state
+        let analysisPortalCanvas: HTMLCanvasElement | null = null;
+        if (st.phase === 'AI_PREPARING' || st.phase === 'PSO_TUNING') {
+          const kind: PortalAnalysisKind = st.phase === 'AI_PREPARING' ? 'ga' : 'pso';
+          let pa = portalAnalysisRef.current;
+          if (!pa || pa.phase !== st.phase) {
+            pa = {
+              phase: st.phase,
+              kind,
+              startMs: now,
+              doneStartMs: null,
+              completedNotified: false,
+            };
+            portalAnalysisRef.current = pa;
+          }
+          if (reduced) {
+            if (st.analysisWorkerDone && now - pa.startMs >= 450 && !pa.completedNotified) {
+              pa.completedNotified = true;
+              onPortalAnalysisCompleteRef.current?.();
+            }
+          } else {
+            const elapsedSec = (now - pa.startMs) / 1000;
+            let doneElapsedSec = pa.doneStartMs !== null ? (now - pa.doneStartMs) / 1000 : -1;
+            let res = drawTimePortalAnalysisCanvas(
+              pa.kind,
+              elapsedSec,
+              Boolean(st.analysisWorkerDone),
+              doneElapsedSec
+            );
+            if (pa.doneStartMs === null && res.readyToLatchDone && st.analysisWorkerDone) {
+              pa.doneStartMs = now;
+              doneElapsedSec = 0;
+              res = drawTimePortalAnalysisCanvas(pa.kind, elapsedSec, true, doneElapsedSec);
+            }
+            analysisPortalCanvas = res.canvas;
+            if (res.finished && !pa.completedNotified) {
+              pa.completedNotified = true;
+              onPortalAnalysisCompleteRef.current?.();
+            }
+          }
+        } else {
+          portalAnalysisRef.current = null;
+        }
+
+        // Step Battle Intro Castle Gate & Time Portal unit spew-out deployment
+        if (st.phase === 'BATTLE' && battleIntroRef.current) {
+          const intro = battleIntroRef.current;
+          if ((st.battleSnapshot?.tick ?? 0) > 1 || reduced) {
+            battleIntroRef.current = null;
+            if (!battleIntroCompletedRef.current) {
+              battleIntroCompletedRef.current = true;
+              onBattleIntroCompleteRef.current?.();
+            }
+          } else {
+            const speedMult = st.battleSpeed === 4 ? 1.85 : st.battleSpeed === 2 ? 1.35 : 1.0;
+            const introDt = rawDt * speedMult;
+            intro.elapsed += introDt;
+            intro.sparkTimer -= introDt;
+
+            if (
+              intro.elapsed >= intro.openDur &&
+              intro.elapsed < intro.closeStart &&
+              intro.sparkTimer <= 0
+            ) {
+              intro.sparkTimer = 0.06;
+              const { gateX, gateY, portalX, portalY } = getArenaSpawnOrigins('castle_west');
+              for (let k = 0; k < 2; k++) {
+                const pyOff = (Math.random() - 0.5) * 38;
+                wispsRef.current.push({
+                  x: portalX - (8 + Math.random() * 14),
+                  y: portalY + pyOff,
+                  vx: -(70 + Math.random() * 65),
+                  vy: (Math.random() - 0.5) * 26 - pyOff * 0.25,
+                  size: k === 0 ? 3.2 : 2.3,
+                  life: 0.34,
+                  maxLife: 0.34,
+                  color: k === 0 ? '#E2FFFC' : '#2EE6D0',
+                });
+              }
+              wispsRef.current.push({
+                x: gateX + (6 + Math.random() * 10),
+                y: gateY + 6 + (Math.random() - 0.5) * 14,
+                vx: 28 + Math.random() * 24,
+                vy: -8 - Math.random() * 12,
+                size: 2.5,
+                life: 0.36,
+                maxLife: 0.36,
+                color: Math.random() < 0.5 ? '#fde047' : '#d4c8a6',
+                groundDust: true,
+              });
+            }
+
+            for (const sched of intro.schedules.values()) {
+              const suiteDef = getSpriteSuiteUnitDef(sched.team, sched.classId);
+              if (intro.elapsed < sched.startTime) {
+                sched.visible = false;
+                sched.x = sched.originX;
+                sched.y = sched.originY;
+                sched.glideLiftY = 0;
+                sched.alpha = 0;
+              } else if (intro.elapsed < sched.startTime + sched.travelDur) {
+                sched.visible = true;
+                const rawT = (intro.elapsed - sched.startTime) / sched.travelDur;
+                const ease = 1 - Math.pow(1 - rawT, 2.2);
+                sched.x = sched.originX + (sched.targetX - sched.originX) * ease;
+                sched.y = sched.originY + (sched.targetY - sched.originY) * ease;
+                sched.alpha = Math.min(1, (intro.elapsed - sched.startTime) / 0.1);
+                sched.facing = vectorToDirection8(
+                  sched.targetX - sched.originX,
+                  sched.targetY - sched.originY
+                );
+                sched.animState = 'move';
+                sched.animFrame =
+                  Math.floor(intro.elapsed / 0.065) % getUnitAnimFrameCount(suiteDef, 'move');
+
+                if (sched.source === 'portal') {
+                  sched.glideLiftY = -Math.sin(rawT * Math.PI) * 26;
+                  if (Math.random() < 0.65) {
+                    wispsRef.current.push({
+                      x: sched.x + (Math.random() - 0.5) * 10,
+                      y: sched.y + sched.glideLiftY + 4,
+                      vx: -(sched.targetX - sched.originX) * 0.18 + (Math.random() - 0.5) * 20,
+                      vy: -10 - Math.random() * 14,
+                      size: 2.6,
+                      life: 0.28,
+                      maxLife: 0.28,
+                      color: Math.random() < 0.45 ? '#E2FFFC' : '#2EE6D0',
+                    });
+                  }
+                } else {
+                  sched.glideLiftY = isSpriteSuiteFloatingUnit(suiteDef.id)
+                    ? -4
+                    : -Math.abs(Math.sin(rawT * Math.PI * 3)) * 4.5;
+                  if (Math.random() < 0.38) {
+                    wispsRef.current.push({
+                      x: sched.x + (Math.random() - 0.5) * 10,
+                      y: sched.y + 10,
+                      vx: (Math.random() - 0.5) * 16,
+                      vy: -6 - Math.random() * 8,
+                      size: 2.4,
+                      life: 0.26,
+                      maxLife: 0.26,
+                      color: '#cbd5e1',
+                      groundDust: true,
+                    });
+                  }
+                }
+              } else {
+                sched.visible = true;
+                sched.x = sched.targetX;
+                sched.y = sched.targetY;
+                sched.glideLiftY = 0;
+                sched.alpha = 1;
+                sched.facing = sched.team === 'ai' ? 'SW' : 'SE';
+                sched.animState = 'idle';
+                sched.animFrame = 0;
+                if (!sched.landed) {
+                  sched.landed = true;
+                  const landCols =
+                    sched.source === 'portal'
+                      ? ['#2EE6D0', '#5EEAD4', '#E2FFFC', '#32677C']
+                      : ['#fde047', '#cbd5e1', '#94a3b8', '#e2e8f0'];
+                  for (let k = 0; k < 8; k++) {
+                    const ang = (k / 8) * Math.PI * 2;
+                    wispsRef.current.push({
+                      x: sched.targetX + Math.cos(ang) * 7,
+                      y: sched.targetY + 8 + Math.sin(ang) * 4,
+                      vx: Math.cos(ang) * 34,
+                      vy: Math.sin(ang) * 18 - 6,
+                      size: k % 2 === 0 ? 3.0 : 2.2,
+                      life: 0.35,
+                      maxLife: 0.35,
+                      color: landCols[k % landCols.length],
+                      groundDust: sched.source === 'gate',
+                    });
+                  }
+                }
+              }
+            }
+
+            if (intro.elapsed >= intro.totalDur) {
+              battleIntroRef.current = null;
+              if (!battleIntroCompletedRef.current) {
+                battleIntroCompletedRef.current = true;
+                onBattleIntroCompleteRef.current?.();
+              }
+            }
+          }
+        }
+
         // Determine Gatehouse & Time Portal states seamlessly per phase
         let portalMode: PortalAnimMode = 'dormant';
         let portalFrameIdx = reduced ? 0 : Math.floor(now / 180) % PORTAL_FRAMES;
         let gateMode: GatehouseAnimMode = 'closed';
         let gateFrameIdx = reduced ? 0 : Math.floor(now / 210) % 4;
 
-        if (st.phase === 'AI_PREPARING' || st.phase === 'PSO_TUNING') {
-          portalMode = st.phase === 'AI_PREPARING' ? 'activating' : 'active';
-          portalFrameIdx = reduced ? 0 : Math.floor(now / 110) % PORTAL_FRAMES;
-        } else if (st.phase === 'BATTLE' && battleIntroStartMsRef.current !== null) {
-          const elapsedSec = (now - battleIntroStartMsRef.current) / 1000;
-          if (elapsedSec < 0.55) {
-            const f = Math.min(7, Math.floor((elapsedSec / 0.55) * 8));
+        if (st.phase === 'BATTLE' && battleIntroRef.current) {
+          const intro = battleIntroRef.current;
+          if (intro.elapsed < intro.openDur) {
+            const f = Math.min(7, Math.floor((intro.elapsed / intro.openDur) * 8));
             portalMode = 'activating';
             portalFrameIdx = f;
             gateMode = 'opening';
             gateFrameIdx = f;
-          } else if (elapsedSec < 1.25) {
-            const f = Math.floor((elapsedSec - 0.55) / 0.08) % 8;
+          } else if (intro.elapsed < intro.closeStart) {
+            const f = Math.floor((intro.elapsed - intro.openDur) / 0.08) % 8;
             portalMode = 'active';
             portalFrameIdx = f;
             gateMode = 'open';
             gateFrameIdx = f;
-          } else if (elapsedSec < 1.8) {
-            const f = Math.min(7, Math.floor(((elapsedSec - 1.25) / 0.55) * 8));
+          } else {
+            const f = Math.min(
+              7,
+              Math.floor(((intro.elapsed - intro.closeStart) / Math.max(0.01, intro.closeDur)) * 8)
+            );
             portalMode = 'deactivating';
             portalFrameIdx = f;
             gateMode = 'closing';
             gateFrameIdx = f;
-          } else if (portalIdleRef.current.mode !== 'dormant') {
-            portalMode = portalIdleRef.current.mode;
-            portalFrameIdx = Math.min(PORTAL_FRAMES - 1, portalIdleRef.current.frame);
           }
         } else if (st.phase === 'BATTLE' && portalIdleRef.current.mode !== 'dormant') {
           portalMode = portalIdleRef.current.mode;
@@ -2036,13 +2388,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           classId: UnitClassId;
         } | null = null;
         const visibleAiForInspect =
-          st.phase === 'PLAN'
-            ? st.showLastAiOverlay
-              ? st.lastKnownAiFormation
-              : []
-            : st.phase === 'PSO_TUNING'
-              ? st.aiFormation
-              : [];
+          st.phase === 'PLAN' && st.showLastAiOverlay ? st.lastKnownAiFormation : [];
 
         if (isBattleView && st.battleSnapshot) {
           const target =
@@ -2389,7 +2735,11 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         // 1b. Flank Castle Keep Wall, Flank Crash Pieces, & Animated Time Portal
         drawArenaKeepLayer(ctx, arenaAssets, 'castle_west', 'flank', now, gateMode, gateFrameIdx);
         drawArenaCrashLayer(ctx, arenaAssets, 'castle_west', 'flank', now);
-        drawArenaTimePortal(ctx, arenaAssets, 'castle_west', portalMode, portalFrameIdx);
+        if (analysisPortalCanvas) {
+          drawArenaTimePortalCanvas(ctx, 'castle_west', analysisPortalCanvas);
+        } else {
+          drawArenaTimePortal(ctx, arenaAssets, 'castle_west', portalMode, portalFrameIdx);
+        }
 
         // Barrage dashed preview rays
         if (st.barragePreview) {
@@ -2451,6 +2801,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           barrierBroken: boolean;
           isLiveUfoDrag: boolean;
           isPlacementGhost?: boolean;
+          showHudBars?: boolean;
           qPos?: { q: number; r: number };
         }
 
@@ -2525,6 +2876,48 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
 
           for (const u of st.battleSnapshot.units) {
             if (!u.alive) continue;
+            const introSched =
+              st.phase === 'BATTLE' ? battleIntroRef.current?.schedules.get(u.id) : undefined;
+            if (introSched) {
+              if (!introSched.visible) continue;
+              unitPixelPos.set(u.id, { x: introSched.x, y: introSched.y });
+              renderEntries.push({
+                id: u.id,
+                classId: u.classId,
+                team: u.team,
+                tier: u.tier,
+                q: u.q,
+                r: u.r,
+                visualX: introSched.x,
+                visualY: introSched.y,
+                glideLiftY: introSched.glideLiftY,
+                facing: introSched.facing,
+                animState: introSched.animState,
+                animFrame: introSched.animFrame,
+                alive: true,
+                renderAlpha: introSched.alpha,
+                hp: u.hp,
+                maxHp: u.maxHp,
+                shield: u.shield,
+                maxShield: Math.max(20, u.maxHp * 0.45),
+                energy: u.energy,
+                maxEnergy: u.maxEnergy,
+                frenzied: false,
+                atkSpeedStacks: 0,
+                attackCount: 0,
+                stealthed: false,
+                ambushReady: false,
+                frozen: false,
+                paralyzed: false,
+                stunned: false,
+                taunted: false,
+                slowed: false,
+                barrierBroken: false,
+                isLiveUfoDrag: false,
+                showHudBars: introSched.landed,
+              });
+              continue;
+            }
             const shadowSlash =
               u.classId === 'assassin' && u.tier === 3
                 ? st.battleSnapshot.effects.find(
@@ -2753,8 +3146,6 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
 
           if (isPlan && st.showLastAiOverlay && st.lastKnownAiFormation.length > 0) {
             addPlanUnits(st.lastKnownAiFormation, 'ai', true);
-          } else if (st.phase === 'PSO_TUNING' && st.aiFormation.length > 0) {
-            addPlanUnits(st.aiFormation, 'ai', false);
           }
           addPlanUnits(st.playerFormation, 'player', false);
 
@@ -2824,6 +3215,9 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         });
 
         for (const u of renderEntries) {
+          if (st.phase === 'PLAN' && activeDrag?.moved && activeDrag.inPortal && u.id === activeDrag.unitId) {
+            continue;
+          }
           const suiteDef = getSpriteSuiteUnitDef(u.team, u.classId);
           const isSelected = u.id === st.selectedUnitId;
           const isWarning = st.warningUnitIds.has(u.id);
@@ -3123,7 +3517,10 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           uiIconsAsset?.source === 'storage' ? assetManager.getImageSync(uiIconsAsset) : null;
 
         for (const u of renderEntries) {
-          if (!u.alive || u.isPlacementGhost) continue;
+          if (!u.alive || u.isPlacementGhost || u.showHudBars === false) continue;
+          if (st.phase === 'PLAN' && activeDrag?.moved && activeDrag.inPortal && u.id === activeDrag.unitId) {
+            continue;
+          }
           const dh = Math.round(SPRITE_SIZE * ARENA_UNIT_SPRITE_SCALE);
           const drawY = Math.round(u.visualY - dh * ARENA_UNIT_ANCHOR_Y + u.glideLiftY);
           const barW = 42;
@@ -3512,24 +3909,6 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         });
         return;
       }
-      if (phase === 'PSO_TUNING') {
-        const au = aiFormation.find((u) => u.q === hex.q && u.r === hex.r);
-        if (au) {
-          onHoverUnit({
-            unitId: au.id,
-            team: 'ai',
-            classId: au.classId,
-            tier: au.tier,
-            q: au.q,
-            r: au.r,
-            source: 'board',
-            screenX: e.clientX,
-            screenY: e.clientY,
-            anchorRect: getHexAnchorRect(au.q, au.r),
-          });
-          return;
-        }
-      }
       if (phase === 'PLAN' && showLastAiOverlay) {
         const ghost = lastKnownAiFormation.find((u) => u.q === hex.q && u.r === hex.r);
         if (ghost) {
@@ -3573,13 +3952,6 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         onSelectUnit(pu.id);
         return;
       }
-      if (phase === 'PSO_TUNING') {
-        const au = aiFormation.find((u) => u.q === hex.q && u.r === hex.r);
-        if (au) {
-          onSelectUnit(au.id);
-          return;
-        }
-      }
       onSelectUnit(null);
       return;
     }
@@ -3597,6 +3969,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         canvasX: unitPt.x,
         canvasY: unitPt.y,
         moved: false,
+        inPortal: false,
         animState: 'lift',
         frame: 0,
         timer: 0,
@@ -3678,7 +4051,24 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       if (!moved) return;
 
       const overBench = isPointOverBench(ev.clientX, ev.clientY);
-      setDragOverlay({ unitId: meta.unitId, x: ev.clientX, y: ev.clientY, overBench });
+      const stageRect = containerRef.current?.getBoundingClientRect();
+      const canvasRect = canvasRef.current?.getBoundingClientRect();
+      const inPortal =
+        overBench ||
+        (stageRect
+          ? ev.clientY >= stageRect.bottom - 38 ||
+            ev.clientX <= stageRect.left + 14 ||
+            ev.clientX >= stageRect.right - 14
+          : false) ||
+        (canvasRect ? ev.clientY >= canvasRect.bottom - 20 : false);
+      meta.inPortal = inPortal;
+      setDragOverlay({
+        unitId: meta.unitId,
+        x: ev.clientX,
+        y: ev.clientY,
+        overBench,
+        inPortal,
+      });
       dragCallbacksRef.current.onDragUnitStateChange?.({ unitId: meta.unitId, overBench });
     };
 
@@ -3695,7 +4085,11 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       const overBench = moved ? isPointOverBench(ev.clientX, ev.clientY) : false;
 
       if (overBench) {
-        dragCallbacksRef.current.onRecallUnit(draggingUnitId);
+        dragCallbacksRef.current.onRecallUnit(draggingUnitId, {
+          source: 'bench_drop',
+          clientX: ev.clientX,
+          clientY: ev.clientY,
+        });
       } else {
         const hex = dragCallbacksRef.current.getHexFromPointer(ev.clientX, ev.clientY);
         if (hex && isHexInTeamZone(hex.q, hex.r, 'player')) {
@@ -3728,6 +4122,47 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       window.removeEventListener('keydown', handleWindowKeyDown);
     };
   }, [draggingUnitId, phase]);
+
+  // Animate & draw floating board-unit portal sprite when hovering over/onto the bench
+  const portalUnit = useMemo(() => {
+    if (!dragOverlay?.inPortal || phase !== 'PLAN') return null;
+    return playerFormation.find((item) => item.id === dragOverlay.unitId) ?? null;
+  }, [dragOverlay?.inPortal, dragOverlay?.unitId, phase, playerFormation]);
+
+  useEffect(() => {
+    if (!portalUnit) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      setPortalFloatFrame(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setPortalFloatFrame((f) => (f + 1) % 8);
+    }, 95);
+    return () => window.clearInterval(timer);
+  }, [portalUnit?.id]);
+
+  useEffect(() => {
+    if (!portalUnit || !dragOverlay?.inPortal) return;
+    const canvas = portalDragCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const unitDef = BATTLER_UNITS.find((u) => u.id === portalUnit.classId);
+    if (!unitDef) return;
+    const sprite = unitDef.drawFn('S', 'float', portalFloatFrame);
+    if (canvas.width !== sprite.width || canvas.height !== sprite.height) {
+      canvas.width = sprite.width;
+      canvas.height = sprite.height;
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sprite, 0, 0);
+  }, [portalUnit, dragOverlay?.inPortal, portalFloatFrame]);
 
   const handleContextMenu = (e: React.MouseEvent<HTMLCanvasElement>) => {
     e.preventDefault();
@@ -3832,8 +4267,43 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         onDrop={handleDrop}
       />
       {dragOverlay &&
+        dragOverlay.inPortal &&
+        portalUnit &&
+        typeof document !== 'undefined' &&
+        (() => {
+          const boardDrawPx = (72 / ARENA_CANVAS_W) * fitW;
+          const benchCanvas = document.querySelector<HTMLCanvasElement>('.sprite-bench-canvas');
+          const benchRect = benchCanvas?.getBoundingClientRect();
+          const benchDrawPx =
+            benchRect && benchRect.width > 0 ? (156 / 648) * benchRect.width * 1.04 : boardDrawPx * 1.06;
+          const portalDrawPx = dragOverlay.overBench
+            ? Math.max(boardDrawPx, benchDrawPx)
+            : boardDrawPx;
+          return createPortal(
+            <canvas
+              ref={portalDragCanvasRef}
+              width={100}
+              height={100}
+              aria-hidden="true"
+              className="fixed pointer-events-none select-none"
+              style={{
+                left: dragOverlay.x,
+                top: dragOverlay.y,
+                width: portalDrawPx,
+                height: portalDrawPx,
+                transform: 'translate(-50%, -64%)',
+                imageRendering: 'pixelated',
+                zIndex: 9999,
+                filter: 'drop-shadow(0 8px 10px rgba(4, 3, 12, 0.72))',
+              }}
+            />,
+            document.body
+          );
+        })()}
+      {dragOverlay &&
         phase === 'PLAN' &&
         !hoveredHex &&
+        !dragOverlay.inPortal &&
         (() => {
           const u = playerFormation.find((item) => item.id === dragOverlay.unitId);
           if (!u) return null;
@@ -3858,9 +4328,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
                 colorBlindMode={settings.colorBlindMode}
               />
               <div className="text-[11px] font-semibold text-[#EADCC0] whitespace-nowrap">
-                {dragOverlay.overBench
-                  ? `Discard ${CLASS_DEFS[u.classId].playerName} T${u.tier}`
-                  : 'Drop on Bench to discard'}
+                Drop on Bench to discard
               </div>
             </div>
           );
