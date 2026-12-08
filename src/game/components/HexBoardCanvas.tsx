@@ -10,7 +10,6 @@ import {
 import {
   CALLOUT_TIP_ANCHOR,
   drawAngryCalloutEffect,
-  drawTauntedCalloutEffect,
 } from '../../engine/calloutEffects';
 import { GatehouseAnimMode } from '../../engine/castleKeepPieces';
 import { Direction8, vectorToDirection8 } from '../../engine/directions';
@@ -26,6 +25,8 @@ import {
   drawFloatingUnitPassiveCounter,
   drawKnightT3SuperPulseWave,
   drawKnightTauntHexWave,
+  drawStealthUnitVfx,
+  drawTauntedStatusBadge,
   easeOutCubic,
   getArenaHexPolygonPoints,
   getAssassinSuperPoseState,
@@ -88,7 +89,21 @@ import {
   getRankBadgeCanvas,
 } from '../../engine/gameUiIcons';
 import { assetManager, facingAngleToDirection8, hexDirIndexToAngleRad } from '../../shared/assets';
-import { CLASS_BALANCE, CLASS_DEFS, getUnitStatsForTier } from '../engine/classes';
+import {
+  CLASS_BALANCE,
+  CLASS_DEFS,
+  computeEffectiveMoveSpeed,
+  computeTeamSynergyRanks,
+  getEligibleSkirmisherMoveBonus,
+  getUnitStatsForTier,
+} from '../engine/classes';
+import {
+  playDecloakSound,
+  playExecutionSound,
+  playStealthSound,
+  playSuperImpactSound,
+  playTauntSound,
+} from '../engine/sound';
 import {
   getActiveBenchDragClass,
   isValidClassId,
@@ -167,6 +182,7 @@ interface HexBoardCanvasProps {
   aiWeights?: ClassPSOProfile;
   analysisWorkerDone?: boolean;
   battleSpeed?: 0.5 | 1 | 2;
+  battlePlaying?: boolean;
   victoryCelebrating?: boolean;
   battleWinner?: Team | null;
   onPortalAnalysisComplete?: () => void;
@@ -293,6 +309,17 @@ interface HexPulseWave {
   team?: Team;
 }
 
+interface StealthAfterimage {
+  unitId: string;
+  x: number;
+  y: number;
+  facing: Direction8;
+  classId: UnitClassId;
+  team: Team;
+  bornMs: number;
+  lifeMs: number;
+}
+
 interface PortalIdleState {
   mode: 'dormant' | 'misfire' | 'him_eyes';
   frame: number;
@@ -359,6 +386,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
   aiWeights,
   analysisWorkerDone = false,
   battleSpeed = 1,
+  battlePlaying = true,
   victoryCelebrating = false,
   battleWinner = null,
   onPortalAnalysisComplete,
@@ -486,6 +514,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
   const deathSoulsRef = useRef<DeathSoulEffect[]>([]);
   const deathScrapsRef = useRef<DeathScrapPiece[]>([]);
   const wispsRef = useRef<WispParticle[]>([]);
+  const stealthAfterimagesRef = useRef<StealthAfterimage[]>([]);
   const hexPulsesRef = useRef<HexPulseWave[]>([]);
   const seenEffectIdsRef = useRef<Set<string>>(new Set());
   const retainedSuperEffectsRef = useRef<Map<string, RetainedSuperEffect>>(new Map());
@@ -698,6 +727,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       deathSoulsRef.current = [];
       deathScrapsRef.current = [];
       wispsRef.current = [];
+      stealthAfterimagesRef.current = [];
       hexPulsesRef.current = [];
       seenEffectIdsRef.current.clear();
       retainedSuperEffectsRef.current.clear();
@@ -723,6 +753,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       deathSoulsRef.current = [];
       deathScrapsRef.current = [];
       wispsRef.current = [];
+      stealthAfterimagesRef.current = [];
       hexPulsesRef.current = [];
       seenEffectIdsRef.current.clear();
       retainedSuperEffectsRef.current.clear();
@@ -876,7 +907,23 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       return;
     }
 
-    // Trigger hex pulse waves for new taunt / aegis / cleave effects and collect new effects for passives
+    // Trigger hex pulse waves & synced SFX for new effects on live advancing playback ticks
+    const allowTickAudio =
+      !reduced &&
+      phase === 'BATTLE' &&
+      battlePlaying &&
+      anim.lastTick !== null &&
+      battleSnapshot.tick > anim.lastTick &&
+      battleSnapshot.tick - anim.lastTick <= 2 &&
+      settings.soundEnabled;
+
+    const playerTeamRanks = computeTeamSynergyRanks(
+      battleSnapshot.units.filter((unit) => unit.alive && unit.team === 'player')
+    );
+    const aiTeamRanks = computeTeamSynergyRanks(
+      battleSnapshot.units.filter((unit) => unit.alive && unit.team === 'ai')
+    );
+
     const newEffectsThisTick: VisualEffect[] = [];
     const speedScaleGlobal = Math.max(0.5, battleSpeed);
     for (const eff of battleSnapshot.effects) {
@@ -902,12 +949,37 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           originQ: eff.q,
           originR: eff.r,
           age: 0,
-          duration: 0.72,
+          duration: Math.max(0.32, 0.42 / speedScaleGlobal),
           maxRing: 2,
           color: eff.team === 'ai' ? 'red' : 'blue',
           kind: 'taunt_hex',
           team: eff.team,
         });
+        if (allowTickAudio) {
+          playTauntSound(true, eff.team);
+        }
+      } else if (eff.type === 'stealth_end') {
+        if (allowTickAudio) {
+          playDecloakSound(true, eff.team);
+        }
+      } else if (eff.type === 'shadow_slash' && eff.shadowSlash) {
+        if (allowTickAudio) {
+          playSuperImpactSound(true, eff.team);
+          if (eff.shadowSlash.clones.some((c) => c.killed)) {
+            playExecutionSound(true, eff.team);
+          }
+        }
+      } else if (eff.type === 'teleport') {
+        if (allowTickAudio) {
+          playSuperImpactSound(true, eff.team);
+          if (eff.killed) {
+            playExecutionSound(true, eff.team);
+          }
+        }
+      } else if (eff.type === 'melee_swipe' && eff.classId === 'assassin' && eff.killed) {
+        if (allowTickAudio) {
+          playExecutionSound(true, eff.team);
+        }
       } else if (eff.type === 'aoe_ring' && eff.classId === 'knight') {
         hexPulsesRef.current.push({
           originQ: eff.q,
@@ -919,6 +991,9 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           kind: 'knight_t3_pulse',
           team: eff.team,
         });
+        if (allowTickAudio) {
+          playSuperImpactSound(true, eff.team);
+        }
       } else if (eff.type === 'barbarian_cleave') {
         hexPulsesRef.current.push({
           originQ: eff.q,
@@ -930,6 +1005,13 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           kind: 'cell',
           team: eff.team,
         });
+        if (allowTickAudio) {
+          playSuperImpactSound(true, eff.team);
+        }
+      } else if (eff.type === 'flower_aoe' || eff.type === 'cone_rays') {
+        if (allowTickAudio) {
+          playSuperImpactSound(true, eff.team);
+        }
       }
     }
 
@@ -937,6 +1019,9 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       const prev = anim.tweens.get(u.id);
       if (!prev) {
         const openingVanish = !reduced && u.classId === 'assassin' && u.vanishTicks > 0;
+        if (openingVanish && allowTickAudio) {
+          playStealthSound(true, u.team);
+        }
         anim.tweens.set(u.id, {
           fromQ: u.q,
           fromR: u.r,
@@ -1016,12 +1101,45 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       } else if (u.q !== prev.toQ || u.r !== prev.toR) {
         // Forced displacement (e.g., Barbarian T3 knockback) can still move an already cast-locked unit.
         const stepDist = hexDistance({ q: prev.toQ, r: prev.toR }, { q: u.q, r: u.r });
+        const teamRanks = u.team === 'ai' ? aiTeamRanks : playerTeamRanks;
+        const effSpeed = computeEffectiveMoveSpeed({
+          classId: u.classId,
+          tier: u.tier,
+          baseMoveSpeed: u.moveSpeed,
+          frenzyTicks: u.frenzyTicks,
+          vanishTicks: u.vanishTicks,
+          moveSlowTicks: u.moveSlowTicks,
+          skirmisherBonus: getEligibleSkirmisherMoveBonus(u.classId, teamRanks),
+        });
+        const baseHopMs = stepDist > 1 ? 95 : 155;
+        const speedRatio =
+          u.classId === 'assassin' && u.vanishTicks > 0
+            ? u.moveSpeed / Math.max(0.5, effSpeed)
+            : u.moveSlowTicks > 0
+              ? 1.35
+              : 1;
         prev.fromQ = curQ;
         prev.fromR = curR;
         prev.toQ = u.q;
         prev.toR = u.r;
         prev.moveStartMs = now;
-        prev.moveDurationMs = Math.max(55, Math.round((stepDist > 1 ? 95 : 155) / speedScale));
+        prev.moveDurationMs = Math.max(
+          42,
+          Math.min(220, Math.round((baseHopMs * speedRatio) / speedScale))
+        );
+        if (!reduced && u.classId === 'assassin' && u.vanishTicks > 0) {
+          const prevPx = gameAxialToArenaPixel(Math.round(curQ), Math.round(curR), 'castle_west');
+          stealthAfterimagesRef.current.push({
+            unitId: u.id,
+            x: prevPx.x,
+            y: prevPx.y,
+            facing: facingAngleToDirection8(hexDirIndexToAngleRad(u.facingDir)),
+            classId: u.classId,
+            team: u.team,
+            bornMs: now,
+            lifeMs: Math.round(240 / speedScale),
+          });
+        }
       } else if (activeStationaryCast) {
         // Already cast-locked on the same hex: ensure no residual movement glide persists.
         prev.fromQ = u.q;
@@ -1029,6 +1147,12 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         prev.toQ = u.q;
         prev.toR = u.r;
         prev.moveDurationMs = 0;
+      }
+
+      if (u.classId === 'assassin' && u.vanishTicks <= 0) {
+        stealthAfterimagesRef.current = stealthAfterimagesRef.current.filter(
+          (img) => img.unitId !== u.id
+        );
       }
 
       const currentGhost =
@@ -1160,6 +1284,9 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         if (knightProvocation || barbarianFrenzy || assassinVanish) {
           prev.passiveStartMs = now;
           prev.passiveDurationMs = Math.round(640 / speedScale);
+          if (assassinVanish && allowTickAudio) {
+            playStealthSound(true, u.team);
+          }
         } else if (archerRapidRhythm || mageCascade) {
           const atkDurMs =
             prev.attackDurationMs ??
@@ -1264,7 +1391,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     }
 
     anim.lastTick = battleSnapshot.tick;
-  }, [phase, battleSnapshot, battleSpeed]);
+  }, [phase, battleSnapshot, battleSpeed, battlePlaying, settings.soundEnabled]);
 
   // Keep latest reactive state accessible to the 60fps RAF loop without restarting RAF
   const stateRef = useRef({
@@ -2210,6 +2337,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           paralyzed: boolean;
           stunned: boolean;
           taunted: boolean;
+          tauntTicks: number;
           slowed: boolean;
           barrierBroken: boolean;
           hitFlashTicks: number;
@@ -2291,6 +2419,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
               paralyzed: false,
               stunned: false,
               taunted: false,
+              tauntTicks: 0,
               slowed: false,
               barrierBroken: false,
               hitFlashTicks: 0,
@@ -2336,6 +2465,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
                 paralyzed: false,
                 stunned: false,
                 taunted: false,
+                tauntTicks: 0,
                 slowed: false,
                 barrierBroken: false,
                 hitFlashTicks: 0,
@@ -2611,6 +2741,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
               paralyzed: u.freezeTicks > 0 && u.freezeSourceTeam === 'ai' && !pendingFlowerImpact,
               stunned: u.stunTicks > 0,
               taunted: u.tauntTicks > 0,
+              tauntTicks: u.tauntTicks,
               slowed: u.slowTicks > 0 || u.atkSlowTicks > 0 || u.moveSlowTicks > 0,
               barrierBroken,
               hitFlashTicks: !pendingFlowerImpact ? u.hitFlashTicks : 0,
@@ -2684,6 +2815,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
                 paralyzed: false,
                 stunned: false,
                 taunted: false,
+                tauntTicks: 0,
                 slowed: false,
                 barrierBroken: false,
                 hitFlashTicks: 0,
@@ -2745,6 +2877,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
                 paralyzed: false,
                 stunned: false,
                 taunted: false,
+                tauntTicks: 0,
                 slowed: false,
                 barrierBroken: false,
                 hitFlashTicks: 0,
@@ -2765,6 +2898,37 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           return a.visualY - b.visualY;
         });
 
+        // Stealth hop afterimages behind living stealthed Assassins / .exe
+        if (isBattleView && stealthAfterimagesRef.current.length > 0 && !reduced) {
+          stealthAfterimagesRef.current = stealthAfterimagesRef.current.filter(
+            (img) => now - img.bornMs < img.lifeMs
+          );
+          for (const img of stealthAfterimagesRef.current) {
+            const p = Math.max(0, Math.min(1, (now - img.bornMs) / Math.max(1, img.lifeMs)));
+            const alpha = (1 - p) * 0.42;
+            if (alpha <= 0.02) continue;
+            const ghostSuite = getSpriteSuiteUnitDef(img.team, img.classId);
+            const gSp = getArenaCombatSprite(ghostSuite, img.facing, 'move', 0, false, false, 0, false);
+            const gw = Math.round(gSp.width * ARENA_UNIT_SPRITE_SCALE);
+            const gh = Math.round(gSp.height * ARENA_UNIT_SPRITE_SCALE);
+            const gx = Math.round(img.x - gw / 2);
+            const gy = Math.round(img.y - gh * ARENA_UNIT_ANCHOR_Y);
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(
+              img.team === 'ai'
+                ? getExeVanishGhostSprite(gSp, `trail_exe_${img.facing}`, 0)
+                : getAssassinStealthAuraSprite(gSp, `trail_asn_${img.facing}`, 0),
+              gx,
+              gy,
+              gw,
+              gh
+            );
+            ctx.restore();
+          }
+        }
+
         for (const u of renderEntries) {
           if (st.phase === 'PLAN' && activeDrag?.moved && activeDrag.inPortal && u.id === activeDrag.unitId) {
             continue;
@@ -2773,9 +2937,11 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           const isSelected = u.id === st.selectedUnitId;
           const isWarning = st.warningUnitIds.has(u.id);
 
-          if (u.renderAlpha < 1) {
+          const effectiveAlpha =
+            u.stealthed && u.alive ? Math.min(u.renderAlpha, 0.78) : u.renderAlpha;
+          if (effectiveAlpha < 1) {
             ctx.save();
-            ctx.globalAlpha = u.renderAlpha;
+            ctx.globalAlpha = effectiveAlpha;
           }
 
           if (u.alive && !u.isPlacementGhost) {
@@ -2964,6 +3130,9 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
               : baseSpriteToDraw;
           ctx.drawImage(finalSprite, drawX + statusJitterX, drawY, dw, dh);
 
+          if (u.alive && u.stealthed) {
+            drawStealthUnitVfx(ctx, u.visualX, u.visualY, u.team, now, reduced);
+          }
           if (rageFlameSprites) ctx.drawImage(rageFlameSprites.fg, drawX, drawY, dw, dh);
           if (archerWispSprites) ctx.drawImage(archerWispSprites.fg, drawX, drawY, dw, dh);
           if (frozenSprites) ctx.drawImage(frozenSprites.fg, drawX, drawY, dw, dh);
@@ -3032,7 +3201,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
             );
           }
 
-          if (u.renderAlpha < 1) {
+          if (effectiveAlpha < 1) {
             ctx.restore();
           }
         }
@@ -3225,11 +3394,8 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
               now,
               reduced,
             });
-            if (u.taunted) {
-              const callout = drawTauntedCalloutEffect(Math.floor(now / 110) % 8);
-              const tipX = Math.round(u.visualX + 10);
-              const tipY = Math.round(u.visualY - 30);
-              ctx.drawImage(callout, tipX - CALLOUT_TIP_ANCHOR.x, tipY - CALLOUT_TIP_ANCHOR.y);
+            if (u.alive && u.taunted && u.tauntTicks > 0) {
+              drawTauntedStatusBadge(ctx, bx + barW / 2, by, u.tauntTicks, now, reduced);
             } else if (u.frenzied) {
               const callout = drawAngryCalloutEffect(Math.floor(now / 100) % 8);
               const tipX = Math.round(u.visualX + 10);

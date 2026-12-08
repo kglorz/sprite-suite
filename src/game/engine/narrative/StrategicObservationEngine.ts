@@ -158,10 +158,21 @@ export function evaluateStrategicObservations(
       (knightStats.shieldAbsorbed >= 30 ||
         knightStats.allyProtectionValue >= 20 ||
         takenShare >= 0.32);
+    const strongControl =
+      telAvail &&
+      (knightStats.tauntAffectedEnemies >= 2 ||
+        knightStats.tauntRedirects >= 2 ||
+        (knightStats.tauntActivations >= 1 && knightStats.allyProtectionValue >= 15));
     const strongAbl = ablAvail && knightAbl >= 0.08;
     const knightCount = report.playerComposition.counts.knight;
 
-    if (strongAbsorption || strongAbl || (knightCount >= 2 && knightStats.survivors > 0) || (report.playerWon && knightStats.survivors > 0 && takenShare >= 0.25)) {
+    if (
+      strongAbsorption ||
+      strongControl ||
+      strongAbl ||
+      (knightCount >= 2 && knightStats.survivors > 0) ||
+      (report.playerWon && knightStats.survivors > 0 && takenShare >= 0.25)
+    ) {
       const refs: EvidenceRef[] = [
         makeEvidenceRef('knight_count', 'formation', `${knightCount} Knights deployed`, 'available'),
       ];
@@ -170,7 +181,9 @@ export function evaluateStrategicObservations(
           makeEvidenceRef(
             'knight_defense',
             'combat_telemetry',
-            `Shield absorbed / damage absorbed / protection recorded`,
+            strongControl
+              ? 'Expanded Knight taunt control and frontline protection recorded'
+              : 'Shield absorbed / damage absorbed / protection recorded',
             'available'
           )
         );
@@ -182,13 +195,16 @@ export function evaluateStrategicObservations(
       }
       const conf =
         0.58 +
-        (strongAbsorption ? 0.22 : 0) +
-        (strongAbl ? 0.16 : 0) +
+        (strongAbsorption ? 0.18 : 0) +
+        (strongControl ? 0.16 : 0) +
+        (strongAbl ? 0.14 : 0) +
         (knightCount >= 2 ? 0.08 : 0);
       const imp =
         0.5 +
         (report.playerWon ? 0.2 : 0.05) +
-        Math.min(0.25, Math.max(takenShare * 0.4, knightAbl));
+        Math.min(0.25, Math.max(takenShare * 0.4, knightAbl, strongControl ? 0.16 : 0));
+      const evidenceKeys = ['knight_core'];
+      if (strongControl) evidenceKeys.push('knight_control');
       finalizeCandidate(
         'frontline_durability',
         'STRAT_RULE_FRONTLINE_DURABILITY',
@@ -198,7 +214,7 @@ export function evaluateStrategicObservations(
         conf,
         imp,
         report.playerWon ? 0.88 : 0.68,
-        { primaryClass: 'knight', evidenceKeys: ['knight_core'] }
+        { primaryClass: 'knight', evidenceKeys }
       );
     }
   }
@@ -242,31 +258,51 @@ export function evaluateStrategicObservations(
     const assn = report.playerCombat.byClass.assassin;
     const assnAbl = ablationMap.get('assassin') ?? 0;
     const dmgShare = assn.damageDealt / totalPlDamage;
+    const backlineInfiltration =
+      telAvail &&
+      (assn.accessedBacklineCount >= 1 ||
+        assn.superKills >= 1 ||
+        (assn.invisibleHexesMoved >= 2 && assn.kills >= 1));
+    const chainStealth =
+      telAvail && assn.killStealthActivations >= 1 && assn.kills >= 2;
     const backlineDisruption =
-      assn.kills >= 1 || dmgShare >= 0.28 || (ablAvail && assnAbl >= 0.08);
+      assn.kills >= 1 ||
+      dmgShare >= 0.28 ||
+      backlineInfiltration ||
+      (ablAvail && assnAbl >= 0.08);
     if (backlineDisruption) {
       const refs: EvidenceRef[] = [
         makeEvidenceRef('assassin_count', 'formation', `${assn.count} Assassins deployed`, 'available'),
         makeEvidenceRef(
           'assassin_impact',
           telAvail ? 'combat_telemetry' : 'battle_result',
-          'Assassin eliminations or burst share',
+          backlineInfiltration
+            ? 'Assassin stealth infiltration and weakened-target execution recorded'
+            : 'Assassin eliminations or burst share',
           telAvail || report.availability.battleResult === 'available' ? 'available' : 'partial'
         ),
       ];
       if (ablAvail && assnAbl > 0.02) {
         refs.push(makeEvidenceRef('assassin_ablation', 'ga_ablation', 'Assassin counterfactual threat', 'available'));
       }
+      const evidenceKeys = ['assassin_core'];
+      if (backlineInfiltration) evidenceKeys.push('assassin_infiltration');
+      if (chainStealth) evidenceKeys.push('assassin_chain_stealth');
       finalizeCandidate(
         'assassin_threats',
         'STRAT_RULE_ASSASSIN_THREATS',
         'backline_infiltration',
         ['playerFormation.assassin', 'kills_or_damage_or_ablation'],
         refs,
-        0.6 + (assn.kills >= 2 ? 0.22 : 0.12) + (assnAbl >= 0.08 ? 0.14 : 0),
-        0.52 + Math.min(0.25, assn.kills * 0.08 + dmgShare * 0.3) + (report.playerWon ? 0.15 : 0),
-        0.8,
-        { primaryClass: 'assassin', evidenceKeys: ['assassin_core'] }
+        0.6 +
+          (assn.kills >= 2 ? 0.2 : 0.1) +
+          (backlineInfiltration ? 0.1 : 0) +
+          (assnAbl >= 0.08 ? 0.12 : 0),
+        0.52 +
+          Math.min(0.28, assn.kills * 0.08 + dmgShare * 0.28 + (chainStealth ? 0.08 : 0)) +
+          (report.playerWon ? 0.15 : 0),
+        0.82,
+        { primaryClass: 'assassin', evidenceKeys }
       );
     }
   }

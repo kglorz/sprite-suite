@@ -89,6 +89,23 @@ export interface ClassPerformanceStats {
   passiveActivations: number;
   ccInflictedMs: number;
   overkillDealt: number;
+  vanguardHpLost: number;
+  vanguardManaGained: number;
+  vanguardSuperCasts: number;
+  tauntActivations: number;
+  tauntAffectedEnemies: number;
+  tauntTotalDurationMs: number;
+  tauntRedirects: number;
+  openingStealthMs: number;
+  killStealthActivations: number;
+  invisibleHexesMoved: number;
+  accessedBacklineCount: number;
+  damageTakenBeforeEngagement: number;
+  superDamageDealt: number;
+  superKills: number;
+  cloneKills: number;
+  superRelocations: number;
+  postKillMoves: number;
 }
 
 export interface BattleObservationReport {

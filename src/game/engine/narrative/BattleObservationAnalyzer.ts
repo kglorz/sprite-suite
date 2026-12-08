@@ -35,6 +35,23 @@ function emptyClassStats(): ClassPerformanceStats {
     passiveActivations: 0,
     ccInflictedMs: 0,
     overkillDealt: 0,
+    vanguardHpLost: 0,
+    vanguardManaGained: 0,
+    vanguardSuperCasts: 0,
+    tauntActivations: 0,
+    tauntAffectedEnemies: 0,
+    tauntTotalDurationMs: 0,
+    tauntRedirects: 0,
+    openingStealthMs: 0,
+    killStealthActivations: 0,
+    invisibleHexesMoved: 0,
+    accessedBacklineCount: 0,
+    damageTakenBeforeEngagement: 0,
+    superDamageDealt: 0,
+    superKills: 0,
+    cloneKills: 0,
+    superRelocations: 0,
+    postKillMoves: 0,
   };
 }
 
@@ -208,6 +225,23 @@ function populateClassStats(
       entry.passiveActivations += ut.passiveActivations;
       entry.ccInflictedMs += ut.ccInflictedMs;
       entry.overkillDealt += ut.overkillDealt;
+      entry.vanguardHpLost += ut.vanguardHpLost ?? 0;
+      entry.vanguardManaGained += ut.vanguardManaGained ?? 0;
+      entry.vanguardSuperCasts += ut.vanguardSuperCasts ?? 0;
+      entry.tauntActivations += ut.tauntActivations ?? 0;
+      entry.tauntAffectedEnemies += ut.tauntAffectedEnemies ?? 0;
+      entry.tauntTotalDurationMs += ut.tauntTotalDurationMs ?? 0;
+      entry.tauntRedirects += ut.tauntRedirects ?? 0;
+      entry.openingStealthMs += ut.openingStealthMs ?? 0;
+      entry.killStealthActivations += ut.killStealthActivations ?? 0;
+      entry.invisibleHexesMoved += ut.invisibleHexesMoved ?? 0;
+      if (ut.accessedBackline) entry.accessedBacklineCount += 1;
+      entry.damageTakenBeforeEngagement += ut.damageTakenBeforeEngagement ?? 0;
+      entry.superDamageDealt += ut.superDamageDealt ?? 0;
+      entry.superKills += ut.superKills ?? 0;
+      entry.cloneKills += ut.cloneKills ?? 0;
+      entry.superRelocations += ut.superRelocations ?? 0;
+      entry.postKillMoves += ut.postKillMoves ?? 0;
     }
   } else if (battleResult) {
     for (const fu of battleResult.finalUnits) {

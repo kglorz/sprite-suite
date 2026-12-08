@@ -16,6 +16,7 @@ import { WorldMapTab } from './WorldMapTab';
 export interface CodexScreenProps {
   open: boolean;
   onClose: () => void;
+  soundEnabled?: boolean;
   onStartTutorial?: () => void;
   initialTab?: CodexTab;
 }
@@ -23,6 +24,7 @@ export interface CodexScreenProps {
 export const CodexScreen: React.FC<CodexScreenProps> = ({
   open,
   onClose,
+  soundEnabled = true,
   onStartTutorial,
   initialTab = 'units',
 }) => {
@@ -149,6 +151,7 @@ export const CodexScreen: React.FC<CodexScreenProps> = ({
         {activeTab === 'units' && (
           <UnitsTab
             active={open && activeTab === 'units'}
+            soundEnabled={soundEnabled}
             team={unitTeam}
             classId={unitClass}
             tier={unitTier}

@@ -168,7 +168,9 @@ export function traceHexPolygon(
 }
 
 /**
- * Huge expanding hexagon extending out to 2-hex provocation radius (blue for Knight, red for E-403).
+ * Expanding 2-hex shockwave centered on Knight / E-403:
+ * - Iron Resolve (Humanity): antique gold expanding wave with shield/metallic accents & subtle dust.
+ * - Aggro Protocol (Machines): teal electronic radar pulse with crisp targeting brackets & circuitry.
  */
 export function drawKnightTauntHexWave(
   ctx: CanvasRenderingContext2D,
@@ -179,32 +181,246 @@ export function drawKnightTauntHexWave(
 ): void {
   const p = Math.max(0, Math.min(1, progress01));
   const eased = easeOutCubic(p);
-  const fade = Math.max(0, 1 - Math.max(0, p - 0.55) / 0.45);
+  const fade = Math.max(0, 1 - Math.max(0, p - 0.5) / 0.5);
   if (fade <= 0.01) return;
 
-  const isRed = team === 'ai';
-  const maxR = hexRadius * 4.25;
+  const isMachines = team === 'ai';
+  const maxR = hexRadius * 3.95;
   const r = hexRadius * 0.72 + (maxR - hexRadius * 0.72) * eased;
+  const pts = getArenaHexPolygonPoints(center, r);
 
   ctx.save();
   traceHexPolygon(ctx, center, r);
-  ctx.fillStyle = isRed
-    ? `rgba(239, 68, 68, ${(0.18 * fade).toFixed(3)})`
-    : `rgba(56, 189, 248, ${(0.18 * fade).toFixed(3)})`;
+  ctx.fillStyle = isMachines
+    ? `rgba(20, 184, 166, ${(0.12 * fade).toFixed(3)})`
+    : `rgba(212, 175, 55, ${(0.13 * fade).toFixed(3)})`;
   ctx.fill();
 
-  ctx.strokeStyle = isRed
-    ? `rgba(239, 68, 68, ${(0.92 * fade).toFixed(3)})`
-    : `rgba(56, 189, 248, ${(0.92 * fade).toFixed(3)})`;
-  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = isMachines
+    ? `rgba(45, 212, 191, ${(0.92 * fade).toFixed(3)})`
+    : `rgba(245, 197, 66, ${(0.92 * fade).toFixed(3)})`;
+  ctx.lineWidth = 2.8;
   ctx.stroke();
 
-  if (r > hexRadius * 1.15) {
-    traceHexPolygon(ctx, center, r * 0.88);
-    ctx.strokeStyle = isRed
-      ? `rgba(254, 202, 202, ${(0.72 * fade).toFixed(3)})`
-      : `rgba(186, 230, 253, ${(0.72 * fade).toFixed(3)})`;
-    ctx.lineWidth = 1.6;
+  if (r > hexRadius * 1.1) {
+    traceHexPolygon(ctx, center, r * 0.86);
+    if (isMachines) ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = isMachines
+      ? `rgba(153, 246, 228, ${(0.72 * fade).toFixed(3)})`
+      : `rgba(254, 240, 138, ${(0.7 * fade).toFixed(3)})`;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Vertex accents (antique-gold shield notches vs teal radar brackets) + subtle pixel dust
+  for (let i = 0; i < pts.length; i++) {
+    const pt = pts[i];
+    const ang = Math.atan2(pt.y - center.y, pt.x - center.x);
+    if (isMachines) {
+      // Corner targeting bracket tick & circuit dot
+      const nx = Math.cos(ang);
+      const ny = Math.sin(ang);
+      const tx = -ny;
+      const ty = nx;
+      ctx.strokeStyle = `rgba(94, 234, 212, ${(0.88 * fade).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(pt.x - tx * 4, pt.y - ty * 4);
+      ctx.lineTo(pt.x + nx * 2, pt.y + ny * 2);
+      ctx.lineTo(pt.x + tx * 4, pt.y + ty * 4);
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(204, 251, 241, ${(0.82 * fade).toFixed(3)})`;
+      ctx.fillRect(Math.round(pt.x * 0.8 + center.x * 0.2) - 1, Math.round(pt.y * 0.8 + center.y * 0.2) - 1, 2, 2);
+    } else {
+      // Metallic shield accent notch + subtle antique gold dust speck
+      ctx.fillStyle = `rgba(217, 119, 6, ${(0.9 * fade).toFixed(3)})`;
+      ctx.fillRect(Math.round(pt.x) - 2, Math.round(pt.y) - 2, 4, 4);
+      ctx.fillStyle = `rgba(254, 243, 199, ${(0.92 * fade).toFixed(3)})`;
+      ctx.fillRect(Math.round(pt.x) - 1, Math.round(pt.y) - 1, 2, 2);
+      const dustR = r * (0.68 + ((i % 2) * 0.14));
+      const dx = center.x + Math.cos(ang + 0.25) * dustR;
+      const dy = center.y + Math.sin(ang + 0.25) * dustR;
+      ctx.fillStyle = `rgba(251, 191, 36, ${(0.65 * fade).toFixed(3)})`;
+      ctx.fillRect(Math.round(dx), Math.round(dy), 2, 2);
+    }
+  }
+  ctx.restore();
+}
+
+const amberShieldCache: HTMLCanvasElement[] = [];
+
+function getAmberTauntShieldIcon(): HTMLCanvasElement {
+  if (amberShieldCache[0]) return amberShieldCache[0];
+  const g = new PixelGrid(10, 11);
+  const outline = hexColor('#291804');
+  const rim = hexColor('#B45309');
+  const fill = hexColor('#F59E0B');
+  const shine = hexColor('#FDE68A');
+  const mark = hexColor('#451A03');
+  const rows = [
+    '.oooooooo.',
+    'oSSSSSSSSo',
+    'oSFMMMMFSo',
+    'oSFMMMMFSo',
+    'oSFMMMMFSo',
+    'oSFMFFMFSo',
+    '.oFFMMFFo.',
+    '.oRFMMFRo.',
+    '..oRFFRo..',
+    '...oRRo...',
+    '....oo....',
+  ];
+  for (let y = 0; y < 11; y++) {
+    for (let x = 0; x < 10; x++) {
+      const c = rows[y][x];
+      if (c === 'o') g.set(x, y, outline);
+      else if (c === 'S') g.set(x, y, shine);
+      else if (c === 'F') g.set(x, y, fill);
+      else if (c === 'R') g.set(x, y, rim);
+      else if (c === 'M') g.set(x, y, mark);
+    }
+  }
+  const c = g.toCanvas();
+  amberShieldCache[0] = c;
+  return c;
+}
+
+/**
+ * Compact amber shield + exclamation + remaining duration badge anchored above the HP bar cluster.
+ */
+export function drawTauntedStatusBadge(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  hpBarTopY: number,
+  tauntTicks: number,
+  now: number,
+  reduced: boolean
+): void {
+  if (tauntTicks <= 0) return;
+  const secText = `${Math.max(0.1, tauntTicks / 20).toFixed(1)}s`;
+  const pulse = reduced ? 0 : Math.sin(now / 190) * 0.6;
+  const badgeW = 35;
+  const badgeH = 12;
+  const bx = Math.round(centerX - badgeW / 2);
+  const by = Math.round(hpBarTopY - badgeH - 3 + pulse);
+
+  ctx.save();
+  traceRoundedRect(ctx, bx, by, badgeW, badgeH, 3);
+  ctx.fillStyle = 'rgba(28, 17, 5, 0.92)';
+  ctx.fill();
+  ctx.strokeStyle = '#F59E0B';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(getAmberTauntShieldIcon(), bx + 2, by + 1, 9, 10);
+
+  ctx.font = '800 8px "JetBrains Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#FCD34D';
+  ctx.fillText(secText, bx + 13, by + badgeH / 2 + 0.5);
+  ctx.restore();
+}
+
+/**
+ * Subtle silhouette-friendly stealth effect particles around stealthed Assassin (purple mist) or .exe (teal digital jitter).
+ */
+export function drawStealthUnitVfx(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  centerY: number,
+  team: Team,
+  now: number,
+  reduced: boolean
+): void {
+  if (reduced) return;
+  ctx.save();
+  if (team === 'ai') {
+    const phase = Math.floor(now / 70) % 6;
+    for (let i = 0; i < 3; i++) {
+      const sy = centerY - 14 + i * 9 + ((phase + i) % 3) - 1;
+      const sx = centerX - 11 + (((phase * 7 + i * 11) % 7) - 3);
+      const sw = 14 + ((i + phase) % 3) * 4;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(45, 212, 191, 0.42)' : 'rgba(153, 246, 228, 0.36)';
+      ctx.fillRect(Math.round(sx), Math.round(sy), sw, 1.5);
+    }
+    for (let i = 0; i < 4; i++) {
+      const t = ((now / 450 + i * 0.25) % 1);
+      const px = centerX + Math.sin(i * 2.1 + t * Math.PI * 2) * 13;
+      const py = centerY + 6 - t * 24;
+      ctx.fillStyle = `rgba(45, 212, 191, ${(0.72 * (1 - t)).toFixed(2)})`;
+      ctx.fillRect(Math.round(px), Math.round(py), 2, 2);
+    }
+  } else {
+    for (let i = 0; i < 4; i++) {
+      const t = ((now / 520 + i * 0.25) % 1);
+      const ang = i * 1.6 + t * Math.PI * 1.5;
+      const px = centerX + Math.cos(ang) * (8 + t * 7);
+      const py = centerY + 4 - t * 22;
+      ctx.fillStyle =
+        i % 2 === 0
+          ? `rgba(192, 132, 252, ${(0.68 * (1 - t)).toFixed(2)})`
+          : `rgba(147, 51, 234, ${(0.58 * (1 - t)).toFixed(2)})`;
+      ctx.fillRect(Math.round(px), Math.round(py), 2.5, 2.5);
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Brief kill-only execution highlight rendered strictly when an Assassin / .exe elimination occurs.
+ */
+export function drawExecutionKillBurst(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  team: Team,
+  progress01: number
+): void {
+  const p = Math.max(0, Math.min(1, progress01));
+  const fade = Math.max(0, 1 - p);
+  if (fade <= 0.02) return;
+  const r = 8 + easeOutCubic(p) * 18;
+  ctx.save();
+  if (team === 'ai') {
+    // Machines crisp termination bracket flash
+    ctx.strokeStyle = `rgba(248, 113, 113, ${(0.92 * fade).toFixed(3)})`;
+    ctx.lineWidth = 2;
+    const arm = 5;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+      const cx = x + sx * r;
+      const cy = y - 6 + sy * r * 0.72;
+      ctx.beginPath();
+      ctx.moveTo(cx - sx * arm, cy);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx, cy - sy * arm);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = `rgba(45, 212, 191, ${(0.75 * fade).toFixed(3)})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.65, y - 6 - r * 0.45);
+    ctx.lineTo(x + r * 0.65, y - 6 + r * 0.45);
+    ctx.moveTo(x + r * 0.65, y - 6 - r * 0.45);
+    ctx.lineTo(x - r * 0.65, y - 6 + r * 0.45);
+    ctx.stroke();
+  } else {
+    // Humanity brief dark-violet + crimson execution flash ring
+    ctx.strokeStyle = `rgba(192, 132, 252, ${(0.88 * fade).toFixed(3)})`;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(x, y - 6, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(248, 113, 113, ${(0.85 * fade).toFixed(3)})`;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.85, y - 6 - r * 0.55);
+    ctx.lineTo(x + r * 0.85, y - 6 + r * 0.55);
+    ctx.moveTo(x + r * 0.85, y - 6 - r * 0.55);
+    ctx.lineTo(x - r * 0.85, y - 6 + r * 0.55);
     ctx.stroke();
   }
   ctx.restore();
@@ -255,14 +471,6 @@ export function drawKnightT3SuperPulseWave(
     ctx.strokeStyle = `rgba(239, 68, 68, ${(0.95 * fade).toFixed(3)})`;
     ctx.lineWidth = 2.6;
     ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(center.x, center.y, r * 0.82, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(254, 202, 202, ${(0.68 * fade).toFixed(3)})`;
-    ctx.lineWidth = 1.4;
-    ctx.setLineDash([5, 4]);
-    ctx.stroke();
-    ctx.setLineDash([]);
 
     // Digital horizontal scanlines clipped inside circular holographic pulse
     ctx.save();
@@ -816,23 +1024,29 @@ export function drawArenaVisualEffect(
       }
     }
 
-    if (pose.hitActive && showDamageNumbers) {
+    if (pose.hitActive) {
       for (const clone of cast.clones) {
         const targetPx = coordMapper.hexToPixel(clone.targetHex.q, clone.targetHex.r);
-        const damage = Number(clone.actualHPDamage.toFixed(2));
-        const rise = easeOutCubic(Math.min(1, pose.hitAgeSteps / 5)) * 22;
-        ctx.save();
-        ctx.globalAlpha = Math.max(0.25, 1 - pose.hitAgeSteps / 7);
-        ctx.font = clone.critical
-          ? '700 12px "Press Start 2P", "Pixelify Sans", monospace'
-          : '700 10px "Press Start 2P", "Pixelify Sans", monospace';
-        ctx.textAlign = 'center';
-        const txt = clone.critical ? `${damage}!` : String(damage);
-        ctx.fillStyle = '#000000';
-        ctx.fillText(txt, targetPx.x + 1, targetPx.y - 24 - rise + 1);
-        ctx.fillStyle = clone.critical ? '#F5C542' : '#f87171';
-        ctx.fillText(txt, targetPx.x, targetPx.y - 24 - rise);
-        ctx.restore();
+        if (clone.killed) {
+          const execP = Math.max(0, Math.min(1, pose.hitAgeSteps / 5));
+          drawExecutionKillBurst(ctx, targetPx.x, targetPx.y, eff.team, execP);
+        }
+        if (showDamageNumbers) {
+          const damage = Number(clone.actualHPDamage.toFixed(2));
+          const rise = easeOutCubic(Math.min(1, pose.hitAgeSteps / 5)) * 22;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0.25, 1 - pose.hitAgeSteps / 7);
+          ctx.font = clone.critical
+            ? '700 12px "Press Start 2P", "Pixelify Sans", monospace'
+            : '700 10px "Press Start 2P", "Pixelify Sans", monospace';
+          ctx.textAlign = 'center';
+          const txt = clone.critical ? `${damage}!` : String(damage);
+          ctx.fillStyle = '#000000';
+          ctx.fillText(txt, targetPx.x + 1, targetPx.y - 24 - rise + 1);
+          ctx.fillStyle = clone.critical ? '#F5C542' : '#f87171';
+          ctx.fillText(txt, targetPx.x, targetPx.y - 24 - rise);
+          ctx.restore();
+        }
       }
     }
     return;
@@ -1248,6 +1462,10 @@ export function drawArenaVisualEffect(
   // 7. Melee Slash Swipe Arcs (suppress when paired with Assassin / .exe Sprite Studio teleport super,
   // and omit for .exe basic attacks which use Sprite Studio's baked teal slash + target sparks)
   if (eff.type === 'melee_swipe' && eff.targetQ !== undefined && eff.targetR !== undefined) {
+    const dest = coordMapper.hexToPixel(eff.targetQ, eff.targetR);
+    if (eff.classId === 'assassin' && eff.killed) {
+      drawExecutionKillBurst(ctx, dest.x, dest.y, eff.team, progress);
+    }
     if (eff.team === 'ai' && eff.classId === 'assassin') {
       return;
     }
@@ -1263,7 +1481,6 @@ export function drawArenaVisualEffect(
     ) {
       return;
     }
-    const dest = coordMapper.hexToPixel(eff.targetQ, eff.targetR);
     const sx = pos.x + (dest.x - pos.x) * 0.56;
     const sy = pos.y + (dest.y - pos.y) * 0.56;
     const angle = Math.atan2(dest.y - pos.y, dest.x - pos.x);
@@ -1344,6 +1561,38 @@ export function drawArenaVisualEffect(
         effSize
       );
     }
+    if (eff.killed && pose.hitActive) {
+      drawExecutionKillBurst(ctx, slashCenter.x, slashCenter.y, eff.team, Math.max(0, Math.min(1, pose.hitAgeSteps / 5)));
+    }
+    return;
+  }
+
+  // 8b. Assassin / .exe Decloak VFX (purple shadow dissipation vs teal digital pixel fragmentation)
+  if (eff.type === 'stealth_end') {
+    const fade = Math.max(0, 1 - progress);
+    const spread = easeOutCubic(progress) * (hexRadius * 0.85);
+    ctx.save();
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.35;
+      const sx = pos.x + Math.cos(ang) * spread;
+      const sy = pos.y - 6 + Math.sin(ang) * spread * 0.65;
+      if (eff.team === 'ai') {
+        ctx.fillStyle = i % 2 === 0 ? `rgba(45, 212, 191, ${(0.82 * fade).toFixed(2)})` : `rgba(153, 246, 228, ${(0.75 * fade).toFixed(2)})`;
+        ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 1, 4, 2);
+      } else {
+        ctx.fillStyle = i % 2 === 0 ? `rgba(192, 132, 252, ${(0.82 * fade).toFixed(2)})` : `rgba(126, 34, 206, ${(0.72 * fade).toFixed(2)})`;
+        ctx.fillRect(Math.round(sx) - 1.5, Math.round(sy) - 1.5, 3, 3);
+      }
+    }
+    if (eff.team === 'ai') {
+      ctx.strokeStyle = `rgba(45, 212, 191, ${(0.55 * fade).toFixed(2)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(pos.x - spread, pos.y - 6);
+      ctx.lineTo(pos.x + spread, pos.y - 6);
+      ctx.stroke();
+    }
+    ctx.restore();
     return;
   }
 

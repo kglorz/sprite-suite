@@ -114,6 +114,7 @@ export type VisualEffectType =
   | 'teleport'
   | 'shadow_slash'
   | 'taunt_ring'
+  | 'stealth_end'
   | 'shatter'
   | 'projectile'
   | 'melee_swipe'
@@ -142,6 +143,7 @@ export interface VisualEffect {
   projectileStyle?: 'arrow' | 'pulse' | 'orb' | 'super_orb' | 'twin_lightning' | 'lightning_converge';
   text?: string;
   isCrit?: boolean;
+  killed?: boolean;
   shadowSlash?: ShadowSlashTier3Event;
   ttlTicks: number;
   maxTtlTicks: number;
@@ -250,6 +252,25 @@ export interface BattleUnitTelemetry {
   killedBySuddenDeath: boolean;
   castLockMs?: number;
   stationaryCasts?: number;
+  vanguardHpLost?: number;
+  vanguardManaGained?: number;
+  vanguardSuperCasts?: number;
+  tauntActivations?: number;
+  tauntAffectedEnemies?: number;
+  tauntTotalDurationMs?: number;
+  tauntRedirects?: number;
+  openingStealthMs?: number;
+  killStealthActivations?: number;
+  invisibleHexesMoved?: number;
+  totalStealthMs?: number;
+  firstEngagementMs?: number | null;
+  accessedBackline?: boolean;
+  damageTakenBeforeEngagement?: number;
+  superDamageDealt?: number;
+  superKills?: number;
+  cloneKills?: number;
+  superRelocations?: number;
+  postKillMoves?: number;
 }
 
 export interface TeamBattleTelemetry {

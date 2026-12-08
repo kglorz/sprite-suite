@@ -1,4 +1,4 @@
-import { CLASS_BALANCE, CLASS_DEFS, MAGE_STATUS, getArcherRamp } from './classes';
+import { CLASS_BALANCE, CLASS_DEFS, MAGE_STATUS, getArcherRamp, getAssassinStealthConfig } from './classes';
 import { BattleUnitState } from './types';
 
 export interface UnitLiveSkillStatus {
@@ -36,8 +36,21 @@ export function getUnitLiveSkillStatus(
     });
   }
   if (unit.tauntTicks > 0) {
+    const sourceUnit = unit.tauntSourceId
+      ? _allUnits.find((u) => u.id === unit.tauntSourceId)
+      : undefined;
+    const sourceName = sourceUnit
+      ? CLASS_DEFS[sourceUnit.classId][sourceUnit.team === 'player' ? 'playerName' : 'aiName']
+      : team === 'player'
+        ? CLASS_DEFS.knight.aiName
+        : CLASS_DEFS.knight.playerName;
+    const sourceTeam = sourceUnit?.team ?? (team === 'player' ? 'ai' : 'player');
+    const sourceDominionCount = _allUnits.filter(
+      (u) => u.team === sourceTeam && CLASS_DEFS[u.classId].tags.includes('dominion')
+    ).length;
+    const dominionSuffix = sourceDominionCount >= 2 ? ' · +Dominion' : '';
     activeTags.push({
-      label: `Taunted (${(unit.tauntTicks / 20).toFixed(1)}s)`,
+      label: `Taunted ${(unit.tauntTicks / 20).toFixed(1)}s · ${sourceName}${dominionSuffix}`,
       tone: 'amber',
     });
   }
@@ -64,8 +77,20 @@ export function getUnitLiveSkillStatus(
   }
   const initialVanishTicks = unit.initialVanishTicks ?? 0;
   const killVanishTicks = unit.killVanishTicks ?? (initialVanishTicks === 0 ? unit.vanishTicks ?? 0 : 0);
-  if (initialVanishTicks > 0) activeTags.push({ label: `Opening ${passiveName} (${(initialVanishTicks / 20).toFixed(1)}s)`, tone: 'violet' });
-  if (killVanishTicks > 0) activeTags.push({ label: `Kill ${passiveName} (${(killVanishTicks / 20).toFixed(1)}s)`, tone: 'violet' });
+  const stealthCfg = getAssassinStealthConfig(unit.tier);
+  const stealthPct = Math.round(stealthCfg.moveSpeedBonusPct * 100);
+  if (initialVanishTicks > 0) {
+    activeTags.push({
+      label: `Opening Stealth ${(initialVanishTicks / 20).toFixed(1)}s (+${stealthPct}% SPD · Attack/Super ok)`,
+      tone: 'violet',
+    });
+  }
+  if (killVanishTicks > 0) {
+    activeTags.push({
+      label: `Kill Stealth ${(killVanishTicks / 20).toFixed(1)}s (+${stealthPct}% SPD · Breaks on offense)`,
+      tone: 'violet',
+    });
+  }
 
   let passiveStatus = '';
   let passiveActiveHighlight = false;
@@ -96,12 +121,12 @@ export function getUnitLiveSkillStatus(
       const ambushReady = unit.vanishBonusReady;
       passiveActiveHighlight = initialVanishTicks > 0 || killVanishTicks > 0 || ambushReady;
       const vanishParts = [
-        initialVanishTicks > 0 ? `opening ${(initialVanishTicks / 20).toFixed(1)}s` : '',
-        killVanishTicks > 0 ? `kill ${(killVanishTicks / 20).toFixed(1)}s` : '',
+        initialVanishTicks > 0 ? `open ${(initialVanishTicks / 20).toFixed(1)}s (+${stealthPct}% SPD)` : '',
+        killVanishTicks > 0 ? `kill ${(killVanishTicks / 20).toFixed(1)}s (breaks on offense)` : '',
       ].filter(Boolean);
-      passiveStatus = `${vanishParts.length ? `${passiveName} · ${vanishParts.join(' + ')}` : passiveName + ' ready on a kill'}${ambushReady ? ' · next basic +30%' : ''}`;
+      passiveStatus = `${vanishParts.length ? `${passiveName} · ${vanishParts.join(' + ')}` : passiveName + ' ready on kill'}${ambushReady ? ' · next basic +30%' : ''}`;
       if (ambushReady) {
-        activeTags.push({ label: 'Ambush ready', tone: 'violet' });
+        activeTags.push({ label: 'Ambush +30%', tone: 'violet' });
       }
       break;
     }

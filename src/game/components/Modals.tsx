@@ -400,7 +400,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
             <p>
               Damage = max(1, ATK − DEF); crits deal 1.5× rounded up. Units gain +1 Mana per
               basic attack and +1 per takedown; active Vanguard synergy grants Knights &amp;
-              Barbarians +1 Mana per 10 / 8 actual HP lost. Year 5 triggers Singularity Overclock
+              Barbarians +1 Mana per 20 / 16 actual HP lost. Year 5 triggers Singularity Overclock
               (+1 Mana every 2s for both sides), and battles exceeding 30s enter Sudden Death
               (60 HP/s drain).
             </p>

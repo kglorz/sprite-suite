@@ -1,6 +1,5 @@
 import React, { useRef } from 'react';
 import { CODEX_PRIMARY_TABS, type CodexTab } from '../../codex/codexData';
-import { SplitLogoIcon } from '../ApprovedAssetIcons';
 import { PixelUiIcon } from '../PixelUiIcons';
 
 interface CodexNavigationProps {
@@ -40,7 +39,6 @@ export const CodexNavigation: React.FC<CodexNavigationProps> = ({
     <header className="codex-header">
       <div className="codex-header-top">
         <div className="codex-brand-group">
-          <SplitLogoIcon variant="icon_32" size={28} decorative />
           <div className="min-w-0">
             <div className="codex-brand-eyebrow">Magic &amp; Machines</div>
             <h1 id="codex-screen-title" className="codex-title">

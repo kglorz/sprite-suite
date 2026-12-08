@@ -1596,6 +1596,7 @@ export function GameApp(_props: GameAppProps = {}) {
                 aiWeights={campaign.aiWeights}
                 analysisWorkerDone={analysisWorkerDone}
                 battleSpeed={battleSpeed}
+                battlePlaying={isPlaying}
                 victoryCelebrating={
                   victoryCelebration ||
                   (isReplayMode && !isPlaying && playbackEndIndex >= 0 && tickIndex >= playbackEndIndex)
@@ -1761,6 +1762,7 @@ export function GameApp(_props: GameAppProps = {}) {
       <CodexScreen
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
+        soundEnabled={settings.soundEnabled}
         onStartTutorial={
           campaign.screen === 'GAME' && campaign.phase === 'PLAN'
             ? () => setTutorialStep(0)

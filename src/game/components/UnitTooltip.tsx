@@ -8,6 +8,9 @@ import {
 import { assetManager, gameAssetAdapter } from '../../shared/assets';
 import {
   CLASS_DEFS,
+  computeEffectiveMoveSpeed,
+  computeTeamSynergyRanks,
+  getEligibleSkirmisherMoveBonus,
   getTierDisplayName,
   getUnitStatsForTier,
 } from '../engine/classes';
@@ -403,6 +406,23 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({ info }) => {
   const tierName = getTierDisplayName(info.tier, info.team);
   const live = info.liveUnit;
   const liveStatus = live ? getUnitLiveSkillStatus(live, info.allLiveUnits) : null;
+  const liveMoveSpeed = live
+    ? (() => {
+        const teamUnits = (info.allLiveUnits ?? [live]).filter(
+          (u) => u.alive && u.team === live.team
+        );
+        const ranks = computeTeamSynergyRanks(teamUnits.length > 0 ? teamUnits : [live]);
+        return computeEffectiveMoveSpeed({
+          classId: live.classId,
+          tier: live.tier,
+          baseMoveSpeed: live.moveSpeed,
+          frenzyTicks: live.frenzyTicks,
+          vanishTicks: live.vanishTicks,
+          moveSlowTicks: live.moveSlowTicks,
+          skirmisherBonus: getEligibleSkirmisherMoveBonus(live.classId, ranks),
+        });
+      })()
+    : stats.moveSpeed;
 
   const hoverKey = `${info.source ?? 'board'}:${info.team}:${info.classId}:${info.tier}:${info.unitId ?? `${info.q},${info.r}`}`;
 
@@ -431,7 +451,13 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({ info }) => {
     {
       id: 'stat_move_speed',
       label: 'MOV SPD',
-      value: formatStatNumber(live ? live.moveSpeed : stats.moveSpeed),
+      value: formatStatNumber(liveMoveSpeed),
+      tone:
+        live && liveMoveSpeed > live.moveSpeed
+          ? '#D8B4FE'
+          : live && liveMoveSpeed < live.moveSpeed
+            ? '#7DD3FC'
+            : undefined,
     },
     {
       id: 'stat_attack_speed',
@@ -503,10 +529,10 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({ info }) => {
 
           {liveStatus && liveStatus.activeTags.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              {liveStatus.activeTags.slice(0, 2).map((tag, i) => (
+              {liveStatus.activeTags.slice(0, 3).map((tag, i) => (
                 <span
                   key={i}
-                  className="inline-flex items-center gap-1 text-[8px] whitespace-nowrap"
+                  className="inline-flex items-center gap-1 text-[8px] leading-tight"
                   style={{
                     color:
                       tag.tone === 'cyan'

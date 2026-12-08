@@ -30,15 +30,17 @@ export interface SynergyTooltipMeta {
   contributors: string;
   lv1Effect: string;
   lv2Effect: string;
+  eligibilityNote?: string;
 }
 
 export const SYNERGY_TOOLTIP_META: Record<SynergyId, SynergyTooltipMeta> = {
   vanguard: {
     id: 'vanguard',
     name: 'Vanguard',
-    contributors: 'Knight · Barbarian',
-    lv1Effect: '2+ units: Knights & Barbarians gain 1 Mana per 10 actual HP lost.',
-    lv2Effect: '3+ units: Knights & Barbarians gain 1 Mana per 8 actual HP lost.',
+    contributors: 'Knight · Barbarian / E-403 · rzr',
+    lv1Effect: '2+ units: Eligible Knights, Barbarians, E-403 & rzr gain 1 Mana/Energy per 20 actual HP lost.',
+    lv2Effect: '3+ units: Eligible Knights, Barbarians, E-403 & rzr gain 1 Mana/Energy per 16 actual HP lost.',
+    eligibilityNote: 'Applies strictly to Knight, Barbarian, E-403, and rzr units belonging to the active faction.',
   },
   skirmisher: {
     id: 'skirmisher',

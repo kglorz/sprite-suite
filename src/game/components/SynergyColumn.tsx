@@ -263,6 +263,9 @@ export const SynergyColumn: React.FC<SynergyColumnProps> = ({
                   <div className="synergy-tooltip-tiers">
                     <p data-active={level >= 1}>{meta.lv1Effect}</p>
                     <p data-active={level >= 2}>{meta.lv2Effect}</p>
+                    {meta.eligibilityNote && (
+                      <p className="text-[9px] opacity-80 mt-0.5">{meta.eligibilityNote}</p>
+                    )}
                   </div>
                 </div>
               )}

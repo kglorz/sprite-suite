@@ -57,6 +57,22 @@ export const STRATEGIC_TEMPLATES: readonly StrategicTemplateSpec[] = [
     proposedResponse: 'Evaluate anti-tank formations',
     responseStatus: 'candidate',
   },
+  {
+    templateId: 'strat_frontline_control_win',
+    category: 'frontline_durability',
+    compatibleStages: 'all',
+    requiredEvidence: ['knight_core', 'knight_control'],
+    compatibleOutcomes: ['player'],
+    requiredClasses: ['knight'],
+    statement:
+      'Your knights have extended their control over the battlefield. Direct engagement is proving increasingly inefficient.',
+    compactStatement:
+      'Your knights expanded battlefield control; direct engagement proved inefficient.',
+    observationLabel: 'Observed threat',
+    observationTitle: 'Frontline control',
+    proposedResponse: 'Evaluate alternative engagement formations',
+    responseStatus: 'candidate',
+  },
 
   // 2. backline_dominance
   {
@@ -140,6 +156,38 @@ export const STRATEGIC_TEMPLATES: readonly StrategicTemplateSpec[] = [
     observationLabel: 'Observed strength',
     observationTitle: 'Assassin threats',
     proposedResponse: 'Evaluate flank screening lines',
+    responseStatus: 'candidate',
+  },
+  {
+    templateId: 'strat_assassin_infiltration_win',
+    category: 'assassin_threats',
+    compatibleStages: 'all',
+    requiredEvidence: ['assassin_core', 'assassin_infiltration'],
+    compatibleOutcomes: ['player'],
+    requiredClasses: ['assassin'],
+    statement:
+      'Your assassins have exploited gaps in my defensive formations. My vulnerable units require greater protection.',
+    compactStatement:
+      'Your assassins exploited defensive gaps; vulnerable backline units need protection.',
+    observationLabel: 'Observed threat',
+    observationTitle: 'Backline infiltration',
+    proposedResponse: 'Evaluate protected formations',
+    responseStatus: 'candidate',
+  },
+  {
+    templateId: 'strat_assassin_chain_stealth',
+    category: 'assassin_threats',
+    compatibleStages: 'all',
+    requiredEvidence: ['assassin_core', 'assassin_chain_stealth'],
+    compatibleOutcomes: ['player'],
+    requiredClasses: ['assassin'],
+    statement:
+      'Your assassins eliminated weakened targets and vanished before my legions could lock down the flank.',
+    compactStatement:
+      'Your assassins chained stealth eliminations before my vanguard could react.',
+    observationLabel: 'Observed threat',
+    observationTitle: 'Execution stealth cycles',
+    proposedResponse: 'Evaluate anti-flank screening',
     responseStatus: 'candidate',
   },
 
@@ -433,8 +481,15 @@ export function pickStrategicTemplate(params: {
     return sameCat[0] ?? STRATEGIC_TEMPLATES[STRATEGIC_TEMPLATES.length - 1];
   }
 
-  // Prefer pattern-specific templates first, then deterministic selection by seed
+  // Prefer pattern-specific templates first, then templates matching deeper specific evidence
   const specific = candidates.filter((c) => Boolean(c.requiresPatternStatus));
-  const pool = specific.length > 0 ? specific : candidates;
+  const pool =
+    specific.length > 0
+      ? specific
+      : (() => {
+          const maxEv = Math.max(...candidates.map((c) => c.requiredEvidence.length));
+          const deepest = candidates.filter((c) => c.requiredEvidence.length === maxEv);
+          return deepest.length > 0 ? deepest : candidates;
+        })();
   return pool[Math.abs(params.seed) % pool.length];
 }

@@ -203,6 +203,23 @@ export const TACTICAL_TEMPLATES: readonly TacticalTemplateSpec[] = [
     proposedResponse: 'Rail Barrage timing',
     responseStatus: 'candidate',
   },
+  {
+    templateId: 'tac_ineffective_super_phantom',
+    category: 'ineffective_super_timing',
+    compatibleStages: 'all',
+    requiredEvidence: ['phantom_premature_cast'],
+    compatibleOutcomes: 'all',
+    requiredClasses: ['assassin'],
+    preferredClass: 'assassin',
+    statement:
+      'My .exe units discharged Phantom Execution prematurely against healthy armor instead of securing decisive finishing strikes.',
+    compactStatement:
+      'My .exe units fired Phantom Execution early instead of finishing weakened foes.',
+    observationLabel: 'Observed inefficiency',
+    observationTitle: 'Premature execution timing',
+    proposedResponse: 'Super activation patience',
+    responseStatus: 'candidate',
+  },
 
   // 9. ineffective_area_targeting (Z4P / rzr)
   {
@@ -258,6 +275,23 @@ export const TACTICAL_TEMPLATES: readonly TacticalTemplateSpec[] = [
     proposedResponse: 'Ally protection priority',
     responseStatus: 'candidate',
   },
+  {
+    templateId: 'tac_inadequate_ally_protection_partial',
+    category: 'inadequate_ally_protection',
+    compatibleStages: 'all',
+    requiredEvidence: ['knight_taunt_partial_guard'],
+    compatibleOutcomes: 'all',
+    requiredClasses: ['knight'],
+    preferredClass: 'knight',
+    statement:
+      'My defenders controlled nearby warriors but failed to prevent pressure against vulnerable units.',
+    compactStatement:
+      'My defenders controlled nearby foes yet failed to shield vulnerable backline units.',
+    observationLabel: 'Observed challenge',
+    observationTitle: 'Frontline protection',
+    proposedResponse: 'Ally-protection preference',
+    responseStatus: 'candidate',
+  },
 
   // 11. effective_execution (.exe)
   {
@@ -276,6 +310,24 @@ export const TACTICAL_TEMPLATES: readonly TacticalTemplateSpec[] = [
     observationLabel: 'Observed success',
     observationTitle: 'Effective execution',
     proposedResponse: 'Retain execution parameters',
+    responseStatus: 'retain',
+  },
+  {
+    templateId: 'tac_effective_super_execution',
+    category: 'effective_execution',
+    compatibleStages: 'all',
+    requiredEvidence: ['exe_super_execution'],
+    compatibleOutcomes: 'all',
+    requiredClasses: ['assassin'],
+    preferredClass: 'assassin',
+    isSuccess: true,
+    statement:
+      'My execution units identified weakened targets and eliminated them before your warriors could retaliate.',
+    compactStatement:
+      'My execution units spotted weakened foes and finished them cleanly.',
+    observationLabel: 'Observed success',
+    observationTitle: 'Execution efficiency',
+    proposedResponse: 'Retain execution behavior',
     responseStatus: 'retain',
   },
 
@@ -315,6 +367,24 @@ export const TACTICAL_TEMPLATES: readonly TacticalTemplateSpec[] = [
       'My E-403 units anchored the vanguard and absorbed heavy bursts cleanly.',
     observationLabel: 'Observed success',
     observationTitle: 'Effective vanguard guard',
+    proposedResponse: 'Retain vanguard parameters',
+    responseStatus: 'retain',
+  },
+  {
+    templateId: 'tac_effective_defense_knight_taunt',
+    category: 'effective_defensive_behavior',
+    compatibleStages: 'all',
+    requiredEvidence: ['knight_extended_taunt'],
+    compatibleOutcomes: 'all',
+    requiredClasses: ['knight'],
+    preferredClass: 'knight',
+    isSuccess: true,
+    statement:
+      'My E-403 guardians projected Aggro Protocol across multiple lanes, pulling aggression into Code: Block barriers.',
+    compactStatement:
+      'My E-403 guardians drew multi-lane aggression cleanly into Code: Block shields.',
+    observationLabel: 'Observed success',
+    observationTitle: 'Extended taunt control',
     proposedResponse: 'Retain vanguard parameters',
     responseStatus: 'retain',
   },

@@ -34,7 +34,7 @@ export interface ClassDefinition {
 }
 
 export type SynergyTag = 'vanguard' | 'dominion' | 'skirmisher' | 'precision' | 'artillery';
-export const COMBAT_RULES_VERSION = 7;
+export const COMBAT_RULES_VERSION = 8;
 
 export {
   ABILITY_CAST_CONFIGS,
@@ -90,13 +90,19 @@ export const CLASS_BALANCE = {
   barbarianSuperIgnoreDefT3: 3,
   barbarianStunSec: 1.5,
   assassinStealthSec: 1.0,
+  assassinOpenStealthSecT1: 2.0,
+  assassinOpenStealthSecT2: 2.5,
+  assassinKillStealthSecT1: 1.0,
+  assassinKillStealthSecT2: 2.0,
+  assassinStealthMovePctT1: 0.75,
+  assassinStealthMovePctT2: 1.0,
   assassinAmbushMultiplier: 1.3,
   assassinSuperRadiusT1: 4,
   assassinSuperRadiusT3: 5,
-  assassinSuperRawT1: 20,
-  assassinSuperRawT3: 18,
+  assassinSuperRawT1: 30,
+  assassinSuperRawT3: 25,
   assassinSuperMaxClones: 3,
-  assassinSuperMissingHpPct: 0.1,
+  assassinSuperMissingHpPct: 0.3,
   assassinSuperIgnoreDefT3: 3,
   archerRampIntervalT1: 3,
   archerRampIntervalT2: 2,
@@ -120,8 +126,8 @@ export const CLASS_BALANCE = {
   mageFrostFieldSec: 4,
   mageFrostAttackSlowPct: 0.3,
   mageFrostMoveSlowPct: 0.5,
-  vanguardManaHpThresholdT2: 10,
-  vanguardManaHpThresholdT3: 8,
+  vanguardManaHpThresholdT2: 20,
+  vanguardManaHpThresholdT3: 16,
   dominionDurationPctT2: 0.15,
   dominionDurationPctT3: 0.25,
   maxHardCcSec: 2.5,
@@ -201,10 +207,13 @@ export const CLASS_DEFS: Record<UnitClassId, ClassDefinition> = {
       ai: 'Redirects nearby foes every 7 hits taken.',
     },
     passiveTier1: {
-      player: `Provokes enemies within ${b.knightProvocationRadiusT1} hexes for ${b.knightProvocationDurationT1Sec} second after every ${b.knightProvocationEveryAttacks} incoming attacks.`,
-      ai: `Redirects enemies within ${b.knightProvocationRadiusT1} hexes for ${b.knightProvocationDurationT1Sec} second after every ${b.knightProvocationEveryAttacks} incoming attacks.`,
+      player: `Every ${b.knightProvocationEveryAttacks}th qualifying incoming attack taunts eligible enemies within ${b.knightProvocationRadiusT1} hexes for ${b.knightProvocationDurationT1Sec} second.`,
+      ai: `Every ${b.knightProvocationEveryAttacks}th qualifying incoming attack redirects eligible enemies within ${b.knightProvocationRadiusT1} hexes for ${b.knightProvocationDurationT1Sec} second.`,
     },
-    passiveTier2: sameText(`Taunt duration increases to ${b.knightProvocationDurationT2Sec} seconds within ${b.knightProvocationRadiusT2} hexes.`),
+    passiveTier2: {
+      player: `Every ${b.knightProvocationEveryAttacks}th qualifying incoming attack taunts eligible enemies within ${b.knightProvocationRadiusT2} hexes for ${b.knightProvocationDurationT2Sec} seconds.`,
+      ai: `Every ${b.knightProvocationEveryAttacks}th qualifying incoming attack redirects eligible enemies within ${b.knightProvocationRadiusT2} hexes for ${b.knightProvocationDurationT2Sec} seconds.`,
+    },
     superName: { player: 'Aegis Bastion', ai: 'Code: Block' },
     superShort: {
       player: 'Raises a 20% max HP barrier (30% + allies at Master).',
@@ -281,21 +290,28 @@ export const CLASS_DEFS: Record<UnitClassId, ClassDefinition> = {
     basicAttackDescription: { player: 'Strikes with a dagger.', ai: 'Strikes with mechanical claws.' },
     passiveName: { player: 'Shadow Veil', ai: 'Cloak Protocol' },
     passiveShort: {
-      player: 'Starts invisible; kills grant brief stealth.',
-      ai: 'Opens cloaked; kills grant brief stealth.',
+      player: `Starts invisible (+${pct(b.assassinStealthMovePctT1)}%/+${pct(b.assassinStealthMovePctT2)}% move speed); kills grant stealth.`,
+      ai: `Opens cloaked (+${pct(b.assassinStealthMovePctT1)}%/+${pct(b.assassinStealthMovePctT2)}% move speed); kills grant stealth.`,
     },
-    passiveTier1: sameText('Starts each battle invisible for 1 second. Basic attacks and Supers do not break opening invisibility. Each basic attack or Super kill starts or refreshes a separate 1-second invisibility that breaks on the next basic attack or Super. Enemies cannot target invisible Assassins directly. Area damage and crowd control still apply.'),
-    passiveTier2: sameText(`Both invisibility timers last ${2 * b.assassinStealthSec} seconds. Each activation grants a single +${pct(b.assassinAmbushMultiplier - 1)}% damage bonus for the next basic attack. A new activation refreshes any unused bonus.`),
+    passiveTier1: sameText(
+      `At the start of battle, becomes invisible for ${b.assassinOpenStealthSecT1} seconds. Eliminating an enemy grants ${b.assassinKillStealthSecT1} second of invisibility. While invisible, movement speed increases by ${pct(b.assassinStealthMovePctT1)}%. Basic attacks and Supers do not break opening invisibility, while kill-triggered invisibility breaks on the next offensive action.`
+    ),
+    passiveTier2: sameText(
+      `At the start of battle, becomes invisible for ${b.assassinOpenStealthSecT2} seconds. Eliminating an enemy grants ${b.assassinKillStealthSecT2} seconds of invisibility. While invisible, movement speed increases by ${pct(b.assassinStealthMovePctT2)}%. Retains the +${pct(b.assassinAmbushMultiplier - 1)}% ambush damage bonus for the next qualifying basic attack.`
+    ),
     superName: { player: 'Shadow Slash', ai: 'Phantom Execution' },
     superShort: {
       player: 'Blinks to farthest foe for missing-HP burst.',
       ai: 'Teleports to farthest foe for execute burst.',
     },
     superTier1: {
-      player: `Blinks through shadows to the farthest reachable enemy within ${b.assassinSuperRadiusT1} hexes and deals ${b.assassinSuperRawT1} raw damage plus ${pct(b.assassinSuperMissingHpPct)}% of its missing HP.`,
-      ai: `Teleports to execute the farthest reachable enemy within ${b.assassinSuperRadiusT1} hexes and deals ${b.assassinSuperRawT1} raw damage plus ${pct(b.assassinSuperMissingHpPct)}% of its missing HP.`,
+      player: `Teleports to an eligible enemy target within ${b.assassinSuperRadiusT1} hexes, dealing ${b.assassinSuperRawT1} raw damage plus ${pct(b.assassinSuperMissingHpPct)}% of the target's missing HP. Eliminating the target activates kill-triggered invisibility.`,
+      ai: `Teleports to an eligible enemy target within ${b.assassinSuperRadiusT1} hexes, dealing ${b.assassinSuperRawT1} raw damage plus ${pct(b.assassinSuperMissingHpPct)}% of the target's missing HP. Eliminating the target activates kill-triggered invisibility.`,
     },
-    superTier3: sameText(`Up to ${b.assassinSuperMaxClones} clones blink next to the furthest eligible enemies within ${b.assassinSuperRadiusT3} hexes. Each strikes for ${b.assassinSuperRawT3} raw damage plus ${pct(b.assassinSuperMissingHpPct)}% of missing HP and ignores ${b.assassinSuperIgnoreDefT3} DEF. The caster stays where the clone that removed the most HP landed. One or more kills grant invisibility and refund 1 Mana total.`),
+    superTier3: {
+      player: `Creates up to ${b.assassinSuperMaxClones} clones that attack eligible enemies within ${b.assassinSuperRadiusT3} hexes. Each clone deals ${b.assassinSuperRawT3} raw damage plus ${pct(b.assassinSuperMissingHpPct)}% of its target's missing HP and ignores ${b.assassinSuperIgnoreDefT3} DEF. The Assassin relocates to the landing hex of the clone that dealt the most HP damage. Eliminating one or more enemies activates kill-triggered invisibility once and refunds 1 Mana.`,
+      ai: `Creates up to ${b.assassinSuperMaxClones} clones that attack eligible enemies within ${b.assassinSuperRadiusT3} hexes. Each clone deals ${b.assassinSuperRawT3} raw damage plus ${pct(b.assassinSuperMissingHpPct)}% of its target's missing HP and ignores ${b.assassinSuperIgnoreDefT3} DEF. The .exe relocates to the landing hex of the clone that dealt the most HP damage. Eliminating one or more enemies activates kill-triggered invisibility once and refunds 1 Energy.`,
+    },
   },
   archer: {
     id: 'archer',
@@ -473,6 +489,45 @@ export function getEligibleDominionCcBonus(
     : rank === 2
       ? CLASS_BALANCE.dominionDurationPctT2
       : 0;
+}
+
+export function getAssassinStealthConfig(tier: Tier) {
+  return tier >= 2
+    ? {
+        openingSec: CLASS_BALANCE.assassinOpenStealthSecT2,
+        killSec: CLASS_BALANCE.assassinKillStealthSecT2,
+        moveSpeedBonusPct: CLASS_BALANCE.assassinStealthMovePctT2,
+        ambushMultiplier: CLASS_BALANCE.assassinAmbushMultiplier,
+      }
+    : {
+        openingSec: CLASS_BALANCE.assassinOpenStealthSecT1,
+        killSec: CLASS_BALANCE.assassinKillStealthSecT1,
+        moveSpeedBonusPct: CLASS_BALANCE.assassinStealthMovePctT1,
+        ambushMultiplier: 1,
+      };
+}
+
+export function computeEffectiveMoveSpeed(params: {
+  classId: UnitClassId;
+  tier: Tier;
+  baseMoveSpeed: number;
+  frenzyTicks: number;
+  vanishTicks: number;
+  moveSlowTicks: number;
+  skirmisherBonus?: number;
+  openingMobilityMult?: number;
+  stealthMoveBonusOverride?: number;
+}): number {
+  const frenzy = params.frenzyTicks > 0
+    ? (params.tier >= 2 ? CLASS_BALANCE.barbarianFrenzyMovePctT2 : CLASS_BALANCE.barbarianFrenzyMovePctT1)
+    : 0;
+  const stealth = params.classId === 'assassin' && params.vanishTicks > 0
+    ? (params.stealthMoveBonusOverride ?? getAssassinStealthConfig(params.tier).moveSpeedBonusPct)
+    : 0;
+  const skirmisher = params.skirmisherBonus ?? 0;
+  const frost = params.moveSlowTicks > 0 ? 1 - CLASS_BALANCE.mageFrostMoveSlowPct : 1;
+  const openingMobility = params.openingMobilityMult ?? 1;
+  return Math.max(0.1, +(params.baseMoveSpeed * (1 + frenzy + skirmisher + stealth) * frost * openingMobility).toFixed(3));
 }
 
 export function computeDominionDurationSec(

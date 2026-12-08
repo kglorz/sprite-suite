@@ -442,6 +442,36 @@ export function evaluateTacticalObservations(
           evidenceKeys: ['barrage_low_efficiency'],
         }
       );
+    } else if (
+      aiCounts.assassin > 0 &&
+      aiClasses.assassin.supersCast >= 1 &&
+      aiClasses.assassin.superKills === 0 &&
+      aiTac.missedExecutions > 0 &&
+      !isTauntDominant
+    ) {
+      finalizeCandidate(
+        'ineffective_super_timing',
+        'TAC_RULE_PHANTOM_TIMING',
+        'assassin_super_timing',
+        ['combat.assassin.supersCast', 'combat.assassin.superKills', 'tactical.missedExecutions'],
+        [
+          makeEvidenceRef(
+            'phantom_premature_cast',
+            'tactical_telemetry',
+            'Phantom Execution fired without securing an available execution',
+            'available'
+          ),
+        ],
+        0.67,
+        0.56 + (report.playerWon ? 0.16 : 0.04),
+        0.78,
+        {
+          relevantClass: 'assassin',
+          relatedParams: ['p_shadowSlash'],
+          isSuccessObservation: false,
+          evidenceKeys: ['phantom_premature_cast'],
+        }
+      );
     }
   }
 
@@ -505,15 +535,17 @@ export function evaluateTacticalObservations(
     }
   }
 
-  // 10. inadequate_ally_protection (E-403 present, backline died without knight intercepting/shielding)
+  // 10. inadequate_ally_protection (E-403 present, backline died without sufficient knight guard)
   if (
     tacAvail &&
     telAvail &&
     aiTac &&
     aiCounts.knight > 0 &&
-    aiClasses.knight.allyProtectionValue === 0 &&
-    aiTac.backlineDeathsWithoutProtection >= 1
+    aiTac.backlineDeathsWithoutProtection >= 1 &&
+    (aiClasses.knight.allyProtectionValue === 0 ||
+      (aiClasses.knight.tauntAffectedEnemies >= 1 && aiClasses.knight.allyProtectionValue < 20))
   ) {
+    const partialTaunt = aiClasses.knight.tauntAffectedEnemies >= 1 || aiClasses.knight.tauntActivations >= 1;
     finalizeCandidate(
       'inadequate_ally_protection',
       'TAC_RULE_INADEQUATE_PROTECTION',
@@ -521,9 +553,11 @@ export function evaluateTacticalObservations(
       ['tactical.backlineDeathsWithoutProtection', 'combat.knight.allyProtectionValue'],
       [
         makeEvidenceRef(
-          'knight_failed_guard',
+          partialTaunt ? 'knight_partial_taunt_guard' : 'knight_failed_guard',
           'tactical_telemetry',
-          'Machine backline fell while E-403 recorded zero ally interception or protection',
+          partialTaunt
+            ? 'E-403 taunted adjacent threats yet fragile Machine allies still fell'
+            : 'Machine backline fell while E-403 recorded zero ally interception or protection',
           'available'
         ),
       ],
@@ -534,28 +568,31 @@ export function evaluateTacticalObservations(
         relevantClass: 'knight',
         relatedParams: ['w_allyProtection', 'w_engagement'],
         isSuccessObservation: false,
-        evidenceKeys: ['knight_failed_guard'],
+        evidenceKeys: partialTaunt ? ['knight_taunt_partial_guard'] : ['knight_failed_guard'],
       }
     );
   }
 
-  // 11. effective_execution (.exe secured clean kills & low-HP finishes)
+  // 11. effective_execution (.exe secured clean kills / Phantom Execution finishes & post-kill moves)
   if (
     telAvail &&
     aiCounts.assassin > 0 &&
-    aiClasses.assassin.kills >= 2 &&
+    (aiClasses.assassin.kills >= 2 || (aiClasses.assassin.superKills >= 1 && aiClasses.assassin.kills >= 1)) &&
     (!aiTac || aiTac.missedExecutions === 0)
   ) {
+    const isSuperExec = aiClasses.assassin.superKills >= 1 || aiClasses.assassin.postKillMoves >= 1;
     finalizeCandidate(
       'effective_execution',
       'TAC_RULE_EFFECTIVE_EXECUTION',
       'assassin_precision_kill',
-      ['combat.assassin.kills'],
+      ['combat.assassin.kills', 'combat.assassin.superKills'],
       [
         makeEvidenceRef(
-          'exe_clean_kills',
+          isSuperExec ? 'exe_super_execution' : 'exe_clean_kills',
           'combat_telemetry',
-          '.exe secured decisive eliminations without missed kill opportunities',
+          isSuperExec
+            ? '.exe identified weakened foes and executed them cleanly'
+            : '.exe secured decisive eliminations without missed kill opportunities',
           'available'
         ),
       ],
@@ -566,7 +603,7 @@ export function evaluateTacticalObservations(
         relevantClass: 'assassin',
         relatedParams: ['w_execute', 'w_backline'],
         isSuccessObservation: true,
-        evidenceKeys: ['exe_clean_kills'],
+        evidenceKeys: isSuperExec ? ['exe_super_execution'] : ['exe_clean_kills'],
         overrideResponseStatus: 'retain',
       }
     );
@@ -608,23 +645,28 @@ export function evaluateTacticalObservations(
     );
   }
 
-  // 13. effective_defensive_behavior (E-403 intercepted hits / absorbed shields effectively)
+  // 13. effective_defensive_behavior (E-403 intercepted hits / controlled enemies / absorbed shields effectively)
   if (
     telAvail &&
     aiCounts.knight > 0 &&
-    (aiClasses.knight.allyProtectionValue >= 35 || aiClasses.knight.shieldAbsorbed >= 55) &&
-    aiClasses.knight.tauntedHitsIntercepted >= 1
+    (((aiClasses.knight.allyProtectionValue >= 35 || aiClasses.knight.shieldAbsorbed >= 55) &&
+      aiClasses.knight.tauntedHitsIntercepted >= 1) ||
+      ((aiClasses.knight.tauntAffectedEnemies >= 2 || aiClasses.knight.tauntRedirects >= 2) &&
+        aiClasses.knight.shieldAbsorbed >= 30))
   ) {
+    const broadControl = aiClasses.knight.tauntAffectedEnemies >= 2 || aiClasses.knight.tauntRedirects >= 2;
     finalizeCandidate(
       'effective_defensive_behavior',
       'TAC_RULE_EFFECTIVE_DEFENSE',
       'knight_vanguard_success',
-      ['combat.knight.shieldAbsorbed', 'combat.knight.tauntedHitsIntercepted'],
+      ['combat.knight.shieldAbsorbed', 'combat.knight.tauntedHitsIntercepted', 'combat.knight.tauntAffectedEnemies'],
       [
         makeEvidenceRef(
-          'knight_clean_guard',
+          broadControl ? 'knight_extended_taunt' : 'knight_clean_guard',
           'combat_telemetry',
-          'E-403 intercepted enemy fire and absorbed significant damage via Code: Block',
+          broadControl
+            ? 'E-403 exerted wide taunt control and absorbed burst damage cleanly'
+            : 'E-403 intercepted enemy fire and absorbed significant damage via Code: Block',
           'available'
         ),
       ],
@@ -635,7 +677,7 @@ export function evaluateTacticalObservations(
         relevantClass: 'knight',
         relatedParams: ['w_allyProtection', 'p_shield'],
         isSuccessObservation: true,
-        evidenceKeys: ['knight_clean_guard'],
+        evidenceKeys: [broadControl ? 'knight_extended_taunt' : 'knight_clean_guard'],
         overrideResponseStatus: 'retain',
       }
     );
