@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   getFactionEmblemVariants,
   UI_FAC_SHEET_H,
@@ -13,6 +13,7 @@ import {
 } from '../../engine/gameUiRoundNodes';
 import {
   GAME_UI_HIM_LOGO_VARIANTS,
+  renderHimAnimatedEyeFrame,
   UI_HIM_SHEET_H,
   UI_HIM_SHEET_W,
   type HimLogoVariantId,
@@ -34,11 +35,8 @@ import {
 } from '../../engine/gameUiIcons';
 import {
   GAME_UI_BANNERS,
-  UI_BANNER_H,
-  UI_BANNER_SHEET_H,
-  UI_BANNER_SHEET_W,
-  UI_BANNER_W,
   type BannerId,
+  type GameUiBannerDef,
 } from '../../engine/gameUiBanners';
 import { PixelGrid, type ColorRGBA } from '../../engine/pixel';
 import {
@@ -409,41 +407,140 @@ function getBannerFallbackDataUrl(id: BannerId): string | null {
   return url;
 }
 
+const cachedSheetBannerUrls = new Map<string, string>();
+function getSingleBannerUrlFromSheet(
+  img: HTMLImageElement,
+  cacheKey: string,
+  def: GameUiBannerDef
+): string | null {
+  const cached = cachedSheetBannerUrls.get(cacheKey);
+  if (cached) return cached;
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = def.width;
+  canvas.height = def.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(
+    img,
+    def.sheetX,
+    def.sheetY,
+    def.width,
+    def.height,
+    0,
+    0,
+    def.width,
+    def.height
+  );
+  const url = canvas.toDataURL('image/png');
+  cachedSheetBannerUrls.set(cacheKey, url);
+  return url;
+}
+
 interface ApprovedBannerProps {
   id: BannerId;
   label: string;
   width?: number;
+  height?: number;
+  style?: React.CSSProperties;
   className?: string;
 }
 
 export function ApprovedBanner({
   id,
   label,
-  width = 448,
+  height,
+  style,
   className = '',
 }: ApprovedBannerProps) {
   const asset = assetManager.resolver.resolveUi('banners');
   useAssetRevision(asset);
   const def = GAME_UI_BANNERS.find((item) => item.id === id);
-  if (!def) return null;
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const textRef = useRef<HTMLSpanElement | null>(null);
+  const [compactBanner, setCompactBanner] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
 
   const loadedImg = asset ? assetManager.getImageSync(asset) : null;
-  const height = Math.round((width * UI_BANNER_H) / UI_BANNER_W);
-  const fallbackUrl = getBannerFallbackDataUrl(id);
-  const useSheet = Boolean(asset?.url && loadedImg);
-  const sheetW = asset?.staticMetadata?.width ?? UI_BANNER_SHEET_W;
-  const sheetH = asset?.staticMetadata?.height ?? UI_BANNER_SHEET_H;
+  const sheetBannerUrl =
+    def && asset?.url && loadedImg && loadedImg.complete && loadedImg.naturalWidth > 0
+      ? getSingleBannerUrlFromSheet(loadedImg, `${asset.url}:${def.id}`, def)
+      : null;
+  const bannerUrl = sheetBannerUrl ?? (def ? getBannerFallbackDataUrl(def.id) : null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setCompactBanner(window.innerWidth < 640);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const bannerHeight = height ?? (compactBanner ? 42 : 48);
+  const capWidth = Math.round((bannerHeight * 50) / 40);
+  const baseFontPx =
+    bannerHeight >= 60 ? 16 : bannerHeight >= 50 ? 13 : compactBanner ? 10 : 13;
+  const padH = bannerHeight >= 60 ? 14 : 8;
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const text = textRef.current;
+    if (!root || !text) return;
+
+    const fitText = () => {
+      const basePx =
+        bannerHeight >= 60 ? 16 : bannerHeight >= 50 ? 13 : window.innerWidth < 640 ? 10 : 13;
+      text.style.fontSize = `${basePx}px`;
+      const cs = window.getComputedStyle(root);
+      const computedPadH = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      // clientWidth excludes borders, leaving only inner ribbon content + padding
+      const available = Math.max(24, root.clientWidth - computedPadH);
+      const needed = text.scrollWidth;
+      if (needed > available + 0.5) {
+        const scaled = Math.max(6.5, Math.floor(((basePx * available) / needed) * 10) / 10);
+        text.style.fontSize = `${scaled}px`;
+      }
+    };
+
+    fitText();
+    let disposed = false;
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    fonts?.ready.then(() => {
+      if (!disposed) fitText();
+    });
+    const onFontsLoaded = () => {
+      if (!disposed) fitText();
+    };
+    fonts?.addEventListener?.('loadingdone', onFontsLoaded);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(fitText);
+      if (root.parentElement) ro.observe(root.parentElement);
+      ro.observe(root);
+    }
+    window.addEventListener('resize', fitText);
+    return () => {
+      disposed = true;
+      ro?.disconnect();
+      fonts?.removeEventListener?.('loadingdone', onFontsLoaded);
+      window.removeEventListener('resize', fitText);
+    };
+  }, [label, id, bannerUrl, compactBanner, bannerHeight]);
+
+  if (!def) return null;
 
   const textStyle: React.CSSProperties =
     id === 'victory' || id === 'epoch_complete'
       ? {
           color: '#1B1830',
-          textShadow: '0 1px 0 rgba(255, 229, 136, 0.72)',
+          textShadow: '0 1px 0 rgba(255, 229, 136, 0.82)',
         }
       : id === 'defeat'
         ? {
-            color: '#F2C28D',
-            textShadow: '1px 0 0 #1B1830, -1px 0 0 #1B1830, 0 -1px 0 #1B1830, 0 2px 0 #1B1830',
+            color: '#EFE0C0',
+            textShadow: '1px 0 0 #181C22, -1px 0 0 #181C22, 0 -1px 0 #181C22, 0 2px 0 #181C22',
           }
         : {
             color: '#F4F0FA',
@@ -452,60 +549,38 @@ export function ApprovedBanner({
 
   return (
     <div
-      className={`relative select-none shrink-0 ${className}`.trim()}
+      ref={rootRef}
+      className={`approved-banner is-${id} relative inline-flex items-center justify-center select-none shrink-0 max-w-full ${className}`.trim()}
       style={{
-        width: '100%',
-        maxWidth: width,
-        aspectRatio: `${UI_BANNER_W} / ${UI_BANNER_H}`,
+        height: bannerHeight,
+        width: 'fit-content',
+        maxWidth: '100%',
+        boxSizing: 'border-box',
+        borderStyle: 'solid',
+        borderColor: 'transparent',
+        borderWidth: `0 ${capWidth}px`,
+        padding: `0 ${padH}px ${Math.max(3, Math.round(bannerHeight * 0.08))}px`,
+        borderImageSource: bannerUrl ? `url("${bannerUrl}")` : undefined,
+        borderImageSlice: '0 50 0 50 fill',
+        borderImageWidth: `0 ${capWidth}px`,
+        borderImageRepeat: 'stretch',
+        imageRendering: 'pixelated',
+        ...style,
       }}
       role="heading"
       aria-level={2}
     >
-      {useSheet && asset?.url ? (
-        <span
-          aria-hidden="true"
-          className="block w-full h-full"
-          style={{
-            backgroundImage: `url("${asset.url}")`,
-            backgroundPosition: `${(def.sheetX / (sheetW - def.width)) * 100}% ${(def.sheetY / (sheetH - def.height)) * 100}%`,
-            backgroundSize: `${(sheetW / def.width) * 100}% ${(sheetH / def.height) * 100}%`,
-            backgroundRepeat: 'no-repeat',
-            imageRendering: 'pixelated',
-          }}
-        />
-      ) : fallbackUrl ? (
-        <img
-          src={fallbackUrl}
-          alt=""
-          aria-hidden="true"
-          width={width}
-          height={height}
-          draggable={false}
-          className="block w-full h-full object-contain"
-          style={{ imageRendering: 'pixelated' }}
-        />
-      ) : null}
-
-      <div
-        className="absolute flex items-center justify-center text-center px-2 pointer-events-none"
+      <span
+        ref={textRef}
+        className="approved-banner-text font-display font-bold uppercase tracking-wider whitespace-nowrap text-center pointer-events-none"
         style={{
-          left: `${(def.innerBox.x / UI_BANNER_W) * 100}%`,
-          top: `${(def.innerBox.y / UI_BANNER_H) * 100}%`,
-          width: `${(def.innerBox.w / UI_BANNER_W) * 100}%`,
-          height: `${(def.innerBox.h / UI_BANNER_H) * 100}%`,
+          fontSize: `${baseFontPx}px`,
+          lineHeight: 1.1,
+          ...textStyle,
         }}
       >
-        <span
-          className="font-display font-bold uppercase tracking-wider whitespace-nowrap"
-          style={{
-            fontSize: 'clamp(10px, 1.5vw, 14px)',
-            lineHeight: 1.1,
-            ...textStyle,
-          }}
-        >
-          {label}
-        </span>
-      </div>
+        {label}
+      </span>
     </div>
   );
 }
@@ -594,6 +669,69 @@ export function HimCrestIcon({
 
 export function HimEyeMark({ size = 24 }: { size?: number }) {
   return <HimCrestIcon variant="mini_16" size={size} />;
+}
+
+export function HimAnimatedRedEye({
+  size = 38,
+  active = true,
+  label = 'H.I.M. animated mechanical eye',
+}: {
+  size?: number;
+  active?: boolean;
+  label?: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let frame = 0;
+    const draw = (idx: number) => {
+      const sprite = renderHimAnimatedEyeFrame(idx);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sprite, 0, 0, canvas.width, canvas.height);
+    };
+
+    draw(0);
+    if (!active || reducedMotion || typeof window === 'undefined') {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      frame = (frame + 1) % 8;
+      draw(frame);
+    }, 170);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [active]);
+
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      className="him-eye-badge inline-flex items-center justify-center shrink-0"
+      style={{ width: size, height: size }}
+    >
+      <canvas
+        ref={canvasRef}
+        width={32}
+        height={32}
+        style={{ width: size, height: size, imageRendering: 'pixelated' }}
+        className="block select-none"
+      />
+    </span>
+  );
 }
 
 const cachedFactionEmblemFallbackUrls = new Map<string, string>();

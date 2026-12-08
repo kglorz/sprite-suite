@@ -97,7 +97,6 @@ export function GameApp(_props: GameAppProps = {}) {
   const [redoStack, setRedoStack] = useState<PlacedUnit[][]>([]);
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [armedBenchClass, setArmedBenchClass] = useState<UnitClassId | null>(null);
-  const [showLastAiOverlay, setShowLastAiOverlay] = useState(true);
   // Pure UI hover & ability inspector state
   const [hoverInfo, setHoverInfo] = useState<HoverUnitInfo | null>(null);
   const [inspectedAbility, setInspectedAbility] = useState<InspectedAbilityTarget | null>(null);
@@ -313,47 +312,6 @@ export function GameApp(_props: GameAppProps = {}) {
       void preloadScreenAssets('PLAN');
     }
   }, [campaign.screen, campaign.phase]);
-
-  const aiEvolutionSummary = useMemo(() => {
-    if (campaign.lastKnownAiFormation.length === 0) return null;
-    const summarize = (list: PlacedUnit[]) => {
-      const counts: Record<string, number> = {};
-      let tierSum = 0;
-      for (const u of list) {
-        counts[u.classId] = (counts[u.classId] ?? 0) + 1;
-        tierSum += u.tier;
-      }
-      return { counts, tierSum };
-    };
-
-    let prevFormation: PlacedUnit[] | null = null;
-    if (campaign.currentEpochLogs.length >= 2) {
-      prevFormation = campaign.currentEpochLogs[campaign.currentEpochLogs.length - 2].aiFormation;
-    } else if (campaign.trainingHistory.length > 0 && campaign.currentEpochLogs.length === 0) {
-      prevFormation = campaign.trainingHistory[campaign.trainingHistory.length - 1].aiFormation;
-    }
-
-    if (!prevFormation) {
-      const curText = (Object.keys(summarize(campaign.lastKnownAiFormation).counts) as UnitClassId[])
-        .map((c) => `${summarize(campaign.lastKnownAiFormation).counts[c]}x ${CLASS_DEFS[c].aiName}`)
-        .join(' · ');
-      return `Last seen: ${curText}`;
-    }
-
-    const cur = summarize(campaign.lastKnownAiFormation);
-    const prev = summarize(prevFormation);
-    const changes: string[] = [];
-    for (const c of Object.keys({ ...cur.counts, ...prev.counts }) as UnitClassId[]) {
-      const diff = (cur.counts[c] ?? 0) - (prev.counts[c] ?? 0);
-      if (diff > 0) changes.push(`+${diff} ${CLASS_DEFS[c].aiName}`);
-      else if (diff < 0) changes.push(`${diff} ${CLASS_DEFS[c].aiName}`);
-    }
-    const tierDiff = cur.tierSum - prev.tierSum;
-    if (tierDiff > 0) changes.push(`+${tierDiff} Tier`);
-    return changes.length > 0
-      ? changes.join(' · ')
-      : `Repositioned (${campaign.lastKnownAiFormation.length} units)`;
-  }, [campaign.lastKnownAiFormation, campaign.currentEpochLogs, campaign.trainingHistory, campaign.epoch]);
 
   const effectiveDifficulty: Difficulty = useMemo(() => {
     if (campaign.effectiveDifficultyDrop) {
@@ -647,6 +605,8 @@ export function GameApp(_props: GameAppProps = {}) {
         playerWeights: currentState.playerWeights,
         aiWeights: currentState.aiWeights,
         previousAiWeights: currentState.lastBestAiWeights,
+        previousPlayerWeights: currentState.lastBestPlayerWeights,
+        playerPsoEnabled: settings.autoTunePlayer,
         currentEpochLogs: currentState.currentEpochLogs,
         trainingHistory: currentState.trainingHistory,
         isOverclock: currentState.year === 5,
@@ -739,7 +699,7 @@ export function GameApp(_props: GameAppProps = {}) {
 
       playVictorySound(settings.soundEnabled, playerWon);
     },
-    [settings.soundEnabled]
+    [settings.soundEnabled, settings.autoTunePlayer]
   );
 
   // Start AI Preparing -> PSO Tuning -> Battle pipeline
@@ -1549,7 +1509,7 @@ export function GameApp(_props: GameAppProps = {}) {
               {...navigationActions}
             />
 
-            {/* Top-Center Faction Crests (64px), 3 Round-Win Nodes, Split Banner, Battle Hourglass & Enemy Scout */}
+            {/* Top-Center Faction Crests (64px), 3 Round-Win Nodes, Split Banner & Battle Hourglass */}
             <TopCenterEpochHud
               phase={campaign.phase}
               epoch={campaign.epoch}
@@ -1557,10 +1517,6 @@ export function GameApp(_props: GameAppProps = {}) {
               playerWins={campaign.playerWins}
               aiWins={campaign.aiWins}
               effectiveDifficulty={effectiveDifficulty}
-              lastAiCount={campaign.lastKnownAiFormation.length}
-              showLastAiOverlay={showLastAiOverlay}
-              aiEvolutionSummary={aiEvolutionSummary}
-              onToggleLastAiOverlay={() => setShowLastAiOverlay((visible) => !visible)}
               battleElapsedMs={currentBattleSnapshot?.elapsedMs ?? 0}
               sandRatio={
                 campaign.phase === 'BATTLE'
@@ -1594,7 +1550,7 @@ export function GameApp(_props: GameAppProps = {}) {
                 playerFormation={campaign.playerFormation}
                 aiFormation={campaign.aiFormation}
                 lastKnownAiFormation={campaign.lastKnownAiFormation}
-                showLastAiOverlay={showLastAiOverlay}
+                showLastAiOverlay={true}
                 battleSnapshot={currentBattleSnapshot}
                 selectedUnitId={selectedUnitId}
                 armedBenchClass={armedBenchClass}
@@ -1693,7 +1649,6 @@ export function GameApp(_props: GameAppProps = {}) {
                 year={campaign.year}
                 playerWins={campaign.playerWins}
                 aiWins={campaign.aiWins}
-                valorGainedThisYear={campaign.lastBattleResult.winner === 'player' ? 2 : 3}
                 result={campaign.lastBattleResult}
                 explanation={campaign.lastExplanation}
                 gaStats={campaign.lastGaStats}

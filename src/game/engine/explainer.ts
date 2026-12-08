@@ -7,6 +7,7 @@ import {
   BattleTelemetrySummary,
   ClassPSOProfile,
   GAResultPayload,
+  HimIntelBlock,
   PlacedUnit,
   PSOResultPayload,
   PSOWeights,
@@ -21,42 +22,43 @@ const PSO_PARAM_META: Record<
   Array<{ key: keyof PSOWeights; label: string }>
 > = {
   knight: [
-    { key: 'w_allyProtection', label: 'Ally Protection' },
-    { key: 'w_engagement', label: 'Frontline Engage' },
-    { key: 'p_shield', label: 'Shield Timing' },
+    { key: 'w_allyProtection', label: 'Ally Guard' },
+    { key: 'w_engagement', label: 'Frontline' },
+    { key: 'p_shield', label: 'Shield Hold' },
   ],
   barbarian: [
     { key: 'w_cluster', label: 'Cluster Focus' },
-    { key: 'w_nearest', label: 'Nearest Target' },
-    { key: 'p_cleave', label: 'Cleave Timing' },
+    { key: 'w_nearest', label: 'Close Focus' },
+    { key: 'p_cleave', label: 'Cleave Hold' },
   ],
   assassin: [
-    { key: 'w_execute', label: 'Execute Focus' },
+    { key: 'w_execute', label: 'Execute' },
     { key: 'w_backline', label: 'Backline Dive' },
     { key: 'p_shadowSlash', label: 'Shadow Slash' },
   ],
   archer: [
-    { key: 'w_effectiveDamage', label: 'Effective DPS' },
-    { key: 'd_kite', label: 'Kiting Distance' },
-    { key: 'p_volley', label: 'Volley Timing' },
+    { key: 'w_effectiveDamage', label: 'Target DPS' },
+    { key: 'd_kite', label: 'Kite Range' },
+    { key: 'p_volley', label: 'Volley Hold' },
   ],
   mage: [
-    { key: 'w_splash', label: 'Splash Priority' },
-    { key: 'd_kite', label: 'Kiting Distance' },
-    { key: 'p_freeze', label: 'Freeze Timing' },
+    { key: 'w_splash', label: 'Splash Focus' },
+    { key: 'd_kite', label: 'Kite Range' },
+    { key: 'p_freeze', label: 'Freeze Hold' },
   ],
 };
 
 function computePsoWeightChanges(
   deployedClasses: UnitClassId[],
-  previousAiWeights: ClassPSOProfile | undefined,
-  aiWeights: ClassPSOProfile
+  previousWeights: ClassPSOProfile | undefined,
+  currentWeights: ClassPSOProfile,
+  team: Team
 ): PsoWeightChange[] {
-  if (!previousAiWeights) return [];
+  if (!previousWeights) return [];
   const changes: PsoWeightChange[] = [];
   for (const cls of deployedClasses) {
-    const prevUnit = previousAiWeights[cls];
-    const currUnit = aiWeights[cls];
+    const prevUnit = previousWeights[cls];
+    const currUnit = currentWeights[cls];
     if (!prevUnit || !currUnit) continue;
     for (const { key, label } of PSO_PARAM_META[cls]) {
       const prevVal = prevUnit[key] ?? 0.5;
@@ -65,7 +67,7 @@ function computePsoWeightChanges(
       if (Math.abs(delta) >= 0.015) {
         changes.push({
           classId: cls,
-          unitName: CLASS_DEFS[cls].aiName,
+          unitName: team === 'ai' ? CLASS_DEFS[cls].aiName : CLASS_DEFS[cls].playerName,
           paramKey: key,
           label,
           previous: +prevVal.toFixed(2),
@@ -88,22 +90,82 @@ function buildHimQuote(params: {
 }): string {
   if (params.isEpochFinished) {
     return params.winner === 'player'
-      ? 'Epoch complete. Your tactical signatures are archived; the next swarm will remember.'
-      : 'Epoch concluded within optimal parameters. Your formations are indexed for future iterations.';
+      ? 'Epoch complete. Your tactics are archived; my swarm remembers.'
+      : 'Epoch resolved in my favor. Every habit you showed is indexed.';
   }
   if (params.enteredSuddenDeath) {
     return params.winner === 'player'
-      ? 'Forced into Overclock and still your ranks held. Recalibrating attrition tolerances.'
-      : 'Overclock attrition favored superior targeting precision. Adapting for your next pivot.';
+      ? 'Overclock pushed your ranks hard—reassessing endurance limits.'
+      : 'Overclock rewarded my targeting discipline. Refining thresholds.';
   }
   if (params.year === 1 && params.epoch === 1) {
     return params.winner === 'player'
-      ? 'Baseline engagement recorded. Your opening preferences are now entering my evolutionary archive.'
-      : 'Opening telemetry logged. Counter-evolution begins in earnest next Year.';
+      ? 'Opening duel logged. Your vanguard choices enter my archive.'
+      : 'First clash recorded. Counter-evolution deepens next Year.';
   }
   return params.winner === 'player'
-    ? 'Your formation broke my projection. Feeding this defeat back into the Genetic Algorithm.'
-    : 'Efficiency confirmed. Your combat habits were mapped and countered.';
+    ? 'You broke my projection. Feeding this loss into the next swarm.'
+    : 'Projection confirmed. Your combat habits were read and countered.';
+}
+
+const GA_THREAT_META: Record<
+  UnitClassId,
+  {
+    plural: string;
+    role: string;
+    threat: string;
+    objective: string;
+  }
+> = {
+  knight: {
+    plural: 'Knights',
+    role: 'defensive formation',
+    threat: 'Frontline durability',
+    objective: 'Evaluate anti-tank formations',
+  },
+  barbarian: {
+    plural: 'Barbarians',
+    role: 'relentless melee pressure',
+    threat: 'Sustained melee brawl',
+    objective: 'Evaluate kiting & cleave spacing',
+  },
+  assassin: {
+    plural: 'Assassins',
+    role: 'backline infiltration',
+    threat: 'Backline assassination',
+    objective: 'Evaluate flank screening lines',
+  },
+  archer: {
+    plural: 'Archers',
+    role: 'sustained ranged volleys',
+    threat: 'Backline firepower',
+    objective: 'Evaluate gap-closer formations',
+  },
+  mage: {
+    plural: 'Mages',
+    role: 'arcane crowd control',
+    threat: 'Arcane burst & control',
+    objective: 'Evaluate dispersed strike lines',
+  },
+};
+
+function mapParamToAdjustmentLabel(paramKey: keyof PSOWeights): string {
+  if (paramKey === 'd_kite') return 'Kiting distance';
+  if (paramKey.startsWith('p_')) return 'Ability timing';
+  if (paramKey === 'w_allyProtection' || paramKey === 'w_engagement') {
+    return 'Frontline protection';
+  }
+  return 'Target prioritization';
+}
+
+function summarizeClasses(formation: readonly PlacedUnit[], side: Team): string {
+  const counts = new Map<UnitClassId, number>();
+  for (const u of formation) {
+    counts.set(u.classId, (counts.get(u.classId) ?? 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .map(([cls, n]) => `${n}x ${side === 'ai' ? CLASS_DEFS[cls].aiName : CLASS_DEFS[cls].playerName}`)
+    .join(', ');
 }
 
 export function buildBattleExplanation(params: {
@@ -114,6 +176,8 @@ export function buildBattleExplanation(params: {
   playerWeights: ClassPSOProfile;
   aiWeights: ClassPSOProfile;
   previousAiWeights?: ClassPSOProfile;
+  previousPlayerWeights?: ClassPSOProfile;
+  playerPsoEnabled?: boolean;
   currentEpochLogs: readonly YearLog[];
   trainingHistory: readonly YearLog[];
   isOverclock: boolean;
@@ -131,6 +195,8 @@ export function buildBattleExplanation(params: {
     playerWeights,
     aiWeights,
     previousAiWeights,
+    previousPlayerWeights,
+    playerPsoEnabled,
     currentEpochLogs,
     trainingHistory,
     gaStats,
@@ -187,12 +253,26 @@ export function buildBattleExplanation(params: {
     aiCounts.set(u.classId, (aiCounts.get(u.classId) ?? 0) + 1);
   }
   const deployedAiClasses = Array.from(aiCounts.keys());
-  const aiSummary = Array.from(aiCounts.entries())
-    .map(([c, n]) => `${n}x ${CLASS_DEFS[c].aiName}`)
-    .join(', ');
+  const deployedPlayerClasses = Array.from(classCounts.keys());
+  const aiSummary = summarizeClasses(aiFormation, 'ai');
+  const playerSummary = summarizeClasses(playerFormation, 'player');
 
   const psoRan = psoStats ? psoStats.battlesSimulated > 0 : false;
-  const weightChanges = psoRan ? computePsoWeightChanges(deployedAiClasses, previousAiWeights, aiWeights) : [];
+  const weightChanges = psoRan
+    ? computePsoWeightChanges(deployedAiClasses, previousAiWeights, aiWeights, 'ai')
+    : [];
+  const playerAutoTuned = Boolean(
+    psoRan &&
+      (playerPsoEnabled ||
+        (psoStats &&
+          (psoStats.playerValidated ||
+            psoStats.playerTunedFitness > 0 ||
+            psoStats.playerDefaultFitness > 0)))
+  );
+  const playerWeightChanges = playerAutoTuned
+    ? computePsoWeightChanges(deployedPlayerClasses, previousPlayerWeights, playerWeights, 'player')
+    : [];
+
   const postBattleObservations: string[] = [];
 
   if (telemetry) {
@@ -226,6 +306,153 @@ export function buildBattleExplanation(params: {
     isEpochFinished,
   });
 
+  // Identify player's recurring class from history for narrative clarity (no pp/jargon)
+  const totalLogs = history.length;
+  let bestHistClass: UnitClassId | null = null;
+  let bestPct = 0;
+  if (totalLogs > 0) {
+    for (const cls of ['knight', 'archer', 'mage', 'barbarian', 'assassin'] as UnitClassId[]) {
+      const yearsWith = history.filter((l) => l.playerFormation.some((u) => u.classId === cls)).length;
+      const pct = Math.round((yearsWith / totalLogs) * 100);
+      if (pct > bestPct) {
+        bestPct = pct;
+        bestHistClass = cls;
+      }
+    }
+  }
+
+  // Pick genuine top player unit threat class from ablations, telemetry, or deployment count
+  const sortedByCount = Array.from(classCounts.entries()).sort((a, b) => b[1] - a[1]);
+  const primaryThreatClass: UnitClassId =
+    ablations.length > 0 && ablations[0].deltaWinRate > 0.02
+      ? ablations[0].classId
+      : sortedByCount[0]?.[0] ?? 'knight';
+  const threatMeta = GA_THREAT_META[primaryThreatClass];
+
+  // Character-driven narrative report blocks for the default Battle Debrief UI
+  const gaBlock: HimIntelBlock = {
+    narrative:
+      winner === 'player'
+        ? `Your ${threatMeta.plural} proved more troublesome than anticipated. Their ${threatMeta.role} deserves further analysis.`
+        : `My evolved formation contained your ${threatMeta.plural}, though their ${threatMeta.role} merits continued study.`,
+    primaryLabel: 'Observed threat',
+    primaryValue: threatMeta.threat,
+    secondaryLabel: 'Next objective',
+    secondaryValue: isEpochFinished
+      ? `Archive matchup for Epoch ${params.epoch + 1}`
+      : threatMeta.objective,
+    observed:
+      totalLogs === 0
+        ? `No prior battles on record; scanned your ${playerSummary || 'opening'} ranks.`
+        : bestHistClass
+          ? `Tracked your recurring ${CLASS_DEFS[bestHistClass].playerName} core across ${totalLogs} prior ${totalLogs === 1 ? 'clash' : 'clashes'}.`
+          : `Reviewed ${totalLogs} prior engagements for formation patterns.`,
+    optimized: `Evolved ${aiSummary} to challenge your frontline and backline spacing.`,
+    next: isEpochFinished
+      ? `Archiving this lineup to sharpen Epoch ${params.epoch + 1} counter-drafts.`
+      : winner === 'player'
+        ? 'Will explore heavier Machine synergies to break your formation next Year.'
+        : 'May double down on winning Machine roles if your lineup repeats.',
+  };
+
+  const aiTel = telemetry?.teams.ai;
+  const plTel = telemetry?.teams.player;
+  const topCandidateLabel = !psoRan
+    ? 'Baseline combat instincts'
+    : weightChanges.length > 0
+      ? mapParamToAdjustmentLabel(weightChanges[0].paramKey)
+      : 'Target prioritization';
+
+  const enemyPsoBlock: HimIntelBlock = !psoRan
+    ? {
+        narrative:
+          winner === 'player'
+            ? 'My droids engaged on baseline instincts and failed to break your remaining forces.'
+            : 'My droids executed baseline targeting cleanly to secure the arena.',
+        primaryLabel: 'Candidate adjustment',
+        primaryValue: topCandidateLabel,
+        observed: 'Engagement stayed on baseline tactical discipline.',
+        optimized: 'Machines fought using standard 0.50 combat instincts.',
+        next: 'Tactical swarm recalibration activates on higher difficulty.',
+      }
+    : {
+        narrative:
+          winner === 'player'
+            ? aiTel && aiTel.actualDamageDealt >= 120
+              ? 'My droids inflicted considerable damage but failed to secure the elimination of your remaining forces.'
+              : 'My swarm failed to establish targeting leverage before your ranks closed the engagement.'
+            : plTel && plTel.survivingUnits === 0 && aiTel && aiTel.kills >= 2
+              ? 'My droids held precise targeting discipline and completed the elimination of your frontline.'
+              : 'My swarm converted damage efficiency and pacing into a decisive combat advantage.',
+        primaryLabel: 'Candidate adjustment',
+        primaryValue: topCandidateLabel,
+        observed:
+          winner === 'player'
+            ? 'Machine ability pacing slipped under your formation pressure.'
+            : 'Machine targeting priorities held cleanly through key exchanges.',
+        optimized:
+          weightChanges.length > 0
+            ? `Shifted ${weightChanges.length} Machine ${weightChanges.length === 1 ? 'instinct' : 'instincts'} for this duel:`
+            : 'Kept saved Machine combat instincts intact after pre-battle trials.',
+        next: isEpochFinished
+          ? 'Carrying proven combat timings into the next Epoch.'
+          : 'May test tighter target focus and cast timing before next Year.',
+        changes: weightChanges.slice(0, 2),
+      };
+
+  const humanityPsoBlock: HimIntelBlock = !psoRan
+    ? {
+        observed: 'Heroes engaged with standard tactical instincts.',
+        optimized: 'No automated hero recalibration ran for this difficulty.',
+        next: 'Countermeasures engage automatically on Normal and Hard.',
+      }
+    : !playerAutoTuned
+      ? {
+          observed: 'Hero Auto-Tune is toggled off in Prep.',
+          optimized: 'Your champions relied on balanced baseline priorities.',
+          next: 'Enable Auto-Tune in Prep to let heroes adapt countermeasures.',
+        }
+      : {
+          observed:
+            playerWeightChanges.length > 0
+              ? 'Spotted openings in Machine positioning and cast cadence.'
+              : 'Measured your champions against the incoming Machine squad.',
+          optimized:
+            playerWeightChanges.length > 0
+              ? `Adjusted ${playerWeightChanges.length} hero counter-${playerWeightChanges.length === 1 ? 'timing' : 'timings'}:`
+              : 'Kept hero combat instincts steady against this Machine draft.',
+          next: isEpochFinished
+            ? 'Hero counter-adaptations logged for future campaigns.'
+            : 'Will probe fresh hero countermeasures once next Year drafts form.',
+          changes: playerWeightChanges.slice(0, 2),
+        };
+
+  const telemetryBlock: HimIntelBlock = telemetry
+    ? {
+        observed: `Machines dealt ${Math.round(telemetry.teams.ai.actualDamageDealt)} dmg, cast ${telemetry.teams.ai.supersCast} super${telemetry.teams.ai.supersCast === 1 ? '' : 's'}, ${telemetry.teams.ai.survivingUnits}/${telemetry.teams.ai.unitCount} survived.`,
+        optimized:
+          telemetry.teams.ai.shieldAbsorbed > 0 || telemetry.teams.ai.ccInflictedMs > 0
+            ? `Absorbed ${Math.round(telemetry.teams.ai.shieldAbsorbed)} via shields; ${(telemetry.teams.ai.ccInflictedMs / 1000).toFixed(1)}s control applied.`
+            : telemetry.enteredSuddenDeath
+              ? `Sustained ${(telemetry.suddenDeathDurationMs / 1000).toFixed(1)}s inside Overclock attrition.`
+              : `Secured ${telemetry.teams.ai.kills} clean combat elimination${telemetry.teams.ai.kills === 1 ? '' : 's'}.`,
+        next: telemetry.enteredSuddenDeath
+          ? 'Evaluating higher burst finishers to prevent Overclock stalls.'
+          : 'Weighing Machine survival margin against raw damage next Year.',
+      }
+    : {
+        observed: `${aiFormation.length} Machine unit${aiFormation.length === 1 ? '' : 's'} deployed in this clash.`,
+        optimized: 'Archived combat outcome telemetry recorded.',
+        next: 'Full combat telemetry updates on live engagements.',
+      };
+
+  const himReport = {
+    ga: gaBlock,
+    enemyPso: enemyPsoBlock,
+    humanityPso: humanityPsoBlock,
+    telemetry: telemetryBlock,
+  };
+
   if (history.length === 0) {
     const headline = `Epoch ${params.epoch}, Year ${params.year}: H.I.M. compiled ${aiSummary} for its opening squad.`;
     const compositionReasons = [
@@ -253,31 +480,23 @@ export function buildBattleExplanation(params: {
         validated: Boolean(psoStats?.aiValidated ?? params.aiValidated),
         summary: tacticalReasons[0],
         weightChanges,
+        playerWeightChanges,
         postBattleObservations,
         pendingNote,
       },
+      himReport,
     };
   }
 
   const compositionReasons: string[] = [];
-  const totalLogs = Math.max(1, history.length);
+  const safeTotalLogs = Math.max(1, totalLogs);
 
-  let bestHistClass: UnitClassId | null = null;
-  let bestPct = 0;
-  for (const cls of ['knight', 'archer', 'mage', 'barbarian', 'assassin'] as UnitClassId[]) {
-    const yearsWith = history.filter((l) => l.playerFormation.some((u) => u.classId === cls)).length;
-    const pct = Math.round((yearsWith / totalLogs) * 100);
-    if (pct > bestPct) {
-      bestPct = pct;
-      bestHistClass = cls;
-    }
-  }
   if (bestHistClass) {
     compositionReasons.push(
-      `Across ${totalLogs} recorded match${totalLogs === 1 ? '' : 'es'}, you fielded ${CLASS_DEFS[bestHistClass].playerName} in ${bestPct}% of logs; GA evolved ${aiSummary} in response.`
+      `Across ${safeTotalLogs} recorded match${safeTotalLogs === 1 ? '' : 'es'}, you fielded ${CLASS_DEFS[bestHistClass].playerName} in ${bestPct}% of logs; GA evolved ${aiSummary} in response.`
     );
   } else {
-    compositionReasons.push(`GA evolved ${aiSummary} from ${totalLogs} recorded match logs.`);
+    compositionReasons.push(`GA evolved ${aiSummary} from ${safeTotalLogs} recorded match logs.`);
   }
 
   if (ablations.length > 0) {
@@ -332,8 +551,8 @@ export function buildBattleExplanation(params: {
   }
 
   const gaSummary = gaStats
-    ? `Evolved ${aiSummary} over ${gaStats.generationsRun} generations (${gaStats.uniqueFormationsEvaluated} unique squads vs ${totalLogs} logs).`
-    : `Evolved ${aiSummary} from ${totalLogs} prior match log${totalLogs === 1 ? '' : 's'}.`;
+    ? `Evolved ${aiSummary} over ${gaStats.generationsRun} generations (${gaStats.uniqueFormationsEvaluated} unique squads vs ${safeTotalLogs} logs).`
+    : `Evolved ${aiSummary} from ${safeTotalLogs} prior match log${safeTotalLogs === 1 ? '' : 's'}.`;
 
   const psoSummary = !psoRan
     ? 'PSO tuning skipped; Machines fought with baseline 0.50 tactical weights.'
@@ -356,8 +575,10 @@ export function buildBattleExplanation(params: {
       validated: Boolean(psoStats?.aiValidated ?? params.aiValidated),
       summary: psoSummary,
       weightChanges,
+      playerWeightChanges,
       postBattleObservations,
       pendingNote,
     },
+    himReport,
   };
 }

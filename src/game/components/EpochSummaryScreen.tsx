@@ -49,12 +49,14 @@ export const EpochSummaryScreen: React.FC<EpochSummaryScreenProps> = ({
 
       <main className="epoch-content flex-1 w-full max-w-[1500px] mx-auto p-5 lg:p-8 flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--player-bright)]">Training log · Epoch {String(epoch).padStart(2, '0')}</div>
             <h1 className="pixel-title text-2xl sm:text-3xl mt-2">The Ashen Epoch</h1>
             <p className="text-xs text-[var(--text-secondary)] mt-1">Final score: Heroes {playerWins} – Machines {aiWins}. Review the formations and what H.I.M. learned.</p>
           </div>
-          <ApprovedBanner id="epoch_complete" label={`Epoch ${epoch} Complete`} width={360} />
+          <div className="min-w-0 max-w-full flex justify-center">
+            <ApprovedBanner id="epoch_complete" label={`Epoch ${epoch} Complete`} />
+          </div>
           <div className="epoch-score font-mono flex items-center gap-3 px-4 py-2">
             <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Standings</span>
             <strong className="text-xl text-[var(--player-bright)]">{playerWins}</strong><span className="text-[var(--text-muted)]">—</span><strong className="text-xl text-[var(--ai-bright)]">{aiWins}</strong>
@@ -164,7 +166,7 @@ export const EpochSummaryScreen: React.FC<EpochSummaryScreenProps> = ({
                 </div>
               </div>
             </div>
-            <div className="flex justify-end gap-2 mt-5 pt-4 border-t border-[var(--border-subtle)]">
+            <div className="flex flex-wrap justify-end gap-2 mt-5 pt-4 border-t border-[var(--border-subtle)]">
               <button onClick={onRetryEpoch} className="btn-secondary px-4 py-2 text-xs">
                 <PixelUiIcon name="restart" size={12} /> Replay Epoch {epoch}
               </button>

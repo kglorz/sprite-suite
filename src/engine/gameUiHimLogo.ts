@@ -425,6 +425,92 @@ export function makeGameUiHimLogoSheet(bgMode: UiSheetBgMode = 'black'): HTMLCan
   return canvas;
 }
 
+const himAnimEyeCache = new Map<number, HTMLCanvasElement>();
+
+/**
+ * Renders an 8-frame looping pixel-art animated sprite of H.I.M.'s crimson mechanical eye
+ * inside the 32x32 armored square frame (gaze scan, crimson core pulse, and slit blink).
+ */
+export function renderHimAnimatedEyeFrame(frameIndex: number): HTMLCanvasElement {
+  const f = ((Math.floor(frameIndex) % 8) + 8) % 8;
+  const hit = himAnimEyeCache.get(f);
+  if (hit) return hit;
+
+  const size = 32;
+  const g = new PixelGrid(size, size);
+  const P = HIM_LOGO_PAL;
+
+  // Base armored square chassis with void interior (matches buildMachineSquareBadge32)
+  for (let y = 1; y <= 30; y++) {
+    for (let x = 1; x <= 30; x++) {
+      const lx = Math.min(x - 1, 30 - x);
+      const ly = Math.min(y - 1, 30 - y);
+      if (lx + ly < 1) continue;
+      if (lx === 0 || ly === 0 || lx + ly === 1) {
+        g.set(x, y, P.outline);
+        continue;
+      }
+      if (x >= 7 && x <= 24 && y >= 7 && y <= 24) {
+        g.set(x, y, P.void);
+        continue;
+      }
+      if (x >= 6 && x <= 25 && y >= 6 && y <= 25) {
+        g.set(x, y, P.outline);
+        continue;
+      }
+      if ((lx === 1 && y <= 27) || (ly === 1 && x <= 27)) {
+        g.set(x, y, P.charLight);
+      } else if (x >= 27 || y >= 27) {
+        g.set(x, y, P.charDark);
+      } else {
+        g.set(x, y, P.charMid);
+      }
+    }
+  }
+
+  for (const [rx, ry] of [
+    [3, 3],
+    [27, 3],
+    [3, 27],
+    [27, 27],
+  ] as const) {
+    g.set(rx, ry, P.charEdge);
+    g.set(rx + 1, ry, P.charLight);
+    g.set(rx, ry + 1, P.charDark);
+    g.set(rx + 1, ry + 1, P.charDark);
+  }
+  g.rect(2, 15, 4, 2, P.outline);
+  g.rect(26, 15, 4, 2, P.outline);
+  g.rect(15, 26, 2, 4, P.outline);
+  g.rect(12, 1, 8, 5, P.outline);
+  g.rect(13, 2, 6, 3, P.charLight);
+  g.rect(14, 1, 4, 2, P.charEdge);
+  g.rect(15, 1, 2, 1, P.charEdge);
+  g.rect(17, 3, 2, 2, P.charDark);
+
+  // Per-frame eye motion: subtle scan, iris pulse, and brief shutter blink on frame 6
+  const cxOffset = f === 2 ? -0.9 : f === 4 ? 0.9 : 0;
+  const ry = f === 6 ? 1.6 : f === 7 ? 3.2 : f === 3 ? 5.0 : 4.6;
+  const pupilHalfH = f === 6 ? 1.0 : f === 7 ? 2.1 : 2.9;
+  const pupilHalfW = f === 3 ? 1.2 : 1.0;
+
+  if (f === 6) {
+    // Narrow armored blink slit with glowing red seam
+    drawMachineCrimsonEye(g, 15.5, 15.5, 7.6, ry, pupilHalfW, pupilHalfH, -2.5, -0.5, 1);
+  } else {
+    drawMachineCrimsonEye(g, 15.5 + cxOffset, 15.5, 7.4, ry, pupilHalfW, pupilHalfH, -3.5, -2.0, 2);
+  }
+
+  // Status crown LED pulse synced to eye cycle
+  if (f === 3 || f === 4) {
+    g.rect(15, 3, 2, 1, P.crimson);
+  }
+
+  const canvas = g.toCanvas();
+  himAnimEyeCache.set(f, canvas);
+  return canvas;
+}
+
 export function buildGameUiHimLogoMetadata() {
   return {
     sheet: {

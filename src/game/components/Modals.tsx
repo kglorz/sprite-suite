@@ -681,7 +681,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
         role="dialog"
         aria-label="Interactive Tutorial"
         style={{ zIndex: 'calc(var(--z-tutorial) + 1)' }}
-        className="fixed bottom-4 right-4 w-[396px] max-w-[calc(100vw-2rem)] panel-humanity p-4 space-y-3 animate-modal"
+        className="fixed bottom-4 right-4 w-[396px] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto panel-humanity p-4 space-y-3 animate-modal"
       >
         <div className="flex items-center justify-between gap-2">
           <span className="font-display text-sm font-bold tracking-wide uppercase text-[var(--fi-human-gold-bright)]">

@@ -405,6 +405,18 @@ export interface PsoWeightChange {
   delta: number;
 }
 
+export interface HimIntelBlock {
+  observed: string;
+  optimized: string;
+  next: string;
+  narrative?: string;
+  primaryLabel?: string;
+  primaryValue?: string;
+  secondaryLabel?: string;
+  secondaryValue?: string;
+  changes?: PsoWeightChange[];
+}
+
 export interface BattleExplanation {
   headline: string;
   compositionReasons: string[];
@@ -420,8 +432,15 @@ export interface BattleExplanation {
     validated: boolean;
     summary: string;
     weightChanges: PsoWeightChange[];
+    playerWeightChanges?: PsoWeightChange[];
     postBattleObservations: string[];
     pendingNote: string;
+  };
+  himReport?: {
+    ga: HimIntelBlock;
+    enemyPso: HimIntelBlock;
+    humanityPso: HimIntelBlock;
+    telemetry: HimIntelBlock;
   };
 }
 

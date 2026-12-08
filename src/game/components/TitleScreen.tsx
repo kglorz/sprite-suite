@@ -256,8 +256,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       </div>
 
       {setupOpen ? (
-        <main className="setup-main relative z-10 flex-1 w-full max-w-[1060px] mx-auto px-6 py-8 flex flex-col justify-center">
-          <div className="mb-5">
+        <main className="setup-main relative z-10 flex-1 min-h-0 overflow-y-auto w-full max-w-[1060px] mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col justify-start md:justify-center">
+          <div className="mb-5 shrink-0">
             <h1 className="pixel-title text-3xl sm:text-4xl text-[var(--gold)]">Game setup</h1>
             <p className="text-xs text-[var(--text-secondary)] mt-1">
               Choose the Machine difficulty and start a run.
@@ -324,7 +324,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <PixelUiIcon name="play" size={14} className="text-[var(--gold)]" />
                 </button>
               ) : (
-                <div className="save-slot-row mt-3 flex-1 min-h-[150px] flex items-center justify-center text-center text-xs text-[var(--text-muted)]">
+                <div className="save-slot-row mt-3 flex-1 min-h-[110px] py-4 px-3 flex items-center justify-center text-center text-xs text-[var(--text-muted)]">
                   No saved campaigns yet.
                   <br />
                   Your campaign will appear here after its first battle.

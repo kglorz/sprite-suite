@@ -55,18 +55,18 @@ export interface BannerSwatch {
 
 export const BANNER_PAL = {
   outline: hex('#1B1830'),     // 1. Dark navy perimeter & crack outline
-  purpleDeep: hex('#201A38'),  // 2. Deep shadow fold pocket / crack recess
-  purpleDark: hex('#2A2347'),  // 3. Defeat dark purple ribbon fill
-  purpleMid: hex('#3B3360'),   // 4. Draw lower bevel / Defeat rim
-  grayMid: hex('#5A5478'),     // 5. Draw neutral gray-purple main fill
-  grayLight: hex('#8A84A8'),   // 6. Draw highlight bevel & trim
-  redMuted: hex('#B84454'),    // 7. Defeat muted crimson trim & tail stripe
-  redDark: hex('#782434'),     // 8. Defeat muted crimson shadow / torn fold
+  purpleDeep: hex('#181C22'),  // 2. Deep iron fold pocket / crack recess
+  purpleDark: hex('#262B34'),  // 3. Defeat dark iron ribbon fill
+  purpleMid: hex('#38404D'),   // 4. Draw lower bevel / Defeat steel trim
+  grayMid: hex('#565D6D'),     // 5. Draw neutral slate ribbon fill
+  grayLight: hex('#8890A4'),   // 6. Draw highlight bevel & trim
+  redMuted: hex('#AC3E4B'),    // 7. Defeat muted crimson trim & tail stripe
+  redDark: hex('#6E232E'),     // 8. Defeat muted crimson shadow / torn fold
   goldBright: hex('#FFE588'),  // 9. Bright gold bevel / sun & star core
   gold: hex('#F5C451'),        // 10. Warm gold ribbon & emblem base
   goldDark: hex('#B87E22'),    // 11. Warm gold shadow fold & rim
-  peach: hex('#F2C28D'),       // 12. Warm peach Victory body & Epoch piping
-  peachDark: hex('#B58450'),   // 13. Peach-bronze lower fold & shadow
+  peach: hex('#EFE0C0'),       // 12. Warm parchment Victory body & Epoch piping
+  peachDark: hex('#C09A66'),   // 13. Warm parchment-bronze lower fold & shadow
   laurelLight: hex('#7EE882'), // 14. Victory laurel leaf highlight
   laurelDark: hex('#3A9A56'),  // 15. Victory laurel leaf shadow
   sheetBlack: hex('#000000'),  // 16. Solid pure black sheet background ONLY
@@ -74,18 +74,18 @@ export const BANNER_PAL = {
 
 export const BANNER_SWATCHES: BannerSwatch[] = [
   { name: 'Navy Outline', hex: '#1B1830', role: 'Ribbon & emblem outline' },
-  { name: 'Deep Fold', hex: '#201A38', role: 'Tucked ribbon pocket' },
-  { name: 'Defeat Purple', hex: '#2A2347', role: 'Defeat ribbon body' },
-  { name: 'Slate Purple', hex: '#3B3360', role: 'Draw shadow & fold' },
-  { name: 'Draw Gray-Lilac', hex: '#5A5478', role: 'Draw main ribbon fill' },
-  { name: 'Lilac Highlight', hex: '#8A84A8', role: 'Draw top bevel trim' },
-  { name: 'Muted Crimson', hex: '#B84454', role: 'Defeat muted red trim' },
-  { name: 'Crimson Shade', hex: '#782434', role: 'Defeat torn tail shade' },
+  { name: 'Deep Iron Fold', hex: '#181C22', role: 'Tucked ribbon pocket' },
+  { name: 'Dark Iron', hex: '#262B34', role: 'Defeat ribbon body' },
+  { name: 'Forged Steel', hex: '#38404D', role: 'Defeat inner rim & Draw shade' },
+  { name: 'Draw Slate', hex: '#565D6D', role: 'Draw main ribbon fill' },
+  { name: 'Steel Highlight', hex: '#8890A4', role: 'Draw top bevel trim' },
+  { name: 'Muted Crimson', hex: '#AC3E4B', role: 'Defeat muted crimson trim' },
+  { name: 'Crimson Shade', hex: '#6E232E', role: 'Defeat torn tail shade' },
   { name: 'Sunlit Gold', hex: '#FFE588', role: 'Gold rim / sun & star core' },
   { name: 'Warm Gold', hex: '#F5C451', role: 'Victory rim / Epoch fill' },
   { name: 'Gold Shadow', hex: '#B87E22', role: 'Gold fold & lower shade' },
-  { name: 'Warm Peach', hex: '#F2C28D', role: 'Victory main body' },
-  { name: 'Bronze Shade', hex: '#B58450', role: 'Victory fold shadow' },
+  { name: 'Warm Parchment', hex: '#EFE0C0', role: 'Victory main parchment body' },
+  { name: 'Bronze Parchment', hex: '#C09A66', role: 'Victory fold shadow' },
   { name: 'Laurel Bright', hex: '#7EE882', role: 'Victory laurel highlight' },
   { name: 'Laurel Shade', hex: '#3A9A56', role: 'Victory laurel leaf base' },
 ];
@@ -603,19 +603,21 @@ function buildEpochCompleteBanner(): PixelGrid {
 
 const bannerCache = new Map<BannerId, HTMLCanvasElement>();
 
+export function buildBannerGrid(id: BannerId): PixelGrid {
+  return id === 'victory'
+    ? buildVictoryBanner()
+    : id === 'defeat'
+      ? buildDefeatBanner()
+      : id === 'draw'
+        ? buildDrawBanner()
+        : buildEpochCompleteBanner();
+}
+
 function renderBanner(id: BannerId): HTMLCanvasElement {
   const hit = bannerCache.get(id);
   if (hit) return hit;
 
-  const pg =
-    id === 'victory'
-      ? buildVictoryBanner()
-      : id === 'defeat'
-        ? buildDefeatBanner()
-        : id === 'draw'
-          ? buildDrawBanner()
-          : buildEpochCompleteBanner();
-
+  const pg = buildBannerGrid(id);
   const canvas = pg.toCanvas();
   bannerCache.set(id, canvas);
   return canvas;
@@ -636,7 +638,7 @@ export const GAME_UI_BANNERS: GameUiBannerDef[] = [
     sheetY: yPos(0),
     innerBox: { x: 29, y: 10, w: 102, h: 18 },
     details:
-      'Warm peach center ribbon framed by bright gold borders, swallowtail ends, and mirrored green pixel laurel leaf sprigs tucked at both ends.',
+      'Warm parchment center ribbon framed by bright gold borders, swallowtail ends, and mirrored green pixel laurel leaf sprigs tucked at both ends.',
     drawFn: () => renderBanner('victory'),
   },
   {
@@ -644,14 +646,14 @@ export const GAME_UI_BANNERS: GameUiBannerDef[] = [
     index: 2,
     name: 'Defeat Banner',
     shortLabel: 'Defeat',
-    accentHex: '#B84454',
+    accentHex: '#AC3E4B',
     width: UI_BANNER_W,
     height: UI_BANNER_H,
     sheetX: UI_BANNER_MARGIN,
     sheetY: yPos(1),
     innerBox: { x: 29, y: 10, w: 100, h: 18 },
     details:
-      'Dark purple ribbon with muted red edge trim, a ragged torn right end with frayed pixel shreds, and crisp cracks etched across the borders.',
+      'Dark iron ribbon with muted crimson edge trim, a ragged torn right end with frayed pixel shreds, and crisp cracks etched across the borders.',
     drawFn: () => renderBanner('defeat'),
   },
   {
@@ -659,7 +661,7 @@ export const GAME_UI_BANNERS: GameUiBannerDef[] = [
     index: 3,
     name: 'Draw Banner',
     shortLabel: 'Draw',
-    accentHex: '#8A84A8',
+    accentHex: '#8890A4',
     width: UI_BANNER_W,
     height: UI_BANNER_H,
     sheetX: UI_BANNER_MARGIN,

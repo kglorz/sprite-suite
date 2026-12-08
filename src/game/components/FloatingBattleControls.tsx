@@ -116,10 +116,6 @@ interface TopCenterEpochHudProps {
   sandRatio?: number;
   battleElapsedMs?: number;
   isSuddenDeath?: boolean;
-  lastAiCount?: number;
-  showLastAiOverlay?: boolean;
-  aiEvolutionSummary?: string | null;
-  onToggleLastAiOverlay?: () => void;
 }
 
 export function formatBattleCountdown(battleElapsedMs: number): {
@@ -157,15 +153,9 @@ export const TopCenterEpochHud: React.FC<TopCenterEpochHudProps> = ({
   sandRatio = 1,
   battleElapsedMs = 0,
   isSuddenDeath = false,
-  lastAiCount = 0,
-  showLastAiOverlay = false,
-  aiEvolutionSummary = null,
-  onToggleLastAiOverlay,
 }) => {
   const [isShattering, setIsShattering] = useState(false);
   const isBattle = phase === 'BATTLE';
-  const isPlan = phase === 'PLAN';
-  const overlayOn = lastAiCount > 0 && showLastAiOverlay;
   const countdown = formatBattleCountdown(battleElapsedMs);
   const countdownText = countdown.text;
   const battleSuddenDeath = isBattle && (isSuddenDeath || countdown.isZero);
@@ -291,30 +281,6 @@ export const TopCenterEpochHud: React.FC<TopCenterEpochHudProps> = ({
           </div>
         </div>
       </div>
-
-      {isPlan && onToggleLastAiOverlay && (
-        <div className="epoch-enemy-scout-anchor pointer-events-auto">
-          <button
-            type="button"
-            className="epoch-enemy-scout-btn"
-            aria-pressed={overlayOn}
-            disabled={lastAiCount === 0}
-            onClick={onToggleLastAiOverlay}
-            title={
-              lastAiCount === 0
-                ? 'Previous enemy formation appears after Year 1'
-                : aiEvolutionSummary ?? 'Toggle previous enemy formation'
-            }
-          >
-            <PixelUiIcon
-              name={overlayOn ? 'eye' : 'eyeOff'}
-              size={12}
-              className="epoch-enemy-scout-eye"
-            />
-            <span>Enemy{lastAiCount > 0 ? ` ${lastAiCount}` : ''}</span>
-          </button>
-        </div>
-      )}
     </div>
   );
 };
