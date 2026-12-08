@@ -317,14 +317,14 @@ export function StudioApp() {
             cellH: unit.cellH,
           });
         }
-        if (unit.id === 'target_dummy') {
+        if (unit.id === 'target_dummy' || unit.id === 'target_dummy_angry') {
           const shadow = drawTargetDummyShadowCanvas();
           if (isSvg && folderSvg) {
-            folderSvg.file('target_dummy_shadow_100x100.svg', canvasToSvgBlob(shadow, 1));
+            folderSvg.file(`${unit.id}_shadow_100x100.svg`, canvasToSvgBlob(shadow, 1));
           } else {
             const [s1, s4] = await Promise.all([canvasToPngBlob(shadow, 1), canvasToPngBlob(shadow, 4)]);
-            if (s1 && folder1x) folder1x.file('target_dummy_shadow_100x100_1x.png', s1);
-            if (s4 && folder4x) folder4x.file('target_dummy_shadow_100x100_4x.png', s4);
+            if (s1 && folder1x) folder1x.file(`${unit.id}_shadow_100x100_1x.png`, s1);
+            if (s4 && folder4x) folder4x.file(`${unit.id}_shadow_100x100_4x.png`, s4);
           }
         }
       }

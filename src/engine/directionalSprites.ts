@@ -39,7 +39,11 @@ import { drawExeDirectional } from './exeSprites';
 import { drawStriderDirectional } from './striderSprites';
 import { drawZ4pDirectional } from './z4pSprites';
 import { drawGoblinLexDirectional } from './goblinLexSprites';
-import { drawTargetDummyDirectional, drawTargetDummyShadowCanvas } from './targetDummySprites';
+import {
+  drawAngryTargetDummyDirectional,
+  drawTargetDummyDirectional,
+  drawTargetDummyShadowCanvas,
+} from './targetDummySprites';
 import {
   CampSitOptions,
   drawCampfireLogProp,
@@ -51,6 +55,7 @@ import {
 
 export {
   drawArcherDirectional,
+  drawAngryTargetDummyDirectional,
   drawAssassinDirectional,
   drawBarbarianDirectional,
   drawE403Directional,
@@ -747,6 +752,7 @@ export function drawKnightDirectional(
       offY = 0.8;
       pose.squash = true;
       pose.bellow = true;
+      pose.chinUp = 1.4;
       pose.shieldDx = -1.3;
       pose.shieldDy = -0.6;
       pose.swordBang = 1;
@@ -755,6 +761,7 @@ export function drawKnightDirectional(
     } else if (frame === 6) {
       offY = 0.4;
       pose.bellow = true;
+      pose.chinUp = 0.9;
       pose.shieldDx = 0.6;
       pose.shieldDy = -0.5;
       pose.swordBang = 0.55;
@@ -1261,28 +1268,49 @@ export function drawKnightDirectional(
         fx.set(kcx + 12.2, GROUND_Y - 2.4, k.dustLit);
       }
 
-      // Bellow cry shout waves radiating from helmet
-      const hy = kcy - 7 + (frame === 6 ? 1 : 0);
-      const spread = frame === 5 ? 0 : 1.6;
-      const cryCol = frame === 5 ? k.surpriseGold : k.glowCore;
-      const cryEdge = frame === 5 ? k.glowCore : k.glowOuter;
-      if (base === 'S') {
-        fx.line(kcx - 5 - spread, hy - 1, kcx - 6.5 - spread, hy - 2, cryCol);
-        fx.line(kcx - 5 - spread, hy + 1, kcx - 6.5 - spread, hy + 2, cryEdge);
-        fx.line(kcx + 5 + spread, hy - 1, kcx + 6.5 + spread, hy - 2, cryCol);
-        fx.line(kcx + 5 + spread, hy + 1, kcx + 6.5 + spread, hy + 2, cryEdge);
-      } else if (base === 'E' || (base === 'SE' && !flipLookX)) {
-        fx.line(kcx + 5 + spread, hy - 1, kcx + 7 + spread, hy - 2.5, cryCol);
-        fx.line(kcx + 5.5 + spread, hy + 0.5, kcx + 7.5 + spread, hy + 0.5, cryCol);
-        fx.line(kcx + 5 + spread, hy + 1.5, kcx + 7 + spread, hy + 3, cryEdge);
-      } else if (base === 'W' || flipLookX) {
-        fx.line(kcx - 5 - spread, hy - 1, kcx - 7 - spread, hy - 2.5, cryCol);
-        fx.line(kcx - 5.5 - spread, hy + 0.5, kcx - 7.5 - spread, hy + 0.5, cryCol);
-        fx.line(kcx - 5 - spread, hy + 1.5, kcx - 7 - spread, hy + 3, cryEdge);
-      } else {
-        fx.line(kcx - 4.5 - spread, hy - 2, kcx - 6 - spread, hy - 3.5, cryCol);
-        fx.line(kcx + 4.5 + spread, hy - 2, kcx + 6 + spread, hy - 3.5, cryCol);
+      // Barbarian-style sonic rally shout shockwave arcs radiating around Knight's raised helmet
+      const hy = kcy - 7.5 + (frame === 6 ? 0.6 : 0);
+      const roarOriginX = kcx + Math.cos(rad) * 2.0;
+      const roarOriginY = hy + Math.sin(rad) * 1.2;
+      const roarGold: ColorRGBA = [254, 240, 138, 225];
+      const roarWhite: ColorRGBA = [255, 255, 255, 240];
+      const roarCyan: ColorRGBA = [186, 230, 253, 215];
+      const waveBaseR = frame === 5 ? 5.6 : 8.4;
+      const waveCount = 2;
+      for (let w = 0; w < waveCount; w++) {
+        const r = Math.min(13.2, waveBaseR - w * 2.7);
+        if (r < 3.4) continue;
+        const span = 1.05;
+        for (let i = 0; i <= 18; i++) {
+          const u = i / 18;
+          const a = rad - span + u * span * 2;
+          const px = roarOriginX + Math.cos(a) * r;
+          const py = roarOriginY + Math.sin(a) * r * 0.84;
+          if (px >= 0.8 && px <= 31.2 && py >= 0.8 && py <= 31.2) {
+            const col =
+              w === 0 && u > 0.28 && u < 0.72
+                ? roarWhite
+                : w === 0
+                  ? frame === 5
+                    ? roarGold
+                    : roarCyan
+                  : k.glowOuter;
+            fx.blend(px, py, col);
+          }
+        }
+        // Symmetrical side sonic pulse for commanding rally shout
+        for (let i = 0; i <= 10; i++) {
+          const u = i / 10;
+          const a = rad + Math.PI - 0.65 + u * 1.3;
+          const px = roarOriginX + Math.cos(a) * (r * 0.86);
+          const py = roarOriginY + Math.sin(a) * (r * 0.72);
+          if (px >= 0.8 && px <= 31.2 && py >= 0.8 && py <= 31.2) {
+            fx.blend(px, py, frame === 5 ? roarGold : roarCyan);
+          }
+        }
       }
+      fx.line(kcx - 5.2, hy - 4.2, kcx - 7.0, hy - 6.0, k.surpriseGold);
+      fx.line(kcx + 5.2, hy - 4.2, kcx + 7.0, hy - 6.0, k.surpriseGold);
     }
   }
 
@@ -1699,6 +1727,9 @@ function drawStandingKnight(
     if (showEyes) {
       g.rect(hpx - 7, hpy, 2, 2, eyeCol);
       g.rect(hpx + 6, hpy, 2, 2, eyeCol);
+      if (opts.bellow) {
+        g.rect(hpx - 1, hpy + 3, 3, 4, k.visorEyeHi);
+      }
     }
   } else if (base === 'SE') {
     fg.rect(bx - 4, hy - 1 + hTilt, 9, 2, k.helmetMid);
@@ -1731,6 +1762,9 @@ function drawStandingKnight(
     if (showEyes) {
       fxRect(-2, 0, 2, 2, eyeCol);
       fxRect(8, 0, 2, 2, eyeCol);
+      if (opts.bellow) {
+        fxRect(4, 3, 3, 4, k.visorEyeHi);
+      }
     }
   } else if (base === 'E') {
     fg.rect(bx - 4, hy - 1 + hTilt, 8, 2, k.helmetMid);
@@ -1747,6 +1781,9 @@ function drawStandingKnight(
     g.rect(hpx + 10, hpy + 2, 3, 7, k.visorSlit); // vertical front slit
     if (showEyes) {
       g.rect(hpx + 8, hpy, 2, 2, eyeCol);
+      if (opts.bellow) {
+        g.rect(hpx + 11, hpy + 3, 2, 4, k.visorEyeHi);
+      }
     }
   } else if (base === 'W') {
     fg.rect(bx - 4, hy - 1 + hTilt, 8, 2, k.helmetMid);
@@ -1763,6 +1800,9 @@ function drawStandingKnight(
     g.rect(hpx - 13, hpy + 2, 3, 7, k.visorSlit); // vertical front slit
     if (showEyes) {
       g.rect(hpx - 10, hpy, 2, 2, eyeCol);
+      if (opts.bellow) {
+        g.rect(hpx - 13, hpy + 3, 2, 4, k.visorEyeHi);
+      }
     }
   } else {
     fg.rect(bx - 4, hy - 1 + hTilt, 9, 2, k.helmetDark);
@@ -3055,7 +3095,7 @@ export const BATTLER_UNITS: UnitDef[] = [
     framesPerAnim: 6,
     animFrameCounts: {
       idle: 6,
-      move: 6,
+      move: 8,
       attack: 6,
       hit: 4,
       death: 10,
@@ -3088,13 +3128,76 @@ export const BATTLER_UNITS: UnitDef[] = [
       'Absorbs practice strikes with a 4-frame tilt + flying straw hit reaction (2f highlight flash) and a 10-frame snap-and-collapse death pile.',
     superFrameLabels: ['Idle Sway 1', 'Idle Sway 2', 'Idle Sway 3', 'Idle Sway 4', 'Idle Sway 5', 'Idle Sway 6'],
     designSpecs: [
-      'Native 100×100 pixels (not upscaled): ~21×24 px wooden & straw dummy centered at x=50 with base on row 60',
+      'Native 100×100 pixels (not upscaled): ~31×35 px enlarged wooden & straw dummy centered at x=50 with base on row 60',
+      'Expressive sad straw-sack face on front/angled/side views (slanted brows, droopy eyes, pale teardrops, downturned frown)',
       'Snapped strictly to 8 master palette colors (#7b4e16, #946835, #f4cca1, #eea160, #564064, #d95763, #dff6f5, #302c2e)',
-      '8 directions differ by chest bullseye angle (front S centered, SE/SW & E/W angled/side, back N/NE/NW showing burlap patch & waist rope)',
+      '8 directions differ by chest bullseye & facial angle (back N/NE/NW showing burlap patch, stitched head seam & waist rope)',
       'Actions: 6f idle sway, 4f hit tilt with 2f #dff6f5 outline flash, 10f death (flat wood & straw pile by frame 5 held through 10)',
-      'Separate shadow layer: 14×5 px flat ellipse at #302c2e 75% opacity under (50, 60)',
+      'Separate shadow layer: 20×7 px flat ellipse at #302c2e 75% opacity under (50, 60)',
     ],
     drawFn: drawTargetDummyDirectional,
+  },
+  {
+    id: 'target_dummy_angry',
+    name: 'Angry Target Dummy',
+    title: 'Wooden Sparring Dummy · Counter-Attacker',
+    faction: 'NPC',
+    role: 'Bruiser',
+    traits: ['NPC', 'Training Dummy', 'Attacker'],
+    cost: 0,
+    cellW: SPRITE_SIZE,
+    cellH: SPRITE_SIZE,
+    framesPerAnim: 8,
+    animFrameCounts: {
+      idle: 6,
+      move: 8,
+      attack: 8,
+      hit: 4,
+      death: 10,
+      passive: 6,
+      super: 6,
+      lift: 6,
+      float: 6,
+      drop: 6,
+      level_up: 6,
+      victory: 6,
+      sit: 6,
+    },
+    maxHp: 400,
+    maxMana: 0,
+    attackDmg: 12,
+    attackSpeed: 1,
+    attackRange: 1,
+    armor: 2,
+    attackName: 'Whirlwind Crossbar',
+    attackDesc:
+      'Spins its wooden crossbar arms rapidly horizontally around its torso like rzr’s sawblade to deliver sparring blows.',
+    attackFrameLabels: [
+      'Wind-Up Coil',
+      'Spin Start',
+      'Front Sweep',
+      '180° Whirl',
+      'Back Orbit',
+      'Second Spin',
+      'Wind-Down',
+      'Crossbar Lock',
+    ],
+    passiveName: 'Crimson Headband',
+    passiveDesc:
+      'Used in Training Grounds ability demonstrations whenever an ability requires incoming attacks to trigger or absorb.',
+    passiveFrameLabels: ['Idle Sway 1', 'Idle Sway 2', 'Idle Sway 3', 'Idle Sway 4', 'Idle Sway 5', 'Idle Sway 6'],
+    frontalReductionPct: 0,
+    superName: 'Practice Aggressor',
+    superDesc:
+      'Delivers controlled incoming hits with an 8-frame spinning-arm attack while keeping the shared 4-frame hit flash and 10-frame collapse.',
+    superFrameLabels: ['Idle Sway 1', 'Idle Sway 2', 'Idle Sway 3', 'Idle Sway 4', 'Idle Sway 5', 'Idle Sway 6'],
+    designSpecs: [
+      'Native 100×100 pixels (~31×35 px standing, ~36 px spin span): shares the 8-color palette with crimson headband & knot accents',
+      'Angry expression: furrowed V-brows, glowing crimson/white eyes, and clenched toothy scowl across S/SE/SW/E/W directions',
+      '8-frame Attack animation: crossbar arms revolve horizontally around torso (depth-sorted back/front) with rzr-style whirl blur arcs',
+      'Separate shadow layer: 20×7 px flat ellipse at #302c2e 75% opacity under (50, 60)',
+    ],
+    drawFn: drawAngryTargetDummyDirectional,
   },
 ];
 

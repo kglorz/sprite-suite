@@ -60,7 +60,7 @@ export const DirectionalInspector: React.FC = () => {
     [selectedUnitId]
   );
 
-  const isTargetDummy = unit.id === 'target_dummy';
+  const isTargetDummy = unit.id === 'target_dummy' || unit.id === 'target_dummy_angry';
 
   const shadowCanvas = useMemo(
     () => (isTargetDummy ? drawTargetDummyShadowCanvas() : null),
@@ -82,6 +82,9 @@ export const DirectionalInspector: React.FC = () => {
 
   const frameLabels = useMemo(() => {
     if (isTargetDummy) {
+      if (animState === 'attack' && unit.id === 'target_dummy_angry' && unit.attackFrameLabels) {
+        return unit.attackFrameLabels;
+      }
       if (animState === 'hit') {
         return ['Tilt + Flash 1', 'Peak + Flash 2', 'Wobble Back', 'Settle'];
       }
@@ -521,7 +524,7 @@ export const DirectionalInspector: React.FC = () => {
                 })}
 
                 <div className="w-52 h-52 rounded-xl bg-[#12161f]/80 border border-[#2c354a] flex items-center justify-center overflow-hidden">
-                  <DirectCanvas source={currentCanvas} scale={isTargetDummy ? zoom * 1.4 : zoom} />
+                  <DirectCanvas source={currentCanvas} scale={isTargetDummy ? zoom * 1.15 : zoom} />
                 </div>
               </div>
               {isTargetDummy && (
@@ -535,7 +538,7 @@ export const DirectionalInspector: React.FC = () => {
                         : 'bg-[#12161f] border-[#262e40] text-[#94a3b8] hover:text-white'
                     }`}
                   >
-                    Shadow Layer (14×5 · 75%)
+                    Shadow Layer (20×7 · 75%)
                   </button>
                   <button
                     type="button"
@@ -667,7 +670,7 @@ export const DirectionalInspector: React.FC = () => {
                 </button>
                 {shadowCanvas && (
                   <button
-                    onClick={() => downloadCanvasPng(shadowCanvas, 'target_dummy_shadow_100x100.png', 1)}
+                    onClick={() => downloadCanvasPng(shadowCanvas, `${unit.id}_shadow_100x100.png`, 1)}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#cbd5e1] cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -844,7 +847,7 @@ const UnitRosterRow: React.FC<{
       }`}
     >
       <div className="w-12 h-12 rounded-md checker-bg border border-[#262e40] flex items-center justify-center shrink-0 overflow-hidden">
-        <DirectCanvas source={thumb} scale={unit.id === 'target_dummy' ? 1.35 : 0.44} />
+        <DirectCanvas source={thumb} scale={unit.id === 'target_dummy' || unit.id === 'target_dummy_angry' ? 1.05 : 0.44} />
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">

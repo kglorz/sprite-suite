@@ -65,14 +65,62 @@ export function drawRedBarrierBubble(
   ry = 13,
   shimmerTick = 0
 ): void {
-  target.ellipse(cx, cy, rx - 1, ry - 1, VFX_PAL.redBarrierFill, true);
-  target.ring(cx, cy, rx, ry, 1.15, VFX_PAL.redBarrierRim, true);
+  // E-403 Red Holographic Projection Shield (angular hexagon + digital scanlines + corner nodes)
+  const hexVerts: Array<[number, number]> = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI / 3) * i - Math.PI / 2;
+    hexVerts.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
+  }
 
-  const pulse = shimmerTick % 2 === 0 ? 0 : 0.8;
-  target.set(cx - rx * 0.55, cy - ry * 0.55 + pulse, VFX_PAL.redBarrierHi);
-  target.set(cx - rx * 0.45, cy - ry * 0.65, VFX_PAL.redBarrierHi);
-  target.set(cx - rx * 0.3, cy - ry * 0.72, VFX_PAL.redBarrierHi);
-  target.set(cx + rx * 0.5, cy + ry * 0.45, VFX_PAL.redBarrierHi);
+  // Translucent holographic interior fill clipped inside hexagon
+  const minY = Math.floor(cy - ry);
+  const maxY = Math.ceil(cy + ry);
+  const scanPhase = shimmerTick % 2;
+  for (let py = minY; py <= maxY; py += 0.5) {
+    // Point-in-hexagon test via normalized half-planes
+    const ny = Math.abs(py - cy) / Math.max(1, ry);
+    if (ny > 1) continue;
+    const maxSpanX = ny <= 0.5 ? rx * (Math.sqrt(3) / 2) : rx * (Math.sqrt(3) / 2) * (2 * (1 - ny));
+    const isScanBand = Math.floor(py + scanPhase) % 2 === 0;
+    const fillCol: ColorRGBA = isScanBand ? [239, 68, 68, 86] : [185, 28, 28, 36];
+    for (let px = cx - maxSpanX + 0.6; px <= cx + maxSpanX - 0.6; px += 0.5) {
+      target.set(px, py, fillCol);
+    }
+  }
+
+  // Crisp glowing holographic hexagonal outer wireframe
+  for (let i = 0; i < 6; i++) {
+    const [x0, y0] = hexVerts[i];
+    const [x1, y1] = hexVerts[(i + 1) % 6];
+    target.line(x0, y0, x1, y1, VFX_PAL.redBarrierRim);
+  }
+
+  // Subtle inner holographic hex facet ring + scrolling scanline highlights
+  const innerRx = rx * 0.84;
+  const innerRy = ry * 0.84;
+  for (let i = 0; i < 6; i++) {
+    const a0 = (Math.PI / 3) * i - Math.PI / 2;
+    const a1 = (Math.PI / 3) * ((i + 1) % 6) - Math.PI / 2;
+    if (i % 2 === scanPhase) {
+      target.line(
+        cx + Math.cos(a0) * innerRx,
+        cy + Math.sin(a0) * innerRy,
+        cx + Math.cos(a1) * innerRx,
+        cy + Math.sin(a1) * innerRy,
+        [252, 165, 165, 130]
+      );
+    }
+  }
+
+  // Bright holographic emitter nodes at vertices + digital glitch scan pips
+  for (let i = 0; i < 6; i++) {
+    const [vx, vy] = hexVerts[i];
+    target.set(vx, vy, i % 2 === scanPhase ? VFX_PAL.redBarrierHi : VFX_PAL.redBarrierRim);
+  }
+  const scanY = cy - ry * 0.42 + scanPhase * 2.2;
+  target.line(cx - rx * 0.56, scanY, cx + rx * 0.28, scanY, VFX_PAL.redBarrierHi);
+  const scanY2 = cy + ry * 0.34 - scanPhase * 1.4;
+  target.line(cx - rx * 0.25, scanY2, cx + rx * 0.54, scanY2, [252, 165, 165, 200]);
 }
 
 export function drawBarrierBreakCanvas(w = SPRITE_SIZE, h = SPRITE_SIZE): HTMLCanvasElement {
@@ -99,19 +147,26 @@ export function drawRedBarrierBreakCanvas(w = SPRITE_SIZE, h = SPRITE_SIZE): HTM
   const g = new ScaledPixelGrid(w, h);
   const cx = 16;
   const cy = 16;
-  const shards = [
-    [-10, -8, -13, -11],
-    [10, -8, 13, -11],
-    [-12, 1, -15, 2],
-    [12, 1, 15, 2],
-    [-8, 9, -11, 12],
-    [8, 9, 11, 12],
-    [0, -12, 0, -15],
+  // Fragmented holographic scan-bars & angular hex-frame glitches bursting outward
+  const holoBars: Array<[number, number, number, number]> = [
+    [-12, -9, -7, -9],
+    [7, -10, 12, -10],
+    [-14, -1, -9, -1],
+    [9, 0, 14, 0],
+    [-11, 8, -6, 8],
+    [6, 9, 12, 9],
+    [-3, -13, 3, -13],
+    [-3, 13, 3, 13],
   ];
-  for (const [x0, y0, x1, y1] of shards) {
-    g.line(cx + x0, cy + y0, cx + x1, cy + y1, VFX_PAL.redBarrierHi);
-    g.set(cx + x1, cy + y1, VFX_PAL.redBarrierRim);
+  for (const [x0, y0, x1, y1] of holoBars) {
+    g.line(cx + x0, cy + y0, cx + x1, cy + y1, VFX_PAL.redBarrierRim);
+    g.set(cx + x0, cy + y0, VFX_PAL.redBarrierHi);
   }
+  // Fractured angular wireframe diagonals
+  g.line(cx - 11, cy - 5, cx - 13, cy - 8, VFX_PAL.redBarrierHi);
+  g.line(cx + 11, cy - 5, cx + 13, cy - 8, VFX_PAL.redBarrierHi);
+  g.line(cx - 11, cy + 5, cx - 13, cy + 8, VFX_PAL.redBarrierRim);
+  g.line(cx + 11, cy + 5, cx + 13, cy + 8, VFX_PAL.redBarrierRim);
   return g.toCanvas();
 }
 

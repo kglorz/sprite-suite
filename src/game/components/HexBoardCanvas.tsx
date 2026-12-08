@@ -21,6 +21,9 @@ import {
   TIER_RANK_ICON_BY_TEAM,
   drawArenaTargetIndicator,
   drawArenaVisualEffect,
+  drawBarbarianThresholdSlit,
+  drawKnightT3SuperPulseWave,
+  drawKnightTauntHexWave,
   easeOutCubic,
   getArenaHexPolygonPoints,
   traceHexPolygon,
@@ -258,6 +261,8 @@ interface HexPulseWave {
   duration: number;
   maxRing: number;
   color: 'blue' | 'red' | 'orange';
+  kind?: 'cell' | 'taunt_hex' | 'knight_t3_pulse';
+  team?: Team;
 }
 
 interface PortalIdleState {
@@ -827,14 +832,27 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       if (seenEffectIdsRef.current.has(eff.id)) continue;
       seenEffectIdsRef.current.add(eff.id);
       newEffectsThisTick.push(eff);
-      if (eff.type === 'taunt_ring' || eff.type === 'aoe_ring') {
+      if (eff.type === 'taunt_ring') {
         hexPulsesRef.current.push({
           originQ: eff.q,
           originR: eff.r,
           age: 0,
-          duration: eff.type === 'aoe_ring' ? 0.65 : 0.72,
+          duration: 0.72,
           maxRing: 2,
           color: eff.team === 'ai' ? 'red' : 'blue',
+          kind: 'taunt_hex',
+          team: eff.team,
+        });
+      } else if (eff.type === 'aoe_ring') {
+        hexPulsesRef.current.push({
+          originQ: eff.q,
+          originR: eff.r,
+          age: 0,
+          duration: 0.65,
+          maxRing: 2,
+          color: eff.team === 'ai' ? 'red' : 'blue',
+          kind: eff.classId === 'knight' ? 'knight_t3_pulse' : 'cell',
+          team: eff.team,
         });
       } else if (eff.type === 'barbarian_cleave') {
         hexPulsesRef.current.push({
@@ -844,6 +862,8 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           duration: 0.56,
           maxRing: 1,
           color: 'orange',
+          kind: 'cell',
+          team: eff.team,
         });
       }
     }
@@ -1923,6 +1943,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
             let bestScale = 0.72;
             let bestColor: 'blue' | 'red' | 'orange' = 'blue';
             for (const hp of hexPulsesRef.current) {
+              if (hp.kind && hp.kind !== 'cell') continue;
               const d = hexDistance({ q: hp.originQ, r: hp.originR }, h);
               if (d > hp.maxRing) continue;
               const waveR = (hp.age / hp.duration) * (hp.maxRing + 0.9);
@@ -1970,6 +1991,31 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
               ctx.strokeStyle = innerRgba;
               ctx.stroke();
               ctx.restore();
+            }
+          }
+        }
+
+        // 1a-2. Knight / E-403 Huge 2-Hex Taunt Hexagon & Tier 3 Bubble/Holographic Super Waves
+        if (isBattleView && hexPulsesRef.current.length > 0) {
+          for (const hp of hexPulsesRef.current) {
+            if (hp.kind === 'taunt_hex') {
+              const cPt = gameAxialToArenaPixel(hp.originQ, hp.originR, 'castle_west');
+              drawKnightTauntHexWave(
+                ctx,
+                cPt,
+                ARENA_HEX_RADIUS,
+                hp.age / Math.max(0.01, hp.duration),
+                hp.team ?? (hp.color === 'red' ? 'ai' : 'player')
+              );
+            } else if (hp.kind === 'knight_t3_pulse') {
+              const cPt = gameAxialToArenaPixel(hp.originQ, hp.originR, 'castle_west');
+              drawKnightT3SuperPulseWave(
+                ctx,
+                cPt,
+                ARENA_HEX_RADIUS,
+                hp.age / Math.max(0.01, hp.duration),
+                hp.team ?? (hp.color === 'red' ? 'ai' : 'player')
+              );
             }
           }
         }

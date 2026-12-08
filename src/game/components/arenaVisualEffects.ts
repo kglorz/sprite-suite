@@ -35,6 +35,7 @@ import { drawRzrBodyMask } from '../../engine/rzrSprites';
 import { getStriderSuperMuzzleOffset } from '../../engine/striderSprites';
 import { getZ4pSuperTipOffset } from '../../engine/z4pSprites';
 import { facingAngleToDirection8, hexDirIndexToAngleRad } from '../../shared/assets';
+import { CLASS_BALANCE } from '../engine/classes';
 import { DIR_ANGLES_RAD } from '../engine/hex';
 import type { AxialCoord, BattleUnitState, Team, VisualEffect } from '../engine/types';
 
@@ -102,6 +103,137 @@ export function traceHexPolygon(
   ctx.beginPath();
   pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
   ctx.closePath();
+}
+
+/**
+ * Huge expanding hexagon extending out to 2-hex provocation radius (blue for Knight, red for E-403).
+ */
+export function drawKnightTauntHexWave(
+  ctx: CanvasRenderingContext2D,
+  center: { x: number; y: number },
+  hexRadius: number,
+  progress01: number,
+  team: Team
+): void {
+  const p = Math.max(0, Math.min(1, progress01));
+  const eased = easeOutCubic(p);
+  const fade = Math.max(0, 1 - Math.max(0, p - 0.55) / 0.45);
+  if (fade <= 0.01) return;
+
+  const isRed = team === 'ai';
+  const maxR = hexRadius * 4.25;
+  const r = hexRadius * 0.72 + (maxR - hexRadius * 0.72) * eased;
+
+  ctx.save();
+  traceHexPolygon(ctx, center, r);
+  ctx.fillStyle = isRed
+    ? `rgba(239, 68, 68, ${(0.18 * fade).toFixed(3)})`
+    : `rgba(56, 189, 248, ${(0.18 * fade).toFixed(3)})`;
+  ctx.fill();
+
+  ctx.strokeStyle = isRed
+    ? `rgba(239, 68, 68, ${(0.92 * fade).toFixed(3)})`
+    : `rgba(56, 189, 248, ${(0.92 * fade).toFixed(3)})`;
+  ctx.lineWidth = 3.2;
+  ctx.stroke();
+
+  if (r > hexRadius * 1.15) {
+    traceHexPolygon(ctx, center, r * 0.88);
+    ctx.strokeStyle = isRed
+      ? `rgba(254, 202, 202, ${(0.72 * fade).toFixed(3)})`
+      : `rgba(186, 230, 253, ${(0.72 * fade).toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * Knight Tier 3 expanding blue shield-bubble pulse / E-403 Tier 3 expanding red holographic hex pulse.
+ */
+export function drawKnightT3SuperPulseWave(
+  ctx: CanvasRenderingContext2D,
+  center: { x: number; y: number },
+  hexRadius: number,
+  progress01: number,
+  team: Team
+): void {
+  const p = Math.max(0, Math.min(1, progress01));
+  const eased = easeOutCubic(p);
+  const fade = Math.max(0, 1 - Math.max(0, p - 0.5) / 0.5);
+  if (fade <= 0.01) return;
+
+  const maxR = hexRadius * 2.55;
+  const r = hexRadius * 0.65 + (maxR - hexRadius * 0.65) * eased;
+  ctx.save();
+
+  if (team === 'player') {
+    // Blue shield bubble wave matching drawBlueBarrierBubble
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(56, 189, 248, ${(0.22 * fade).toFixed(3)})`;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(72, 199, 255, ${(0.94 * fade).toFixed(3)})`;
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+
+    // Inner bubble sheen ring + upper-left specular bubble glint arc
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, r * 0.9, -Math.PI * 0.82, -Math.PI * 0.25);
+    ctx.strokeStyle = `rgba(214, 244, 255, ${(0.88 * fade).toFixed(3)})`;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  } else {
+    // Red holographic hex pulse matching E-403 holographic projection barrier
+    traceHexPolygon(ctx, center, r);
+    ctx.fillStyle = `rgba(220, 38, 38, ${(0.2 * fade).toFixed(3)})`;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(239, 68, 68, ${(0.95 * fade).toFixed(3)})`;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    traceHexPolygon(ctx, center, r * 0.82);
+    ctx.strokeStyle = `rgba(254, 202, 202, ${(0.68 * fade).toFixed(3)})`;
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([5, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Digital horizontal scanlines clipped inside holographic pulse
+    ctx.save();
+    traceHexPolygon(ctx, center, r);
+    ctx.clip();
+    ctx.fillStyle = `rgba(254, 202, 202, ${(0.28 * fade).toFixed(3)})`;
+    const step = 6;
+    const scanOffset = Math.floor(p * 12) % step;
+    for (let y = center.y - r + scanOffset; y <= center.y + r; y += step) {
+      ctx.fillRect(Math.round(center.x - r), Math.round(y), Math.round(r * 2), 1.5);
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws the passive activation threshold slit across Barbarian / rzr health bars (at 50% max HP).
+ */
+export function drawBarbarianThresholdSlit(
+  ctx: CanvasRenderingContext2D,
+  bx: number,
+  by: number,
+  barW: number,
+  hpH: number,
+  threshold = CLASS_BALANCE.barbarianFrenzyHpThreshold
+): void {
+  const sx = Math.round(bx + barW * threshold);
+  ctx.save();
+  ctx.fillStyle = '#080A0C';
+  ctx.fillRect(sx - 1, by - 0.5, 2.5, hpH + 1);
+  ctx.fillStyle = '#FEF08A';
+  ctx.fillRect(sx - 0.5, by, 1.2, hpH);
+  ctx.restore();
 }
 
 export function traceRoundedRect(
@@ -543,20 +675,41 @@ export function drawArenaVisualEffect(
     return;
   }
 
-  // 4. Mage Fireball Cascade / Z4P Chain Surge
+  // 4. Mage Fireball Cascade / Z4P Chain Surge (once per attack on primary target, facing caster -> primary)
   if (eff.type === 'splash_arc' && eff.targetQ !== undefined && eff.targetR !== undefined) {
-    const dest = coordMapper.hexToPixel(eff.targetQ, eff.targetR);
-    const dir8 = vectorToDirection8(dest.x - pos.x, dest.y - pos.y);
+    if (liveEffects) {
+      const firstMatch = liveEffects.find(
+        (m) =>
+          m.type === 'splash_arc' &&
+          m.team === eff.team &&
+          m.q === eff.q &&
+          m.r === eff.r &&
+          m.ttlTicks === eff.ttlTicks &&
+          m.maxTtlTicks === eff.maxTtlTicks
+      );
+      if (firstMatch && firstMatch.id !== eff.id) return;
+    }
+    if (frameDelta < 2) return;
+    const animSpan = Math.max(1, eff.maxTtlTicks - 2);
+    const splashFrame12 = Math.min(11, Math.max(0, Math.floor(((frameDelta - 2) / animSpan) * 12)));
+    let dir8: Direction8;
+    if (eff.sourceQ !== undefined && eff.sourceR !== undefined) {
+      const src = coordMapper.hexToPixel(eff.sourceQ, eff.sourceR);
+      dir8 = vectorToDirection8(pos.x - src.x, pos.y - src.y);
+    } else {
+      const dest = coordMapper.hexToPixel(eff.targetQ, eff.targetR);
+      dir8 = vectorToDirection8(dest.x - pos.x, dest.y - pos.y);
+    }
     const tier: 1 | 2 = eff.casterTier ? (eff.casterTier >= 2 ? 2 : 1) : eff.isCrit ? 2 : 1;
     const effCanvas =
       eff.team === 'ai'
-        ? drawZ4pChainLightningBoardEffect(frame12, dir8, tier)
-        : drawFireballSpreadBoardEffect(frame12, dir8, tier);
+        ? drawZ4pChainLightningBoardEffect(splashFrame12, dir8, tier)
+        : drawFireballSpreadBoardEffect(splashFrame12, dir8, tier);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(
       effCanvas,
-      Math.round(dest.x - effSize / 2),
-      Math.round(dest.y - effSize / 2),
+      Math.round(pos.x - effSize / 2),
+      Math.round(pos.y - effSize / 2),
       effSize,
       effSize
     );
@@ -567,7 +720,15 @@ export function drawArenaVisualEffect(
   if (eff.type === 'flower_aoe') {
     const isTier3 = eff.maxTtlTicks > 14;
     const tier: 1 | 3 = isTier3 ? 3 : 1;
-    const dir8: Direction8 = eff.team === 'ai' ? 'SW' : 'SE';
+    const srcPos =
+      eff.sourceQ !== undefined && eff.sourceR !== undefined
+        ? coordMapper.hexToPixel(eff.sourceQ, eff.sourceR)
+        : undefined;
+    const dir8: Direction8 = srcPos
+      ? vectorToDirection8(pos.x - srcPos.x, pos.y - srcPos.y)
+      : eff.team === 'ai'
+        ? 'SW'
+        : 'SE';
     const impactTicks = 14;
     const isZonePhase = isTier3 && frameDelta >= impactTicks;
 
@@ -614,9 +775,11 @@ export function drawArenaVisualEffect(
       }
 
       if (liveUnits && unitPixelPos && impactFrame12 >= 3 && impactFrame12 <= 9) {
-        const caster = liveUnits.find(
-          (u) => u.alive && u.team === 'ai' && u.classId === 'mage' && u.energy === 0
-        );
+        const caster =
+          (eff.sourceId
+            ? liveUnits.find((u) => u.id === eff.sourceId && u.alive)
+            : undefined) ??
+          liveUnits.find((u) => u.alive && u.team === 'ai' && u.classId === 'mage' && u.energy === 0);
         const casterPx = caster ? unitPixelPos.get(caster.id) : undefined;
         if (caster && casterPx) {
           const cDir = facingAngleToDirection8(hexDirIndexToAngleRad(caster.facingDir));
@@ -866,7 +1029,7 @@ export function drawArenaVisualEffect(
     return;
   }
 
-  // 8. Teleport / T1-T2 Assassin X-Slash & .exe BSOD Cyber Slash
+  // 8. Teleport / T1-T2 Assassin X-Slash & .exe BSOD Cyber Slash (BSOD always appears & breaks on victim tile!)
   if (eff.type === 'teleport' && eff.targetQ !== undefined && eff.targetR !== undefined) {
     const dest = coordMapper.hexToPixel(eff.targetQ, eff.targetR);
     const swipeMatch = liveEffects?.find(
@@ -879,10 +1042,12 @@ export function drawArenaVisualEffect(
         m.targetR !== undefined
     );
     const slashCenter =
-      swipeMatch?.targetQ !== undefined && swipeMatch?.targetR !== undefined
-        ? coordMapper.hexToPixel(swipeMatch.targetQ, swipeMatch.targetR)
-        : dest;
-    const dir8 = vectorToDirection8(slashCenter.x - pos.x, slashCenter.y - pos.y);
+      eff.victimQ !== undefined && eff.victimR !== undefined
+        ? coordMapper.hexToPixel(eff.victimQ, eff.victimR)
+        : swipeMatch?.targetQ !== undefined && swipeMatch?.targetR !== undefined
+          ? coordMapper.hexToPixel(swipeMatch.targetQ, swipeMatch.targetR)
+          : dest;
+    const dir8 = vectorToDirection8(slashCenter.x - dest.x, slashCenter.y - dest.y);
 
     ctx.save();
     const blinkColor = eff.team === 'ai' ? '#2EE6D0' : '#C084FC';
@@ -904,7 +1069,7 @@ export function drawArenaVisualEffect(
     ctx.restore();
 
     if (eff.team === 'ai' || frame12 >= 1) {
-      const fxFrame10 = Math.min(9, Math.max(0, Math.floor(progress * 10)));
+      const fxFrame10 = Math.min(9, Math.max(0, Math.floor(progress * 10 + 1e-6)));
       const effCanvas =
         eff.team === 'ai'
           ? drawExeCyberSlashBoardEffect(fxFrame10, dir8)

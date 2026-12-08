@@ -129,6 +129,11 @@ export interface VisualEffect {
   r: number;
   targetQ?: number;
   targetR?: number;
+  victimQ?: number;
+  victimR?: number;
+  sourceQ?: number;
+  sourceR?: number;
+  sourceId?: string;
   directions?: number[];
   rayAnglesRad?: number[];
   rayLengths?: number[];

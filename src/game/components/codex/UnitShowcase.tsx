@@ -255,7 +255,7 @@ export const UnitShowcase: React.FC<UnitShowcaseProps> = ({
         />
       </div>
 
-      {/* Two Opposite-Pointing Rotation Arrows (no direction labels) */}
+      {/* Typical Button UI Rotation Controls (Left = Clockwise, Right = Counter-Clockwise) */}
       <div
         className="flex items-center justify-center gap-3"
         role="group"
@@ -263,10 +263,10 @@ export const UnitShowcase: React.FC<UnitShowcaseProps> = ({
       >
         <button
           type="button"
-          onClick={() => rotateDirection(-1)}
-          className="codex-dir-arrow-btn"
-          aria-label="Rotate unit left"
-          title="Rotate Left"
+          onClick={() => rotateDirection(1)}
+          className="btn-secondary is-sm px-3 py-1"
+          aria-label="Rotate unit clockwise"
+          title="Rotate Clockwise"
         >
           <svg width="16" height="14" viewBox="0 0 16 14" fill="none" aria-hidden="true">
             <path
@@ -279,10 +279,10 @@ export const UnitShowcase: React.FC<UnitShowcaseProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => rotateDirection(1)}
-          className="codex-dir-arrow-btn"
-          aria-label="Rotate unit right"
-          title="Rotate Right"
+          onClick={() => rotateDirection(-1)}
+          className="btn-secondary is-sm px-3 py-1"
+          aria-label="Rotate unit counter-clockwise"
+          title="Rotate Counter-Clockwise"
         >
           <svg width="16" height="14" viewBox="0 0 16 14" fill="none" aria-hidden="true">
             <path

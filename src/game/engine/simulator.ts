@@ -1466,7 +1466,9 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
           }
         }
       }
-      addEffect(ctx, { type: 'taunt_ring', team: unit.team, q: unit.q, r: unit.r, ttlTicks: 12 });
+      if (unit.tier === 3) {
+        addEffect(ctx, { type: 'aoe_ring', classId: 'knight', team: unit.team, q: unit.q, r: unit.r, ttlTicks: 12 });
+      }
       addLog(ctx, unit.team, 'super', `${unitLabel(unit)} casts ${superName} (+${unit.shield} shield)`, unit.id);
       unit.energy = 0;
       unit.superWaitTicks = 0;
@@ -1518,13 +1520,13 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
         });
         if (killed) occupied.delete(hexKey(enemy.q, enemy.r));
         if (!killed && unit.tier === 3 && enemy.alive) {
-          // Radial knockback 1 hex away from Barbarian
+          // Radial knockback 1 hex away from Barbarian + 1.5s stun
           const dq = enemy.q - unit.q;
           const dr = enemy.r - unit.r;
           const pushQ = enemy.q + dq;
           const pushR = enemy.r + dr;
+          const stunDurationTicks = Math.round(CLASS_BALANCE.barbarianStunSec * TICKS_PER_SECOND);
           if (!isValidHex(pushQ, pushR) || occupied.has(hexKey(pushQ, pushR))) {
-            const stunDurationTicks = Math.round(CLASS_BALANCE.barbarianStunSec * TICKS_PER_SECOND);
             if (stunDurationTicks >= enemy.stunTicks) {
               enemy.stunTicks = stunDurationTicks;
               if (ctx.recordTelemetry) ctx.stunSourceByUnitId.set(enemy.id, unit.id);
@@ -1538,6 +1540,11 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
               enemy.activeCast.lockedHex = { q: pushQ, r: pushR };
             }
             occupied.add(hexKey(enemy.q, enemy.r));
+            if (stunDurationTicks >= enemy.stunTicks) {
+              enemy.stunTicks = stunDurationTicks;
+              if (ctx.recordTelemetry) ctx.stunSourceByUnitId.set(enemy.id, unit.id);
+            }
+            addLog(ctx, unit.team, 'status', `${unitLabel(enemy)} is knocked back and stunned for ${CLASS_BALANCE.barbarianStunSec}s`, unit.id, enemy.id);
           }
         }
       }
@@ -1583,6 +1590,8 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
         r: oldR,
         targetQ: unit.q,
         targetR: unit.r,
+        victimQ: chosenEnemy.q,
+        victimR: chosenEnemy.r,
         ttlTicks: 10,
       });
 
@@ -1628,20 +1637,13 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
       const clusterSet = new Set(cluster.map((h) => hexKey(h.q, h.r)));
 
       addEffect(ctx, {
-        type: 'projectile',
-        team: unit.team,
-        q: unit.q,
-        r: unit.r,
-        targetQ: target.q,
-        targetR: target.r,
-        projectileStyle: unit.team === 'ai' ? 'lightning_converge' : 'super_orb',
-        ttlTicks: 5,
-      });
-      addEffect(ctx, {
         type: 'flower_aoe',
         team: unit.team,
         q: target.q,
         r: target.r,
+        sourceQ: unit.q,
+        sourceR: unit.r,
+        sourceId: unit.id,
         ttlTicks: unit.tier === 3 ? Math.round(CLASS_BALANCE.mageFrostFieldSec * TICKS_PER_SECOND) : 14,
       });
       addLog(ctx, unit.team, 'super', `${unitLabel(unit)} casts ${superName} at (${target.q},${target.r})!`, unit.id);
@@ -1840,7 +1842,10 @@ function performBasicAttack(ctx: SimContext, unit: BattleUnitState, target: Batt
         r: target.r,
         targetQ: s.q,
         targetR: s.r,
-        ttlTicks: 6,
+        sourceQ: unit.q,
+        sourceR: unit.r,
+        sourceId: unit.id,
+        ttlTicks: 8,
       });
       applyDamage(ctx, unit, s, splashRaw, {
         isRanged: true,
@@ -2079,6 +2084,7 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
       if (ov.atkSpeedStacks !== undefined) u.atkSpeedStacks = Math.max(0, ov.atkSpeedStacks);
       if (ov.initialVanishTicks !== undefined) {
         u.initialVanishTicks = Math.max(0, ov.initialVanishTicks);
+        if (u.initialVanishTicks === 0) u.vanishBonusReady = false;
         syncVanishTicks(u);
       }
       if (ov.facingDir !== undefined) u.facingDir = ((ov.facingDir % 6) + 6) % 6;

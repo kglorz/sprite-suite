@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import type { AbilityDemoId } from '../../codex/abilityDemoScenarios';
 import {
   buildUnitHexDiagram,
   getUnitAbilitiesStructured,
@@ -12,6 +13,8 @@ interface AbilityDetailsProps {
   team: Team;
   classId: UnitClassId;
   tier: Tier;
+  openDemoAbility: AbilityDemoId | null;
+  onOpenAbilityDemo: (abilityId: AbilityDemoId) => void;
 }
 
 const MiniHexDiagram: React.FC<{
@@ -27,7 +30,6 @@ const MiniHexDiagram: React.FC<{
     [classId, tier, mode, team]
   );
 
-  // Build compact 8x7 sub-board around columns 0..8, rows 0..6
   const cells = useMemo(() => {
     const out: Array<{ hex: AxialCoord; x: number; y: number }> = [];
     for (let row = 0; row < BATTLEFIELD_CONFIG.rows; row++) {
@@ -95,7 +97,7 @@ const MiniHexDiagram: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="btn-secondary px-2 py-1 text-[10px]"
+            className="btn-secondary is-sm px-2 py-1 text-[10px]"
             aria-label="Close hex geometry preview"
           >
             <PixelUiIcon name="x" size={10} />
@@ -264,6 +266,8 @@ export const AbilityDetails: React.FC<AbilityDetailsProps> = ({
   team,
   classId,
   tier,
+  openDemoAbility,
+  onOpenAbilityDemo,
 }) => {
   const [diagramMode, setDiagramMode] = useState<'passive' | 'super'>('super');
   const [diagramOpen, setDiagramOpen] = useState(false);
@@ -296,94 +300,130 @@ export const AbilityDetails: React.FC<AbilityDetailsProps> = ({
 
   return (
     <>
-      <div className="codex-abilities-row grid grid-cols-1 md:grid-cols-3 gap-2.5 min-w-0">
-        {/* Basic Attack Card */}
-        <article className="codex-ability-card war-panel p-2.5 flex flex-col gap-1 min-w-0 overflow-hidden">
-          <div className="flex items-center justify-between gap-1.5 flex-wrap min-w-0">
+      <div className="codex-abilities-row grid grid-cols-1 md:grid-cols-3 gap-2 min-w-0 flex-1 min-h-0">
+        {/* Basic Attack Card (vital info only, magnifying button beside ability name) */}
+        <article className="codex-ability-card war-panel p-2.5 flex flex-col gap-1.5 min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-1 min-w-0">
             <span className="codex-section-kicker">Basic Attack</span>
-            <span className="text-[10px] font-mono text-[var(--text-muted)] tabular-nums">
+            <span className="text-[9.5px] font-mono text-[var(--text-muted)] tabular-nums truncate">
               R{abilities.basic.range} · {abilities.basic.atkSpeed}/s · {abilities.basic.critPct}%
             </span>
           </div>
-          <h3 className="font-display text-sm font-bold leading-tight break-words" style={{ color: titleAccent }}>
-            {abilities.basic.name}
-          </h3>
-          <p className="text-[11px] leading-snug text-[var(--text-secondary)] break-words">
-            {abilities.basic.description} Grants +1 {isHuman ? 'Mana' : 'Energy'} per hit (+1 bonus on takedown).
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <h3
+              className="font-display text-sm font-bold leading-tight truncate min-w-0"
+              style={{ color: titleAccent }}
+            >
+              {abilities.basic.name}
+            </h3>
+            <button
+              type="button"
+              onClick={() => onOpenAbilityDemo('basic')}
+              aria-expanded={openDemoAbility === 'basic'}
+              aria-label={`View ${abilities.basic.name} animation demo`}
+              title={`Inspect ${abilities.basic.name} in Training Grounds`}
+              className="btn-secondary is-sm px-1.5 py-0.5 shrink-0"
+            >
+              <PixelUiIcon name="magnify" size={11} />
+            </button>
+          </div>
+          <p className="text-[10.5px] leading-snug text-[var(--text-secondary)] break-words">
+            {abilities.basic.description} +1 {isHuman ? 'Mana' : 'Energy'}/hit (+1 kill).
           </p>
-          <p className="text-[10.5px] leading-snug text-[var(--text-muted)] mt-auto pt-1 border-t border-[var(--fi-border-standard)] break-words">
-            <strong className="text-[var(--fi-text-primary)]">Targeting:</strong>{' '}
+          <p className="text-[10px] leading-snug text-[var(--text-muted)] mt-auto pt-1 border-t border-[var(--fi-border-standard)] break-words">
+            <strong className="text-[var(--fi-text-primary)]">Target:</strong>{' '}
             {abilities.basic.targetingRule}
           </p>
         </article>
 
-        {/* Passive Ability Card */}
-        <article className="codex-ability-card war-panel p-2.5 flex flex-col gap-1 min-w-0 overflow-hidden">
-          <div className="flex items-center justify-between gap-1.5 flex-wrap min-w-0">
+        {/* Passive Ability Card (vital info only, magnifying button beside ability name) */}
+        <article className="codex-ability-card war-panel p-2.5 flex flex-col gap-1.5 min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-1 min-w-0">
             <span className="codex-section-kicker text-[var(--fi-success)]">Passive</span>
-            <span className="text-[10px] font-mono text-[var(--text-muted)] tabular-nums">
+            <span className="text-[9.5px] font-mono text-[var(--text-muted)] tabular-nums truncate">
               {abilities.passive.castLockMs > 0
                 ? `${abilities.passive.castLockMs}ms lock`
                 : 'Instant'}
             </span>
           </div>
-          <h3 className="font-display text-sm font-bold leading-tight text-[var(--fi-success)] break-words">
-            {abilities.passive.name}
-          </h3>
-          <p className="text-[11px] leading-snug text-[var(--text-secondary)] break-words">
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <h3 className="font-display text-sm font-bold leading-tight text-[var(--fi-success)] truncate min-w-0">
+              {abilities.passive.name}
+            </h3>
+            <button
+              type="button"
+              onClick={() => onOpenAbilityDemo('passive')}
+              aria-expanded={openDemoAbility === 'passive'}
+              aria-label={`View ${abilities.passive.name} animation demo`}
+              title={`Inspect ${abilities.passive.name} in Training Grounds`}
+              className="btn-secondary is-sm px-1.5 py-0.5 shrink-0"
+            >
+              <PixelUiIcon name="magnify" size={11} />
+            </button>
+          </div>
+          <p className="text-[10.5px] leading-snug text-[var(--text-secondary)] break-words">
             {abilities.passive.tier1Desc}
           </p>
           <div
-            className={`px-2 py-1 border text-[10.5px] leading-snug break-words min-w-0 ${
+            className={`px-1.5 py-1 border text-[10px] leading-snug break-words min-w-0 ${
               tier >= 2
                 ? 'border-[var(--fi-success)] bg-[#14231B] text-[var(--fi-text-primary)]'
                 : 'border-[var(--fi-border-standard)] bg-[#14181D] text-[var(--text-muted)]'
             }`}
           >
-            <span className="font-mono uppercase text-[9.5px]">
-              {isHuman ? 'Veteran (T2+)' : 'Gen 2+ (T2+)'}:
+            <span className="font-mono uppercase text-[9px]">
+              {isHuman ? 'T2+' : 'Gen2+'}:
             </span>{' '}
             {abilities.passive.tier2PlusDesc}
           </div>
-          <p className="text-[10.5px] leading-snug text-[var(--text-muted)] break-words">
-            <strong className="text-[var(--fi-text-primary)]">Trigger:</strong>{' '}
-            {abilities.passive.triggerCondition}
-          </p>
-          <p className="text-[10.5px] leading-snug text-[var(--text-muted)] break-words">
-            <strong className="text-[var(--fi-text-primary)]">Synergies:</strong>{' '}
-            {abilities.passive.synergyNote}
-          </p>
-          <button
-            type="button"
-            onClick={() => openDiagram('passive')}
-            className="codex-dir-btn mt-auto self-start"
-          >
-            <PixelUiIcon name="compass" size={10} />
-            <span>Hex Diagram</span>
-          </button>
+          <div className="mt-auto pt-1 flex items-center justify-between gap-1">
+            <button
+              type="button"
+              onClick={() => openDiagram('passive')}
+              className="codex-dir-btn"
+            >
+              <PixelUiIcon name="compass" size={10} />
+              <span>Hex Diagram</span>
+            </button>
+          </div>
         </article>
 
-        {/* Super Ability Card */}
-        <article className="codex-ability-card war-panel p-2.5 flex flex-col gap-1 min-w-0 overflow-hidden">
-          <div className="flex items-center justify-between gap-1.5 flex-wrap min-w-0">
+        {/* Super Ability Card (vital info only, magnifying button beside ability name) */}
+        <article className="codex-ability-card war-panel p-2.5 flex flex-col gap-1.5 min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-1 min-w-0">
             <span className="codex-section-kicker" style={{ color: titleAccent }}>
               Super
             </span>
-            <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[var(--fi-text-primary)] tabular-nums">
-              <ApprovedTooltipStatIcon id={isHuman ? 'stat_mana' : 'stat_energy'} size={12} />
+            <span className="inline-flex items-center gap-1 text-[9.5px] font-mono text-[var(--fi-text-primary)] tabular-nums truncate">
+              <ApprovedTooltipStatIcon id={isHuman ? 'stat_mana' : 'stat_energy'} size={11} />
               <span>
                 {abilities.super.manaCost} {isHuman ? 'Mana' : 'Energy'}
               </span>
             </span>
           </div>
-          <h3 className="font-display text-sm font-bold leading-tight break-words" style={{ color: titleAccent }}>
-            {abilities.super.name}
-          </h3>
-          <p className="text-[11px] leading-snug text-[var(--text-secondary)] break-words">
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <h3
+              className="font-display text-sm font-bold leading-tight truncate min-w-0"
+              style={{ color: titleAccent }}
+            >
+              {abilities.super.name}
+            </h3>
+            <button
+              type="button"
+              onClick={() => onOpenAbilityDemo('super')}
+              aria-expanded={openDemoAbility === 'super'}
+              aria-label={`View ${abilities.super.name} animation demo`}
+              title={`Inspect ${abilities.super.name} in Training Grounds`}
+              className="btn-secondary is-sm px-1.5 py-0.5 shrink-0"
+            >
+              <PixelUiIcon name="magnify" size={11} />
+            </button>
+          </div>
+          <p className="text-[10.5px] leading-snug text-[var(--text-secondary)] break-words">
             {abilities.super.tier1Desc}
           </p>
           <div
-            className={`px-2 py-1 border text-[10.5px] leading-snug break-words min-w-0 ${
+            className={`px-1.5 py-1 border text-[10px] leading-snug break-words min-w-0 ${
               tier === 3
                 ? isHuman
                   ? 'border-[var(--fi-human-gold-bright)] bg-[#231B12] text-[var(--fi-text-primary)]'
@@ -391,29 +431,21 @@ export const AbilityDetails: React.FC<AbilityDetailsProps> = ({
                 : 'border-[var(--fi-border-standard)] bg-[#14181D] text-[var(--text-muted)]'
             }`}
           >
-            <span className="font-mono uppercase text-[9.5px]">
-              {isHuman ? 'Master (T3)' : 'Gen 3 (T3)'}:
+            <span className="font-mono uppercase text-[9px]">
+              {isHuman ? 'T3' : 'Gen3'}:
             </span>{' '}
             {abilities.super.tier3Desc}
           </div>
-          <p className="text-[10.5px] leading-snug text-[var(--text-muted)] break-words">
-            <strong className="text-[var(--fi-text-primary)]">Cast:</strong>{' '}
-            {abilities.super.locksMovement
-              ? `${abilities.super.castLockMs}ms lock (${abilities.super.windupMs} / ${abilities.super.releaseMs} / ${abilities.super.recoveryMs}ms).`
-              : 'No movement lock (mobile cast).'}
-          </p>
-          <p className="text-[10.5px] leading-snug text-[var(--text-muted)] break-words">
-            <strong className="text-[var(--fi-text-primary)]">Synergies:</strong>{' '}
-            {abilities.super.synergyNote}
-          </p>
-          <button
-            type="button"
-            onClick={() => openDiagram('super')}
-            className="codex-dir-btn mt-auto self-start"
-          >
-            <PixelUiIcon name="compass" size={10} />
-            <span>Hex Diagram</span>
-          </button>
+          <div className="mt-auto pt-1 flex items-center justify-between gap-1">
+            <button
+              type="button"
+              onClick={() => openDiagram('super')}
+              className="codex-dir-btn"
+            >
+              <PixelUiIcon name="compass" size={10} />
+              <span>Hex Diagram</span>
+            </button>
+          </div>
         </article>
       </div>
 

@@ -442,7 +442,7 @@ export function buildUnitHexDiagram(
         }s every ${CLASS_BALANCE.knightProvocationEveryAttacks} hits taken.`,
         caster,
         allies: [offsetToAxial(2, 3)],
-        enemies: [offsetToAxial(4, 3), offsetToAxial(4, 2), ...(tier >= 2 ? [offsetToAxial(5, 3)] : [])],
+        enemies: [offsetToAxial(4, 3), offsetToAxial(4, 2), offsetToAxial(5, 3)],
         highlightedHexes: highlighted,
         secondaryHexes: [],
       };
@@ -483,7 +483,7 @@ export function buildUnitHexDiagram(
       title: `${CLASS_DEFS.barbarian.superName[team]} · 6-Hex Adjacent Cleave`,
       caption:
         tier === 3
-          ? `Cleaves all 6 adjacent hexes (${CLASS_BALANCE.barbarianSuperRawT3} raw, -${CLASS_BALANCE.barbarianSuperIgnoreDefT3} DEF) and knocks targets back 1 hex (${CLASS_BALANCE.barbarianStunSec}s stun on collision).`
+          ? `Cleaves all 6 adjacent hexes (${CLASS_BALANCE.barbarianSuperRawT3} raw, -${CLASS_BALANCE.barbarianSuperIgnoreDefT3} DEF), knocks targets back 1 hex, and stuns them for ${CLASS_BALANCE.barbarianStunSec}s.`
           : `Cleaves all 6 adjacent hexes for ${CLASS_BALANCE.barbarianSuperRawT1} raw damage.`,
       caster,
       allies: [],
@@ -893,10 +893,10 @@ export const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
   },
   {
     id: 'stunned',
-    term: 'Stunned (Collision Stun)',
+    term: 'Stunned (Knockback Stun)',
     aliases: ['Stun', 'Knockback Stun'],
     category: 'status_effects',
-    summary: 'Hard disable applied when Tier 3 Barbarian / rzr knocks an enemy into a unit or board edge.',
+    summary: 'Hard disable applied to all enemies hit by Tier 3 Barbarian / rzr Knockback Cleave.',
     detail: `Halts actions for ${CLASS_BALANCE.barbarianStunSec}s. Because it originates from Barbarian / rzr rather than Knight or Mage, Dominion synergy does NOT increase its duration.`,
     uiIcon: 'status_stunned',
     relatedTerms: ['frozen_paralyzed', 'synergy_dominion'],
@@ -908,7 +908,7 @@ export const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
     aliases: ['Taunt', 'Provoke', 'Aggro Protocol'],
     category: 'status_effects',
     summary: 'Forces affected nearby enemies to target the taunting Knight / E-403 while alive.',
-    detail: `Triggered every ${CLASS_BALANCE.knightProvocationEveryAttacks} incoming hits within 1 hex (1.0s) or 2 hexes (1.5s) at T2+. Extended by Dominion up to 2.5s.`,
+    detail: `Triggered every ${CLASS_BALANCE.knightProvocationEveryAttacks} incoming hits within 2 hexes for 1.0s (T1) or 1.5s (T2+). Extended by Dominion up to 2.5s.`,
     uiIcon: 'status_taunt',
     relatedTerms: ['synergy_dominion', 'cast_lock'],
   },

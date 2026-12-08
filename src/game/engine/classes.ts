@@ -67,7 +67,7 @@ export const TIER_BONUSES: Record<Tier, { valorTotal: number; multiplier: number
 
 export const CLASS_BALANCE = {
   knightProvocationEveryAttacks: 7,
-  knightProvocationRadiusT1: 1,
+  knightProvocationRadiusT1: 2,
   knightProvocationRadiusT2: 2,
   knightProvocationDurationT1Sec: 1,
   knightProvocationDurationT2Sec: 1.5,
@@ -201,10 +201,10 @@ export const CLASS_DEFS: Record<UnitClassId, ClassDefinition> = {
       ai: 'Redirects nearby foes every 7 hits taken.',
     },
     passiveTier1: {
-      player: `Provokes enemies within ${b.knightProvocationRadiusT1} hex for ${b.knightProvocationDurationT1Sec} second after every ${b.knightProvocationEveryAttacks} incoming attacks.`,
-      ai: `Redirects enemies within ${b.knightProvocationRadiusT1} hex for ${b.knightProvocationDurationT1Sec} second after every ${b.knightProvocationEveryAttacks} incoming attacks.`,
+      player: `Provokes enemies within ${b.knightProvocationRadiusT1} hexes for ${b.knightProvocationDurationT1Sec} second after every ${b.knightProvocationEveryAttacks} incoming attacks.`,
+      ai: `Redirects enemies within ${b.knightProvocationRadiusT1} hexes for ${b.knightProvocationDurationT1Sec} second after every ${b.knightProvocationEveryAttacks} incoming attacks.`,
     },
-    passiveTier2: sameText(`Taunt radius increases to ${b.knightProvocationRadiusT2} hexes and duration to ${b.knightProvocationDurationT2Sec} seconds.`),
+    passiveTier2: sameText(`Taunt duration increases to ${b.knightProvocationDurationT2Sec} seconds within ${b.knightProvocationRadiusT2} hexes.`),
     superName: { player: 'Aegis Bastion', ai: 'Code: Block' },
     superShort: {
       player: 'Raises a 20% max HP barrier (30% + allies at Master).',
@@ -256,7 +256,7 @@ export const CLASS_DEFS: Record<UnitClassId, ClassDefinition> = {
       player: `Sweeps its axe through all 6 adjacent hexes for ${b.barbarianSuperRawT1} raw damage.`,
       ai: `Sweeps its rotating saws through all 6 adjacent hexes for ${b.barbarianSuperRawT1} raw damage.`,
     },
-    superTier3: sameText(`Deals ${b.barbarianSuperRawT3} raw damage, penetrates ${b.barbarianSuperIgnoreDefT3} DEF, and knocks hit enemies back 1 hex. Collisions stun for ${b.barbarianStunSec} seconds.`),
+    superTier3: sameText(`Deals ${b.barbarianSuperRawT3} raw damage, penetrates ${b.barbarianSuperIgnoreDefT3} DEF, knocks hit enemies back 1 hex, and stuns them for ${b.barbarianStunSec} seconds.`),
   },
   assassin: {
     id: 'assassin',

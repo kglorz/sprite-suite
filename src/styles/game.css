@@ -3229,25 +3229,23 @@
 .mm-app .codex-units-col {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  padding-right: 2px;
+  overflow: hidden;
 }
 
 .mm-app .codex-units-col > * {
-  flex-shrink: 0;
   min-width: 0;
 }
 
 @media (max-width: 1180px) {
   .mm-app .codex-units-grid {
-    grid-template-columns: 204px minmax(0, 1fr);
+    grid-template-columns: 192px minmax(0, 1fr);
     overflow-y: auto;
   }
   .mm-app .codex-units-col {
-    overflow-y: visible;
+    overflow: visible;
   }
   .mm-app .codex-units-col.is-right {
     grid-column: 1 / -1;
@@ -3312,7 +3310,7 @@
 .mm-app .codex-roster-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
 
 .mm-app .codex-roster-card {
@@ -3321,8 +3319,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 48px;
-  padding: 6px 9px;
+  min-height: 46px;
+  padding: 5px 8px;
   border: 2px solid var(--fi-border-standard);
   background: #14181E;
   text-align: left;
@@ -3359,8 +3357,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
   background: #0D1117;
   border: 1px solid #303943;
@@ -3382,7 +3380,40 @@
   color: var(--fi-machine-cyan);
 }
 
-/* Center Showcase Stage & Interactive Controls */
+/* Primary Center Visual Focus: Training Grounds Stage */
+.mm-app .codex-training-stage {
+  position: relative;
+}
+
+.mm-app .codex-training-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 620 / 340;
+  min-height: 220px;
+  max-height: 46vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--fi-border-standard);
+  background: #10151D;
+  overflow: hidden;
+}
+
+.mm-app .codex-training-viewport.is-machines {
+  background: #0D151B;
+}
+
+.mm-app .codex-training-canvas {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  display: block;
+}
+
+/* Center Showcase Stage & Interactive Controls (Toggleable Animation Display Panel) */
 .mm-app .codex-sprite-stage {
   position: relative;
   display: flex;
@@ -3459,31 +3490,65 @@
   color: var(--fi-human-gold-bright);
 }
 
-.mm-app .codex-dir-arrow-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 28px;
-  border: 1px solid var(--fi-border-standard);
-  background: #14181E;
-  color: var(--fi-text-secondary);
-  border-radius: 0;
-  cursor: pointer;
-  transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
-}
-
-.mm-app .codex-dir-arrow-btn:hover {
-  background: #1E252D;
-  border-color: var(--fi-human-gold-bright);
-  color: var(--fi-human-gold-bright);
-}
-
 .mm-app .codex-ability-card,
 .mm-app .codex-unit-showcase,
 .mm-app .codex-stat-cell {
   overflow-wrap: anywhere;
   word-break: normal;
+}
+
+.mm-app .codex-ability-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 7px;
+  border: 2px solid var(--fi-border-standard);
+  background: #14181E;
+  text-align: left;
+  border-radius: 0;
+  cursor: pointer;
+  transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+
+.mm-app .codex-ability-tab:hover {
+  background: #1D242C;
+}
+
+.mm-app .codex-ability-tab-kicker {
+  font: 700 9px/1 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fi-text-muted);
+}
+
+.mm-app .codex-ability-tab-name {
+  width: 100%;
+  font: 700 11px/1.15 var(--font-display);
+  color: var(--fi-text-primary);
+}
+
+.mm-app .codex-ability-tab.is-active.is-humanity {
+  background: #2C2117;
+  border-color: var(--fi-human-gold-bright);
+  box-shadow: inset 0 -2px 0 0 var(--fi-human-gold-antique);
+}
+
+.mm-app .codex-ability-tab.is-active.is-humanity .codex-ability-tab-kicker,
+.mm-app .codex-ability-tab.is-active.is-humanity .codex-ability-tab-name {
+  color: var(--fi-human-gold-bright);
+}
+
+.mm-app .codex-ability-tab.is-active.is-machines {
+  background: #142B30;
+  border-color: var(--fi-machine-cyan);
+  box-shadow: inset 0 -2px 0 0 var(--fi-machine-teal);
+}
+
+.mm-app .codex-ability-tab.is-active.is-machines .codex-ability-tab-kicker,
+.mm-app .codex-ability-tab.is-active.is-machines .codex-ability-tab-name {
+  color: var(--fi-machine-cyan);
 }
 
 .mm-app .codex-dir-btn,
@@ -3526,7 +3591,7 @@
   justify-content: center;
   gap: 6px;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 5px 7px;
   border: 2px solid var(--fi-border-standard);
   background: #14181E;
   color: var(--fi-text-secondary);
@@ -3556,24 +3621,24 @@
 .mm-app .codex-stat-cell {
   background: #14181E;
   border: 1px solid var(--fi-border-standard);
-  padding: 5px 8px;
+  padding: 4px 6px;
   min-width: 0;
 }
 
 .mm-app .codex-stat-label {
-  font: 600 9.5px/1.2 var(--font-mono);
+  font: 600 9px/1.15 var(--font-mono);
   text-transform: uppercase;
   letter-spacing: 0.03em;
   color: var(--fi-text-muted);
 }
 
 .mm-app .codex-stat-value {
-  font: 700 13px/1.2 var(--font-mono);
+  font: 700 12px/1.15 var(--font-mono);
   color: var(--fi-text-primary);
 }
 
 .mm-app .codex-stat-delta {
-  font: 700 10px/1 var(--font-mono);
+  font: 700 9.5px/1 var(--font-mono);
   color: var(--fi-success);
 }
 
