@@ -250,6 +250,10 @@ test('Assassin / .exe Passive cloaks + ambush and Super strikes adjacent dummy t
     const cloneCast = aSupT3.result.logs.find((l) => l.shadowSlash)?.shadowSlash;
     assert.equal(cloneCast?.clones.length, 3);
     assert.ok(
+      cloneCast?.clones.every((c) => c.targetDistance >= 3),
+      `Expected all 3 T3 clones to teleport to farther dummies (${team})`
+    );
+    assert.ok(
       aSupT3.playbackSnapshots.some((s) =>
         s.effects.some((e) => e.type === 'shadow_slash' || e.type === 'teleport')
       )

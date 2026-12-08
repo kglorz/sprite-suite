@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { vectorToDirection8 } from '../../engine/directions';
+import { getFireballSpreadHexes } from '../../engine/boardEffects';
 import { getPlaybackEndIndex, getPlaybackSnapshot } from '../components/battlePlayback';
 import { CLASS_BALANCE, CLASS_DEFS, getArcherRamp, getArcherSuper, UNIT_CLASS_IDS } from './classes';
-import { getArcherBarrageRays, hexDistance, isValidHex, offsetToAxial, pixelToAxial, axialToUnitXY } from './hex';
+import { axialToOffset, getArcherBarrageRays, hexDistance, isValidHex, offsetToAxial, pixelToAxial, axialToUnitXY } from './hex';
 import { getUnitLiveSkillStatus } from './skillIndicators';
 import { previewArcherBarrage, previewOpeningArcherBarrage, runBattleSimulation } from './simulator';
 import type { PlacedUnit, Tier, UnitClassId } from './types';
@@ -351,3 +353,86 @@ test('Chain Surge and Fiery Cascade hit the same directional cells', () => {
   });
   assert.equal(outcomes[0], outcomes[1]);
 });
+
+test('Mage Fiery Cascade and Z4P Chain Surge hit the exact bounce targets shown by board spread VFX', () => {
+  const p = offsetToAxial(4, 3);
+  const casterPositions = [
+    { label: 'E', q: p.q - 1, r: p.r },
+    { label: 'SE', q: p.q - 1, r: p.r + 1 },
+    { label: 'NE', q: p.q, r: p.r - 1 },
+  ];
+  for (const tier of [1, 2] as const) {
+    for (const team of ['player', 'ai'] as const) {
+      for (const { label, q, r } of casterPositions) {
+        const casterOff = axialToOffset(q, r);
+        const caster = unit('mage', 'mage', tier, casterOff.col, casterOff.row);
+        const primary = unit('primary', 'archer', 3, 4, 3);
+        const srcPt = axialToUnitXY(caster.q, caster.r);
+        const tgtPt = axialToUnitXY(primary.q, primary.r);
+        const travelDir = vectorToDirection8(tgtPt.x - srcPt.x, tgtPt.y - srcPt.y);
+
+        // Convert game axial (r up) -> screen axial (r down) offsets via unit XY match
+        const spreadOffsets = getFireballSpreadHexes({ q: 0, r: 0 }, travelDir, tier >= 2 ? 2 : 1).map((h) => ({
+          x: Math.sqrt(3) * (h.q + h.r / 2),
+          y: 1.5 * h.r,
+        }));
+
+        const ringCoords = [
+          { id: 'n_e', q: primary.q + 1, r: primary.r },
+          { id: 'n_ne', q: primary.q, r: primary.r + 1 },
+          { id: 'n_nw', q: primary.q - 1, r: primary.r + 1 },
+          { id: 'n_w', q: primary.q - 1, r: primary.r },
+          { id: 'n_sw', q: primary.q, r: primary.r - 1 },
+          { id: 'n_se', q: primary.q + 1, r: primary.r - 1 },
+        ].filter((rc) => !(rc.q === caster.q && rc.r === caster.r));
+
+        const expectedSplashIds = ringCoords
+          .filter((rc) => {
+            const rx = Math.sqrt(3) * ((rc.q - primary.q) + (rc.r - primary.r) / 2);
+            const ry = -1.5 * (rc.r - primary.r);
+            return spreadOffsets.some((so) => Math.hypot(so.x - rx, so.y - ry) < 0.05);
+          })
+          .map((rc) => rc.id)
+          .sort();
+
+        const enemies = [
+          primary,
+          ...ringCoords.map((rc) => {
+            const off = axialToOffset(rc.q, rc.r);
+            // Make rear bounce targets fragile Archers T1 and flankers Knights T1 so Mage targets primary
+            const cls = expectedSplashIds.includes(rc.id) ? 'archer' : 'knight';
+            return unit(rc.id, cls, 1, off.col, off.row);
+          }),
+        ];
+
+        const result = runBattleSimulation({
+          playerFormation: team === 'player' ? [caster] : enemies,
+          aiFormation: team === 'ai' ? [caster] : enemies,
+          seed: 4,
+          isOverclock: false,
+          recordLogs: true,
+          recordSnapshots: true,
+          trainingDemo: {
+            maxTicks: 20,
+            unitOverrides: {
+              mage: { allowMove: false, allowBasicAttack: true, allowSuper: false, initialActionCooldownTicks: 1 },
+              ...Object.fromEntries(enemies.map((e) => [e.id, { allowMove: false, allowBasicAttack: false, allowSuper: false }])),
+            },
+          },
+        });
+        const first = result.logs.find((entry) => entry.sourceId === caster.id && entry.message.includes(CLASS_DEFS.mage.basicAttackName[team]))!;
+        assert.ok(first, `Expected ${team} T${tier} ${label} mage basic attack`);
+        assert.equal(first.targetId, 'primary', `Expected primary to be targeted for ${team} T${tier} ${label}`);
+        const splash = result.logs.filter(
+          (entry) => entry.sourceId === caster.id && entry.tick === first.tick && entry.message.includes(CLASS_DEFS.mage.passiveName[team])
+        );
+        assert.deepEqual(
+          splash.map((entry) => entry.targetId).sort(),
+          expectedSplashIds,
+          `${team} T${tier} ${label} bounce targets mismatch for travelDir=${travelDir}`
+        );
+      }
+    }
+  }
+});
+

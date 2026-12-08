@@ -23,6 +23,7 @@ import { DIRECTION_MAP, Direction8, vectorToDirection8 } from '../../engine/dire
 import { getUnitAnimFrameCount } from '../../engine/directionalSprites';
 import { getExeVanishGhostSprite } from '../../engine/exeSprites';
 import { GAME_UI_ICONS, type GameUiIconDef } from '../../engine/gameUiIcons';
+import { drawSimpleShieldGrid } from '../../engine/gameUiTooltip';
 import {
   ARENA_HEX_RADIUS,
   ARENA_UNIT_ANCHOR_Y,
@@ -31,13 +32,14 @@ import {
   getArenaCombatSprite,
   getSpriteSuiteUnitDef,
 } from '../../engine/hexArenaBoard';
+import { PixelGrid, hex as hexColor } from '../../engine/pixel';
 import { drawRzrBodyMask } from '../../engine/rzrSprites';
 import { getStriderSuperMuzzleOffset } from '../../engine/striderSprites';
 import { getZ4pSuperTipOffset } from '../../engine/z4pSprites';
 import { facingAngleToDirection8, hexDirIndexToAngleRad } from '../../shared/assets';
 import { CLASS_BALANCE } from '../engine/classes';
 import { DIR_ANGLES_RAD } from '../engine/hex';
-import type { AxialCoord, BattleUnitState, Team, VisualEffect } from '../engine/types';
+import type { AxialCoord, BattleUnitState, Team, UnitClassId, VisualEffect } from '../engine/types';
 
 export interface VisualCoordMapper {
   hexToPixel: (q: number, r: number) => { x: number; y: number };
@@ -185,24 +187,27 @@ export function drawKnightT3SuperPulseWave(
     ctx.lineCap = 'round';
     ctx.stroke();
   } else {
-    // Red holographic hex pulse matching E-403 holographic projection barrier
-    traceHexPolygon(ctx, center, r);
+    // Red circular holographic pulse matching E-403's red circular barrier shield
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, r, 0, Math.PI * 2);
     ctx.fillStyle = `rgba(220, 38, 38, ${(0.2 * fade).toFixed(3)})`;
     ctx.fill();
     ctx.strokeStyle = `rgba(239, 68, 68, ${(0.95 * fade).toFixed(3)})`;
     ctx.lineWidth = 2.6;
     ctx.stroke();
 
-    traceHexPolygon(ctx, center, r * 0.82);
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, r * 0.82, 0, Math.PI * 2);
     ctx.strokeStyle = `rgba(254, 202, 202, ${(0.68 * fade).toFixed(3)})`;
     ctx.lineWidth = 1.4;
     ctx.setLineDash([5, 4]);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Digital horizontal scanlines clipped inside holographic pulse
+    // Digital horizontal scanlines clipped inside circular holographic pulse
     ctx.save();
-    traceHexPolygon(ctx, center, r);
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, r, 0, Math.PI * 2);
     ctx.clip();
     ctx.fillStyle = `rgba(254, 202, 202, ${(0.28 * fade).toFixed(3)})`;
     const step = 6;
@@ -464,6 +469,68 @@ export function drawArenaTargetIndicator(
   ctx.restore();
 }
 
+export interface AssassinSuperSequenceSpec {
+  isExe: boolean;
+  totalSteps: number;
+  tpStep: number;
+  vfxStartStep: number;
+  hitStartStep: number;
+  stepMs: number;
+  totalDurationMs: number;
+}
+
+export interface AssassinSuperPoseState {
+  step: number;
+  atOrigin: boolean;
+  animState: 'super' | 'idle';
+  animFrame: number;
+  showBoardEffect: boolean;
+  boardEffectFrame: number;
+  hitActive: boolean;
+  hitAgeSteps: number;
+}
+
+export function getAssassinSuperSequenceSpec(team: Team): AssassinSuperSequenceSpec {
+  const isExe = team === 'ai';
+  const totalSteps = isExe ? 10 : 12;
+  const stepMs = isExe ? 75 : 65;
+  return {
+    isExe,
+    totalSteps,
+    tpStep: isExe ? 3 : 5,
+    vfxStartStep: isExe ? 3 : 4,
+    hitStartStep: 6,
+    stepMs,
+    totalDurationMs: totalSteps * stepMs,
+  };
+}
+
+export function getAssassinSuperPoseState(team: Team, rawStep: number): AssassinSuperPoseState {
+  const spec = getAssassinSuperSequenceSpec(team);
+  const step = Math.max(0, Math.min(spec.totalSteps - 1, Math.floor(rawStep)));
+  const atOrigin = step < spec.tpStep;
+  const animState: 'super' | 'idle' = spec.isExe && step >= 8 ? 'idle' : 'super';
+  const animFrame = spec.isExe
+    ? step >= 8
+      ? (step - 8) % 8
+      : step
+    : step;
+  const showBoardEffect = step >= spec.vfxStartStep;
+  const boardEffectFrame = step;
+  const hitActive = step >= spec.hitStartStep;
+  const hitAgeSteps = hitActive ? step - spec.hitStartStep : -1;
+  return {
+    step,
+    atOrigin,
+    animState,
+    animFrame,
+    showBoardEffect,
+    boardEffectFrame,
+    hitActive,
+    hitAgeSteps,
+  };
+}
+
 export function drawArenaVisualEffect(
   ctx: CanvasRenderingContext2D,
   eff: VisualEffect,
@@ -473,7 +540,8 @@ export function drawArenaVisualEffect(
   unitPixelPos?: Map<string, { x: number; y: number }>,
   liveUnits?: BattleUnitState[],
   liveEffects?: VisualEffect[],
-  coordMapper: VisualCoordMapper = DEFAULT_ARENA_COORD_MAPPER
+  coordMapper: VisualCoordMapper = DEFAULT_ARENA_COORD_MAPPER,
+  superStepOverride?: number
 ): void {
   const hexRadius = coordMapper.hexRadius;
   const spriteScale = coordMapper.spriteScale;
@@ -485,73 +553,89 @@ export function drawArenaVisualEffect(
   const frame12 = Math.min(11, Math.max(0, Math.floor(progress * 12)));
   const frame8 = Math.min(7, Math.max(0, Math.floor(progress * 8)));
 
-  // 1. Assassin / .exe Shadow Slash multi-clone blink & board X-slash
+  // 1. Assassin / .exe Shadow Slash multi-clone blink & Sprite Studio board X-slash / BSOD
   if (eff.type === 'shadow_slash' && eff.shadowSlash) {
     const cast = eff.shadowSlash;
-    const step = frameDelta;
+    const spec = getAssassinSuperSequenceSpec(eff.team);
+    const fallbackStep = Math.min(
+      spec.totalSteps - 1,
+      Math.max(0, Math.floor((frameDelta / Math.max(1, eff.maxTtlTicks - 1)) * (spec.totalSteps - 1)))
+    );
+    const pose = getAssassinSuperPoseState(
+      eff.team,
+      reducedMotion ? spec.hitStartStep : (superStepOverride ?? fallbackStep)
+    );
     const origin = coordMapper.hexToPixel(cast.origin.q, cast.origin.r);
     const suiteDef = getSpriteSuiteUnitDef(eff.team, 'assassin');
-    const totalSuperFrames = getUnitAnimFrameCount(suiteDef, 'super');
-    const scaledFrame = Math.min(
-      totalSuperFrames - 1,
-      Math.max(0, Math.floor((step / 7) * totalSuperFrames))
-    );
     const originDir = facingAngleToDirection8(hexDirIndexToAngleRad(cast.originFacingDir));
 
-    if (!reducedMotion && step < 3) {
-      const sp = getArenaCombatSprite(suiteDef, originDir, 'super', scaledFrame, false, false, 0);
+    if (!reducedMotion && pose.atOrigin) {
+      const sp = getArenaCombatSprite(suiteDef, originDir, pose.animState, pose.animFrame, false, false, 0);
       const dw = Math.round(sp.width * spriteScale);
       const dh = Math.round(sp.height * spriteScale);
       const dx = Math.round(origin.x - dw / 2);
       const dy = Math.round(origin.y - dh * anchorY);
       ctx.save();
+      ctx.fillStyle = 'rgba(10, 14, 18, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(origin.x, origin.y + 4, hexRadius * 0.42, hexRadius * 0.17, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.imageSmoothingEnabled = false;
       const toDraw = cast.initialVanishActive
         ? eff.team === 'ai'
-          ? getExeVanishGhostSprite(sp, `ss_orig_${eff.team}_${originDir}_${scaledFrame}`, frame8)
-          : getAssassinStealthAuraSprite(sp, `ss_orig_${eff.team}_${originDir}_${scaledFrame}`, frame8)
+          ? getExeVanishGhostSprite(sp, `ss_orig_${eff.team}_${originDir}_${pose.animFrame}`, frame8)
+          : getAssassinStealthAuraSprite(sp, `ss_orig_${eff.team}_${originDir}_${pose.animFrame}`, frame8)
         : sp;
       ctx.drawImage(toDraw, dx, dy, dw, dh);
       ctx.restore();
     }
 
-    for (const [index, clone] of cast.clones.entries()) {
-      const landing = coordMapper.hexToPixel(clone.landingHex.q, clone.landingHex.r);
-      const targetPx = coordMapper.hexToPixel(clone.targetHex.q, clone.targetHex.r);
-      const cloneDir = facingAngleToDirection8(hexDirIndexToAngleRad(clone.facingDir));
-
-      if (!reducedMotion && step >= 2 && step <= 4) {
-        const warpAlpha = step === 2 ? 0.9 : step === 3 ? 0.65 : 0.35;
-        ctx.save();
-        ctx.globalAlpha = warpAlpha;
-        ctx.strokeStyle = eff.team === 'ai' ? '#2EE6D0' : '#C084FC';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(landing.x, landing.y, hexRadius * (0.28 + (step - 2) * 0.14), 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      if (!reducedMotion && step >= 3 && step <= 6) {
-        const sp = getArenaCombatSprite(suiteDef, cloneDir, 'super', scaledFrame, false, false, 0);
+    if (!reducedMotion && !pose.atOrigin) {
+      for (const [index, clone] of cast.clones.entries()) {
+        const isWinner = index === cast.winningCloneIndex;
+        // Secondary Assassin clones dissipate on final recovery step 11 while the real unit remains on the winning hex
+        if (!spec.isExe && !isWinner && pose.step >= 11) continue;
+        const landing = coordMapper.hexToPixel(clone.landingHex.q, clone.landingHex.r);
+        const cloneDir = facingAngleToDirection8(hexDirIndexToAngleRad(clone.facingDir));
+        const sp = getArenaCombatSprite(suiteDef, cloneDir, pose.animState, pose.animFrame, false, false, 0);
         const dw = Math.round(sp.width * spriteScale);
         const dh = Math.round(sp.height * spriteScale);
         const dx = Math.round(landing.x - dw / 2);
         const dy = Math.round(landing.y - dh * anchorY);
+        const cloneAlpha = isWinner
+          ? 1
+          : spec.isExe
+            ? pose.step === 9
+              ? 0.28
+              : pose.step === 8
+                ? 0.56
+                : 0.82
+            : pose.step === 10
+              ? 0.35
+              : 0.68;
+
         ctx.save();
-        ctx.globalAlpha = step === 6 && index !== cast.winningCloneIndex ? 0.35 : 0.78;
+        ctx.globalAlpha = cloneAlpha;
+        ctx.fillStyle = 'rgba(10, 14, 18, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(landing.x, landing.y + 4, hexRadius * 0.42, hexRadius * 0.17, 0, 0, Math.PI * 2);
+        ctx.fill();
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(sp, dx, dy, dw, dh);
         ctx.restore();
       }
+    }
 
-      const strikeFrame = reducedMotion ? 0 : 4;
-      if (step >= strikeFrame && step < strikeFrame + 4) {
-        const fxFrame = Math.min(11, Math.floor(((step - strikeFrame) / 4) * (eff.team === 'ai' ? 10 : 12)));
-        const effCanvas =
-          eff.team === 'ai'
-            ? drawExeCyberSlashBoardEffect(Math.min(9, fxFrame), cloneDir)
-            : drawAssassinShadowSlashBoardEffect(fxFrame, cloneDir);
+    if (pose.showBoardEffect) {
+      for (const [index, clone] of cast.clones.entries()) {
+        const isWinner = index === cast.winningCloneIndex;
+        const targetPx = coordMapper.hexToPixel(clone.targetHex.q, clone.targetHex.r);
+        const cloneDir = facingAngleToDirection8(hexDirIndexToAngleRad(clone.facingDir));
+        const effCanvas = spec.isExe
+          ? drawExeCyberSlashBoardEffect(pose.boardEffectFrame, cloneDir)
+          : drawAssassinShadowSlashBoardEffect(pose.boardEffectFrame, cloneDir);
+        ctx.save();
+        if (!isWinner) ctx.globalAlpha = 0.78;
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(
           effCanvas,
@@ -560,14 +644,17 @@ export function drawArenaVisualEffect(
           effSize,
           effSize
         );
+        ctx.restore();
       }
+    }
 
-      if (step >= strikeFrame && showDamageNumbers) {
+    if (pose.hitActive && showDamageNumbers) {
+      for (const clone of cast.clones) {
+        const targetPx = coordMapper.hexToPixel(clone.targetHex.q, clone.targetHex.r);
         const damage = Number(clone.actualHPDamage.toFixed(2));
-        const ageF = step - strikeFrame;
-        const rise = easeOutCubic(Math.min(1, ageF / 8)) * 24;
+        const rise = easeOutCubic(Math.min(1, pose.hitAgeSteps / 5)) * 22;
         ctx.save();
-        ctx.globalAlpha = Math.max(0, 1 - ageF / 9);
+        ctx.globalAlpha = Math.max(0.25, 1 - pose.hitAgeSteps / 7);
         ctx.font = clone.critical
           ? '700 12px "Press Start 2P", "Pixelify Sans", monospace'
           : '700 10px "Press Start 2P", "Pixelify Sans", monospace';
@@ -990,8 +1077,20 @@ export function drawArenaVisualEffect(
     return;
   }
 
-  // 7. Melee Slash Swipe Arcs
+  // 7. Melee Slash Swipe Arcs (suppress when paired with Assassin / .exe Sprite Studio teleport super)
   if (eff.type === 'melee_swipe' && eff.targetQ !== undefined && eff.targetR !== undefined) {
+    if (
+      liveEffects?.some(
+        (m) =>
+          m.type === 'teleport' &&
+          m.team === eff.team &&
+          m.targetQ === eff.q &&
+          m.targetR === eff.r &&
+          (m.victimQ === undefined || (m.victimQ === eff.targetQ && m.victimR === eff.targetR))
+      )
+    ) {
+      return;
+    }
     const dest = coordMapper.hexToPixel(eff.targetQ, eff.targetR);
     const sx = pos.x + (dest.x - pos.x) * 0.56;
     const sy = pos.y + (dest.y - pos.y) * 0.56;
@@ -1029,7 +1128,7 @@ export function drawArenaVisualEffect(
     return;
   }
 
-  // 8. Teleport / T1-T2 Assassin X-Slash & .exe BSOD Cyber Slash (BSOD always appears & breaks on victim tile!)
+  // 8. Teleport / T1-T2 Assassin X-Slash & .exe BSOD Cyber Slash (synced 1:1 with Sprite Studio step!)
   if (eff.type === 'teleport' && eff.targetQ !== undefined && eff.targetR !== undefined) {
     const dest = coordMapper.hexToPixel(eff.targetQ, eff.targetR);
     const swipeMatch = liveEffects?.find(
@@ -1049,31 +1148,20 @@ export function drawArenaVisualEffect(
           : dest;
     const dir8 = vectorToDirection8(slashCenter.x - dest.x, slashCenter.y - dest.y);
 
-    ctx.save();
-    const blinkColor = eff.team === 'ai' ? '#2EE6D0' : '#C084FC';
-    ctx.globalAlpha = Math.max(0, 1 - progress * 0.85);
-    ctx.strokeStyle = blinkColor;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(pos.x, pos.y, hexRadius * Math.max(0.08, 0.42 * (1 - progress * 0.7)), 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(dest.x, dest.y, hexRadius * (0.22 + progress * 0.46), 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = eff.team === 'ai' ? '#A5F3FC' : '#F3E8FF';
-    const spread = Math.round(4 + progress * 8);
-    for (const [ox, oy] of [[spread, 0], [-spread, 0], [0, spread], [0, -spread]]) {
-      ctx.fillRect(Math.round(pos.x + ox - 1), Math.round(pos.y + oy - 1), 2, 2);
-      ctx.fillRect(Math.round(dest.x - ox - 1), Math.round(dest.y - oy - 1), 2, 2);
-    }
-    ctx.restore();
+    const spec = getAssassinSuperSequenceSpec(eff.team);
+    const fallbackStep = Math.min(
+      spec.totalSteps - 1,
+      Math.max(0, Math.floor((frameDelta / Math.max(1, eff.maxTtlTicks - 1)) * (spec.totalSteps - 1)))
+    );
+    const pose = getAssassinSuperPoseState(
+      eff.team,
+      reducedMotion ? spec.hitStartStep : (superStepOverride ?? fallbackStep)
+    );
 
-    if (eff.team === 'ai' || frame12 >= 1) {
-      const fxFrame10 = Math.min(9, Math.max(0, Math.floor(progress * 10 + 1e-6)));
-      const effCanvas =
-        eff.team === 'ai'
-          ? drawExeCyberSlashBoardEffect(fxFrame10, dir8)
-          : drawAssassinShadowSlashBoardEffect(frame12, dir8);
+    if (pose.showBoardEffect) {
+      const effCanvas = spec.isExe
+        ? drawExeCyberSlashBoardEffect(pose.boardEffectFrame, dir8)
+        : drawAssassinShadowSlashBoardEffect(pose.boardEffectFrame, dir8);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(
         effCanvas,
@@ -1129,4 +1217,155 @@ export function drawArenaVisualEffect(
     ctx.fillText(eff.text, xPos, yPos);
     ctx.restore();
   }
+}
+
+type PassiveBadgeKind = 'knight_blue_shield' | 'e403_red_shield' | 'archer_yellow_bow' | 'strider_teal_plasma';
+const passiveCounterIconCache = new Map<PassiveBadgeKind, HTMLCanvasElement>();
+
+function buildArcherBowIconGrid(): PixelGrid {
+  const g = new PixelGrid(12, 12);
+  const outline = hexColor('#1B1830');
+  const stringCol = hexColor('#FEF9C3');
+  const hi = hexColor('#FDE047');
+  const mid = hexColor('#FACC15');
+  const dark = hexColor('#CA8A04');
+  const rows = [
+    '..ooo.......',
+    '.oHHBo......',
+    '.oS.oBo.....',
+    '.oS..oBo.o..',
+    '.oS.ooBooHo.',
+    'oBBSSSSBBHHo',
+    '.oS.ooDooDo.',
+    '.oS..oDo.o..',
+    '.oS.oDo.....',
+    '.oBBDo......',
+    '..ooo.......',
+    '............',
+  ];
+  for (let y = 0; y < 12; y++) {
+    for (let x = 0; x < 12; x++) {
+      const ch = rows[y][x];
+      if (ch === 'o') g.set(x, y, outline);
+      else if (ch === 'S') g.set(x, y, stringCol);
+      else if (ch === 'H') g.set(x, y, hi);
+      else if (ch === 'B') g.set(x, y, mid);
+      else if (ch === 'D') g.set(x, y, dark);
+    }
+  }
+  return g;
+}
+
+function buildStriderPlasmaGunIconGrid(): PixelGrid {
+  const g = new PixelGrid(12, 12);
+  const outline = hexColor('#1B1830');
+  const core = hexColor('#99F6E4');
+  const hi = hexColor('#5EEAD4');
+  const mid = hexColor('#14B8A6');
+  const dark = hexColor('#0F766E');
+  const rows = [
+    '............',
+    '.......ooo..',
+    '.ooooooHHBo.',
+    'oHBBCCBBBCHo',
+    'oBBDCCBBBDBo',
+    'oBDDDDDDDoo.',
+    '.oBBoBDo....',
+    '.oBDo.o.....',
+    '.oDDo.......',
+    '..oo........',
+    '............',
+    '............',
+  ];
+  for (let y = 0; y < 12; y++) {
+    for (let x = 0; x < 12; x++) {
+      const ch = rows[y][x];
+      if (ch === 'o') g.set(x, y, outline);
+      else if (ch === 'C') g.set(x, y, core);
+      else if (ch === 'H') g.set(x, y, hi);
+      else if (ch === 'B') g.set(x, y, mid);
+      else if (ch === 'D') g.set(x, y, dark);
+    }
+  }
+  return g;
+}
+
+function getPassiveCounterIconCanvas(kind: PassiveBadgeKind): HTMLCanvasElement {
+  const hit = passiveCounterIconCache.get(kind);
+  if (hit) return hit;
+  let grid: PixelGrid;
+  if (kind === 'knight_blue_shield') {
+    grid = drawSimpleShieldGrid('blue');
+  } else if (kind === 'e403_red_shield') {
+    grid = drawSimpleShieldGrid('red');
+  } else if (kind === 'archer_yellow_bow') {
+    grid = buildArcherBowIconGrid();
+  } else {
+    grid = buildStriderPlasmaGunIconGrid();
+  }
+  const c = grid.toCanvas();
+  passiveCounterIconCache.set(kind, c);
+  return c;
+}
+
+export interface FloatingPassiveCounterParams {
+  visualX: number;
+  topY: number;
+  classId: UnitClassId;
+  team: Team;
+  incomingAttackCount: number;
+  atkSpeedStacks: number;
+  now: number;
+  reduced: boolean;
+}
+
+/**
+ * Draws the floating top-right passive counter icon + count next to Knight / E-403
+ * (7-hit taunt counter on simple blue/red shield) and Archer / ==> (yellow bow / teal plasma gun stacks).
+ */
+export function drawFloatingUnitPassiveCounter(
+  ctx: CanvasRenderingContext2D,
+  params: FloatingPassiveCounterParams
+): void {
+  const { visualX, topY, classId, team, incomingAttackCount, atkSpeedStacks, now, reduced } = params;
+  if (classId !== 'knight' && classId !== 'archer') return;
+
+  let kind: PassiveBadgeKind;
+  let count: number;
+  let numFill: string;
+
+  if (classId === 'knight') {
+    const cycle = CLASS_BALANCE.knightProvocationEveryAttacks;
+    const displayHits = incomingAttackCount <= 0 ? 0 : ((incomingAttackCount - 1) % cycle) + 1;
+    kind = team === 'ai' ? 'e403_red_shield' : 'knight_blue_shield';
+    count = displayHits;
+    numFill = displayHits >= cycle ? '#FDE047' : team === 'ai' ? '#FECACA' : '#DBEAFE';
+  } else {
+    kind = team === 'ai' ? 'strider_teal_plasma' : 'archer_yellow_bow';
+    count = Math.max(0, atkSpeedStacks);
+    numFill = team === 'ai' ? '#99F6E4' : '#FEF08A';
+  }
+
+  const bob = reduced ? 0 : Math.sin(now / 360) * 1.1;
+  const iconSize = 14;
+  const ix = Math.round(visualX + 18);
+  const iy = Math.round(topY + 2 + bob);
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(getPassiveCounterIconCanvas(kind), ix, iy, iconSize, iconSize);
+
+  const label = String(count);
+  const tx = ix + iconSize + 1;
+  const ty = iy + iconSize - 2;
+  ctx.font = '800 9.5px "JetBrains Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 2.6;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#080A0C';
+  ctx.strokeText(label, tx, ty - 2);
+  ctx.fillStyle = numFill;
+  ctx.fillText(label, tx, ty - 2);
+  ctx.restore();
 }

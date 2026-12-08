@@ -43,15 +43,18 @@ import {
   type AbilityDemoId,
 } from '../../codex/abilityDemoScenarios';
 import { axialToOffset, offsetToAxial } from '../../engine/hex';
-import type { BattleSnapshot, BattleUnitState, Team, Tier, UnitClassId } from '../../engine/types';
+import type { BattleSnapshot, BattleUnitState, Team, Tier, UnitClassId, VisualEffect } from '../../engine/types';
 import {
   TIER_RANK_ICON_BY_TEAM,
   drawArenaTargetIndicator,
   drawArenaVisualEffect,
   drawBarbarianThresholdSlit,
+  drawFloatingUnitPassiveCounter,
   drawKnightT3SuperPulseWave,
   drawKnightTauntHexWave,
   easeOutCubic,
+  getAssassinSuperPoseState,
+  getAssassinSuperSequenceSpec,
   traceHexPolygon,
   traceRoundedRect,
   type VisualCoordMapper,
@@ -143,8 +146,25 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
   const dummyMoveMapRef = useRef<
     Map<string, { fromQ: number; fromR: number; toQ: number; toR: number; startMs: number }>
   >(new Map());
-  const superAnimMapRef = useRef<Map<string, { startMs: number; durationMs: number }>>(new Map());
+  const superAnimMapRef = useRef<
+    Map<
+      string,
+      {
+        startMs: number;
+        durationMs: number;
+        originQ?: number;
+        originR?: number;
+        originFacing?: Direction8;
+        totalSteps?: number;
+        tpStep?: number;
+        effectId?: string;
+      }
+    >
+  >(new Map());
   const passiveAnimMapRef = useRef<Map<string, { startMs: number; durationMs: number }>>(new Map());
+  const retainedSuperEffectsRef = useRef<
+    Map<string, { eff: VisualEffect; startMs: number; durationMs: number; totalSteps: number }>
+  >(new Map());
   const lastProcessedSnapIdxRef = useRef(-1);
   const tweenStartRef = useRef(0);
 
@@ -156,6 +176,7 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
     dummyMoveMapRef.current.clear();
     superAnimMapRef.current.clear();
     passiveAnimMapRef.current.clear();
+    retainedSuperEffectsRef.current.clear();
     lastProcessedSnapIdxRef.current = -1;
   }, []);
 
@@ -424,9 +445,63 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
         lastProcessedSnapIdxRef.current = idx;
       }
 
+      if (!reduced && snapChanged) {
+        for (const eff of snap.effects) {
+          if (eff.type === 'shadow_slash' || eff.type === 'teleport') {
+            const existing = retainedSuperEffectsRef.current.get(eff.id);
+            if (existing) {
+              existing.eff = eff;
+            } else {
+              const spec = getAssassinSuperSequenceSpec(eff.team);
+              retainedSuperEffectsRef.current.set(eff.id, {
+                eff,
+                startMs: now,
+                durationMs: Math.round(spec.totalDurationMs / speed),
+                totalSteps: spec.totalSteps,
+              });
+            }
+          }
+        }
+      }
+
+      const superStepByEffectId = new Map<string, number>();
+      const activeRenderEffects: VisualEffect[] = [...snap.effects];
+      if (!reduced) {
+        if (playing) {
+          const seenInLive = new Set(activeRenderEffects.map((e) => e.id));
+          for (const [id, r] of retainedSuperEffectsRef.current.entries()) {
+            const elapsed = now - r.startMs;
+            if (elapsed >= r.durationMs) {
+              retainedSuperEffectsRef.current.delete(id);
+              continue;
+            }
+            const step = Math.min(
+              r.totalSteps - 1,
+              Math.max(0, Math.floor((elapsed / Math.max(1, r.durationMs)) * r.totalSteps))
+            );
+            superStepByEffectId.set(id, step);
+            if (!seenInLive.has(id)) {
+              activeRenderEffects.push(r.eff);
+            }
+          }
+        } else {
+          for (const eff of snap.effects) {
+            if (eff.type === 'shadow_slash' || eff.type === 'teleport') {
+              const spec = getAssassinSuperSequenceSpec(eff.team);
+              const frameDelta = Math.max(0, eff.maxTtlTicks - eff.ttlTicks);
+              const step = Math.min(
+                spec.totalSteps - 1,
+                Math.max(0, Math.floor((frameDelta / Math.max(1, eff.maxTtlTicks - 1)) * (spec.totalSteps - 1)))
+              );
+              superStepByEffectId.set(eff.id, step);
+            }
+          }
+        }
+      }
+
       const unitPixelPos = new Map<string, { x: number; y: number }>();
       const teleportAtDest = new Set<string>();
-      for (const eff of snap.effects) {
+      for (const eff of activeRenderEffects) {
         if (eff.type === 'teleport' && eff.targetQ !== undefined && eff.targetR !== undefined) {
           teleportAtDest.add(`${eff.targetQ},${eff.targetR}`);
         }
@@ -524,7 +599,7 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
 
         unitPixelPos.set(u.id, { x: vx, y: vy });
 
-        const facing = facingAngleToDirection8(hexDirIndexToAngleRad(u.facingDir));
+        let facing = facingAngleToDirection8(hexDirIndexToAngleRad(u.facingDir));
 
         const dummyVariant: TargetDummyVariant = meta?.dummyVariant ?? 'sad';
         let animState: AnimState = 'idle';
@@ -536,31 +611,64 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
         const atkStartTick = attackStartTickMapRef.current.get(u.id);
         const atkAgeTicks = atkStartTick !== undefined ? snap.tick - atkStartTick : -1;
 
+        const teleportCastEff =
+          u.classId === 'assassin' && u.tier < 3
+            ? snap.effects.find(
+                (e) =>
+                  e.type === 'teleport' &&
+                  e.team === u.team &&
+                  e.targetQ === u.q &&
+                  e.targetR === u.r &&
+                  e.ttlTicks === e.maxTtlTicks
+              )
+            : undefined;
+        const shadowSlashLive =
+          u.classId === 'assassin' && u.tier === 3
+            ? snap.effects.find((e) => e.type === 'shadow_slash' && e.shadowSlash?.assassinId === u.id)
+            : undefined;
+        const hasActiveShadowSlash =
+          !isDummy &&
+          !reduced &&
+          u.classId === 'assassin' &&
+          u.tier === 3 &&
+          (playing
+            ? Array.from(retainedSuperEffectsRef.current.values()).some(
+                (r) => r.eff.type === 'shadow_slash' && r.eff.shadowSlash?.assassinId === u.id && now - r.startMs < r.durationMs
+              )
+            : Boolean(shadowSlashLive && shadowSlashLive.ttlTicks > 1));
+
         if (snapChanged && !isDummy && !reduced && u.alive) {
           const suiteDef = getSpriteSuiteUnitDef(u.team, u.classId);
+          const shadowSlashFired =
+            u.classId === 'assassin' &&
+            u.tier === 3 &&
+            snap.effects.some(
+              (e) => e.type === 'shadow_slash' && e.shadowSlash?.assassinId === u.id && e.ttlTicks === e.maxTtlTicks
+            );
           const superFired =
             !u.activeCast &&
-            ((pu && pu.energy >= u.maxEnergy && u.energy === 0) ||
-              (u.classId === 'assassin' &&
-                ((u.tier === 3 &&
-                  snap.effects.some(
-                    (e) => e.type === 'shadow_slash' && e.team === u.team && e.ttlTicks === e.maxTtlTicks
-                  )) ||
-                  (u.tier < 3 &&
-                    snap.effects.some(
-                      (e) =>
-                        e.type === 'teleport' &&
-                        e.team === u.team &&
-                        e.targetQ === u.q &&
-                        e.targetR === u.r &&
-                        e.ttlTicks === e.maxTtlTicks
-                    )))));
+            !shadowSlashFired &&
+            ((pu && pu.energy >= u.maxEnergy && u.energy === 0) || Boolean(teleportCastEff));
           if (superFired) {
-            const totalSuperF = getUnitAnimFrameCount(suiteDef, 'super');
-            superAnimMapRef.current.set(u.id, {
-              startMs: now,
-              durationMs: Math.round((totalSuperF >= 12 ? 780 : 540) / speed),
-            });
+            if (u.classId === 'assassin') {
+              const spec = getAssassinSuperSequenceSpec(u.team);
+              superAnimMapRef.current.set(u.id, {
+                startMs: now,
+                durationMs: Math.round(spec.totalDurationMs / speed),
+                originQ: teleportCastEff?.q ?? pu?.q ?? u.q,
+                originR: teleportCastEff?.r ?? pu?.r ?? u.r,
+                originFacing: facingAngleToDirection8(hexDirIndexToAngleRad(pu?.facingDir ?? u.facingDir)),
+                totalSteps: spec.totalSteps,
+                tpStep: spec.tpStep,
+                effectId: teleportCastEff?.id,
+              });
+            } else {
+              const totalSuperF = getUnitAnimFrameCount(suiteDef, 'super');
+              superAnimMapRef.current.set(u.id, {
+                startMs: now,
+                durationMs: Math.round((totalSuperF >= 12 ? 780 : 540) / speed),
+              });
+            }
           }
 
           const mageCascade =
@@ -588,6 +696,40 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
               durationMs: Math.round(640 / speed),
             });
           }
+        }
+
+        const timedSuperEntry = !isDummy ? superAnimMapRef.current.get(u.id) : undefined;
+        let assassinSuperPose: ReturnType<typeof getAssassinSuperPoseState> | null = null;
+        if (!isDummy && !reduced && u.classId === 'assassin' && u.tier < 3) {
+          if (
+            playing &&
+            timedSuperEntry &&
+            timedSuperEntry.totalSteps !== undefined &&
+            now - timedSuperEntry.startMs < timedSuperEntry.durationMs
+          ) {
+            const p01 = Math.max(0, (now - timedSuperEntry.startMs) / Math.max(1, timedSuperEntry.durationMs));
+            assassinSuperPose = getAssassinSuperPoseState(
+              u.team,
+              Math.min(timedSuperEntry.totalSteps - 1, Math.floor(p01 * timedSuperEntry.totalSteps))
+            );
+          } else if (!playing && timedSuperEntry?.effectId) {
+            const stepFromSnap = superStepByEffectId.get(timedSuperEntry.effectId);
+            if (stepFromSnap !== undefined) {
+              assassinSuperPose = getAssassinSuperPoseState(u.team, stepFromSnap);
+            }
+          }
+        }
+
+        if (assassinSuperPose?.atOrigin && timedSuperEntry?.originQ !== undefined && timedSuperEntry.originR !== undefined) {
+          const origPx = layout.mapper.hexToPixel(timedSuperEntry.originQ, timedSuperEntry.originR);
+          vx = origPx.x;
+          vy = origPx.y;
+          if (timedSuperEntry.originFacing) facing = timedSuperEntry.originFacing;
+          unitPixelPos.set(u.id, { x: vx, y: vy });
+        }
+
+        if (hasActiveShadowSlash) {
+          continue;
         }
 
         if (isDummy) {
@@ -625,6 +767,9 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
               (u.activeCast.durationTicks - u.activeCast.remainingTicks) /
               Math.max(1, u.activeCast.durationTicks);
             animFrame = Math.min(totalF - 1, Math.max(0, Math.floor(progress01 * totalF)));
+          } else if (assassinSuperPose) {
+            animState = assassinSuperPose.animState;
+            animFrame = assassinSuperPose.animFrame;
           } else if (timedSuper && now - timedSuper.startMs < timedSuper.durationMs) {
             animState = 'super';
             const totalF = getUnitAnimFrameCount(suiteDef, 'super');
@@ -691,21 +836,10 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
           const center = layout.mapper.hexToPixel(eff.q, eff.r);
           const p = Math.max(0, Math.min(1, 1 - eff.ttlTicks / Math.max(1, eff.maxTtlTicks)));
           drawKnightTauntHexWave(ctx, center, layout.mapper.hexRadius, p, eff.team);
-        } else if (eff.type === 'aoe_ring') {
+        } else if (eff.type === 'aoe_ring' && eff.classId === 'knight') {
           const center = layout.mapper.hexToPixel(eff.q, eff.r);
           const p = Math.max(0, Math.min(1, 1 - eff.ttlTicks / Math.max(1, eff.maxTtlTicks)));
-          if (eff.classId === 'knight') {
-            drawKnightT3SuperPulseWave(ctx, center, layout.mapper.hexRadius, p, eff.team);
-          } else {
-            ctx.save();
-            ctx.globalAlpha = Math.max(0, 1 - p * 0.85);
-            ctx.strokeStyle = eff.team === 'ai' ? '#2EE6D0' : '#C084FC';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(center.x, center.y, layout.mapper.hexRadius * (0.45 + p * 0.8), 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-          }
+          drawKnightT3SuperPulseWave(ctx, center, layout.mapper.hexRadius, p, eff.team);
         }
       }
 
@@ -829,7 +963,7 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
           !(animState === 'super' && animFrame >= (suiteDef.id === 'e403' ? 6 : 7))
         ) {
           const frames =
-            suiteDef.id === 'e403' ? barrierAssets.redBubbleFrames : barrierAssets.blueBubbleFrames;
+            u.team === 'ai' ? barrierAssets.redBubbleFrames : barrierAssets.blueBubbleFrames;
           const bubble = frames[Math.floor(now / 200) % frames.length];
           ctx.drawImage(bubble, dx, dy, dw, dh);
         }
@@ -837,7 +971,7 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
         const brkAt = barrierBreakTickRef.current.get(u.id);
         if (brkAt && now - brkAt < 260) {
           ctx.drawImage(
-            suiteDef.id === 'e403' ? barrierAssets.redBreakSprite : barrierAssets.blueBreakSprite,
+            u.team === 'ai' ? barrierAssets.redBreakSprite : barrierAssets.blueBreakSprite,
             dx,
             dy,
             dw,
@@ -847,7 +981,7 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
       }
 
       // 8. Combat VFX & Floating Damage / Heal Numbers
-      for (const eff of snap.effects) {
+      for (const eff of activeRenderEffects) {
         if (eff.type === 'taunt_ring' || eff.type === 'aoe_ring') continue;
         drawArenaVisualEffect(
           ctx,
@@ -857,8 +991,9 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
           reduced,
           unitPixelPos,
           snap.units,
-          snap.effects,
-          layout.mapper
+          activeRenderEffects,
+          layout.mapper,
+          superStepByEffectId.get(eff.id)
         );
       }
 
@@ -1000,6 +1135,19 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
           ctx.fillStyle = u.team === 'ai' ? '#2EE6D0' : '#C084FC';
           ctx.fillText('CLOAK', visualX, by - 6);
           ctx.restore();
+        }
+
+        if (!isDummy) {
+          drawFloatingUnitPassiveCounter(ctx, {
+            visualX,
+            topY: by + totalBarH + 1,
+            classId: u.classId,
+            team: u.team,
+            incomingAttackCount: u.incomingAttackCount,
+            atkSpeedStacks: u.atkSpeedStacks,
+            now,
+            reduced,
+          });
         }
 
         if (u.tauntTicks > 0) {

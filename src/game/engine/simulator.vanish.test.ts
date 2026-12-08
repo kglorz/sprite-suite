@@ -108,7 +108,7 @@ test('invisible Assassins are skipped as direct targets but remain vulnerable to
       unit('ai_2', 'archer', 1, 6, 6),
       unit('ai_3', 'archer', 1, 7, 5),
     ],
-    seed: 5,
+    seed: 1,
   });
 
   const splash = result.logs.find((log) => log.targetId === assassinId && log.message.includes('(Fiery Cascade)'));
@@ -201,7 +201,7 @@ test('kill Vanish expires on its own timer and leaves ambush ready', () => {
       unit('ai_2', 'archer', 1, 6, 2),
       unit('ai_3', 'archer', 1, 8, 6),
     ],
-    seed: 3,
+    seed: 4,
   });
   const expiry = result.logs.find((log) => log.sourceId === assassinId && log.message.includes('kill-triggered invisibility ends'));
   assert.ok(expiry);
@@ -314,7 +314,7 @@ test('a blocked landing leaves full Mana available and the Assassin can still at
 });
 
 test('three simultaneous Shadow Slash strikes reserve distinct landings, relocate by HP removed, and refund once', () => {
-  const result = fightAgainstAssassins(171, true, true, true);
+  const result = fightAgainstAssassins(201, true, true, true);
   const log = result.logs.find((entry) =>
     entry.sourceId === 'player_0' &&
     entry.shadowSlash &&
@@ -356,7 +356,7 @@ test('three simultaneous Shadow Slash strikes reserve distinct landings, relocat
   assert.equal(events.filter((entry) => entry.message.includes('activates kill-triggered Shadow Veil')).length, 1);
   assert.deepEqual(result.snapshots![log.tick].effects.find((effect) => effect.shadowSlash?.assassinId === after.id)?.shadowSlash, cast);
   assert.ok(result.snapshots!.every((snapshot) => snapshot.units.length === 8));
-  const headless = fightAgainstAssassins(171, false, false, true);
+  const headless = fightAgainstAssassins(201, false, false, true);
   assert.deepEqual(headless, { ...result, logs: [], snapshots: undefined });
 });
 
@@ -518,7 +518,7 @@ test('all shielded Shadow Slash strikes relocate to the first clone without gran
       unit('ai_0', 'knight', 3, 8, 4), unit('ai_1', 'assassin', 3, 6, 1),
       unit('ai_2', 'barbarian', 3, 7, 6), unit('ai_3', 'barbarian', 3, 8, 5),
     ],
-    seed: 12, overclock: true,
+    seed: 9, overclock: true,
   });
   const log = result.logs.find((entry) =>
     entry.sourceId === 'player_0' &&

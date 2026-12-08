@@ -16,8 +16,15 @@ import {
 import { GAME_UI_BANNERS, UI_BANNER_SHEET_H, UI_BANNER_SHEET_W } from '../../engine/gameUiBanners';
 import { GAME_UI_SPLIT_LOGO_VARIANTS, UI_SPLIT_SHEET_H, UI_SPLIT_SHEET_W } from '../../engine/gameUiSplitLogo';
 import { getSynergyIcons, UI_SYN_SHEET_H, UI_SYN_SHEET_W } from '../../engine/gameUiSynergy';
+import { PixelGrid } from '../../engine/pixel';
+import { drawSimpleShieldGrid } from '../../engine/gameUiTooltip';
+import { drawRedBarrierBubble } from '../../engine/spriteVfx';
 import { getArcherSuperBowTipOffset } from '../../engine/archerSprites';
 import { BOARD_EFFECT_BLUEPRINT } from '../../engine/boardEffects';
+import {
+  getAssassinSuperPoseState,
+  getAssassinSuperSequenceSpec,
+} from '../components/arenaVisualEffects';
 import {
   buildHourglassCountdownGrid,
   buildHourglassShatterGrid,
@@ -385,4 +392,68 @@ test('battle timer countdown adds 1 decimal place once at <=10s and Sprite Studi
     assert.ok(b.sheetX + b.width <= UI_BANNER_SHEET_W);
     assert.ok(b.sheetY + b.height <= UI_BANNER_SHEET_H);
   }
+});
+
+test('simple defense shield renders in blue and red without silver/gold trim and E-403 red barrier renders circular rim pixels', () => {
+  const blueShield = drawSimpleShieldGrid('blue');
+  const redShield = drawSimpleShieldGrid('red');
+  assert.equal(blueShield.w, 12);
+  assert.equal(blueShield.h, 12);
+  assert.ok(gridHasHexColor(blueShield.data, '#3888FF'));
+  assert.ok(gridHasHexColor(blueShield.data, '#8FC8FF'));
+  assert.ok(!gridHasHexColor(blueShield.data, '#C8D0E4'), 'Blue shield should not use legacy silver trim');
+  assert.ok(gridHasHexColor(redShield.data, '#EF4444'));
+  assert.ok(gridHasHexColor(redShield.data, '#FCA5A5'));
+
+  const grid = new PixelGrid(33, 33);
+  drawRedBarrierBubble(grid, 16, 16, 12, 12, 0);
+  const rightIdx = (16 * 33 + 28) * 4;
+  const topIdx = (4 * 33 + 16) * 4;
+  assert.ok(grid.data[rightIdx + 3] > 0 && grid.data[rightIdx] > 180, 'Expected red circular rim at (28, 16)');
+  assert.ok(grid.data[topIdx + 3] > 0 && grid.data[topIdx] > 180, 'Expected red circular rim at (16, 4)');
+});
+
+test('Assassin and .exe Super sequences follow Sprite Studio dive, teleport, board VFX, and recovery steps without ground pulses', () => {
+  const assaSpec = getAssassinSuperSequenceSpec('player');
+  assert.equal(assaSpec.totalSteps, 12);
+  assert.equal(assaSpec.tpStep, 5);
+  assert.equal(assaSpec.vfxStartStep, 4);
+  for (let s = 0; s < 12; s++) {
+    const pose = getAssassinSuperPoseState('player', s);
+    assert.equal(pose.atOrigin, s < 5);
+    assert.equal(pose.animState, 'super');
+    assert.equal(pose.animFrame, s);
+    assert.equal(pose.showBoardEffect, s >= 4);
+    assert.equal(pose.hitActive, s >= 6);
+  }
+
+  const exeSpec = getAssassinSuperSequenceSpec('ai');
+  assert.equal(exeSpec.totalSteps, 10);
+  assert.equal(exeSpec.tpStep, 3);
+  assert.equal(exeSpec.vfxStartStep, 3);
+  for (let s = 0; s < 10; s++) {
+    const pose = getAssassinSuperPoseState('ai', s);
+    assert.equal(pose.atOrigin, s < 3);
+    assert.equal(pose.animState, s >= 8 ? 'idle' : 'super');
+    assert.equal(pose.animFrame, s >= 8 ? s - 8 : s);
+    assert.equal(pose.showBoardEffect, s >= 3);
+    assert.equal(pose.hitActive, s >= 6);
+  }
+
+  const hexBoardSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/game/components/HexBoardCanvas.tsx'),
+    'utf8'
+  );
+  const trainingSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/game/components/codex/TrainingGroundsCanvas.tsx'),
+    'utf8'
+  );
+  assert.ok(
+    hexBoardSrc.includes("eff.type === 'aoe_ring' && eff.classId === 'knight'"),
+    'HexBoardCanvas must gate aoe_ring ground pulses to Knight/E-403 only'
+  );
+  assert.ok(
+    trainingSrc.includes("eff.type === 'aoe_ring' && eff.classId === 'knight'"),
+    'TrainingGroundsCanvas must gate aoe_ring ground pulses to Knight/E-403 only'
+  );
 });

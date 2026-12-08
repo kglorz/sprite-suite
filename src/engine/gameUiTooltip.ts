@@ -126,28 +126,40 @@ function drawStatAttack(): PixelGrid {
   return g;
 }
 
-function drawStatDefense(): PixelGrid {
+export function drawSimpleShieldGrid(variant: 'blue' | 'red' = 'blue'): PixelGrid {
   const g = new PixelGrid(12, 12);
   const P = TOOLTIP_PAL;
-  // Classic 10x10 heater shield centered in 12x12
-  g.rect(2, 1, 8, 6, P.outline);
-  g.rect(3, 7, 6, 2, P.outline);
-  g.rect(4, 9, 4, 1, P.outline);
-  g.rect(5, 10, 2, 1, P.outline);
-
-  // Silver outer rim & split heraldry face
-  g.rect(3, 2, 6, 5, P.silverLight);
-  g.rect(4, 7, 4, 2, P.silverDark);
-  g.rect(5, 9, 2, 1, P.silverDark);
-  // Right half shaded metal
-  g.rect(6, 2, 3, 5, P.silverDark);
-  // Crisp inner shield inset
-  g.rect(4, 3, 2, 4, P.panelBorder);
-  g.rect(6, 3, 2, 4, P.panelDark);
-  // Gold boss center stud + top-left glint
-  g.rect(5, 4, 2, 2, P.gold);
-  g.set(4, 3, P.cream);
+  const hi = variant === 'red' ? hex('#FCA5A5') : hex('#8FC8FF');
+  const mid = variant === 'red' ? hex('#EF4444') : P.manaBlue;
+  const dark = variant === 'red' ? hex('#991B1B') : hex('#1E4EB8');
+  const rows = [
+    '..oooooooo..',
+    '.oHHHHHHHHo.',
+    '.oHBBBBDDDo.',
+    '.oHBBBBDDDo.',
+    '.oHBBBBDDDo.',
+    '.oBBBBBDDDo.',
+    '.oBBBBBDDDo.',
+    '..oBBBDDDo..',
+    '...oBBDDo...',
+    '....oBDo....',
+    '.....oo.....',
+    '............',
+  ];
+  for (let y = 0; y < rows.length; y++) {
+    for (let x = 0; x < 12; x++) {
+      const ch = rows[y][x];
+      if (ch === 'o') g.set(x, y, P.outline);
+      else if (ch === 'H') g.set(x, y, hi);
+      else if (ch === 'B') g.set(x, y, mid);
+      else if (ch === 'D') g.set(x, y, dark);
+    }
+  }
   return g;
+}
+
+function drawStatDefense(): PixelGrid {
+  return drawSimpleShieldGrid('blue');
 }
 
 function drawStatHealth(): PixelGrid {
@@ -600,15 +612,15 @@ export const GAME_UI_TOOLTIP_PIECES: GameUiTooltipPieceDef[] = [
     id: 'stat_defense',
     index: 2,
     category: 'stat',
-    name: 'Defense Icon (Shield)',
+    name: 'Defense Icon (Blue Shield)',
     shortLabel: 'Defense',
     sheetX: 28,
     sheetY: 8,
     width: 12,
     height: 12,
-    accentHex: '#C8D0E4',
-    summary: '12×12 heater shield + gold boss',
-    details: 'Sturdy silver-rimmed heater shield with recessed violet quartering and gold center boss.',
+    accentHex: '#3888FF',
+    summary: '12×12 simple blue shield',
+    details: 'Simple royal blue pixel shield with light blue rim highlight and deep cobalt shadow bevel.',
     drawFn: () => getPieceCanvas('stat_defense'),
   },
   {

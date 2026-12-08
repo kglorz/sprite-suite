@@ -22,6 +22,7 @@ import {
   msToCastTicks,
   resolveCastPhase,
 } from './classes';
+import { DIRECTION_MAP, vectorToDirection8 } from '../../engine/directions';
 import {
   BATTLEFIELD_CONFIG,
   CENTER_ROW,
@@ -29,6 +30,7 @@ import {
   GRID_ROWS,
   HEX_DIRS,
   axialToOffset,
+  axialToUnitXY,
   closestHexDir,
   defaultFacingDir,
   getArcherBarrageRays,
@@ -621,11 +623,33 @@ function isEnemyReachableFromBfs(
   return false;
 }
 
+function normalizeSpreadAngleDiff(a: number, b: number): number {
+  let d = (a - b) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
 function getMageSplashTargets(ctx: TargetingContext, unit: BattleUnitState, target: BattleUnitState): BattleUnitState[] {
-  const incomingDir = closestHexDir(target, unit, target.facingDir);
-  const splashDirs = unit.tier >= 2
-    ? [(incomingDir + 2) % 6, (incomingDir + 3) % 6, (incomingDir + 4) % 6, (incomingDir + 5) % 6]
-    : [(incomingDir + 2) % 6, (incomingDir + 3) % 6];
+  const srcPt = axialToUnitXY(unit.q, unit.r);
+  const tgtPt = axialToUnitXY(target.q, target.r);
+  const dx = tgtPt.x - srcPt.x;
+  const dy = tgtPt.y - srcPt.y;
+  const travelDir = Math.hypot(dx, dy) > 1e-6
+    ? vectorToDirection8(dx, dy)
+    : vectorToDirection8(axialToUnitXY(HEX_DIRS[unit.facingDir].q, HEX_DIRS[unit.facingDir].r).x, axialToUnitXY(HEX_DIRS[unit.facingDir].q, HEX_DIRS[unit.facingDir].r).y);
+  const travelRad = (DIRECTION_MAP[travelDir].degrees * Math.PI) / 180;
+  const count = unit.tier >= 2 ? 4 : 2;
+  const splashDirs = HEX_DIRS.map((offset, dir) => {
+    const pt = axialToUnitXY(offset.q, offset.r);
+    const angle = Math.atan2(pt.y, pt.x);
+    const diff = normalizeSpreadAngleDiff(angle, travelRad);
+    const score = Math.abs(diff) + (diff < 0 ? 0.005 : 0);
+    return { dir, score };
+  })
+    .sort((a, b) => a.score - b.score)
+    .slice(0, count)
+    .map((item) => item.dir);
   const splashHexes = splashDirs.map((dir) => ({ q: target.q + HEX_DIRS[dir].q, r: target.r + HEX_DIRS[dir].r }));
   return ctx.units.filter((enemy) =>
     enemy.alive && enemy.team !== unit.team && enemy.id !== target.id &&

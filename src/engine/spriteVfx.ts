@@ -65,62 +65,64 @@ export function drawRedBarrierBubble(
   ry = 13,
   shimmerTick = 0
 ): void {
-  // E-403 Red Holographic Projection Shield (angular hexagon + digital scanlines + corner nodes)
-  const hexVerts: Array<[number, number]> = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (Math.PI / 3) * i - Math.PI / 2;
-    hexVerts.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
-  }
-
-  // Translucent holographic interior fill clipped inside hexagon
-  const minY = Math.floor(cy - ry);
-  const maxY = Math.ceil(cy + ry);
+  // E-403 Red Circular Holographic Projection Shield (circular rim + digital scanlines + holographic emitter glints)
   const scanPhase = shimmerTick % 2;
+
+  // Translucent holographic horizontal scan-band fill clipped inside circular barrier
+  const minY = Math.floor(cy - ry + 1);
+  const maxY = Math.ceil(cy + ry - 1);
   for (let py = minY; py <= maxY; py += 0.5) {
-    // Point-in-hexagon test via normalized half-planes
-    const ny = Math.abs(py - cy) / Math.max(1, ry);
-    if (ny > 1) continue;
-    const maxSpanX = ny <= 0.5 ? rx * (Math.sqrt(3) / 2) : rx * (Math.sqrt(3) / 2) * (2 * (1 - ny));
+    const ny = (py - cy) / Math.max(1, ry - 0.8);
+    if (Math.abs(ny) >= 1) continue;
+    const maxSpanX = (rx - 0.8) * Math.sqrt(Math.max(0, 1 - ny * ny));
     const isScanBand = Math.floor(py + scanPhase) % 2 === 0;
-    const fillCol: ColorRGBA = isScanBand ? [239, 68, 68, 86] : [185, 28, 28, 36];
-    for (let px = cx - maxSpanX + 0.6; px <= cx + maxSpanX - 0.6; px += 0.5) {
+    const fillCol: ColorRGBA = isScanBand ? [239, 68, 68, 86] : [185, 28, 28, 34];
+    for (let px = cx - maxSpanX; px <= cx + maxSpanX; px += 0.5) {
       target.set(px, py, fillCol);
     }
   }
 
-  // Crisp glowing holographic hexagonal outer wireframe
-  for (let i = 0; i < 6; i++) {
-    const [x0, y0] = hexVerts[i];
-    const [x1, y1] = hexVerts[(i + 1) % 6];
-    target.line(x0, y0, x1, y1, VFX_PAL.redBarrierRim);
-  }
+  // Crisp glowing red circular outer rim
+  target.ring(cx, cy, rx, ry, 1.15, VFX_PAL.redBarrierRim, true);
 
-  // Subtle inner holographic hex facet ring + scrolling scanline highlights
+  // Inner segmented circular holographic ring & sweeping scanlines
   const innerRx = rx * 0.84;
   const innerRy = ry * 0.84;
-  for (let i = 0; i < 6; i++) {
-    const a0 = (Math.PI / 3) * i - Math.PI / 2;
-    const a1 = (Math.PI / 3) * ((i + 1) % 6) - Math.PI / 2;
-    if (i % 2 === scanPhase) {
+  const segCount = 8;
+  for (let i = 0; i < segCount; i++) {
+    if (i % 2 !== scanPhase) continue;
+    const a0 = (Math.PI * 2 * i) / segCount + 0.08;
+    const a1 = (Math.PI * 2 * (i + 1)) / segCount - 0.08;
+    const steps = 6;
+    for (let s = 0; s < steps; s++) {
+      const t0 = a0 + ((a1 - a0) * s) / steps;
+      const t1 = a0 + ((a1 - a0) * (s + 1)) / steps;
       target.line(
-        cx + Math.cos(a0) * innerRx,
-        cy + Math.sin(a0) * innerRy,
-        cx + Math.cos(a1) * innerRx,
-        cy + Math.sin(a1) * innerRy,
-        [252, 165, 165, 130]
+        cx + Math.cos(t0) * innerRx,
+        cy + Math.sin(t0) * innerRy,
+        cx + Math.cos(t1) * innerRx,
+        cy + Math.sin(t1) * innerRy,
+        [252, 165, 165, 145]
       );
     }
   }
 
-  // Bright holographic emitter nodes at vertices + digital glitch scan pips
+  // Bright holographic emitter nodes around the circular rim + horizontal digital scanlines
   for (let i = 0; i < 6; i++) {
-    const [vx, vy] = hexVerts[i];
+    const a = (Math.PI / 3) * i - Math.PI / 2;
+    const vx = cx + Math.cos(a) * rx;
+    const vy = cy + Math.sin(a) * ry;
     target.set(vx, vy, i % 2 === scanPhase ? VFX_PAL.redBarrierHi : VFX_PAL.redBarrierRim);
   }
   const scanY = cy - ry * 0.42 + scanPhase * 2.2;
-  target.line(cx - rx * 0.56, scanY, cx + rx * 0.28, scanY, VFX_PAL.redBarrierHi);
+  target.line(cx - rx * 0.54, scanY, cx + rx * 0.28, scanY, VFX_PAL.redBarrierHi);
   const scanY2 = cy + ry * 0.34 - scanPhase * 1.4;
-  target.line(cx - rx * 0.25, scanY2, cx + rx * 0.54, scanY2, [252, 165, 165, 200]);
+  target.line(cx - rx * 0.25, scanY2, cx + rx * 0.52, scanY2, [252, 165, 165, 200]);
+
+  // Specular top-left circular bubble glint matching blue barrier polish
+  const pulse = scanPhase === 0 ? 0 : 0.7;
+  target.set(cx - rx * 0.55, cy - ry * 0.55 + pulse, VFX_PAL.redBarrierHi);
+  target.set(cx - rx * 0.42, cy - ry * 0.68, VFX_PAL.redBarrierHi);
 }
 
 export function drawBarrierBreakCanvas(w = SPRITE_SIZE, h = SPRITE_SIZE): HTMLCanvasElement {
@@ -147,7 +149,7 @@ export function drawRedBarrierBreakCanvas(w = SPRITE_SIZE, h = SPRITE_SIZE): HTM
   const g = new ScaledPixelGrid(w, h);
   const cx = 16;
   const cy = 16;
-  // Fragmented holographic scan-bars & angular hex-frame glitches bursting outward
+  // Fragmented red holographic scan-bars & radial spark shards bursting from the circular barrier
   const holoBars: Array<[number, number, number, number]> = [
     [-12, -9, -7, -9],
     [7, -10, 12, -10],
@@ -162,11 +164,16 @@ export function drawRedBarrierBreakCanvas(w = SPRITE_SIZE, h = SPRITE_SIZE): HTM
     g.line(cx + x0, cy + y0, cx + x1, cy + y1, VFX_PAL.redBarrierRim);
     g.set(cx + x0, cy + y0, VFX_PAL.redBarrierHi);
   }
-  // Fractured angular wireframe diagonals
-  g.line(cx - 11, cy - 5, cx - 13, cy - 8, VFX_PAL.redBarrierHi);
-  g.line(cx + 11, cy - 5, cx + 13, cy - 8, VFX_PAL.redBarrierHi);
-  g.line(cx - 11, cy + 5, cx - 13, cy + 8, VFX_PAL.redBarrierRim);
-  g.line(cx + 11, cy + 5, cx + 13, cy + 8, VFX_PAL.redBarrierRim);
+  const radialShards: Array<[number, number, number, number]> = [
+    [-10, -8, -13, -11],
+    [10, -8, 13, -11],
+    [-8, 9, -11, 12],
+    [8, 9, 11, 12],
+  ];
+  for (const [x0, y0, x1, y1] of radialShards) {
+    g.line(cx + x0, cy + y0, cx + x1, cy + y1, VFX_PAL.redBarrierHi);
+    g.set(cx + x1, cy + y1, VFX_PAL.redBarrierRim);
+  }
   return g.toCanvas();
 }
 

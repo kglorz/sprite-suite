@@ -869,10 +869,11 @@ export const AbilityDemoScenarioFactory = {
         };
       }
 
-      // Assassin / .exe Super: attacks adjacent dummy first to reach full energy, then teleports behind farther dummy
+      // Assassin / .exe Super: attacks adjacent dummy first to reach full energy, then teleports behind farther dummy (3 farther dummies at T3)
       const isT3 = tier === 3;
       const casterHex = offsetToAxial(1, 5); // {q: -1, r: 5}
       const adjacentHex = stepHex(casterHex, DIR_SE, 1); // {q: 0, r: 4} -> (2, 4)
+      const upperFarHex = offsetToAxial(4, 5); // {q: 2, r: 5}, dist 3 from caster, rear (5, 4)
       const midHex = offsetToAxial(4, 3); // {q: 3, r: 3}, dist 4 from caster, rear (5, 2)
       const farHex = stepHex(casterHex, DIR_SE, 4); // {q: 3, r: 1} -> (3, 1), rear (4, 0)
       const entities: PlacedEntityBuilder[] = isT3
@@ -897,6 +898,19 @@ export const AbilityDemoScenarioFactory = {
                 facingDir: DIR_NW,
               },
               'Front Dummy'
+            ),
+            makeDummyAxial(
+              'demo_dummy_upper_far',
+              dummySide,
+              upperFarHex,
+              'stationary',
+              {
+                maxHp: 140,
+                hp: 140,
+                def: 6,
+                facingDir: DIR_NW,
+              },
+              'Upper Target (3 hex)'
             ),
             makeDummyAxial(
               'demo_dummy_mid',
@@ -971,9 +985,11 @@ export const AbilityDemoScenarioFactory = {
         abilityName,
         title: `${unitName} · ${abilityName}`,
         summary: isT3
-          ? '3 clones blink behind targets within 5 hexes (18 + 10% missing HP, 3 DEF pen); caster holds top-damage clone tile + kill vanish/Mana refund.'
+          ? '3 clones blink behind the 3 farthest targets within 5 hexes (18 + 10% missing HP, 3 DEF pen); caster holds top-damage clone tile + kill vanish/Mana refund.'
           : 'Teleports behind the farthest target within 4 hexes for 20 + 10% missing HP execute damage.',
-        setupNote: `Starts 1 ${team === 'player' ? 'Mana' : 'Energy'} below full (${stats.energyCost - 1}/${stats.energyCost}) so ${unitName} strikes once, then teleports behind the far dummy.`,
+        setupNote: isT3
+          ? `Starts 1 ${team === 'player' ? 'Mana' : 'Energy'} below full (${stats.energyCost - 1}/${stats.energyCost}) so ${unitName} strikes once, then 3 clones blink to the 3 farther dummies.`
+          : `Starts 1 ${team === 'player' ? 'Mana' : 'Energy'} below full (${stats.energyCost - 1}/${stats.energyCost}) so ${unitName} strikes once, then teleports behind the far dummy.`,
         bounds: { minCol: 1, maxCol: 5, minRow: 0, maxRow: 5 },
         demonstratedUnitId: demoId,
         ...built,
@@ -989,10 +1005,12 @@ export const AbilityDemoScenarioFactory = {
             completed:
               (u?.basicAttacks ?? 0) >= 1 &&
               (u?.supersCast ?? 0) >= 1 &&
-              (!isT3 || (cloneCast?.clones.length ?? 0) === 3),
+              (!isT3 ||
+                ((cloneCast?.clones.length ?? 0) === 3 &&
+                  cloneCast!.clones.every((c) => c.targetDistance >= 3))),
             ticksToShow: Math.min(res.ticks, isT3 ? 58 : 50),
             summaryMetric: isT3
-              ? `${cloneCast?.clones.length ?? 0} clones blinked · backline kill + 1 ${team === 'player' ? 'Mana' : 'Energy'} refund`
+              ? `${cloneCast?.clones.length ?? 0} clones blinked to far targets · backline kill + 1 ${team === 'player' ? 'Mana' : 'Energy'} refund`
               : `Strike → 4-hex blink behind target · ${u?.actualDamageDealt ?? 0} dmg`,
           };
         },
