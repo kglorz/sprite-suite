@@ -1,8 +1,7 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Download, Trash2, Upload } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { CLASS_DEFS, getTierDisplayName, TIER_BONUSES, UNIT_CLASS_IDS } from '../engine/classes';
 import { BATTLEFIELD_CONFIG, GRID_COLS, GRID_ROWS } from '../engine/hex';
-import { Difficulty, GameSettings } from '../engine/types';
+import { GameSettings } from '../engine/types';
 import {
   ApprovedCloseButton,
   ApprovedSynergyIcon,
@@ -11,19 +10,14 @@ import {
   HimCrestIcon,
   TierRankIcon,
 } from './ApprovedAssetIcons';
+import { PixelUiIcon } from './PixelUiIcons';
 import { UnitPortrait } from './UnitPortrait';
 
 interface SettingsModalProps {
   open: boolean;
   settings: GameSettings;
-  effectiveDifficulty: Difficulty;
-  antiFrustrationActive: boolean;
-  allowDifficultyChange?: boolean;
   onClose: () => void;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
-  onExportSave: () => void;
-  onImportSave: (json: string) => void;
-  onResetSave: () => void;
 }
 
 const PixelCheckboxRow: React.FC<{
@@ -69,18 +63,9 @@ const PixelCheckboxRow: React.FC<{
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
   settings,
-  effectiveDifficulty,
-  antiFrustrationActive,
-  allowDifficultyChange = false,
   onClose,
   onUpdateSettings,
-  onExportSave,
-  onImportSave,
-  onResetSave,
 }) => {
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
-
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -109,43 +94,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             id="settings-modal-title"
             className="font-display text-lg font-bold tracking-wider uppercase text-[var(--text-primary)]"
           >
-            Settings &amp; Save Data
+            Settings
           </h2>
           <ApprovedCloseButton onClick={onClose} label="Close Settings" />
         </div>
-
-        {/* Difficulty (Title setup only; hidden during prep and battle) */}
-        {allowDifficultyChange && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[var(--text-primary)]">AI Difficulty</span>
-              {antiFrustrationActive && (
-                <span className="text-xs font-mono text-[var(--ai-bright)]">
-                  Adaptive Assist active (effective: {effectiveDifficulty})
-                </span>
-              )}
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {(['easy', 'normal', 'hard'] as const).map((d) => {
-                const active = settings.difficulty === d;
-                return (
-                  <button
-                    key={d}
-                    onClick={() => onUpdateSettings({ difficulty: d })}
-                    aria-pressed={active}
-                    className={`${active ? 'btn-primary' : 'btn-secondary'} px-3 py-2 text-xs capitalize`}
-                  >
-                    {d}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-              Easy: small GA (K=1), no PSO. Normal: 20 pop × 10 gens (K=3), Dual-PSO. Hard: 28 pop ×
-              14 gens (K=5), Dual-PSO. After 3 consecutive Year losses, the AI steps down one tier.
-            </p>
-          </div>
-        )}
 
         {/* Playback Speed */}
         <div className="space-y-2">
@@ -215,64 +167,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           ))}
         </div>
 
-        {/* Save Data Management */}
-        <div className="border-t border-[var(--border-subtle)] pt-4 space-y-2.5">
-          <div className="text-xs font-semibold text-[var(--text-primary)]">
-            Save Data (localStorage)
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button onClick={onExportSave} className="btn-secondary px-3 py-1.5 text-xs">
-              <Download className="w-3.5 h-3.5" />
-              Export JSON
-            </button>
-
-            <button
-              onClick={() => fileRef.current?.click()}
-              className="btn-secondary px-3 py-1.5 text-xs"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              Import JSON
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="application/json"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                const reader = new FileReader();
-                reader.onload = () => {
-                  if (typeof reader.result === 'string') {
-                    onImportSave(reader.result);
-                  }
-                };
-                reader.readAsText(file);
-                e.target.value = '';
-              }}
-            />
-
-            {!confirmReset ? (
-              <button
-                onClick={() => setConfirmReset(true)}
-                className="btn-danger px-3 py-1.5 text-xs ml-auto"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Reset Save
-              </button>
-            ) : (
-              <button
-                onClick={() => {
-                  setConfirmReset(false);
-                  onResetSave();
-                }}
-                className="btn-danger px-3 py-1.5 text-xs ml-auto"
-              >
-                Confirm Reset
-              </button>
-            )}
-          </div>
-        </div>
       </div>
     </div>
   );
@@ -311,11 +205,12 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
           <h2
             id="help-modal-title"
-            className="font-display text-lg font-bold tracking-wider uppercase text-[var(--text-primary)]"
+            className="font-display text-lg font-bold tracking-wider uppercase text-[var(--text-primary)] inline-flex items-center gap-2"
           >
-            How to Play &amp; Shortcuts
+            <PixelUiIcon name="book" size={16} />
+            Codex &amp; Shortcuts
           </h2>
-          <ApprovedCloseButton onClick={onClose} label="Close Help" />
+          <ApprovedCloseButton onClick={onClose} label="Close Codex" />
         </div>
 
         <div className="space-y-3 text-xs text-[var(--text-secondary)] leading-relaxed">
@@ -498,7 +393,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
             <div className="font-semibold text-[var(--text-primary)]">Keyboard Shortcuts</div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-mono text-[11px]">
               <div>
-                <span className="text-[var(--player-bright)]">Space</span> · Play / Pause battle
+                <span className="text-[var(--player-bright)]">Space</span> · Play / Pause replay
               </div>
               <div>
                 <span className="text-[var(--player-bright)]">1 / 2</span> · Speed 1x / 2x
@@ -519,7 +414,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
                 <span className="text-[var(--player-bright)]">Right-Click</span> · Recall on hex
               </div>
               <div>
-                <span className="text-[var(--player-bright)]">?</span> · Toggle Help modal
+                <span className="text-[var(--player-bright)]">?</span> · Toggle Help / Codex
               </div>
             </div>
           </div>
@@ -731,3 +626,153 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
     </>
   );
 };
+
+interface ConfirmRestartModalProps {
+  open: boolean;
+  epoch: number;
+  year: number;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+export const ConfirmRestartModal: React.FC<ConfirmRestartModalProps> = ({
+  open,
+  epoch,
+  year,
+  onConfirm,
+  onCancel,
+}) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onCancel]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 bg-[#080A0D]/85 flex items-center justify-center p-4"
+      style={{ zIndex: 'var(--z-modal)' }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-restart-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onCancel();
+      }}
+    >
+      <div className="w-full max-w-sm modal-panel p-5 space-y-4 animate-modal">
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+          <h2
+            id="confirm-restart-title"
+            className="font-display text-sm font-bold tracking-wider uppercase text-[var(--text-primary)] inline-flex items-center gap-2"
+          >
+            <PixelUiIcon name="restart" size={14} />
+            Restart Year?
+          </h2>
+          <ApprovedCloseButton onClick={onCancel} label="Cancel Restart" />
+        </div>
+
+        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+          End the current battle for Epoch {epoch}, Year {year} and return to Army Prep to retry?
+        </p>
+
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="btn-secondary px-3.5 py-1.5 text-xs"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="btn-primary px-3.5 py-1.5 text-xs"
+          >
+            Restart
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface ConfirmHomeModalProps {
+  open: boolean;
+  inLiveBattle: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+export const ConfirmHomeModal: React.FC<ConfirmHomeModalProps> = ({
+  open,
+  inLiveBattle,
+  onConfirm,
+  onCancel,
+}) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onCancel]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 bg-[#080A0D]/85 flex items-center justify-center p-4"
+      style={{ zIndex: 'var(--z-modal)' }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-home-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onCancel();
+      }}
+    >
+      <div className="w-full max-w-sm modal-panel p-5 space-y-4 animate-modal">
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+          <h2
+            id="confirm-home-title"
+            className="font-display text-sm font-bold tracking-wider uppercase text-[var(--text-primary)] inline-flex items-center gap-2"
+          >
+            <PixelUiIcon name="home" size={14} />
+            Return Home?
+          </h2>
+          <ApprovedCloseButton onClick={onCancel} label="Cancel Return Home" />
+        </div>
+
+        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+          {inLiveBattle
+            ? 'Leave the current battle and return to the Main Menu? Your pre-battle progress is saved.'
+            : 'Return to the Main Menu? Your campaign progress is saved.'}
+        </p>
+
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="btn-secondary px-3.5 py-1.5 text-xs"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="btn-primary px-3.5 py-1.5 text-xs"
+          >
+            Home
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+

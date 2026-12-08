@@ -250,12 +250,44 @@ export interface TeamBattleTelemetry {
   suddenDeathDeaths: number;
 }
 
+export interface BattleTacticalTelemetry {
+  byTeam: Record<
+    Team,
+    {
+      attacksForcedByTaunt: number;
+      freeTargetAttacks: number;
+      missedExecutions: number;
+      lowHpExecutes: number;
+      assassinBacklineAttacks: number;
+      assassinFrontlineAttacks: number;
+      rangedKiteMoves: number;
+      rangedKiteBlocked: number;
+      rangedKiteOpportunitiesMissed: number;
+      rangedMeleeHitsWhileAbleToKite: number;
+      barrageCasts: number;
+      barrageTotalHits: number;
+      barragePotentialHits: number;
+      cleaveCasts: number;
+      cleaveTotalTargetsHit: number;
+      cleaveSingleTargetCastsWhenClusterAvailable: number;
+      pillarCasts: number;
+      pillarTotalTargetsHit: number;
+      pillarMaxClusterAvailable: number;
+      mageSplashHits: number;
+      unusedShieldExpired: number;
+      aoeMultiHitsTaken: number;
+      backlineDeathsWithoutProtection: number;
+    }
+  >;
+}
+
 export interface BattleTelemetrySummary {
   normalDurationMs: number;
   suddenDeathDurationMs: number;
   enteredSuddenDeath: boolean;
   teams: Record<Team, TeamBattleTelemetry>;
   units: BattleUnitTelemetry[];
+  tactical?: BattleTacticalTelemetry;
 }
 
 export interface BattleResult {
@@ -405,15 +437,55 @@ export interface PsoWeightChange {
   delta: number;
 }
 
+export type HimPersonalityStage =
+  | 'conqueror'
+  | 'observer'
+  | 'adversary'
+  | 'obsessive'
+  | 'intended_master';
+
+export type NarrativeHistoryPatternStatus = 'persistent' | 'new' | 'abandoned';
+
+export interface NarrativeHistoryEntrySummary {
+  battleKey: string;
+  epoch: number;
+  year: number;
+  winner: Team;
+  quoteId: string;
+  strategicId: string;
+  tacticalId: string;
+  playerSignature: string;
+  threatClasses: UnitClassId[];
+}
+
+export interface NarrativeHistoryState {
+  schemaVersion: 1;
+  recentQuoteIds: string[];
+  recentStrategicIds: string[];
+  recentTacticalIds: string[];
+  observedFormationSignatures: string[];
+  lastPlayerSignature: string | null;
+  establishedThreatClasses: UnitClassId[];
+  resolvedThreatClasses: UnitClassId[];
+  recentBattles: NarrativeHistoryEntrySummary[];
+}
+
 export interface HimIntelBlock {
   observed: string;
   optimized: string;
   next: string;
   narrative?: string;
+  compactNarrative?: string;
   primaryLabel?: string;
   primaryValue?: string;
   secondaryLabel?: string;
   secondaryValue?: string;
+  observationId?: string;
+  templateId?: string;
+  responseStatus?: 'candidate' | 'applied' | 'retain' | 'investigate';
+  relatedClass?: UnitClassId;
+  relatedParams?: (keyof PSOWeights)[];
+  confidence?: number;
   changes?: PsoWeightChange[];
 }
 
@@ -423,6 +495,10 @@ export interface BattleExplanation {
   tacticalReasons: string[];
   ablations: AblationImpact[];
   himQuote?: string;
+  himQuoteCompact?: string;
+  himPersonalityStage?: HimPersonalityStage;
+  himQuoteId?: string;
+  updatedNarrativeHistory?: NarrativeHistoryState;
   gaInsights?: {
     summary: string;
     findings: string[];
@@ -497,6 +573,7 @@ export interface CampaignState {
   lastGaStats: GAResultPayload | null;
   lastPsoStats: PSOResultPayload | null;
   lastExplanation: BattleExplanation | null;
+  narrativeHistory?: NarrativeHistoryState;
   balanceStats: BalanceStats;
   tutorialCompleted: boolean;
 }

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Trophy } from 'lucide-react';
 import { CLASS_DEFS } from '../engine/classes';
 import { BATTLEFIELD_CONFIG } from '../engine/hex';
@@ -12,6 +12,7 @@ import {
 import { PixelUiIcon } from './PixelUiIcons';
 import { UnitPortrait } from './UnitPortrait';
 import { YearLog } from '../engine/types';
+import { useUniformTextFit, type UniformTextFitGroup } from './useUniformTextFit';
 
 interface EpochSummaryScreenProps {
   epoch: number;
@@ -24,6 +25,11 @@ interface EpochSummaryScreenProps {
   onRetryEpoch: () => void;
 }
 
+const EPOCH_FIT_GROUPS: readonly UniformTextFitGroup[] = [
+  { selector: '[data-fit="epoch-year-outcome"]', maxPx: 9, minPx: 6 },
+  { selector: '.epoch-replay', maxPx: 9, minPx: 6.5 },
+];
+
 export const EpochSummaryScreen: React.FC<EpochSummaryScreenProps> = ({
   epoch,
   playerWins,
@@ -34,10 +40,13 @@ export const EpochSummaryScreen: React.FC<EpochSummaryScreenProps> = ({
   onCommitAndAdvance,
   onRetryEpoch,
 }) => {
+  const screenRef = useRef<HTMLDivElement | null>(null);
   const playerWonEpoch = playerWins > aiWins;
 
+  useUniformTextFit(screenRef, EPOCH_FIT_GROUPS, [epoch, yearLogs.length]);
+
   return (
-    <div className="epoch-screen min-h-full flex flex-col text-[var(--text-primary)]">
+    <div ref={screenRef} className="epoch-screen min-h-full flex flex-col text-[var(--text-primary)]">
       <header className="epoch-topbar flex items-center justify-between px-6 py-2">
         <div className="flex items-center gap-3">
           <SplitLogoIcon variant="icon_32" size={32} />
@@ -74,8 +83,11 @@ export const EpochSummaryScreen: React.FC<EpochSummaryScreenProps> = ({
               const won = log?.winner === 'player';
               return (
                 <article key={year} className={`epoch-year-card ${log ? (won ? 'is-win' : 'is-loss') : 'is-locked'}`}>
-                  <div className="flex items-center justify-between text-[9px] font-mono uppercase tracking-wider">
-                    <span>{log ? (won ? 'Hero win' : 'Machine win') : 'Locked'}</span><span>0{year}</span>
+                  <div className="flex items-center justify-between gap-1 text-[9px] font-mono uppercase tracking-wider min-w-0">
+                    <span data-fit="epoch-year-outcome" className="whitespace-nowrap min-w-0 flex-1">
+                      {log ? (won ? 'Hero win' : 'Machine win') : 'Locked'}
+                    </span>
+                    <span className="shrink-0">0{year}</span>
                   </div>
                   <div className="font-display text-lg mt-3">Year {String(year).padStart(2, '0')}</div>
                   {log ? (

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   CLASS_DEFS,
   TIER_BONUSES,
@@ -16,6 +16,7 @@ import {
   TierRankIcon,
 } from './ApprovedAssetIcons';
 import { UnitPortrait } from './UnitPortrait';
+import { useUniformTextFit, type UniformTextFitGroup } from './useUniformTextFit';
 
 export interface InspectedAbilityTarget {
   team: Team;
@@ -33,11 +34,25 @@ interface AbilityInspectorProps {
   onClose: () => void;
 }
 
+const INSPECTOR_FIT_GROUPS: readonly UniformTextFitGroup[] = [
+  { selector: '[data-fit="inspector-unit-name"]', maxPx: 12, minPx: 7.5 },
+  { selector: '[data-fit="inspector-ability-title"]', maxPx: 12, minPx: 7.5 },
+  { selector: '[data-fit="inspector-tab"]', maxPx: 9, minPx: 6.5 },
+];
+
 export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
   target,
   onSelectKind,
   onClose,
 }) => {
+  const dockRef = useRef<HTMLElement | null>(null);
+
+  useUniformTextFit(dockRef, INSPECTOR_FIT_GROUPS, [
+    target?.team,
+    target?.classId,
+    target?.tier,
+    target?.abilityKind,
+  ]);
   useEffect(() => {
     if (!target) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -65,13 +80,14 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
 
   return (
     <aside
+      ref={dockRef}
       data-faction={faction}
       aria-label={`${unitName} ability inspector`}
       className="ability-inspector-dock pointer-events-auto"
     >
       {/* Inspector Header */}
       <div className="ability-inspector-head">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <UnitPortrait
             classId={classId}
             team={team}
@@ -79,10 +95,11 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
             variant="icon"
             size={30}
           />
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
               <span
-                className="text-[12px] font-bold truncate"
+                data-fit="inspector-unit-name"
+                className="text-[12px] font-bold whitespace-nowrap min-w-0"
                 style={{
                   color:
                     team === 'player'
@@ -93,7 +110,7 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
                 {unitName}
               </span>
               <span
-                className="inline-flex items-center gap-1 text-[9px] font-bold shrink-0"
+                className="inline-flex items-center gap-1 text-[9px] font-bold shrink-0 whitespace-nowrap"
                 style={{
                   color:
                     team === 'player'
@@ -142,10 +159,11 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
             key={tab.id}
             type="button"
             role="tab"
+            data-fit="inspector-tab"
             aria-selected={abilityKind === tab.id}
             aria-pressed={abilityKind === tab.id}
             onClick={() => onSelectKind(tab.id)}
-            className="mm-seg-btn px-2 py-1 text-[9px] text-center"
+            className="mm-seg-btn px-1.5 py-1 text-[9px] text-center whitespace-nowrap min-w-0"
           >
             {tab.label}
           </button>
@@ -157,9 +175,12 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
         {abilityKind === 'passive' && (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div>
+              <div className="min-w-0 flex-1">
                 <div className="text-[8px] font-semibold text-[var(--fi-success)]">Passive</div>
-                <h3 className="text-[12px] font-bold text-[var(--fi-text-primary)] mt-0.5">
+                <h3
+                  data-fit="inspector-ability-title"
+                  className="text-[12px] font-bold text-[var(--fi-text-primary)] mt-0.5 whitespace-nowrap min-w-0"
+                >
                   {def.passiveName[team]}
                 </h3>
               </div>
@@ -232,7 +253,7 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
         {abilityKind === 'super' && (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div
                   className="text-[8px] font-semibold"
                   style={{
@@ -244,7 +265,10 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
                 >
                   Super
                 </div>
-                <h3 className="text-[12px] font-bold text-[var(--fi-text-primary)] mt-0.5 truncate">
+                <h3
+                  data-fit="inspector-ability-title"
+                  className="text-[12px] font-bold text-[var(--fi-text-primary)] mt-0.5 whitespace-nowrap min-w-0"
+                >
                   {def.superName[team]}
                 </h3>
               </div>
@@ -322,11 +346,14 @@ export const AbilityInspector: React.FC<AbilityInspectorProps> = ({
 
         {abilityKind === 'basic' && (
           <div className="space-y-2.5">
-            <div>
+            <div className="min-w-0">
               <div className="text-[8px] font-semibold text-[var(--fi-text-muted)]">
                 Basic Attack
               </div>
-              <h3 className="text-[12px] font-bold text-[var(--fi-text-primary)] mt-0.5">
+              <h3
+                data-fit="inspector-ability-title"
+                className="text-[12px] font-bold text-[var(--fi-text-primary)] mt-0.5 whitespace-nowrap min-w-0"
+              >
                 {def.basicAttackName[team]}
               </h3>
             </div>

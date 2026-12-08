@@ -642,11 +642,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 onClick={() => setSetupOpen(true)}
                 className={`${savedCampaign ? 'btn-secondary' : 'btn-primary'} justify-start gap-2.5 px-4 py-3 text-[11px]`}
               >
-                <PixelUiIcon name={savedCampaign ? 'restart' : 'play'} size={12} />
+                <PixelUiIcon name="play" size={12} />
                 Play
               </button>
               <button onClick={onOpenHelp} className="btn-secondary justify-start gap-2.5 px-4 py-3 text-[11px]">
-                <PixelUiIcon name="book" size={12} /> How to play
+                <PixelUiIcon name="book" size={12} /> Codex
               </button>
               <button onClick={onOpenSettings} className="btn-secondary justify-start gap-2.5 px-4 py-3 text-[11px]">
                 <PixelUiIcon name="settings" size={12} /> Settings

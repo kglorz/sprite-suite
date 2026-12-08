@@ -1320,6 +1320,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
   const [size, setSize] = useState({ width: 880, height: 500 });
   const [hoveredHex, setHoveredHex] = useState<AxialCoord | null>(null);
   const [draggingUnitId, setDraggingUnitId] = useState<string | null>(null);
@@ -1480,6 +1481,106 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
       bottom: cy + bottomPad,
     };
   };
+
+  // Re-evaluate battle unit hover whenever the snapshot ticks so moving or slain units clear immediately
+  useEffect(() => {
+    if (phase !== 'BATTLE') return;
+    const pointer = lastPointerRef.current;
+    if (
+      !pointer ||
+      !battleSnapshot ||
+      draggingUnitId ||
+      dragBenchActive ||
+      getActiveBenchDragClass()
+    ) {
+      setHoveredHex(null);
+      onHoverUnit(null);
+      return;
+    }
+
+    const hex = getHexFromPointer(pointer.x, pointer.y);
+    setHoveredHex(hex);
+    if (!hex) {
+      onHoverUnit(null);
+      return;
+    }
+
+    const bu: BattleUnitState | undefined = battleSnapshot.units.find(
+      (u) => u.alive && u.q === hex.q && u.r === hex.r
+    );
+    if (bu) {
+      onHoverUnit({
+        unitId: bu.id,
+        team: bu.team,
+        classId: bu.classId,
+        tier: bu.tier,
+        q: bu.q,
+        r: bu.r,
+        source: 'board',
+        hp: bu.hp,
+        maxHp: bu.maxHp,
+        shield: bu.shield,
+        energy: bu.energy,
+        maxEnergy: bu.maxEnergy,
+        liveUnit: bu,
+        allLiveUnits: battleSnapshot.units,
+        screenX: pointer.x,
+        screenY: pointer.y,
+        anchorRect: getHexAnchorRect(bu.q, bu.r),
+      });
+    } else {
+      onHoverUnit(null);
+    }
+  }, [phase, battleSnapshot, draggingUnitId, dragBenchActive]);
+
+  // Re-evaluate prep unit hover if a unit is recalled or moved underneath a stationary pointer
+  useEffect(() => {
+    if (phase !== 'PLAN') return;
+    const pointer = lastPointerRef.current;
+    if (!pointer || draggingUnitId || dragBenchActive || getActiveBenchDragClass()) {
+      return;
+    }
+    const hex = getHexFromPointer(pointer.x, pointer.y);
+    if (!hex) {
+      onHoverUnit(null);
+      return;
+    }
+    const pu = playerFormation.find((u) => u.q === hex.q && u.r === hex.r);
+    if (pu) {
+      onHoverUnit({
+        unitId: pu.id,
+        team: 'player',
+        classId: pu.classId,
+        tier: pu.tier,
+        q: pu.q,
+        r: pu.r,
+        source: 'board',
+        screenX: pointer.x,
+        screenY: pointer.y,
+        anchorRect: getHexAnchorRect(pu.q, pu.r),
+      });
+      return;
+    }
+    if (showLastAiOverlay) {
+      const ghost = lastKnownAiFormation.find((u) => u.q === hex.q && u.r === hex.r);
+      if (ghost) {
+        onHoverUnit({
+          unitId: `ghost:${ghost.id}`,
+          team: 'ai',
+          classId: ghost.classId,
+          tier: ghost.tier,
+          q: ghost.q,
+          r: ghost.r,
+          source: 'board',
+          screenX: pointer.x,
+          screenY: pointer.y,
+          anchorRect: getHexAnchorRect(ghost.q, ghost.r),
+        });
+        return;
+      }
+    }
+    onHoverUnit(null);
+  }, [phase, playerFormation, lastKnownAiFormation, showLastAiOverlay, draggingUnitId, dragBenchActive]);
 
   // Sync combat tweens, death VFX (souls & flying scraps), shield breaks, and hex pulse waves
   useEffect(() => {
@@ -3903,6 +4004,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
   }, [arenaAssets, barrierAssets]);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    lastPointerRef.current = { x: e.clientX, y: e.clientY };
     const hex = getHexFromPointer(e.clientX, e.clientY);
     setHoveredHex(hex);
 
@@ -4302,6 +4404,12 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
         }`}
         onPointerMove={handlePointerMove}
         onPointerLeave={() => {
+          lastPointerRef.current = null;
+          setHoveredHex(null);
+          onHoverUnit(null);
+        }}
+        onPointerCancel={() => {
+          lastPointerRef.current = null;
           setHoveredHex(null);
           onHoverUnit(null);
         }}

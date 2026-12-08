@@ -24,6 +24,7 @@ import {
   AxialCoord,
   BattleResult,
   BattleSnapshot,
+  BattleTacticalTelemetry,
   BattleTelemetrySummary,
   BattleUnitState,
   BattleUnitTelemetry,
@@ -78,6 +79,7 @@ interface SimContext {
   diedAtTickByUnitId: Map<string, number>;
   suddenDeathDamage: Record<Team, number>;
   suddenDeathDeaths: Record<Team, number>;
+  tactical: BattleTacticalTelemetry;
 }
 
 type TargetingContext = Pick<SimContext, 'units' | 'synergyRanks'>;
@@ -806,6 +808,17 @@ function applyDamage(
     } else {
       addLog(ctx, defender.team === 'player' ? 'ai' : 'player', 'kill', `${unitLabel(defender)} was eliminated`, undefined, defender.id);
     }
+
+    if (ctx.recordTelemetry && defender.range > 1) {
+      const hasUnengagedKnight = ctx.units.some((ally) => {
+        if (!ally.alive || ally.team !== defender.team || ally.classId !== 'knight') return false;
+        const kt = ctx.telemetryMap.get(ally.id);
+        return (kt?.allyProtectionValue ?? 0) === 0;
+      });
+      if (hasUnengagedKnight) {
+        ctx.tactical.byTeam[defender.team].backlineDeathsWithoutProtection += 1;
+      }
+    }
   }
 
   return { actualHPDamage: actualHpLost, killed };
@@ -970,7 +983,7 @@ function tryCastArcherBarrage(ctx: SimContext, unit: BattleUnitState, target: Ba
   const name = CLASS_DEFS.archer.superName[unit.team];
   const castLog = addLog(ctx, unit.team, 'super', `${unitLabel(unit)} fires ${name}!`, unit.id, plan.target.id);
   const { rawDamage, ignoreDef } = getArcherSuper(unit.tier);
-  const hitRecords = castLog ? new Map<BattleUnitState, number>() : undefined;
+  const hitRecords = ctx.recordLogs || ctx.recordTelemetry ? new Map<BattleUnitState, number>() : undefined;
   let hits = 0;
   for (const enemies of plan.rayHits) {
     for (const enemy of enemies) {
@@ -978,6 +991,16 @@ function tryCastArcherBarrage(ctx: SimContext, unit: BattleUnitState, target: Ba
       applyDamage(ctx, unit, enemy, rawDamage, { isRanged: true, isCrit: false, ignoreDef, label: castLog ? name : undefined });
       if (hitRecords) hitRecords.set(enemy, (hitRecords.get(enemy) ?? 0) + 1);
       hits += 1;
+    }
+  }
+  if (ctx.recordTelemetry) {
+    const teamTac = ctx.tactical.byTeam[unit.team];
+    teamTac.barrageCasts += 1;
+    teamTac.barrageTotalHits += hits;
+    teamTac.barragePotentialHits += plan.potentialHits;
+    if (hitRecords && hitRecords.size >= 2) {
+      const victimTeam = unit.team === 'player' ? 'ai' : 'player';
+      ctx.tactical.byTeam[victimTeam].aoeMultiHitsTaken += 1;
     }
   }
   if (castLog && hitRecords) {
@@ -1243,6 +1266,19 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
         const enemy = enemies.find((e) => e.q === n.q && e.r === n.r);
         if (enemy) hitList.push(enemy);
       }
+      if (ctx.recordTelemetry) {
+        const teamTac = ctx.tactical.byTeam[unit.team];
+        teamTac.cleaveCasts += 1;
+        teamTac.cleaveTotalTargetsHit += hitList.length;
+        if (hitList.length <= 1) {
+          const clusterExists = enemies.some(
+            (e) => enemies.some((other) => other.id !== e.id && hexDistance(e, other) <= 1)
+          );
+          if (clusterExists) {
+            teamTac.cleaveSingleTargetCastsWhenClusterAvailable += 1;
+          }
+        }
+      }
       for (const enemy of hitList) {
         const raw = unit.tier === 3 ? CLASS_BALANCE.barbarianSuperRawT3 : CLASS_BALANCE.barbarianSuperRawT1;
         const { killed } = applyDamage(ctx, unit, enemy, raw, {
@@ -1383,8 +1419,10 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
           ticks: Math.round(CLASS_BALANCE.mageFrostFieldSec * TICKS_PER_SECOND),
         });
       }
+      let pillarTargetsHit = 0;
       for (const e of enemies) {
         if (clusterSet.has(hexKey(e.q, e.r))) {
+          pillarTargetsHit += 1;
           const rawDamage = unit.tier === 3 ? CLASS_BALANCE.mageSuperRawT3 : CLASS_BALANCE.mageSuperRawT1;
           const { killed } = applyDamage(ctx, unit, e, rawDamage, {
             isRanged: true,
@@ -1404,6 +1442,22 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
           }
         }
       }
+      if (ctx.recordTelemetry) {
+        const teamTac = ctx.tactical.byTeam[unit.team];
+        teamTac.pillarCasts += 1;
+        teamTac.pillarTotalTargetsHit += pillarTargetsHit;
+        let maxCluster = pillarTargetsHit;
+        for (const cand of enemies) {
+          const candCluster = getFlowerCluster(cand);
+          const count = enemies.filter((other) => candCluster.some((h) => h.q === other.q && h.r === other.r)).length;
+          if (count > maxCluster) maxCluster = count;
+        }
+        teamTac.pillarMaxClusterAvailable += maxCluster;
+        if (pillarTargetsHit >= 2) {
+          const victimTeam = unit.team === 'player' ? 'ai' : 'player';
+          ctx.tactical.byTeam[victimTeam].aoeMultiHitsTaken += 1;
+        }
+      }
       unit.energy = 0;
       unit.superWaitTicks = 0;
       return true;
@@ -1415,6 +1469,33 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
 let shatterMap = new Map<string, string>();
 
 function performBasicAttack(ctx: SimContext, unit: BattleUnitState, target: BattleUnitState) {
+  if (ctx.recordTelemetry) {
+    const teamTac = ctx.tactical.byTeam[unit.team];
+    const forcedByTaunt = unit.tauntTicks > 0 && unit.tauntSourceId === target.id;
+    if (forcedByTaunt) {
+      teamTac.attacksForcedByTaunt += 1;
+    } else {
+      teamTac.freeTargetAttacks += 1;
+      if (unit.classId === 'assassin') {
+        if (target.range > 1) teamTac.assassinBacklineAttacks += 1;
+        else teamTac.assassinFrontlineAttacks += 1;
+        if (target.hp / Math.max(1, target.maxHp) <= 0.45) {
+          teamTac.lowHpExecutes += 1;
+        }
+        const chosenOutcome = getBasicDamageOutcomes(ctx, unit, target);
+        if (chosenOutcome.normal < target.hp) {
+          const missed = ctx.units.some((other) => {
+            if (!other.alive || other.team === unit.team || other.id === target.id || isUnitInvisible(other)) {
+              return false;
+            }
+            if (hexDistance(unit, other) > unit.range) return false;
+            return getBasicDamageOutcomes(ctx, unit, other).normal >= other.hp;
+          });
+          if (missed) teamTac.missedExecutions += 1;
+        }
+      }
+    }
+  }
   if (unit.classId === 'assassin') cancelKillVanish(ctx, unit, 'basic attack');
   unit.facingDir = closestHexDir(unit, target, unit.facingDir);
   unit.attackCount += 1;
@@ -1510,6 +1591,12 @@ function performBasicAttack(ctx: SimContext, unit: BattleUnitState, target: Batt
     if (splashTargets.length > 0 && ctx.recordTelemetry) {
       const ut = ctx.telemetryMap.get(unit.id);
       if (ut) ut.passiveActivations += 1;
+      const teamTac = ctx.tactical.byTeam[unit.team];
+      teamTac.mageSplashHits += splashTargets.length;
+      if (splashTargets.length >= 2) {
+        const victimTeam = unit.team === 'player' ? 'ai' : 'player';
+        ctx.tactical.byTeam[victimTeam].aoeMultiHitsTaken += 1;
+      }
     }
     for (const s of splashTargets) {
       addEffect(ctx, {
@@ -1567,11 +1654,21 @@ function moveUnit(ctx: SimContext, unit: BattleUnitState, target: BattleUnitStat
         }
       }
       if (bestKite) {
+        if (ctx.recordTelemetry) {
+          ctx.tactical.byTeam[unit.team].rangedKiteMoves += 1;
+        }
         unit.q = bestKite.q;
         unit.r = bestKite.r;
         unit.facingDir = closestHexDir(unit, target, unit.facingDir);
         unit.moveCooldownTicks = getMoveTicks(ctx, unit);
         return;
+      } else if (ctx.recordTelemetry) {
+        ctx.tactical.byTeam[unit.team].rangedKiteBlocked += 1;
+      }
+    } else if (ctx.recordTelemetry && dist <= 1) {
+      const couldHaveKited = neighbors.some((n) => hexDistance(n, target) > dist && hexDistance(n, target) <= unit.range);
+      if (couldHaveKited) {
+        ctx.tactical.byTeam[unit.team].rangedKiteOpportunitiesMissed += 1;
       }
     }
   }
@@ -1778,6 +1875,60 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
     diedAtTickByUnitId: new Map(),
     suddenDeathDamage: { player: 0, ai: 0 },
     suddenDeathDeaths: { player: 0, ai: 0 },
+    tactical: {
+      byTeam: {
+        player: {
+          attacksForcedByTaunt: 0,
+          freeTargetAttacks: 0,
+          missedExecutions: 0,
+          lowHpExecutes: 0,
+          assassinBacklineAttacks: 0,
+          assassinFrontlineAttacks: 0,
+          rangedKiteMoves: 0,
+          rangedKiteBlocked: 0,
+          rangedKiteOpportunitiesMissed: 0,
+          rangedMeleeHitsWhileAbleToKite: 0,
+          barrageCasts: 0,
+          barrageTotalHits: 0,
+          barragePotentialHits: 0,
+          cleaveCasts: 0,
+          cleaveTotalTargetsHit: 0,
+          cleaveSingleTargetCastsWhenClusterAvailable: 0,
+          pillarCasts: 0,
+          pillarTotalTargetsHit: 0,
+          pillarMaxClusterAvailable: 0,
+          mageSplashHits: 0,
+          unusedShieldExpired: 0,
+          aoeMultiHitsTaken: 0,
+          backlineDeathsWithoutProtection: 0,
+        },
+        ai: {
+          attacksForcedByTaunt: 0,
+          freeTargetAttacks: 0,
+          missedExecutions: 0,
+          lowHpExecutes: 0,
+          assassinBacklineAttacks: 0,
+          assassinFrontlineAttacks: 0,
+          rangedKiteMoves: 0,
+          rangedKiteBlocked: 0,
+          rangedKiteOpportunitiesMissed: 0,
+          rangedMeleeHitsWhileAbleToKite: 0,
+          barrageCasts: 0,
+          barrageTotalHits: 0,
+          barragePotentialHits: 0,
+          cleaveCasts: 0,
+          cleaveTotalTargetsHit: 0,
+          cleaveSingleTargetCastsWhenClusterAvailable: 0,
+          pillarCasts: 0,
+          pillarTotalTargetsHit: 0,
+          pillarMaxClusterAvailable: 0,
+          mageSplashHits: 0,
+          unusedShieldExpired: 0,
+          aoeMultiHitsTaken: 0,
+          backlineDeathsWithoutProtection: 0,
+        },
+      },
+    },
   };
 
   const snapshots: BattleSnapshot[] = [];
@@ -1927,6 +2078,9 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
       if (u.shieldTicks > 0) {
         u.shieldTicks -= 1;
         if (u.shieldTicks === 0) {
+          if (ctx.recordTelemetry && u.shield > 0) {
+            ctx.tactical.byTeam[u.team].unusedShieldExpired += u.shield;
+          }
           u.shield = 0;
           if (ctx.recordTelemetry) ctx.shieldSourceByUnitId.delete(u.id);
         }
@@ -2133,6 +2287,7 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
         ai: buildTeamSummary('ai'),
       },
       units: unitList,
+      tactical: ctx.tactical,
     };
   }
 

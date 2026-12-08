@@ -8,6 +8,8 @@ import {
 } from './components/FloatingBattleControls';
 import { HexBoardCanvas, HoverUnitInfo } from './components/HexBoardCanvas';
 import {
+  ConfirmHomeModal,
+  ConfirmRestartModal,
   HelpModal,
   SettingsModal,
   TutorialOverlay,
@@ -48,8 +50,6 @@ import { BATTLEFIELD_CONFIG, isHexInTeamZone, offsetToAxial } from './engine/hex
 import {
   clearSavedCampaign,
   createInitialCampaignState,
-  exportSaveJson,
-  importSaveJson,
   loadCampaignState,
   loadSettings,
   saveCampaignState,
@@ -100,8 +100,6 @@ export function GameApp(_props: GameAppProps = {}) {
   // Pure UI hover & ability inspector state
   const [hoverInfo, setHoverInfo] = useState<HoverUnitInfo | null>(null);
   const [inspectedAbility, setInspectedAbility] = useState<InspectedAbilityTarget | null>(null);
-  const hoverClearTimerRef = useRef<number | null>(null);
-  const tooltipHoveredRef = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Portal Analysis & Battle Intro Coordination
@@ -125,6 +123,8 @@ export function GameApp(_props: GameAppProps = {}) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [damageMeterOpen, setDamageMeterOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
+  const [homeConfirmOpen, setHomeConfirmOpen] = useState(false);
   const [tutorialStep, setTutorialStep] = useState<number | null>(null);
   const [boardDragState, setBoardDragState] = useState<{
     unitId: string;
@@ -196,55 +196,52 @@ export function GameApp(_props: GameAppProps = {}) {
   );
 
   const clearHoverImmediately = useCallback(() => {
-    if (hoverClearTimerRef.current !== null) {
-      window.clearTimeout(hoverClearTimerRef.current);
-      hoverClearTimerRef.current = null;
-    }
-    tooltipHoveredRef.current = false;
     setHoverInfo(null);
   }, []);
 
   const handleHoverUnit = useCallback((next: HoverUnitInfo | null) => {
-    if (next) {
-      if (hoverClearTimerRef.current !== null) {
-        window.clearTimeout(hoverClearTimerRef.current);
-        hoverClearTimerRef.current = null;
-      }
-      setHoverInfo(next);
-      return;
-    }
-    if (tooltipHoveredRef.current) return;
-    if (hoverClearTimerRef.current !== null) {
-      window.clearTimeout(hoverClearTimerRef.current);
-    }
-    hoverClearTimerRef.current = window.setTimeout(() => {
-      hoverClearTimerRef.current = null;
-      if (!tooltipHoveredRef.current) {
-        setHoverInfo(null);
-      }
-    }, 180);
+    setHoverInfo(next);
   }, []);
 
   useEffect(() => {
-    if (boardDragState) {
+    clearHoverImmediately();
+    if (campaign.phase !== 'BATTLE') {
+      setRestartConfirmOpen(false);
+    }
+  }, [campaign.phase, clearHoverImmediately]);
+
+  useEffect(() => {
+    if (boardDragState || settingsOpen || helpOpen || restartConfirmOpen || homeConfirmOpen) {
       clearHoverImmediately();
     }
-  }, [boardDragState, clearHoverImmediately]);
+  }, [
+    boardDragState,
+    settingsOpen,
+    helpOpen,
+    restartConfirmOpen,
+    homeConfirmOpen,
+    clearHoverImmediately,
+  ]);
 
   useEffect(() => {
     const onDragStart = () => clearHoverImmediately();
+    const onBlur = () => clearHoverImmediately();
+    const onDocPointerLeave = () => clearHoverImmediately();
     window.addEventListener('dragstart', onDragStart, true);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('pointerleave', onDocPointerLeave);
     return () => {
       window.removeEventListener('dragstart', onDragStart, true);
-      if (hoverClearTimerRef.current !== null) {
-        window.clearTimeout(hoverClearTimerRef.current);
-      }
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('pointerleave', onDocPointerLeave);
     };
   }, [clearHoverImmediately]);
 
   useEffect(() => {
     if (campaign.screen !== 'GAME') {
       clearHoverImmediately();
+      setRestartConfirmOpen(false);
+      setHomeConfirmOpen(false);
       setInspectedAbility(null);
       setCurrencyBursts([]);
       setVictoryCelebration(false);
@@ -596,7 +593,10 @@ export function GameApp(_props: GameAppProps = {}) {
       const playerWon = res.winner === 'player';
       const valorGain = currentState.year < 5 ? (playerWon ? 2 : 3) : 0;
 
-      const isEpochDone = currentState.year >= 5;
+      const alreadyScored = currentState.currentEpochLogs.some((l) => l.year === currentState.year);
+      const nextPWins = alreadyScored ? currentState.playerWins : currentState.playerWins + (playerWon ? 1 : 0);
+      const nextAWins = alreadyScored ? currentState.aiWins : currentState.aiWins + (playerWon ? 0 : 1);
+      const isEpochDone = nextPWins >= 3 || nextAWins >= 3 || currentState.year >= 5;
       const explanation = buildBattleExplanation({
         epoch: currentState.epoch,
         year: currentState.year,
@@ -615,6 +615,9 @@ export function GameApp(_props: GameAppProps = {}) {
         gaStats: currentState.lastGaStats,
         psoStats: psoPayload ?? currentState.lastPsoStats,
         telemetry: res.telemetry ?? null,
+        battleResult: res,
+        difficulty: effectiveDifficulty,
+        narrativeHistory: currentState.narrativeHistory,
         winner: res.winner,
         isEpochFinished: isEpochDone,
       });
@@ -693,13 +696,14 @@ export function GameApp(_props: GameAppProps = {}) {
           currentEpochLogs: [...filteredLogs, yearLog],
           lastBattleResult: res,
           lastExplanation: explanation,
+          narrativeHistory: explanation.updatedNarrativeHistory ?? prev.narrativeHistory,
           balanceStats: nextBalance,
         };
       });
 
       playVictorySound(settings.soundEnabled, playerWon);
     },
-    [settings.soundEnabled, settings.autoTunePlayer]
+    [settings.soundEnabled, settings.autoTunePlayer, effectiveDifficulty]
   );
 
   // Start AI Preparing -> PSO Tuning -> Battle pipeline
@@ -1266,7 +1270,7 @@ export function GameApp(_props: GameAppProps = {}) {
         return;
       }
 
-      if (e.key === ' ' && campaign.phase === 'BATTLE') {
+      if (e.key === ' ' && campaign.phase === 'BATTLE' && isReplayMode) {
         e.preventDefault();
         setIsPlaying((p) => !p);
         return;
@@ -1304,6 +1308,7 @@ export function GameApp(_props: GameAppProps = {}) {
   }, [
     campaign.screen,
     campaign.phase,
+    isReplayMode,
     selectedUnitId,
     validationIssues.length,
     handleUndo,
@@ -1410,45 +1415,9 @@ export function GameApp(_props: GameAppProps = {}) {
     lastYearDamageEntries,
   ]);
 
-  const handleExportSave = () => {
-    const json = exportSaveJson(campaign, settings);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `magic-and-machines-save-e${campaign.epoch}-y${campaign.year}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Exported save JSON.');
-  };
-
-  const handleImportSave = (raw: string) => {
-    const parsed = importSaveJson(raw);
-    if (!parsed) {
-      showToast('Invalid save file.');
-      return;
-    }
-    restoreCampaign(parsed.campaign);
-    if (parsed.settings) updateSettings(parsed.settings);
-    saveCampaignState(parsed.campaign);
-    setSavedSnapshot(parsed.campaign);
-    setSettingsOpen(false);
-    showToast(parsed.campaign.incompatibleDeployments
-      ? 'Save imported. An incompatible deployment was preserved in the save archive.'
-      : `Imported save (Epoch ${parsed.campaign.epoch}, Year ${parsed.campaign.year}).`);
-  };
-
-  const handleResetSave = () => {
-    clearSavedCampaign();
-    setSavedSnapshot(null);
-    setSettingsOpen(false);
-    setCampaign({ ...createInitialCampaignState(false), screen: 'TITLE' });
-    showToast('Save data cleared.');
-  };
-
   const isPlanning = campaign.phase === 'PLAN';
   const navigationActions = {
-    onGoTitle: () => setCampaign((previous) => ({ ...previous, screen: 'TITLE' })),
+    onGoTitle: () => setHomeConfirmOpen(true),
     onOpenSettings: () => setSettingsOpen(true),
     onToggleDamageMeter: () => setDamageMeterOpen((open) => !open),
     onOpenHelp: () => setHelpOpen(true),
@@ -1503,9 +1472,12 @@ export function GameApp(_props: GameAppProps = {}) {
             {/* Unobtrusive Floating Corner Actions */}
             <FloatingCornerActions
               phase={campaign.phase}
+              isReplayMode={isReplayMode}
               canRetryBattle={!campaignBeforeReplay.current}
               damageMeterOpen={damageMeterOpen}
-              onRetryBattle={handleRetryYear}
+              battleSpeed={battleSpeed}
+              onChangeBattleSpeed={setBattleSpeed}
+              onRetryBattle={() => setRestartConfirmOpen(true)}
               {...navigationActions}
             />
 
@@ -1601,16 +1573,13 @@ export function GameApp(_props: GameAppProps = {}) {
               />
             )}
 
-            {/* Compact Floating Playback Dock during Battle */}
-            {campaign.phase === 'BATTLE' && !victoryCelebration && (
+            {/* Compact Floating Playback Dock during Replay */}
+            {campaign.phase === 'BATTLE' && isReplayMode && !victoryCelebration && (
               <FloatingBattleDock
-                snapshot={currentBattleSnapshot}
                 totalTicks={activeBattle?.snapshots?.length ?? 0}
                 currentTickIndex={Math.min(tickIndex, (activeBattle?.snapshots?.length ?? 1) - 1)}
                 isPlaying={isPlaying}
                 speed={battleSpeed}
-                isReplayMode={isReplayMode}
-                logs={activeBattle?.logs ?? []}
                 onTogglePlay={() => setIsPlaying((p) => !p)}
                 onChangeSpeed={setBattleSpeed}
                 onStepTick={() => {
@@ -1626,19 +1595,15 @@ export function GameApp(_props: GameAppProps = {}) {
                   setIsPlaying(false);
                   setTickIndex(idx);
                 }}
-                onExitReplayToResult={
-                  isReplayMode
-                    ? () => {
-                        setBattleIntroDone(true);
-                        setIsPlaying(false);
-                        setIsReplayMode(false);
-                        const original = campaignBeforeReplay.current;
-                        campaignBeforeReplay.current = null;
-                        setCampaign((p) => original ?? { ...p, phase: 'RESULT' });
-                        setActiveBattle(null);
-                      }
-                    : undefined
-                }
+                onExitReplayToResult={() => {
+                  setBattleIntroDone(true);
+                  setIsPlaying(false);
+                  setIsReplayMode(false);
+                  const original = campaignBeforeReplay.current;
+                  campaignBeforeReplay.current = null;
+                  setCampaign((p) => original ?? { ...p, phase: 'RESULT' });
+                  setActiveBattle(null);
+                }}
               />
             )}
 
@@ -1694,6 +1659,7 @@ export function GameApp(_props: GameAppProps = {}) {
 
       {/* Floating Tooltip & Toast */}
       <UnitTooltip
+        interactive={false}
         info={(() => {
           if (!hoverInfo) return null;
           if (
@@ -1704,46 +1670,26 @@ export function GameApp(_props: GameAppProps = {}) {
             const synced = currentBattleSnapshot.units.find(
               (u) => u.id === hoverInfo.unitId && u.alive
             );
-            if (synced) {
-              return {
-                ...hoverInfo,
-                q: synced.q,
-                r: synced.r,
-                tier: synced.tier,
-                hp: synced.hp,
-                maxHp: synced.maxHp,
-                shield: synced.shield,
-                energy: synced.energy,
-                maxEnergy: synced.maxEnergy,
-                liveUnit: synced,
-                allLiveUnits: currentBattleSnapshot.units,
-              };
-            }
+            if (!synced) return null;
+            return {
+              ...hoverInfo,
+              q: synced.q,
+              r: synced.r,
+              tier: synced.tier,
+              hp: synced.hp,
+              maxHp: synced.maxHp,
+              shield: synced.shield,
+              energy: synced.energy,
+              maxEnergy: synced.maxEnergy,
+              liveUnit: synced,
+              allLiveUnits: currentBattleSnapshot.units,
+            };
           }
           return hoverInfo;
         })()}
         onInspectAbility={(req) => {
           clearHoverImmediately();
           setInspectedAbility(req);
-        }}
-        onTooltipMouseEnter={() => {
-          tooltipHoveredRef.current = true;
-          if (hoverClearTimerRef.current !== null) {
-            window.clearTimeout(hoverClearTimerRef.current);
-            hoverClearTimerRef.current = null;
-          }
-        }}
-        onTooltipMouseLeave={() => {
-          tooltipHoveredRef.current = false;
-          if (hoverClearTimerRef.current !== null) {
-            window.clearTimeout(hoverClearTimerRef.current);
-          }
-          hoverClearTimerRef.current = window.setTimeout(() => {
-            hoverClearTimerRef.current = null;
-            if (!tooltipHoveredRef.current) {
-              setHoverInfo(null);
-            }
-          }, 90);
         }}
       />
 
@@ -1770,20 +1716,40 @@ export function GameApp(_props: GameAppProps = {}) {
       <SettingsModal
         open={settingsOpen}
         settings={settings}
-        effectiveDifficulty={effectiveDifficulty}
-        antiFrustrationActive={campaign.effectiveDifficultyDrop}
-        allowDifficultyChange={campaign.screen === 'TITLE'}
         onClose={() => setSettingsOpen(false)}
         onUpdateSettings={updateSettings}
-        onExportSave={handleExportSave}
-        onImportSave={handleImportSave}
-        onResetSave={handleResetSave}
       />
 
       <HelpModal
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
         onStartTutorial={() => setTutorialStep(0)}
+      />
+
+      <ConfirmRestartModal
+        open={restartConfirmOpen}
+        epoch={campaign.epoch}
+        year={campaign.year}
+        onCancel={() => setRestartConfirmOpen(false)}
+        onConfirm={() => {
+          setRestartConfirmOpen(false);
+          handleRetryYear();
+        }}
+      />
+
+      <ConfirmHomeModal
+        open={homeConfirmOpen}
+        inLiveBattle={campaign.phase === 'BATTLE' && !isReplayMode}
+        onCancel={() => setHomeConfirmOpen(false)}
+        onConfirm={() => {
+          setHomeConfirmOpen(false);
+          setIsPlaying(false);
+          setIsReplayMode(false);
+          const original = campaignBeforeReplay.current;
+          campaignBeforeReplay.current = null;
+          setActiveBattle(null);
+          setCampaign((previous) => ({ ...(original ?? previous), screen: 'TITLE' }));
+        }}
       />
 
       <TutorialOverlay

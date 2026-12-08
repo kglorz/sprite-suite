@@ -3,6 +3,7 @@ import { assetManager, gameAssetAdapter } from '../../shared/assets';
 import { getSpriteSuiteUnitDef } from '../../engine/hexArenaBoard';
 import type { MvpAward } from '../engine/mvp';
 import { TierRankIcon } from './ApprovedAssetIcons';
+import { useUniformTextFit, type UniformTextFitGroup } from './useUniformTextFit';
 
 interface MvpShowcaseProps {
   mvp: MvpAward;
@@ -75,7 +76,14 @@ const PIXEL_MOTES = [
   { left: '82%', bottom: '46%', size: 2, delay: '0.9s', duration: '2.5s' },
 ] as const;
 
+const MVP_FIT_GROUPS: readonly UniformTextFitGroup[] = [
+  { selector: '[data-fit="mvp-chip-label"]', maxPx: 8, compactMaxPx: 7, minPx: 4.5, compactBreakpoint: 640 },
+  { selector: '[data-fit="mvp-chip-value"]', maxPx: 11, compactMaxPx: 10, minPx: 6, compactBreakpoint: 640 },
+  { selector: '[data-fit="mvp-breakdown-label"]', maxPx: 10, minPx: 6 },
+];
+
 export const MvpShowcase: React.FC<MvpShowcaseProps> = ({ mvp, compact = false }) => {
+  const cardRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const headingSlotRef = useRef<HTMLDivElement | null>(null);
   const fullHeadingMeasureRef = useRef<HTMLSpanElement | null>(null);
@@ -84,6 +92,8 @@ export const MvpShowcase: React.FC<MvpShowcaseProps> = ({ mvp, compact = false }
   const [infoOpen, setInfoOpen] = useState(false);
   const [assetRev, setAssetRev] = useState(0);
   const [showFullHeading, setShowFullHeading] = useState(true);
+
+  useUniformTextFit(cardRef, MVP_FIT_GROUPS, [mvp.unitId, mvp.highlights, infoOpen, compact]);
 
   useEffect(() => {
     setInfoOpen(false);
@@ -281,6 +291,7 @@ export const MvpShowcase: React.FC<MvpShowcaseProps> = ({ mvp, compact = false }
 
   return (
     <section
+      ref={cardRef}
       aria-label="Most Valuable Piece Showcase"
       className={`mvp-showcase-card relative flex flex-col justify-between gap-1.5 p-2.5 sm:p-3 min-w-0 ${
         isHumanity ? 'panel-humanity' : 'panel-machines'
@@ -366,8 +377,11 @@ export const MvpShowcase: React.FC<MvpShowcaseProps> = ({ mvp, compact = false }
                   className={`space-y-0.5 ${active ? '' : 'opacity-45'}`}
                 >
                   <div className="flex items-baseline justify-between gap-2">
-                    <div className="flex items-baseline gap-1 min-w-0">
-                      <span className="text-[10px] font-sans font-medium text-[var(--fi-text-primary)] truncate">
+                    <div className="flex items-baseline gap-1 min-w-0 flex-1">
+                      <span
+                        data-fit="mvp-breakdown-label"
+                        className="text-[10px] font-sans font-medium text-[var(--fi-text-primary)] whitespace-nowrap min-w-0"
+                      >
                         {item.label}
                       </span>
                       <span className="font-mono text-[8px] text-[var(--fi-text-muted)] shrink-0">
@@ -471,7 +485,7 @@ export const MvpShowcase: React.FC<MvpShowcaseProps> = ({ mvp, compact = false }
           >
             {mvp.displayName}
           </span>
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-[#101216]/85 border border-[var(--fi-border-standard)] text-[9px] font-mono text-[var(--fi-text-secondary)] shrink-0">
+          <span className="inline-flex items-center gap-1 text-[9px] font-mono text-[var(--fi-text-secondary)] shrink-0">
             <TierRankIcon faction={isHumanity ? 'humanity' : 'machines'} tier={mvp.tier} size={10} />
             <span>{mvp.tierLabel}</span>
           </span>
@@ -500,7 +514,7 @@ export const MvpShowcase: React.FC<MvpShowcaseProps> = ({ mvp, compact = false }
 
       {/* 2-3 Performance Highlight Chips */}
       <div
-        className={`grid gap-1.5 shrink-0 ${
+        className={`grid gap-1 shrink-0 ${
           mvp.highlights.length === 1
             ? 'grid-cols-1'
             : mvp.highlights.length === 2
@@ -509,11 +523,17 @@ export const MvpShowcase: React.FC<MvpShowcaseProps> = ({ mvp, compact = false }
         }`}
       >
         {mvp.highlights.map((metric) => (
-          <div key={metric.key} className="mvp-stat-chip px-1.5 py-1 text-center tabular-nums min-w-0">
-            <div className="text-[7px] sm:text-[8px] font-mono uppercase tracking-wide text-[var(--fi-text-muted)] truncate">
+          <div key={metric.key} className="mvp-stat-chip px-1 py-1 text-center tabular-nums min-w-0">
+            <div
+              data-fit="mvp-chip-label"
+              className="text-[7px] sm:text-[8px] font-mono uppercase text-[var(--fi-text-muted)] whitespace-nowrap min-w-0"
+            >
               {metric.label}
             </div>
-            <div className="text-[10px] sm:text-[11px] font-mono font-bold text-[var(--fi-text-primary)] mt-0.5 truncate">
+            <div
+              data-fit="mvp-chip-value"
+              className="text-[10px] sm:text-[11px] font-mono font-bold text-[var(--fi-text-primary)] mt-0.5 whitespace-nowrap min-w-0"
+            >
               {metric.value}
             </div>
           </div>

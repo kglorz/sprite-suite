@@ -1,5 +1,5 @@
 import React from 'react';
-import { BarChart3, Check, HelpCircle, Home, Settings, Sparkles } from 'lucide-react';
+import { BarChart3, BookOpen, Check, Home, Settings, Sparkles } from 'lucide-react';
 import { YEAR_SCHEDULE, getInvestedValor, getSpaceCapForYear, getUsedSpace } from '../engine/economy';
 import { CampaignState, Difficulty, GamePhase } from '../engine/types';
 import { FactionEmblemIcon, SplitLogoIcon } from './ApprovedAssetIcons';
@@ -197,16 +197,16 @@ export const TopHud: React.FC<TopHudProps> = ({
           <button
             onClick={onOpenHelp}
             className="btn-ghost px-2.5 py-1.5 text-xs"
-            title="How to Play & Keyboard Shortcuts (?)"
-            aria-label="Help and Shortcuts"
+            title="Codex & Keyboard Shortcuts (?)"
+            aria-label="Codex"
           >
-            <HelpCircle className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">Help</span>
+            <BookOpen className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Codex</span>
           </button>
           <button
             onClick={onOpenSettings}
             className="btn-ghost px-2.5 py-1.5 text-xs"
-            title="Settings, Color-Blind Mode & Save JSON"
+            title="Settings & Color-Blind Mode"
             aria-label="Settings"
           >
             <Settings className="w-3.5 h-3.5" />

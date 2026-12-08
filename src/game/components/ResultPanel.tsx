@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { BannerId } from '../../engine/gameUiBanners';
 import { CLASS_DEFS } from '../engine/classes';
 import { computeBattleMvp } from '../engine/mvp';
@@ -20,6 +20,7 @@ import {
 import { canReplayBattle } from './battlePlayback';
 import { MvpShowcase } from './MvpShowcase';
 import { PixelUiIcon } from './PixelUiIcons';
+import { useUniformTextFit, type UniformTextFitGroup } from './useUniformTextFit';
 
 interface ResultPanelProps {
   epoch: number;
@@ -47,6 +48,12 @@ interface ComparisonMetricRow {
   aiText: string;
 }
 
+const DEBRIEF_FIT_GROUPS: readonly UniformTextFitGroup[] = [
+  { selector: '.debrief-mirrored-label', maxPx: 10, compactMaxPx: 8.5, minPx: 5.5, compactBreakpoint: 640 },
+  { selector: '.debrief-mirrored-val', maxPx: 10.5, compactMaxPx: 10, minPx: 6, compactBreakpoint: 640 },
+  { selector: '[data-fit="debrief-tab"]', maxPx: 9, compactMaxPx: 8, minPx: 6, compactBreakpoint: 640 },
+];
+
 export const ResultPanel: React.FC<ResultPanelProps> = ({
   epoch,
   year,
@@ -61,11 +68,14 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
   onNextStep,
   onRetryYear,
 }) => {
+  const panelRef = useRef<HTMLElement | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileSectionTab>('mvp');
   const [compactViewport, setCompactViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 900 || window.innerHeight < 650 : false
   );
+
+  useUniformTextFit(panelRef, DEBRIEF_FIT_GROUPS, [result, compactViewport, mobileTab, detailsOpen]);
 
   useEffect(() => {
     setDetailsOpen(false);
@@ -163,7 +173,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
   const psoChanges = explanation?.psoInsights?.weightChanges ?? [];
   const playerPsoChanges = explanation?.psoInsights?.playerWeightChanges ?? [];
 
-  // Fallback narrative blocks if older state lacked himReport fields
+  // Fallback narrative blocks if older state lacked himReport fields (strictly non-numeric)
   const fallbackGaBlock: HimIntelBlock = {
     narrative: playerWonMatch
       ? 'Your forces proved more troublesome than anticipated. Their defensive alignment deserves further analysis.'
@@ -172,7 +182,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
     primaryValue: 'Frontline durability',
     secondaryLabel: 'Next objective',
     secondaryValue: isEpochFinished
-      ? `Archive matchup for Epoch ${epoch + 1}`
+      ? 'Archive matchup for next Epoch'
       : 'Evaluate anti-tank formations',
     observed: 'Reviewed your deployed formation patterns.',
     optimized: explanation?.headline ?? 'Compiled a counter-formation for this engagement.',
@@ -255,7 +265,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
                 )}
               </div>
 
-              <span className="debrief-mirrored-label text-center text-[9.5px] sm:text-[10px] font-sans font-medium text-[var(--fi-text-primary)] whitespace-nowrap">
+              <span className="debrief-mirrored-label block w-full min-w-0 text-center text-[9.5px] sm:text-[10px] font-sans font-medium text-[var(--fi-text-primary)] whitespace-nowrap">
                 {row.label}
               </span>
 
@@ -301,7 +311,9 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
     variant: 'ga' | 'enemy-pso',
     block: HimIntelBlock
   ) => {
-    const narrativeText = block.narrative ?? block.observed;
+    const narrativeText = compactViewport
+      ? block.compactNarrative ?? block.narrative ?? block.observed
+      : block.narrative ?? block.observed;
     const primaryLabel = block.primaryLabel ?? 'Observed';
     const primaryValue = block.primaryValue ?? block.optimized;
     const secondaryLabel = block.secondaryLabel;
@@ -352,18 +364,24 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
       <div className="flex items-center justify-between gap-2 pb-1 border-b border-[var(--fi-machine-teal)]/50 shrink-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <HimAnimatedRedEye size={34} />
-          {explanation?.himQuote && (
+          {(explanation?.himQuote || explanation?.himQuoteCompact) && (
             <p className="text-[10.5px] sm:text-[11px] italic text-[var(--fi-text-primary)] leading-snug">
-              “{explanation.himQuote}”
+              “
+              {compactViewport
+                ? explanation.himQuoteCompact ?? explanation.himQuote
+                : explanation.himQuote ?? explanation.himQuoteCompact}
+              ”
             </p>
           )}
         </div>
         <button
           type="button"
           onClick={() => setDetailsOpen(true)}
-          className="btn-secondary is-sm px-2.5 py-0.5 text-[8px] shrink-0"
+          aria-label="View H.I.M. technical details"
+          title="H.I.M. Technical Telemetry & Counterfactuals"
+          className="btn-icon w-7 h-7 shrink-0"
         >
-          Details
+          <PixelUiIcon name="magnify" size={13} />
         </button>
       </div>
 
@@ -381,6 +399,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 
   return (
     <aside
+      ref={panelRef}
       aria-label="Battle Debrief"
       className="result-panel war-panel p-2.5 sm:p-3 flex flex-col gap-2 overflow-visible relative"
     >
@@ -449,30 +468,33 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
           <button
             type="button"
             role="tab"
+            data-fit="debrief-tab"
             aria-selected={mobileTab === 'mvp'}
             aria-pressed={mobileTab === 'mvp'}
             onClick={() => setMobileTab('mvp')}
-            className="mm-seg-btn px-2 py-1.5 text-[8px] sm:text-[9px] uppercase text-center"
+            className="mm-seg-btn px-1.5 py-1.5 text-[8px] sm:text-[9px] uppercase text-center whitespace-nowrap min-w-0"
           >
             MVP
           </button>
           <button
             type="button"
             role="tab"
+            data-fit="debrief-tab"
             aria-selected={mobileTab === 'stats'}
             aria-pressed={mobileTab === 'stats'}
             onClick={() => setMobileTab('stats')}
-            className="mm-seg-btn px-2 py-1.5 text-[8px] sm:text-[9px] uppercase text-center"
+            className="mm-seg-btn px-1.5 py-1.5 text-[8px] sm:text-[9px] uppercase text-center whitespace-nowrap min-w-0"
           >
             Team Stats
           </button>
           <button
             type="button"
             role="tab"
+            data-fit="debrief-tab"
             aria-selected={mobileTab === 'intel'}
             aria-pressed={mobileTab === 'intel'}
             onClick={() => setMobileTab('intel')}
-            className="mm-seg-btn px-2 py-1.5 text-[8px] sm:text-[9px] uppercase text-center"
+            className="mm-seg-btn px-1.5 py-1.5 text-[8px] sm:text-[9px] uppercase text-center whitespace-nowrap min-w-0"
           >
             H.I.M.
           </button>
@@ -558,9 +580,9 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
           className="debrief-details-modal p-3 sm:p-4 flex flex-col gap-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--fi-border-standard)] shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <HimCrestIcon variant="badge_32" size={20} decorative />
-              <h3 className="font-display font-bold text-[10px] sm:text-xs uppercase tracking-wider text-[var(--fi-text-primary)] truncate">
+              <h3 className="font-display font-bold text-[10px] sm:text-xs uppercase tracking-wider text-[var(--fi-text-primary)] leading-snug">
                 H.I.M. Technical Telemetry &amp; Counterfactuals
               </h3>
             </div>

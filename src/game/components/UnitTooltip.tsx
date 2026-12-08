@@ -22,6 +22,7 @@ import {
   type TooltipStatIconId,
 } from './ApprovedAssetIcons';
 import type { HoverUnitInfo } from './HexBoardCanvas';
+import { useUniformTextFit, type UniformTextFitGroup } from './useUniformTextFit';
 
 export interface AbilityInspectRequest {
   team: Team;
@@ -35,6 +36,7 @@ export interface AbilityInspectRequest {
 
 interface UnitTooltipProps {
   info: HoverUnitInfo | null;
+  interactive?: boolean;
   onInspectAbility?: (req: AbilityInspectRequest) => void;
   onTooltipMouseEnter?: () => void;
   onTooltipMouseLeave?: () => void;
@@ -203,8 +205,14 @@ function rectOverlapArea(
   return ox * oy;
 }
 
+const UNIT_TOOLTIP_FIT_GROUPS: readonly UniformTextFitGroup[] = [
+  { selector: '.unit-tooltip-name', maxPx: 12, minPx: 7.5 },
+  { selector: '.unit-tooltip-ability-name', maxPx: 10, minPx: 6.5 },
+];
+
 export const UnitTooltip: React.FC<UnitTooltipProps> = ({
   info,
+  interactive = true,
   onInspectAbility,
   onTooltipMouseEnter,
   onTooltipMouseLeave,
@@ -214,7 +222,17 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
   const lastHoverKeyRef = useRef<string | null>(null);
   const [coords, setCoords] = useState<{ left: number; top: number }>({ left: 16, top: 16 });
 
+  useUniformTextFit(cardRef, UNIT_TOOLTIP_FIT_GROUPS, [
+    info?.team,
+    info?.classId,
+    info?.tier,
+    info?.unitId,
+  ]);
+
   useLayoutEffect(() => {
+    if (!interactive) {
+      isCardHoveredRef.current = false;
+    }
     if (!info) {
       isCardHoveredRef.current = false;
       lastHoverKeyRef.current = null;
@@ -225,7 +243,7 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
     const isSameHoveredTarget = lastHoverKeyRef.current === nextKey;
     lastHoverKeyRef.current = nextKey;
 
-    if (isSameHoveredTarget && isCardHoveredRef.current) {
+    if (interactive && isSameHoveredTarget && isCardHoveredRef.current) {
       return;
     }
 
@@ -475,16 +493,26 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
       role="dialog"
       data-faction={faction}
       aria-label={`${name} (${tierName}) details`}
-      onMouseEnter={() => {
-        isCardHoveredRef.current = true;
-        onTooltipMouseEnter?.();
-      }}
-      onMouseLeave={() => {
-        isCardHoveredRef.current = false;
-        onTooltipMouseLeave?.();
-      }}
+      onMouseEnter={
+        interactive
+          ? () => {
+              isCardHoveredRef.current = true;
+              onTooltipMouseEnter?.();
+            }
+          : undefined
+      }
+      onMouseLeave={
+        interactive
+          ? () => {
+              isCardHoveredRef.current = false;
+              onTooltipMouseLeave?.();
+            }
+          : undefined
+      }
       style={{ left: coords.left, top: coords.top, zIndex: 'var(--z-tooltip)' }}
-      className="unit-tooltip-panel fixed w-[404px] max-w-[calc(100vw-20px)] pointer-events-auto"
+      className={`unit-tooltip-panel fixed w-[404px] max-w-[calc(100vw-20px)] ${
+        interactive ? 'pointer-events-auto' : 'pointer-events-none'
+      }`}
     >
       {/* Header: Animated Sprite + Name + Two Smaller Tags + Tier Name on Right */}
       <div className="unit-tooltip-header">
@@ -493,7 +521,7 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
         <div className="min-w-0 flex-1 flex flex-col justify-center gap-1">
           <div className="flex items-center justify-between gap-2">
             <span
-              className="unit-tooltip-name truncate"
+              className="unit-tooltip-name whitespace-nowrap min-w-0"
               style={{
                 color:
                   info.team === 'player'
@@ -522,11 +550,11 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
           </div>
 
           {liveStatus && liveStatus.activeTags.length > 0 && (
-            <div className="flex items-center gap-2 overflow-hidden">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               {liveStatus.activeTags.slice(0, 2).map((tag, i) => (
                 <span
                   key={i}
-                  className="inline-flex items-center gap-1 text-[8px] truncate"
+                  className="inline-flex items-center gap-1 text-[8px] whitespace-nowrap"
                   style={{
                     color:
                       tag.tone === 'cyan'
@@ -541,7 +569,7 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
                   }}
                 >
                   <ApprovedStatusIcon label={tag.label} size={10} />
-                  <span className="truncate">{tag.label}</span>
+                  <span>{tag.label}</span>
                 </span>
               ))}
             </div>
@@ -578,7 +606,7 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
       >
         <div className="min-w-0 flex-1 text-left">
           <div className="unit-tooltip-ability-kind">Passive</div>
-          <div className="unit-tooltip-ability-name truncate">
+          <div className="unit-tooltip-ability-name whitespace-nowrap min-w-0">
             {def.passiveName[info.team]}
           </div>
           <div className="unit-tooltip-ability-short">{def.passiveShort[info.team]}</div>
@@ -596,7 +624,7 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
         >
           <div className="min-w-0 flex-1 text-left">
             <div className="unit-tooltip-ability-kind">Super</div>
-            <div className="unit-tooltip-ability-name truncate">
+            <div className="unit-tooltip-ability-name whitespace-nowrap min-w-0">
               {def.superName[info.team]}
             </div>
             <div className="unit-tooltip-ability-short">{def.superShort[info.team]}</div>

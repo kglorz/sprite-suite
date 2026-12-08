@@ -841,6 +841,7 @@
   z-index: 15;
 }
 .mm-app .floating-corner.is-tl { left: 12px; }
+.mm-app .floating-corner.is-tr { right: 12px; }
 
 .mm-app .floating-corner-group {
   display: flex;
@@ -896,6 +897,107 @@
   border-image-source: var(--px-btn-sm-disabled);
   color: var(--fi-disabled-text);
   cursor: default;
+}
+
+.mm-app .floating-chip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.mm-app .floating-chip-tooltip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  white-space: nowrap;
+  padding: 4px 7px;
+  background: #14121D;
+  border: 2px solid #525E69;
+  border-radius: 0;
+  box-shadow: 0 3px 0 #080A0C;
+  color: #E6DEC8;
+  font: 700 8px/1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  image-rendering: pixelated;
+}
+
+.mm-app .floating-corner.is-tl .floating-chip-wrap:first-child .floating-chip-tooltip {
+  left: 0;
+  transform: none;
+}
+
+.mm-app .floating-corner.is-tr .floating-chip-wrap:last-child .floating-chip-tooltip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.mm-app .floating-chip-wrap:hover .floating-chip-tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+.mm-app .floating-battle-dock .floating-chip-tooltip {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
+/* Pixelized 1x / 2x Battle Speed Toggle */
+.mm-app .pixel-speed-toggle {
+  display: inline-flex;
+  align-items: stretch;
+  height: 32px;
+  padding: 2px;
+  gap: 2px;
+  background: #14121D;
+  border: 2px solid #525E69;
+  border-radius: 0;
+  box-shadow:
+    inset 0 2px 0 rgba(0, 0, 0, 0.72),
+    0 3px 0 #080A0C;
+  image-rendering: pixelated;
+  cursor: pointer;
+}
+
+.mm-app .pixel-speed-toggle:hover {
+  border-color: #82919E;
+}
+
+.mm-app .pixel-speed-toggle:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 0 rgba(0, 0, 0, 0.72),
+    0 2px 0 #080A0C;
+}
+
+.mm-app .pixel-speed-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  padding: 0 5px;
+  border: 1px solid #2A313A;
+  border-radius: 0;
+  background: #1B2027;
+  color: #7E8B96;
+  font: 700 8px/1 var(--font-display);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.mm-app .pixel-speed-cell[data-active="true"] {
+  background: #2C5D63;
+  border-color: #7AB6BF;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45);
+  color: #F4DBA8;
 }
 
 /* Settings Modal 16x16 Pixel-Art Checkboxes */
@@ -1291,7 +1393,7 @@
 }
 
 .mm-app .tarot-bench-toast {
-  white-space: nowrap;
+  white-space: normal;
   max-width: min(92vw, 440px);
   text-align: center;
 }
@@ -2938,12 +3040,12 @@
 
 /* Independently Normalized Mirrored Battle Statistics */
 .mm-app .debrief-mirrored-head {
-  grid-template-columns: minmax(0, 1fr) 124px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 136px minmax(0, 1fr);
 }
 
 .mm-app .debrief-mirrored-row {
   display: grid;
-  grid-template-columns: minmax(50px, 62px) minmax(44px, 1fr) 124px minmax(44px, 1fr) minmax(50px, 62px);
+  grid-template-columns: minmax(50px, 62px) minmax(40px, 1fr) 136px minmax(40px, 1fr) minmax(50px, 62px);
   align-items: center;
   gap: 7px;
   min-height: 19px;
@@ -2989,10 +3091,10 @@
 
 @media (max-width: 639px) {
   .mm-app .debrief-mirrored-head {
-    grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 106px minmax(0, 1fr);
   }
   .mm-app .debrief-mirrored-row {
-    grid-template-columns: 44px minmax(24px, 1fr) 96px minmax(24px, 1fr) 44px;
+    grid-template-columns: 44px minmax(20px, 1fr) 106px minmax(20px, 1fr) 44px;
     gap: 5px;
   }
   .mm-app .debrief-mirrored-label {

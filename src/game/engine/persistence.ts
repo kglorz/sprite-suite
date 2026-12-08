@@ -1,5 +1,6 @@
 import { CLASS_DEFS, COMBAT_RULES_VERSION, clonePSOProfile, getDefaultPSOProfile } from './classes';
 import { axialToOffset, BATTLEFIELD_CONFIG, deploymentDepth, deploymentHex, getTeamHexes, hexDistance, hexKey, isHexInTeamZone } from './hex';
+import { createEmptyNarrativeHistory, normalizeNarrativeHistory } from './narrative/NarrativeHistory';
 import {
   BalanceStats,
   BattleUnitState,
@@ -67,6 +68,7 @@ export function createInitialCampaignState(tutorialCompleted = false): CampaignS
     lastGaStats: null,
     lastPsoStats: null,
     lastExplanation: null,
+    narrativeHistory: createEmptyNarrativeHistory(),
     balanceStats: createEmptyBalanceStats(),
     tutorialCompleted,
   };
@@ -257,6 +259,7 @@ export function migrateCampaignState(parsed: CampaignState): CampaignState | nul
     lastGaStats: legacy ? null : parsed.lastGaStats,
     lastPsoStats: legacy ? null : parsed.lastPsoStats,
     lastExplanation: legacy ? null : parsed.lastExplanation,
+    narrativeHistory: normalizeNarrativeHistory(parsed.narrativeHistory),
     balanceStats: legacy ? createEmptyBalanceStats() : parsed.balanceStats,
   };
 }

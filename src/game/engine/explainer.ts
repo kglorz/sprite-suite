@@ -1,13 +1,17 @@
 import { CLASS_DEFS } from './classes';
+import { generateHimNarrative } from './narrative';
 import { makeSeedList } from './rng';
 import { runBattleSimulation } from './simulator';
 import {
   AblationImpact,
   BattleExplanation,
+  BattleResult,
   BattleTelemetrySummary,
   ClassPSOProfile,
+  Difficulty,
   GAResultPayload,
   HimIntelBlock,
+  NarrativeHistoryState,
   PlacedUnit,
   PSOResultPayload,
   PSOWeights,
@@ -81,83 +85,6 @@ function computePsoWeightChanges(
   return changes;
 }
 
-function buildHimQuote(params: {
-  epoch: number;
-  year: number;
-  winner?: Team;
-  enteredSuddenDeath: boolean;
-  isEpochFinished?: boolean;
-}): string {
-  if (params.isEpochFinished) {
-    return params.winner === 'player'
-      ? 'Epoch complete. Your tactics are archived; my swarm remembers.'
-      : 'Epoch resolved in my favor. Every habit you showed is indexed.';
-  }
-  if (params.enteredSuddenDeath) {
-    return params.winner === 'player'
-      ? 'Overclock pushed your ranks hard—reassessing endurance limits.'
-      : 'Overclock rewarded my targeting discipline. Refining thresholds.';
-  }
-  if (params.year === 1 && params.epoch === 1) {
-    return params.winner === 'player'
-      ? 'Opening duel logged. Your vanguard choices enter my archive.'
-      : 'First clash recorded. Counter-evolution deepens next Year.';
-  }
-  return params.winner === 'player'
-    ? 'You broke my projection. Feeding this loss into the next swarm.'
-    : 'Projection confirmed. Your combat habits were read and countered.';
-}
-
-const GA_THREAT_META: Record<
-  UnitClassId,
-  {
-    plural: string;
-    role: string;
-    threat: string;
-    objective: string;
-  }
-> = {
-  knight: {
-    plural: 'Knights',
-    role: 'defensive formation',
-    threat: 'Frontline durability',
-    objective: 'Evaluate anti-tank formations',
-  },
-  barbarian: {
-    plural: 'Barbarians',
-    role: 'relentless melee pressure',
-    threat: 'Sustained melee brawl',
-    objective: 'Evaluate kiting & cleave spacing',
-  },
-  assassin: {
-    plural: 'Assassins',
-    role: 'backline infiltration',
-    threat: 'Backline assassination',
-    objective: 'Evaluate flank screening lines',
-  },
-  archer: {
-    plural: 'Archers',
-    role: 'sustained ranged volleys',
-    threat: 'Backline firepower',
-    objective: 'Evaluate gap-closer formations',
-  },
-  mage: {
-    plural: 'Mages',
-    role: 'arcane crowd control',
-    threat: 'Arcane burst & control',
-    objective: 'Evaluate dispersed strike lines',
-  },
-};
-
-function mapParamToAdjustmentLabel(paramKey: keyof PSOWeights): string {
-  if (paramKey === 'd_kite') return 'Kiting distance';
-  if (paramKey.startsWith('p_')) return 'Ability timing';
-  if (paramKey === 'w_allyProtection' || paramKey === 'w_engagement') {
-    return 'Frontline protection';
-  }
-  return 'Target prioritization';
-}
-
 function summarizeClasses(formation: readonly PlacedUnit[], side: Team): string {
   const counts = new Map<UnitClassId, number>();
   for (const u of formation) {
@@ -186,6 +113,9 @@ export function buildBattleExplanation(params: {
   gaStats?: GAResultPayload | null;
   psoStats?: PSOResultPayload | null;
   telemetry?: BattleTelemetrySummary | null;
+  battleResult?: BattleResult | null;
+  difficulty?: Difficulty;
+  narrativeHistory?: NarrativeHistoryState | null;
   winner?: Team;
   isEpochFinished?: boolean;
 }): BattleExplanation {
@@ -202,6 +132,9 @@ export function buildBattleExplanation(params: {
     gaStats,
     psoStats,
     telemetry,
+    battleResult,
+    difficulty,
+    narrativeHistory,
     winner,
     isEpochFinished,
   } = params;
@@ -298,15 +231,6 @@ export function buildBattleExplanation(params: {
     ? 'Epoch concluded; match outcome logged for future Epochs while saved campaign incumbent remains intact.'
     : 'Saved campaign incumbent stays unchanged until next Year’s pre-battle PSO tuning.';
 
-  const himQuote = buildHimQuote({
-    epoch: params.epoch,
-    year: params.year,
-    winner,
-    enteredSuddenDeath: Boolean(telemetry?.enteredSuddenDeath),
-    isEpochFinished,
-  });
-
-  // Identify player's recurring class from history for narrative clarity (no pp/jargon)
   const totalLogs = history.length;
   let bestHistClass: UnitClassId | null = null;
   let bestPct = 0;
@@ -321,26 +245,49 @@ export function buildBattleExplanation(params: {
     }
   }
 
-  // Pick genuine top player unit threat class from ablations, telemetry, or deployment count
-  const sortedByCount = Array.from(classCounts.entries()).sort((a, b) => b[1] - a[1]);
-  const primaryThreatClass: UnitClassId =
-    ablations.length > 0 && ablations[0].deltaWinRate > 0.02
-      ? ablations[0].classId
-      : sortedByCount[0]?.[0] ?? 'knight';
-  const threatMeta = GA_THREAT_META[primaryThreatClass];
+  const resolvedWinner: Team = winner ?? battleResult?.winner ?? 'ai';
+  const narrativeOut = generateHimNarrative({
+    epoch: params.epoch,
+    year: params.year,
+    seed: params.seed,
+    difficulty,
+    winner: resolvedWinner,
+    isEpochFinished,
+    playerFormation,
+    aiFormation,
+    playerWeights,
+    aiWeights,
+    previousAiWeights,
+    previousPlayerWeights,
+    aiWeightChanges: weightChanges,
+    playerWeightChanges,
+    currentEpochLogs,
+    trainingHistory,
+    ablations,
+    battleResult,
+    telemetry: telemetry ?? battleResult?.telemetry ?? null,
+    gaStats,
+    psoStats,
+    narrativeHistory,
+  });
 
-  // Character-driven narrative report blocks for the default Battle Debrief UI
+  const himQuote = narrativeOut.quote;
+  const himQuoteCompact = narrativeOut.compactQuote;
+  const himPersonalityStage = narrativeOut.personality.stage;
+  const himQuoteId = narrativeOut.quoteId;
+
   const gaBlock: HimIntelBlock = {
-    narrative:
-      winner === 'player'
-        ? `Your ${threatMeta.plural} proved more troublesome than anticipated. Their ${threatMeta.role} deserves further analysis.`
-        : `My evolved formation contained your ${threatMeta.plural}, though their ${threatMeta.role} merits continued study.`,
-    primaryLabel: 'Observed threat',
-    primaryValue: threatMeta.threat,
-    secondaryLabel: 'Next objective',
-    secondaryValue: isEpochFinished
-      ? `Archive matchup for Epoch ${params.epoch + 1}`
-      : threatMeta.objective,
+    narrative: narrativeOut.strategic.statement,
+    compactNarrative: narrativeOut.strategic.compactStatement,
+    primaryLabel: narrativeOut.strategic.observationLabel,
+    primaryValue: narrativeOut.strategic.observationTitle,
+    secondaryLabel: narrativeOut.strategic.objectiveLabel,
+    secondaryValue: narrativeOut.strategic.nextObjective,
+    observationId: narrativeOut.strategic.id,
+    templateId: narrativeOut.strategic.templateId,
+    responseStatus: narrativeOut.strategic.responseStatus,
+    relatedClass: narrativeOut.strategic.primaryClass,
+    confidence: narrativeOut.strategic.confidence,
     observed:
       totalLogs === 0
         ? `No prior battles on record; scanned your ${playerSummary || 'opening'} ranks.`
@@ -348,57 +295,31 @@ export function buildBattleExplanation(params: {
           ? `Tracked your recurring ${CLASS_DEFS[bestHistClass].playerName} core across ${totalLogs} prior ${totalLogs === 1 ? 'clash' : 'clashes'}.`
           : `Reviewed ${totalLogs} prior engagements for formation patterns.`,
     optimized: `Evolved ${aiSummary} to challenge your frontline and backline spacing.`,
-    next: isEpochFinished
-      ? `Archiving this lineup to sharpen Epoch ${params.epoch + 1} counter-drafts.`
-      : winner === 'player'
-        ? 'Will explore heavier Machine synergies to break your formation next Year.'
-        : 'May double down on winning Machine roles if your lineup repeats.',
+    next: narrativeOut.strategic.nextObjective,
   };
 
-  const aiTel = telemetry?.teams.ai;
-  const plTel = telemetry?.teams.player;
-  const topCandidateLabel = !psoRan
-    ? 'Baseline combat instincts'
-    : weightChanges.length > 0
-      ? mapParamToAdjustmentLabel(weightChanges[0].paramKey)
-      : 'Target prioritization';
-
-  const enemyPsoBlock: HimIntelBlock = !psoRan
-    ? {
-        narrative:
-          winner === 'player'
-            ? 'My droids engaged on baseline instincts and failed to break your remaining forces.'
-            : 'My droids executed baseline targeting cleanly to secure the arena.',
-        primaryLabel: 'Candidate adjustment',
-        primaryValue: topCandidateLabel,
-        observed: 'Engagement stayed on baseline tactical discipline.',
-        optimized: 'Machines fought using standard 0.50 combat instincts.',
-        next: 'Tactical swarm recalibration activates on higher difficulty.',
-      }
-    : {
-        narrative:
-          winner === 'player'
-            ? aiTel && aiTel.actualDamageDealt >= 120
-              ? 'My droids inflicted considerable damage but failed to secure the elimination of your remaining forces.'
-              : 'My swarm failed to establish targeting leverage before your ranks closed the engagement.'
-            : plTel && plTel.survivingUnits === 0 && aiTel && aiTel.kills >= 2
-              ? 'My droids held precise targeting discipline and completed the elimination of your frontline.'
-              : 'My swarm converted damage efficiency and pacing into a decisive combat advantage.',
-        primaryLabel: 'Candidate adjustment',
-        primaryValue: topCandidateLabel,
-        observed:
-          winner === 'player'
-            ? 'Machine ability pacing slipped under your formation pressure.'
-            : 'Machine targeting priorities held cleanly through key exchanges.',
-        optimized:
-          weightChanges.length > 0
-            ? `Shifted ${weightChanges.length} Machine ${weightChanges.length === 1 ? 'instinct' : 'instincts'} for this duel:`
-            : 'Kept saved Machine combat instincts intact after pre-battle trials.',
-        next: isEpochFinished
-          ? 'Carrying proven combat timings into the next Epoch.'
-          : 'May test tighter target focus and cast timing before next Year.',
-        changes: weightChanges.slice(0, 2),
-      };
+  const enemyPsoBlock: HimIntelBlock = {
+    narrative: narrativeOut.tactical.statement,
+    compactNarrative: narrativeOut.tactical.compactStatement,
+    primaryLabel: narrativeOut.tactical.observationLabel,
+    primaryValue: narrativeOut.tactical.observationTitle,
+    secondaryLabel: narrativeOut.tactical.adjustmentLabel,
+    secondaryValue: narrativeOut.tactical.candidateAdjustment,
+    observationId: narrativeOut.tactical.id,
+    templateId: narrativeOut.tactical.templateId,
+    responseStatus: narrativeOut.tactical.responseStatus,
+    relatedClass: narrativeOut.tactical.relevantClass,
+    relatedParams: narrativeOut.tactical.relatedParams,
+    confidence: narrativeOut.tactical.confidence,
+    observed: narrativeOut.tactical.observationTitle,
+    optimized: !psoRan
+      ? 'Machines fought using standard 0.50 combat instincts.'
+      : weightChanges.length > 0
+        ? `Shifted ${weightChanges.length} Machine ${weightChanges.length === 1 ? 'instinct' : 'instincts'} for this duel:`
+        : 'Kept saved Machine combat instincts intact after pre-battle trials.',
+    next: narrativeOut.tactical.candidateAdjustment,
+    changes: weightChanges.slice(0, 2),
+  };
 
   const humanityPsoBlock: HimIntelBlock = !psoRan
     ? {
@@ -471,6 +392,10 @@ export function buildBattleExplanation(params: {
       tacticalReasons,
       ablations,
       himQuote,
+      himQuoteCompact,
+      himPersonalityStage,
+      himQuoteId,
+      updatedNarrativeHistory: narrativeOut.updatedHistory,
       gaInsights: {
         summary: `Opening baseline: evolved ${aiSummary} without prior player match history.`,
         findings: compositionReasons,
@@ -566,6 +491,10 @@ export function buildBattleExplanation(params: {
     tacticalReasons,
     ablations,
     himQuote,
+    himQuoteCompact,
+    himPersonalityStage,
+    himQuoteId,
+    updatedNarrativeHistory: narrativeOut.updatedHistory,
     gaInsights: {
       summary: gaSummary,
       findings: compositionReasons,

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BarChart3, ChevronDown, CircleHelp, Eye, EyeOff, Menu, Settings, Wand2 } from 'lucide-react';
+import { BarChart3, BookOpen, ChevronDown, CircleHelp, Eye, EyeOff, Menu, Settings, Wand2 } from 'lucide-react';
 import { CLASS_DEFS, UNIT_CLASS_IDS, getTierDisplayName, getUnitStatsForTier } from '../engine/classes';
 import { getUpgradeCostToNextTier } from '../engine/economy';
 import { axialToOffset } from '../engine/hex';
@@ -66,7 +66,7 @@ export function ArmyPrepHud(props: ArmyPrepHudProps) {
             {([
               [Settings, 'Settings', props.onOpenSettings],
               [BarChart3, 'Balance report', props.onOpenBalance],
-              [CircleHelp, 'How to play', props.onOpenHelp],
+              [BookOpen, 'Codex', props.onOpenHelp],
               [CircleHelp, 'Replay tutorial', props.onReplayTutorial],
             ] as const).map(([Icon, label, action]) => (
               <button key={label} onClick={(event) => {
