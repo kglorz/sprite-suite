@@ -23,7 +23,7 @@ interface BattlePanelProps {
   totalTicks: number;
   currentTickIndex: number;
   isPlaying: boolean;
-  speed: 1 | 2;
+  speed: 0.5 | 1 | 2;
   seed: number;
   isOverclock: boolean;
   isReplayMode: boolean;
@@ -33,7 +33,7 @@ interface BattlePanelProps {
   playerWeights?: ClassPSOProfile;
   aiWeights?: ClassPSOProfile;
   onTogglePlay: () => void;
-  onChangeSpeed: (s: 1 | 2) => void;
+  onChangeSpeed: (s: 0.5 | 1 | 2) => void;
   onStepTick: () => void;
   onSkipToResult: () => void;
   onRestartBattle: (newSeed?: number) => void;
@@ -249,7 +249,7 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
             aria-label="Playback speed"
             className="mm-seg-group inline-flex p-0.5 gap-0.5"
           >
-            {([1, 2] as const).map((s) => (
+            {(isReplayMode ? ([0.5, 1, 2] as const) : ([1, 2] as const)).map((s) => (
               <button
                 key={s}
                 onClick={() => onChangeSpeed(s)}

@@ -94,7 +94,7 @@ import {
 import { getStriderSuperMuzzleOffset } from '../../engine/striderSprites';
 import { getZ4pSuperTipOffset } from '../../engine/z4pSprites';
 import { assetManager, facingAngleToDirection8, hexDirIndexToAngleRad } from '../../shared/assets';
-import { CLASS_DEFS, getUnitStatsForTier } from '../engine/classes';
+import { CLASS_BALANCE, CLASS_DEFS, getUnitStatsForTier } from '../engine/classes';
 import {
   getActiveBenchDragClass,
   isValidClassId,
@@ -129,7 +129,7 @@ import {
   VisualEffect,
 } from '../engine/types';
 import { predictFirstTarget } from './targetingPreview';
-import { loadUnitSprites } from './unitSprites';
+import { getUnitAnimationSpec, loadUnitSprites } from './unitSprites';
 import { UnitPortrait } from './UnitPortrait';
 
 export interface HoverAnchorRect {
@@ -173,7 +173,7 @@ interface HexBoardCanvasProps {
   playerWeights?: ClassPSOProfile;
   aiWeights?: ClassPSOProfile;
   analysisWorkerDone?: boolean;
-  battleSpeed?: 1 | 2;
+  battleSpeed?: 0.5 | 1 | 2;
   victoryCelebrating?: boolean;
   battleWinner?: Team | null;
   onPortalAnalysisComplete?: () => void;
@@ -215,6 +215,9 @@ interface UnitVisualTween {
   lungeToQ?: number;
   lungeToR?: number;
   lungeStartMs?: number;
+  wasCastMovementLocked?: boolean;
+  activeCastKind?: 'passive' | 'super';
+  activeCastAbilityId?: string;
 }
 
 interface DeathRemnant {
@@ -1741,6 +1744,9 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           lastKillVanishTicks: u.killVanishTicks,
           passiveStartMs: openingVanish || openingProvocation ? now : undefined,
           passiveDurationMs: openingVanish || openingProvocation ? 640 : undefined,
+          wasCastMovementLocked: Boolean(u.activeCast?.locksMovement),
+          activeCastKind: u.activeCast?.locksMovement ? u.activeCast.kind : undefined,
+          activeCastAbilityId: u.activeCast?.locksMovement ? u.activeCast.abilityId : undefined,
         });
       }
       anim.lastTick = battleSnapshot.tick;
@@ -1797,6 +1803,9 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           lastKillVanishTicks: u.killVanishTicks,
           passiveStartMs: openingVanish ? now : undefined,
           passiveDurationMs: openingVanish ? 640 : undefined,
+          wasCastMovementLocked: Boolean(u.activeCast?.locksMovement),
+          activeCastKind: u.activeCast?.locksMovement ? u.activeCast.kind : undefined,
+          activeCastAbilityId: u.activeCast?.locksMovement ? u.activeCast.abilityId : undefined,
         });
         continue;
       }
@@ -1830,15 +1839,34 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           (prev.lastEnergy >= u.maxEnergy && u.energy === 0));
       if (shadowSlashCast || teleportCast) prev.lungeStartMs = undefined;
 
-      if (!reduced && !shadowSlashCast && !teleportCast && (u.q !== prev.toQ || u.r !== prev.toR)) {
+      const speedScale = Math.max(0.5, battleSpeed);
+      const activeStationaryCast = !reduced && u.alive && u.activeCast?.locksMovement ? u.activeCast : null;
+      const enteredStationaryCast = Boolean(activeStationaryCast && !prev.wasCastMovementLocked);
+      const changedStationaryCast = Boolean(
+        activeStationaryCast &&
+          (prev.activeCastAbilityId !== activeStationaryCast.abilityId ||
+            prev.activeCastKind !== activeStationaryCast.kind)
+      );
+
+      if (reduced || shadowSlashCast || teleportCast || enteredStationaryCast) {
+        // Settle onto the occupied hex cleanly when entering a stationary cast so there is no visual slide.
+        prev.fromQ = u.q;
+        prev.fromR = u.r;
+        prev.toQ = u.q;
+        prev.toR = u.r;
+        prev.moveDurationMs = 0;
+        prev.lungeStartMs = undefined;
+      } else if (u.q !== prev.toQ || u.r !== prev.toR) {
+        // Forced displacement (e.g., Barbarian T3 knockback) can still move an already cast-locked unit.
         const stepDist = hexDistance({ q: prev.toQ, r: prev.toR }, { q: u.q, r: u.r });
         prev.fromQ = curQ;
         prev.fromR = curR;
         prev.toQ = u.q;
         prev.toR = u.r;
         prev.moveStartMs = now;
-        prev.moveDurationMs = stepDist > 1 ? 95 : 155;
-      } else if (reduced || shadowSlashCast || teleportCast) {
+        prev.moveDurationMs = Math.max(55, Math.round((stepDist > 1 ? 95 : 155) / speedScale));
+      } else if (activeStationaryCast) {
+        // Already cast-locked on the same hex: ensure no residual movement glide persists.
         prev.fromQ = u.q;
         prev.fromR = u.r;
         prev.toQ = u.q;
@@ -1878,15 +1906,29 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
 
       const castSuperThisTick =
         !reduced && !shadowSlashCast && u.alive && prev.lastEnergy >= u.maxEnergy && u.energy === 0;
-      if (castSuperThisTick) {
-        const suiteDef = getSpriteSuiteUnitDef(u.team, u.classId);
-        const totalFrames = getUnitAnimFrameCount(suiteDef, 'super');
+      if (activeStationaryCast) {
+        const castDurationRealMs = Math.max(
+          150,
+          Math.round((activeStationaryCast.durationTicks * CLASS_BALANCE.tickMs) / speedScale)
+        );
+        if (enteredStationaryCast || changedStationaryCast || (activeStationaryCast.kind === 'super' && castSuperThisTick)) {
+          if (activeStationaryCast.kind === 'super') {
+            prev.superStartMs = now;
+            prev.superDurationMs = castDurationRealMs;
+          } else {
+            prev.passiveStartMs = now;
+            prev.passiveDurationMs = castDurationRealMs;
+          }
+        }
+      } else if (castSuperThisTick) {
+        const spec = getUnitAnimationSpec(u.team, u.classId, 'super');
+        const totalFrames = spec.frameCount || getUnitAnimFrameCount(getSpriteSuiteUnitDef(u.team, u.classId), 'super');
         prev.superStartMs = now;
-        prev.superDurationMs = totalFrames >= 12 ? 780 : 540;
+        prev.superDurationMs = Math.round((totalFrames >= 12 ? 780 : 540) / speedScale);
       }
 
       // Passive animations for all 10 units (Provocation, Frenzy, Vanish, Rapid Rhythm, Cascade/Chain)
-      if (!reduced && !castSuperThisTick && u.alive) {
+      if (!reduced && !castSuperThisTick && !activeStationaryCast && u.alive) {
         const targetUnit = u.targetId
           ? battleSnapshot.units.find((e) => e.id === u.targetId)
           : undefined;
@@ -1915,12 +1957,16 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
 
         if (knightProvocation || barbarianFrenzy || assassinVanish) {
           prev.passiveStartMs = now;
-          prev.passiveDurationMs = 640;
+          prev.passiveDurationMs = Math.round(640 / speedScale);
         } else if (archerRapidRhythm || mageCascade) {
-          prev.passiveStartMs = now + 240;
-          prev.passiveDurationMs = 640;
+          prev.passiveStartMs = now + Math.round(240 / speedScale);
+          prev.passiveDurationMs = Math.round(640 / speedScale);
         }
       }
+
+      prev.wasCastMovementLocked = Boolean(activeStationaryCast);
+      prev.activeCastKind = activeStationaryCast?.kind;
+      prev.activeCastAbilityId = activeStationaryCast?.abilityId;
 
       // Death animation + Humanity Rising Pixel Soul / Machine Flying Scrap burst!
       if (!reduced && prev.lastAlive && !u.alive) {
@@ -2006,7 +2052,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
     }
 
     anim.lastTick = battleSnapshot.tick;
-  }, [phase, battleSnapshot]);
+  }, [phase, battleSnapshot, battleSpeed]);
 
   // Keep latest reactive state accessible to the 60fps RAF loop without restarting RAF
   const stateRef = useRef({
@@ -2315,7 +2361,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
               onBattleIntroCompleteRef.current?.();
             }
           } else {
-            const speedMult = st.battleSpeed === 2 ? 1.35 : 1.0;
+            const speedMult = st.battleSpeed === 2 ? 1.35 : st.battleSpeed === 0.5 ? 0.65 : 1.0;
             const introDt = rawDt * speedMult;
             intro.elapsed += introDt;
             intro.sparkTimer -= introDt;
@@ -3120,6 +3166,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
 
             let animState: AnimState = 'idle';
             let animFrame = reduced ? 0 : Math.floor(now / 135) % 8;
+            const activeCastLock = !reduced && u.activeCast?.locksMovement ? u.activeCast : null;
             const attackElapsed = now - (tw?.attackStartMs ?? -Infinity);
             const passiveElapsed = now - (tw?.passiveStartMs ?? -Infinity);
             const passiveDur = tw?.passiveDurationMs ?? 640;
@@ -3128,13 +3175,14 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
             const hopElapsed = now - (tw?.moveStartMs ?? -Infinity);
             const passiveActive =
               !reduced &&
-              passiveElapsed >= 0 &&
-              passiveElapsed < passiveDur &&
-              !(
-                (tw?.attackStartMs ?? -Infinity) > (tw?.passiveStartMs ?? -Infinity) &&
-                attackElapsed >= 0 &&
-                attackElapsed < 240
-              );
+              (activeCastLock?.kind === 'passive' ||
+                (passiveElapsed >= 0 &&
+                  passiveElapsed < passiveDur &&
+                  !(
+                    (tw?.attackStartMs ?? -Infinity) > (tw?.passiveStartMs ?? -Infinity) &&
+                    attackElapsed >= 0 &&
+                    attackElapsed < 240
+                  )));
 
             if (battleWinner && u.team === battleWinner) {
               animState = 'victory';
@@ -3144,19 +3192,33 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
             } else if (!reduced && shadowSlash?.ttlTicks === 1) {
               animState = 'super';
               animFrame = Math.max(0, getUnitAnimFrameCount(suiteDef, 'super') - 1);
-            } else if (!reduced && superElapsed >= 0 && superElapsed < superDur) {
+            } else if (!reduced && (activeCastLock?.kind === 'super' || (superElapsed >= 0 && superElapsed < superDur))) {
               animState = 'super';
-              const fc = getUnitAnimFrameCount(suiteDef, 'super');
-              animFrame = Math.min(fc - 1, Math.floor((superElapsed / superDur) * fc));
+              const spec = getUnitAnimationSpec(u.team, u.classId, 'super');
+              const fc = spec.frameCount || getUnitAnimFrameCount(suiteDef, 'super');
+              const progress01 =
+                superElapsed >= 0 && superElapsed < superDur
+                  ? superElapsed / Math.max(1, superDur)
+                  : activeCastLock
+                    ? (activeCastLock.durationTicks - activeCastLock.remainingTicks) / Math.max(1, activeCastLock.durationTicks)
+                    : 0;
+              animFrame = Math.min(fc - 1, Math.max(0, Math.floor(progress01 * fc)));
             } else if (passiveActive) {
               animState = 'passive';
-              const fc = getUnitAnimFrameCount(suiteDef, 'passive');
-              animFrame = Math.min(fc - 1, Math.floor((passiveElapsed / passiveDur) * fc));
+              const spec = getUnitAnimationSpec(u.team, u.classId, 'passive');
+              const fc = spec.frameCount || getUnitAnimFrameCount(suiteDef, 'passive');
+              const progress01 =
+                passiveElapsed >= 0 && passiveElapsed < passiveDur
+                  ? passiveElapsed / Math.max(1, passiveDur)
+                  : activeCastLock
+                    ? (activeCastLock.durationTicks - activeCastLock.remainingTicks) / Math.max(1, activeCastLock.durationTicks)
+                    : 0;
+              animFrame = Math.min(fc - 1, Math.max(0, Math.floor(progress01 * fc)));
             } else if (!reduced && attackElapsed >= 0 && attackElapsed < 240) {
               animState = 'attack';
               const fc = getUnitAnimFrameCount(suiteDef, 'attack');
               animFrame = Math.min(fc - 1, Math.floor((attackElapsed / 240) * fc));
-            } else if (tw && !reduced && hopElapsed >= 0 && hopElapsed < tw.moveDurationMs) {
+            } else if (tw && !reduced && !activeCastLock && hopElapsed >= 0 && hopElapsed < tw.moveDurationMs) {
               animState = 'move';
               const fc = getUnitAnimFrameCount(suiteDef, 'move');
               animFrame = Math.min(fc - 1, Math.floor((hopElapsed / Math.max(1, tw.moveDurationMs)) * fc));

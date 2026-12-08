@@ -341,9 +341,9 @@ interface FloatingBattleDockProps {
   totalTicks: number;
   currentTickIndex: number;
   isPlaying: boolean;
-  speed: 1 | 2;
+  speed: 0.5 | 1 | 2;
   onTogglePlay: () => void;
-  onChangeSpeed: (s: 1 | 2) => void;
+  onChangeSpeed: (s: 0.5 | 1 | 2) => void;
   onStepTick: () => void;
   onSkipToResult: () => void;
   onRestartBattle: () => void;
@@ -379,23 +379,26 @@ export const FloatingBattleDock: React.FC<FloatingBattleDockProps> = ({
           </button>
 
           <div className="floating-chip-wrap">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={speed === 2}
-              aria-label={`Battle Speed (${speed}x)`}
-              onClick={() => onChangeSpeed(speed === 1 ? 2 : 1)}
+            <div
+              role="group"
+              aria-label={`Replay Speed (${speed}x)`}
               className="pixel-speed-toggle"
             >
-              <span className="pixel-speed-cell tabular-nums" data-active={speed === 1}>
-                1x
-              </span>
-              <span className="pixel-speed-cell tabular-nums" data-active={speed === 2}>
-                2x
-              </span>
-            </button>
+              {([0.5, 1, 2] as const).map((spd) => (
+                <button
+                  key={spd}
+                  type="button"
+                  aria-pressed={speed === spd}
+                  onClick={() => onChangeSpeed(spd)}
+                  className="pixel-speed-cell tabular-nums"
+                  data-active={speed === spd}
+                >
+                  {spd}x
+                </button>
+              ))}
+            </div>
             <span role="tooltip" className="floating-chip-tooltip">
-              Battle Speed
+              Replay Speed
             </span>
           </div>
 

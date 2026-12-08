@@ -171,6 +171,15 @@ import {
   buildTimePortalMetadata,
   makeTimePortalSheet,
 } from './engine/timePortalSprite';
+import {
+  ENV_TRAINING_TILES,
+  TRAINING_SHEET_H,
+  TRAINING_SHEET_W,
+  TRAINING_TILE_SIZE,
+  buildTrainingTilesMetadata,
+  makeTrainingTilesSheet,
+} from './engine/trainingGroundsTiles';
+import { drawTargetDummyShadowCanvas } from './engine/targetDummySprites';
 import { ExportFormat, canvasToPngBlob, canvasToSvgBlob } from './engine/svgExport';
 
 type ActiveTab = 'units' | 'skills' | 'effects' | 'projectiles' | 'environment' | 'ui' | 'arena';
@@ -307,6 +316,16 @@ export function StudioApp() {
             cellW: unit.cellW,
             cellH: unit.cellH,
           });
+        }
+        if (unit.id === 'target_dummy') {
+          const shadow = drawTargetDummyShadowCanvas();
+          if (isSvg && folderSvg) {
+            folderSvg.file('target_dummy_shadow_100x100.svg', canvasToSvgBlob(shadow, 1));
+          } else {
+            const [s1, s4] = await Promise.all([canvasToPngBlob(shadow, 1), canvasToPngBlob(shadow, 4)]);
+            if (s1 && folder1x) folder1x.file('target_dummy_shadow_100x100_1x.png', s1);
+            if (s4 && folder4x) folder4x.file('target_dummy_shadow_100x100_4x.png', s4);
+          }
         }
       }
 
@@ -1573,6 +1592,56 @@ export function StudioApp() {
           framesPerAnim: TIME_PORTAL_FRAMES.length,
           cellW: PORTAL_SHEET_W,
           cellH: PORTAL_SHEET_H,
+        });
+      }
+
+      const trainingFolder = zip.folder('environment/tilesets/training_tiles');
+      if (trainingFolder) {
+        const trBlack = makeTrainingTilesSheet('black');
+        const trTrans = makeTrainingTilesSheet('transparent');
+        if (isSvg) {
+          trainingFolder.file('training_tiles_sheet_4x1_black.svg', canvasToSvgBlob(trBlack, 1));
+          trainingFolder.file('training_tiles_sheet_4x1_transparent.svg', canvasToSvgBlob(trTrans, 1));
+          for (const tile of ENV_TRAINING_TILES) {
+            const num = String(tile.index).padStart(2, '0');
+            trainingFolder.file(
+              `${num}_${tile.id}_${TRAINING_TILE_SIZE}x${TRAINING_TILE_SIZE}.svg`,
+              canvasToSvgBlob(tile.drawFn(), 1)
+            );
+          }
+        } else {
+          const [b1, b4, t1, t4] = await Promise.all([
+            canvasToPngBlob(trBlack, 1),
+            canvasToPngBlob(trBlack, 4),
+            canvasToPngBlob(trTrans, 1),
+            canvasToPngBlob(trTrans, 4),
+          ]);
+          if (b1) trainingFolder.file('training_tiles_sheet_4x1_black_1x.png', b1);
+          if (b4) trainingFolder.file('training_tiles_sheet_4x1_black_4x.png', b4);
+          if (t1) trainingFolder.file('training_tiles_sheet_4x1_transparent_1x.png', t1);
+          if (t4) trainingFolder.file('training_tiles_sheet_4x1_transparent_4x.png', t4);
+          for (const tile of ENV_TRAINING_TILES) {
+            const c = tile.drawFn();
+            const [p1, p4] = await Promise.all([canvasToPngBlob(c, 1), canvasToPngBlob(c, 4)]);
+            const num = String(tile.index).padStart(2, '0');
+            if (p1) trainingFolder.file(`${num}_${tile.id}_${TRAINING_TILE_SIZE}x${TRAINING_TILE_SIZE}_1x.png`, p1);
+            if (p4) trainingFolder.file(`${num}_${tile.id}_${TRAINING_TILE_SIZE}x${TRAINING_TILE_SIZE}_4x.png`, p4);
+          }
+        }
+        trainingFolder.file(
+          'training_tiles_metadata.json',
+          JSON.stringify(buildTrainingTilesMetadata(), null, 2)
+        );
+        manifest.push({
+          category: 'environment',
+          format: exportFormat,
+          id: 'training_tiles_4x1',
+          name: 'Training Grounds Hex Tiles (3 Plain Grass + 1 Training Tile, 4x1)',
+          animation: 'static_tileset',
+          directions: ['POINTY_TOP'],
+          framesPerAnim: ENV_TRAINING_TILES.length,
+          cellW: TRAINING_SHEET_W,
+          cellH: TRAINING_SHEET_H,
         });
       }
 

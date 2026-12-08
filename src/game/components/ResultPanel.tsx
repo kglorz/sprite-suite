@@ -324,17 +324,17 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
         className={`him-subcard him-intel-card is-${variant} px-2 py-1 min-w-0 flex flex-col justify-between gap-1`}
       >
         <div className="space-y-0.5">
-          <h4 className="him-intel-title text-[8.5px] font-mono uppercase tracking-[0.08em] font-bold leading-tight">
+          <h4 className="him-intel-title text-[7.5px] font-mono uppercase tracking-[0.08em] font-bold leading-tight">
             {title}
           </h4>
-          <p className="text-[9.5px] sm:text-[10px] italic leading-[1.3] text-[var(--fi-text-primary)]">
+          <p className="text-[7.5px] sm:text-[8px] italic leading-[1.4] text-[var(--fi-text-primary)]">
             “{narrativeText}”
           </p>
         </div>
 
-        <div className="space-y-0.5 text-[9.5px] leading-[1.25] pt-1 border-t border-[var(--fi-border-standard)]/40">
+        <div className="space-y-0.5 text-[7.5px] sm:text-[8px] leading-[1.35] pt-1 border-t border-[var(--fi-border-standard)]/40">
           <div className="flex flex-col">
-            <span className="him-intel-tag font-mono text-[7.5px] uppercase tracking-wider font-bold">
+            <span className="him-intel-tag font-mono text-[6.5px] sm:text-[7px] uppercase tracking-wider font-bold">
               {primaryLabel}
             </span>
             <span className="text-[var(--fi-text-primary)] font-medium">{primaryValue}</span>
@@ -342,7 +342,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 
           {secondaryLabel && secondaryValue && (
             <div className="flex flex-col">
-              <span className="him-intel-tag font-mono text-[7.5px] uppercase tracking-wider font-bold">
+              <span className="him-intel-tag font-mono text-[6.5px] sm:text-[7px] uppercase tracking-wider font-bold">
                 {secondaryLabel}
               </span>
               <span className="text-[var(--fi-text-secondary)]">{secondaryValue}</span>
@@ -365,7 +365,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <HimAnimatedRedEye size={34} />
           {(explanation?.himQuote || explanation?.himQuoteCompact) && (
-            <p className="text-[10.5px] sm:text-[11px] italic text-[var(--fi-text-primary)] leading-snug">
+            <p className="text-[8.5px] sm:text-[9px] italic text-[var(--fi-text-primary)] leading-[1.4]">
               “
               {compactViewport
                 ? explanation.himQuoteCompact ?? explanation.himQuote
@@ -595,9 +595,9 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[9px] sm:text-[10px] font-mono tabular-nums min-h-0 flex-1 overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[8px] sm:text-[8.5px] leading-[1.4] font-mono tabular-nums min-h-0 flex-1 overflow-y-auto pr-1">
             <div className="war-subpanel p-3 space-y-1.5">
-              <div className="text-[9px] sm:text-[10px] uppercase tracking-wider text-[var(--fi-him-red)] font-bold">
+              <div className="text-[8px] sm:text-[8.5px] uppercase tracking-wider text-[var(--fi-him-red)] font-bold">
                 Genetic Algorithm (GA)
               </div>
               {gaStats ? (
@@ -633,11 +633,11 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 
               {explanation && explanation.compositionReasons.length > 0 && (
                 <div className="pt-2 border-t border-[var(--fi-border-standard)] space-y-1">
-                  <div className="text-[10px] uppercase tracking-wider text-[var(--fi-text-muted)]">
+                  <div className="text-[8px] uppercase tracking-wider text-[var(--fi-text-muted)]">
                     GA Summary &amp; History
                   </div>
                   {explanation.compositionReasons.map((reason, idx) => (
-                    <p key={idx} className="text-[10px] font-sans text-[var(--fi-text-secondary)]">
+                    <p key={idx} className="text-[8px] font-sans text-[var(--fi-text-secondary)]">
                       {reason}
                     </p>
                   ))}
@@ -646,7 +646,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 
               {explanation && explanation.ablations.length > 0 && (
                 <div className="pt-2 border-t border-[var(--fi-border-standard)] space-y-1">
-                  <div className="text-[10px] uppercase tracking-wider text-[var(--fi-text-muted)]">
+                  <div className="text-[8px] uppercase tracking-wider text-[var(--fi-text-muted)]">
                     Counterfactual Ablations (8 Seeds)
                   </div>
                   {explanation.ablations.map((ab) => {
@@ -676,7 +676,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
             </div>
 
             <div className="war-subpanel p-3 space-y-1.5">
-              <div className="text-[10px] uppercase tracking-wider text-[#B388FF] font-bold">
+              <div className="text-[8px] sm:text-[8.5px] uppercase tracking-wider text-[#B388FF] font-bold">
                 Particle Swarm Optimization (PSO)
               </div>
               {psoStats && psoStats.battlesSimulated > 0 ? (
@@ -722,7 +722,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 
               {psoChanges.length > 0 && (
                 <div className="pt-2 border-t border-[var(--fi-border-standard)] space-y-1">
-                  <div className="text-[10px] uppercase tracking-wider text-[#B388FF]">
+                  <div className="text-[8px] uppercase tracking-wider text-[#B388FF]">
                     Enemy Parameter Shifts vs Prior Incumbent
                   </div>
                   {psoChanges.map((chg) => (
@@ -740,7 +740,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 
               {playerPsoChanges.length > 0 && (
                 <div className="pt-2 border-t border-[var(--fi-border-standard)] space-y-1">
-                  <div className="text-[10px] uppercase tracking-wider text-[#60A5FA]">
+                  <div className="text-[8px] uppercase tracking-wider text-[#60A5FA]">
                     Humanity Parameter Shifts vs Prior Incumbent
                   </div>
                   {playerPsoChanges.map((chg) => (
@@ -758,11 +758,11 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 
               {explanation?.psoInsights?.postBattleObservations.length ? (
                 <div className="pt-2 border-t border-[var(--fi-border-standard)] space-y-1">
-                  <div className="text-[10px] uppercase tracking-wider text-[var(--fi-machine-cyan)]">
+                  <div className="text-[8px] uppercase tracking-wider text-[var(--fi-machine-cyan)]">
                     Post-Battle Telemetry Notes
                   </div>
                   {explanation.psoInsights.postBattleObservations.map((obs, idx) => (
-                    <p key={idx} className="text-[10px] font-sans text-[var(--fi-text-secondary)]">
+                    <p key={idx} className="text-[8px] font-sans text-[var(--fi-text-secondary)]">
                       {obs}
                     </p>
                   ))}

@@ -23,9 +23,11 @@ import {
   drawBlueBarrierBubble,
   drawRedBarrierBreakCanvas,
   drawRedBarrierBubble,
+  drawTargetDummyShadowCanvas,
   getUnitAnimFrameCount,
   make8DirectionSheet,
 } from '../engine/directionalSprites';
+import { buildTrainingTileGrid } from '../engine/trainingGroundsTiles';
 import { SPRITE_SIZE, ScaledPixelGrid, extractPaletteColors } from '../engine/pixel';
 import {
   DirectCanvas,
@@ -50,10 +52,24 @@ export const DirectionalInspector: React.FC = () => {
   const [copiedColor, setCopiedColor] = useState<string | null>(null);
   const [savingUnit, setSavingUnit] = useState(false);
   const [savedUnitNote, setSavedUnitNote] = useState<string | null>(null);
+  const [dummyShowShadow, setDummyShowShadow] = useState(true);
+  const [dummyOnTrainingTile, setDummyOnTrainingTile] = useState(true);
 
   const unit = useMemo<UnitDef>(
     () => BATTLER_UNITS.find((u) => u.id === selectedUnitId) ?? BATTLER_UNITS[0],
     [selectedUnitId]
+  );
+
+  const isTargetDummy = unit.id === 'target_dummy';
+
+  const shadowCanvas = useMemo(
+    () => (isTargetDummy ? drawTargetDummyShadowCanvas() : null),
+    [isTargetDummy]
+  );
+
+  const trainingTileCanvas = useMemo(
+    () => (isTargetDummy && dummyOnTrainingTile ? buildTrainingTileGrid().toCanvas() : null),
+    [isTargetDummy, dummyOnTrainingTile]
   );
 
   const animMeta = useMemo(
@@ -64,14 +80,35 @@ export const DirectionalInspector: React.FC = () => {
   const animFrameCount = getUnitAnimFrameCount(unit, animState);
   const safeFrame = frame % animFrameCount;
 
-  const frameLabels =
-    animState === 'passive' && unit.passiveFrameLabels
+  const frameLabels = useMemo(() => {
+    if (isTargetDummy) {
+      if (animState === 'hit') {
+        return ['Tilt + Flash 1', 'Peak + Flash 2', 'Wobble Back', 'Settle'];
+      }
+      if (animState === 'death') {
+        return [
+          'Crossbar Snap',
+          'Head Detach',
+          'Tumble Fall',
+          'Ground Impact',
+          'Flat Pile (F5)',
+          'Flat Hold (F6)',
+          'Flat Hold (F7)',
+          'Flat Hold (F8)',
+          'Flat Hold (F9)',
+          'Flat Hold (F10)',
+        ];
+      }
+      return ['Rest Sway 1', 'Sway Right 2', 'Sway Peak 3', 'Return 4', 'Sway Left 5', 'Settle 6'];
+    }
+    return animState === 'passive' && unit.passiveFrameLabels
       ? unit.passiveFrameLabels
       : animState === 'attack' && unit.attackFrameLabels
       ? unit.attackFrameLabels
       : animState === 'super' && unit.superFrameLabels
       ? unit.superFrameLabels
       : animMeta.frameLabels;
+  }, [isTargetDummy, animState, unit, animMeta]);
 
   useEffect(() => {
     if (!playing) return;
@@ -117,7 +154,8 @@ export const DirectionalInspector: React.FC = () => {
 
   const currentCanvas = useMemo(() => {
     const base = unit.drawFn(direction, animState, safeFrame, e403HasShield ? { hasShield: true } : undefined);
-    if (barrierOverlay === 'none') return base;
+    const needsDummyOverlay = isTargetDummy && (dummyShowShadow || dummyOnTrainingTile);
+    if (barrierOverlay === 'none' && !needsDummyOverlay) return base;
 
     const composite = document.createElement('canvas');
     composite.width = base.width;
@@ -125,6 +163,8 @@ export const DirectionalInspector: React.FC = () => {
     const ctx = composite.getContext('2d');
     if (ctx) {
       ctx.imageSmoothingEnabled = false;
+      if (trainingTileCanvas) ctx.drawImage(trainingTileCanvas, 0, 0);
+      if (dummyShowShadow && shadowCanvas) ctx.drawImage(shadowCanvas, 0, 0);
       ctx.drawImage(base, 0, 0);
       if (barrierOverlay === 'active') {
         const bGrid = new ScaledPixelGrid(SPRITE_SIZE, SPRITE_SIZE);
@@ -145,7 +185,19 @@ export const DirectionalInspector: React.FC = () => {
       }
     }
     return composite;
-  }, [unit, direction, animState, safeFrame, barrierOverlay, e403HasShield]);
+  }, [
+    unit,
+    direction,
+    animState,
+    safeFrame,
+    barrierOverlay,
+    e403HasShield,
+    isTargetDummy,
+    dummyShowShadow,
+    dummyOnTrainingTile,
+    trainingTileCanvas,
+    shadowCanvas,
+  ]);
 
   const animFrames = useMemo(
     () =>
@@ -469,9 +521,35 @@ export const DirectionalInspector: React.FC = () => {
                 })}
 
                 <div className="w-52 h-52 rounded-xl bg-[#12161f]/80 border border-[#2c354a] flex items-center justify-center overflow-hidden">
-                  <DirectCanvas source={currentCanvas} scale={zoom} />
+                  <DirectCanvas source={currentCanvas} scale={isTargetDummy ? zoom * 1.4 : zoom} />
                 </div>
               </div>
+              {isTargetDummy && (
+                <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setDummyShowShadow((v) => !v)}
+                    className={`px-2.5 py-1 rounded-md border cursor-pointer transition-colors ${
+                      dummyShowShadow
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
+                        : 'bg-[#12161f] border-[#262e40] text-[#94a3b8] hover:text-white'
+                    }`}
+                  >
+                    Shadow Layer (14×5 · 75%)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDummyOnTrainingTile((v) => !v)}
+                    className={`px-2.5 py-1 rounded-md border cursor-pointer transition-colors ${
+                      dummyOnTrainingTile
+                        ? 'bg-lime-500/15 border-lime-400/40 text-lime-300 font-semibold'
+                        : 'bg-[#12161f] border-[#262e40] text-[#94a3b8] hover:text-white'
+                    }`}
+                  >
+                    Preview on Training Tile
+                  </button>
+                </div>
+              )}
 
               <div className="w-full flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#252d3f] text-xs">
                 <div className="text-[#cbd5e1] space-x-2">
@@ -587,6 +665,15 @@ export const DirectionalInspector: React.FC = () => {
                   <Download className="w-3.5 h-3.5" />
                   <span>4× PNG</span>
                 </button>
+                {shadowCanvas && (
+                  <button
+                    onClick={() => downloadCanvasPng(shadowCanvas, 'target_dummy_shadow_100x100.png', 1)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#12161f] border border-[#262e40] hover:border-[#3b4761] text-xs font-medium text-[#cbd5e1] cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Shadow PNG</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -756,8 +843,8 @@ const UnitRosterRow: React.FC<{
           : 'bg-[#12161f] border-[#232a3b] text-[#cbd5e1] hover:border-[#384561]'
       }`}
     >
-      <div className="w-12 h-12 rounded-md checker-bg border border-[#262e40] flex items-center justify-center shrink-0">
-        <DirectCanvas source={thumb} scale={0.44} />
+      <div className="w-12 h-12 rounded-md checker-bg border border-[#262e40] flex items-center justify-center shrink-0 overflow-hidden">
+        <DirectCanvas source={thumb} scale={unit.id === 'target_dummy' ? 1.35 : 0.44} />
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">

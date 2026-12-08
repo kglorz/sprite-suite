@@ -988,6 +988,8 @@
   color: #7E8B96;
   font: 700 8px/1 var(--font-display);
   letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
   user-select: none;
 }
 

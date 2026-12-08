@@ -518,7 +518,7 @@ test('all shielded Shadow Slash strikes relocate to the first clone without gran
       unit('ai_0', 'knight', 3, 8, 4), unit('ai_1', 'assassin', 3, 6, 1),
       unit('ai_2', 'barbarian', 3, 7, 6), unit('ai_3', 'barbarian', 3, 8, 5),
     ],
-    seed: 13, overclock: true,
+    seed: 12, overclock: true,
   });
   const log = result.logs.find((entry) =>
     entry.sourceId === 'player_0' &&

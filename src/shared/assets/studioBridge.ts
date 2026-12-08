@@ -52,6 +52,7 @@ export const STUDIO_UNIT_MAPPING: Record<
   strider: { relDir: 'units/machines/eq_eq_gt', faction: 'machines', classId: 'archer' },
   z4p: { relDir: 'units/machines/Z4P', faction: 'machines', classId: 'mage' },
   lex: { relDir: 'world/npcs/lex', faction: 'npc' },
+  target_dummy: { relDir: 'units/neutral/target_dummy', faction: 'npc' },
 };
 
 export function createUnitPortraitCanvases(unit: UnitDef): {

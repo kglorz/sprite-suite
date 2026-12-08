@@ -114,6 +114,21 @@ import {
   makeTimePortalSheet,
   makeTimePortalStateSheet,
 } from '../engine/timePortalSprite';
+import {
+  ENV_TRAINING_TILES,
+  TRAINING_COLS,
+  TRAINING_PALETTE_SWATCHES,
+  TRAINING_ROWS,
+  TRAINING_SHEET_H,
+  TRAINING_SHEET_W,
+  TRAINING_TILE_SIZE,
+  buildTrainingTilesMetadata,
+  makeTrainingTilesSheet,
+} from '../engine/trainingGroundsTiles';
+import {
+  drawTargetDummyDirectional,
+  drawTargetDummyShadowCanvas,
+} from '../engine/targetDummySprites';
 import { extractPaletteColors } from '../engine/pixel';
 import { canvasToPngBlob, canvasToSvgBlob, downloadBlob } from '../engine/svgExport';
 import { DirectCanvas, downloadCanvasPng, downloadCanvasSvg } from './SpriteCanvas';
@@ -126,7 +141,8 @@ export type EnvTilesetId =
   | 'hex_overlays'
   | 'ashen_clearing'
   | 'crash_site'
-  | 'castle_grounds';
+  | 'castle_grounds'
+  | 'training_tiles';
 
 interface TilesetConfig {
   id: EnvTilesetId;
@@ -160,7 +176,8 @@ interface TilesetConfig {
     | ReturnType<typeof buildHexOverlaysMetadata>
     | ReturnType<typeof buildAshenClearingMetadata>
     | ReturnType<typeof buildCastleGroundsMetadata>
-    | ReturnType<typeof buildCrashSiteMetadata>;
+    | ReturnType<typeof buildCrashSiteMetadata>
+    | ReturnType<typeof buildTrainingTilesMetadata>;
   rowHeaders: Array<{ row: number; title: string; subtitle: string }>;
 }
 
@@ -554,6 +571,47 @@ const TILESET_CONFIGS: Record<EnvTilesetId, TilesetConfig> = {
       },
     ],
   },
+  training_tiles: {
+    id: 'training_tiles',
+    shortName: 'Training Tiles',
+    badgeText: 'Environment Tileset · Training Grounds',
+    heading: 'Training Grounds Hex Tiles (4×1 · 100×100 Native)',
+    subtitle: (
+      <>
+        Bright fresh grass (<code className="text-[#a9e04e]">#7FC23A</code> /{' '}
+        <code className="text-[#d6f28f]">#A9E04E</code>) pointy-top hexes (R=34, 6px soil bottom edge,
+        1px <code className="text-[#cbd5e1]">#302C2E</code> outline) featuring 3 uniform plain grass
+        variants plus the worn-dirt Training Tile calibrated for the Target Dummy.
+      </>
+    ),
+    accentTextClass: 'text-lime-300',
+    accentBgActiveClass: 'bg-lime-400/15 border-lime-400/40 text-lime-300',
+    guideStrokeRgba: 'rgba(169, 224, 78, 0.95)',
+    zipFileName: 'training-grounds-hex-tiles-4x1.zip',
+    filePrefix: 'training_tiles',
+    cols: TRAINING_COLS,
+    rows: TRAINING_ROWS,
+    cellW: TRAINING_TILE_SIZE,
+    cellH: TRAINING_TILE_SIZE,
+    sheetW: TRAINING_SHEET_W,
+    sheetH: TRAINING_SHEET_H,
+    layoutTag: '4x1',
+    layoutLabel: '4×1',
+    allowsSampleUnits: true,
+    boardPreviewSubtitle:
+      'Seamless bright plain grass variants (1–3) surrounding the worn-dirt Training Tile with optional Target Dummy',
+    tiles: ENV_TRAINING_TILES,
+    swatches: TRAINING_PALETTE_SWATCHES,
+    makeSheet: makeTrainingTilesSheet,
+    buildMetadata: buildTrainingTilesMetadata,
+    rowHeaders: [
+      {
+        row: 0,
+        title: 'Row 1 · Plain Grass (3 Variants) & Training Tile',
+        subtitle: '1–3 Uniform Bright Grass · 4 Worn Dirt Training Tile (empty center)',
+      },
+    ],
+  },
 };
 
 interface EnvSheetCanvasProps {
@@ -877,7 +935,25 @@ const AssembledHexBoardPreview: React.FC<{
               { col: 4, row: 3, tileId: 'crash_detail_cable' },
               { col: 5, row: 3, tileId: 'crash_edge_south_step' },
             ]
-          : [
+          : tilesetId === 'training_tiles'
+            ? [
+                // Training Grounds: uniform bright plain grass variants surrounding central training_tile
+                { col: 0, row: 0, tileId: 'plain_grass_01' },
+                { col: 1, row: 0, tileId: 'plain_grass_02' },
+                { col: 2, row: 0, tileId: 'plain_grass_03' },
+                { col: 3, row: 0, tileId: 'plain_grass_01' },
+                // Row 1
+                { col: 0, row: 1, tileId: 'plain_grass_03' },
+                { col: 1, row: 1, tileId: 'plain_grass_01' },
+                { col: 2, row: 1, tileId: 'training_tile', unitId: 'target_dummy' },
+                { col: 3, row: 1, tileId: 'plain_grass_02' },
+                // Row 2
+                { col: 0, row: 2, tileId: 'plain_grass_02' },
+                { col: 1, row: 2, tileId: 'plain_grass_03' },
+                { col: 2, row: 2, tileId: 'plain_grass_01' },
+                { col: 3, row: 2, tileId: 'plain_grass_03' },
+              ]
+            : [
               // Castle Grounds: West Castle Rim (left) -> Olive-Moss -> Right-Side Ash Blend (right)
               { col: 0, row: 0, tileId: 'edge_north_wall' },
               { col: 1, row: 0, tileId: 'edge_north_wall' },
@@ -1065,21 +1141,36 @@ const AssembledHexBoardPreview: React.FC<{
       ? BATTLEFIELD_MIRROR_SUM - portalPlacement.x - PORTAL_FRAME_SIZE
       : portalPlacement.x;
 
+  const isTrainingTiles = tilesetId === 'training_tiles';
+  const tileDrawSize = isTrainingTiles ? TRAINING_TILE_SIZE : ENV_TILE_SIZE;
   const scale = 2;
-  const pitchX = 36;
-  const pitchY = 31;
-  const originX = isUnifiedBoard ? BATTLEFIELD_ORIGIN_X : 14;
-  const originY = isUnifiedBoard ? BATTLEFIELD_ORIGIN_Y : 12;
+  const pitchX = isTrainingTiles ? 58 : 36;
+  const pitchY = isTrainingTiles ? 50 : 31;
+  const originX = isUnifiedBoard ? BATTLEFIELD_ORIGIN_X : isTrainingTiles ? -4 : 14;
+  const originY = isUnifiedBoard ? BATTLEFIELD_ORIGIN_Y : isTrainingTiles ? 0 : 12;
   const viewW = Math.round(
-    (isUnifiedBoard ? BATTLEFIELD_W : originX * 2 + pitchX * 6.5 + 12) * scale
+    (isUnifiedBoard
+      ? BATTLEFIELD_W
+      : isTrainingTiles
+        ? 3.5 * pitchX + TRAINING_TILE_SIZE - 8
+        : originX * 2 + pitchX * 6.5 + 12) * scale
   );
   const viewH = Math.round(
-    (isUnifiedBoard ? BATTLEFIELD_H : originY * 2 + pitchY * 3 + ENV_TILE_SIZE) * scale
+    (isUnifiedBoard
+      ? BATTLEFIELD_H
+      : isTrainingTiles
+        ? pitchY * 2 + TRAINING_TILE_SIZE - 4
+        : originY * 2 + pitchY * 3 + ENV_TILE_SIZE) * scale
   );
 
   const unitCanvases = useMemo(() => {
     const map: Record<string, HTMLCanvasElement> = {};
     if (tilesetId === 'ashen_clearing' || tilesetId === 'hex_overlays' || isUnifiedBoard) {
+      return map;
+    }
+    if (isTrainingTiles) {
+      map['target_dummy'] = drawTargetDummyDirectional('S', 'idle', 0);
+      map['target_dummy_shadow'] = drawTargetDummyShadowCanvas();
       return map;
     }
     const ids = tilesetId === 'crash_site' ? ['e403', 'z4p', 'rzr'] : ['knight', 'archer', 'mage'];
@@ -1091,7 +1182,7 @@ const AssembledHexBoardPreview: React.FC<{
       }
     }
     return map;
-  }, [tilesetId, isUnifiedBoard]);
+  }, [tilesetId, isUnifiedBoard, isTrainingTiles]);
 
   useEffect(() => {
     const c = canvasRef.current;
@@ -1189,8 +1280,8 @@ const AssembledHexBoardPreview: React.FC<{
           baseCanvas,
           px,
           py,
-          ENV_TILE_SIZE * scale,
-          ENV_TILE_SIZE * scale
+          tileDrawSize * scale,
+          tileDrawSize * scale
         );
       }
       if (cell.overlayId) {
@@ -1200,8 +1291,8 @@ const AssembledHexBoardPreview: React.FC<{
             overlayCanvas,
             px,
             py,
-            ENV_TILE_SIZE * scale,
-            ENV_TILE_SIZE * scale
+            tileDrawSize * scale,
+            tileDrawSize * scale
           );
         }
       }
@@ -1211,12 +1302,16 @@ const AssembledHexBoardPreview: React.FC<{
           ctx.save();
           ctx.strokeStyle = activeStrokeRgba;
           ctx.lineWidth = 1.5;
-          ctx.strokeRect(
-            px + 5 * scale,
-            py + 3 * scale,
-            (ENV_TILE_SIZE - 10) * scale,
-            (ENV_TILE_SIZE - 6) * scale
-          );
+          if (isTrainingTiles) {
+            ctx.strokeRect(px + 20 * scale, py + 9 * scale, 60 * scale, 76 * scale);
+          } else {
+            ctx.strokeRect(
+              px + 5 * scale,
+              py + 3 * scale,
+              (ENV_TILE_SIZE - 10) * scale,
+              (ENV_TILE_SIZE - 6) * scale
+            );
+          }
           ctx.restore();
         }
       }
@@ -1258,20 +1353,30 @@ const AssembledHexBoardPreview: React.FC<{
         if (!uc) continue;
         const px = (originX + cell.col * pitchX + (cell.row % 2 === 1 ? pitchX / 2 : 0)) * scale;
         const py = (originY + cell.row * pitchY) * scale;
-        const uw = 54;
-        const uh = 54;
-        ctx.drawImage(
-          uc,
-          px + (ENV_TILE_SIZE * scale - uw) / 2,
-          py + (ENV_TILE_SIZE * scale - uh) / 2 - 12,
-          uw,
-          uh
-        );
+        if (isTrainingTiles && cell.unitId === 'target_dummy') {
+          const shadow = unitCanvases['target_dummy_shadow'];
+          if (shadow) {
+            ctx.drawImage(shadow, px, py, TRAINING_TILE_SIZE * scale, TRAINING_TILE_SIZE * scale);
+          }
+          ctx.drawImage(uc, px, py, TRAINING_TILE_SIZE * scale, TRAINING_TILE_SIZE * scale);
+        } else {
+          const uw = 54;
+          const uh = 54;
+          ctx.drawImage(
+            uc,
+            px + (ENV_TILE_SIZE * scale - uw) / 2,
+            py + (ENV_TILE_SIZE * scale - uh) / 2 - 12,
+            uw,
+            uh
+          );
+        }
       }
     }
   }, [
     tilesetId,
     isUnifiedBoard,
+    isTrainingTiles,
+    tileDrawSize,
     mapLayout,
     boardLayout,
     outerTerrainCanvas,
@@ -1364,10 +1469,10 @@ const AssembledHexBoardPreview: React.FC<{
     for (const cell of boardLayout) {
       const targetId = tilesetId === 'hex_overlays' ? cell.overlayId : cell.tileId;
       if (!targetId) continue;
-      const cx = originX + cell.col * pitchX + (cell.row % 2 === 1 ? pitchX / 2 : 0) + 23.5;
-      const cy = originY + cell.row * pitchY + 23.5;
+      const cx = originX + cell.col * pitchX + (cell.row % 2 === 1 ? pitchX / 2 : 0) + (isTrainingTiles ? 50 : 23.5);
+      const cy = originY + cell.row * pitchY + (isTrainingTiles ? 44 : 23.5);
       const d = Math.hypot(clickX - cx, clickY - cy);
-      if (d < 22 && d < bestDist) {
+      if (d < (isTrainingTiles ? 32 : 22) && d < bestDist) {
         bestDist = d;
         bestId = targetId;
       }
@@ -1645,6 +1750,7 @@ export const EnvironmentStudio: React.FC = () => {
               { id: 'ashen_clearing', label: 'Ashen Clearing' },
               { id: 'crash_site', label: 'Robot Crash Site' },
               { id: 'castle_grounds', label: 'Castle Grounds' },
+              { id: 'training_tiles', label: 'Training Tiles' },
             ] as const
           ).map((opt) => {
             const active = tilesetId === opt.id;
@@ -2180,7 +2286,9 @@ export const EnvironmentStudio: React.FC = () => {
                         ? 'Assembled Board Overlay Preview'
                         : isAshen
                           ? 'Assembled Clearing Preview'
-                          : 'Assembled Board Transition Preview'}
+                          : tilesetId === 'training_tiles'
+                            ? 'Assembled Training Grounds + Target Dummy Preview'
+                            : 'Assembled Board Transition Preview'}
                   </span>
                 </h3>
                 <p className="text-[11px] text-[#94a3b8] mt-0.5">{cfg.boardPreviewSubtitle}</p>

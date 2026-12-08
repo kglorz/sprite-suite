@@ -1,3 +1,5 @@
+import type { AbilityCastId, AbilityCastKind, AbilityCastPhase } from './casting';
+
 export type UnitClassId = 'knight' | 'barbarian' | 'assassin' | 'archer' | 'mage';
 
 export type Team = 'player' | 'ai';
@@ -188,6 +190,19 @@ export interface BattleUnitState {
   kills: number;
   damageDealt: number;
   damageTaken: number;
+  activeCast?: ActiveCastState | null;
+}
+
+export interface ActiveCastState {
+  abilityId: AbilityCastId;
+  kind: AbilityCastKind;
+  phase: AbilityCastPhase;
+  startedTick: number;
+  durationTicks: number;
+  remainingTicks: number;
+  locksMovement: boolean;
+  locksBasicAttack: boolean;
+  lockedHex: AxialCoord;
 }
 
 export interface BattleSnapshot {
@@ -227,6 +242,8 @@ export interface BattleUnitTelemetry {
   survived: boolean;
   suddenDeathDamageTaken: number;
   killedBySuddenDeath: boolean;
+  castLockMs?: number;
+  stationaryCasts?: number;
 }
 
 export interface TeamBattleTelemetry {
@@ -277,6 +294,12 @@ export interface BattleTacticalTelemetry {
       unusedShieldExpired: number;
       aoeMultiHitsTaken: number;
       backlineDeathsWithoutProtection: number;
+      castLockedTicks?: number;
+      moveBlockedByCastLock?: number;
+      moveBlockedByCc?: number;
+      moveBlockedByCooldown?: number;
+      moveBlockedByNoPath?: number;
+      tacticalHoldTicks?: number;
     }
   >;
 }

@@ -39,6 +39,7 @@ import { drawExeDirectional } from './exeSprites';
 import { drawStriderDirectional } from './striderSprites';
 import { drawZ4pDirectional } from './z4pSprites';
 import { drawGoblinLexDirectional } from './goblinLexSprites';
+import { drawTargetDummyDirectional, drawTargetDummyShadowCanvas } from './targetDummySprites';
 import {
   CampSitOptions,
   drawCampfireLogProp,
@@ -58,6 +59,8 @@ export {
   drawMageDirectional,
   drawRzrDirectional,
   drawStriderDirectional,
+  drawTargetDummyDirectional,
+  drawTargetDummyShadowCanvas,
   drawZ4pDirectional,
   drawBarrierBreakCanvas,
   drawBlueBarrierBubble,
@@ -3038,6 +3041,60 @@ export const BATTLER_UNITS: UnitDef[] = [
       'Dramatic startled expression with wide saucer eyes, sweat droplets, and overhead alert exclamation when startled',
     ],
     drawFn: drawGoblinLexDirectional,
+  },
+  {
+    id: 'target_dummy',
+    name: 'Target Dummy',
+    title: 'Wooden Training Unit · Non-Combatant',
+    faction: 'NPC',
+    role: 'Tank',
+    traits: ['NPC', 'Training Dummy'],
+    cost: 0,
+    cellW: SPRITE_SIZE,
+    cellH: SPRITE_SIZE,
+    framesPerAnim: 6,
+    animFrameCounts: {
+      idle: 6,
+      move: 6,
+      attack: 6,
+      hit: 4,
+      death: 10,
+      passive: 6,
+      super: 6,
+      lift: 6,
+      float: 6,
+      drop: 6,
+      level_up: 6,
+      victory: 6,
+      sit: 6,
+    },
+    maxHp: 9999,
+    maxMana: 0,
+    attackDmg: 0,
+    attackSpeed: 0,
+    attackRange: 0,
+    armor: 0,
+    attackName: 'Stationary Practice Post',
+    attackDesc:
+      'Non-combatant training dummy: never attacks or moves; all non-hit/death actions reuse its subtle 6-frame 1 px idle sway.',
+    attackFrameLabels: ['Idle Sway 1', 'Idle Sway 2', 'Idle Sway 3', 'Idle Sway 4', 'Idle Sway 5', 'Idle Sway 6'],
+    passiveName: 'Inert Straw & Timber',
+    passiveDesc:
+      'Reuses the 6-frame idle animation unchanged (1 px head and crossbar sway on a planted wooden base).',
+    passiveFrameLabels: ['Idle Sway 1', 'Idle Sway 2', 'Idle Sway 3', 'Idle Sway 4', 'Idle Sway 5', 'Idle Sway 6'],
+    frontalReductionPct: 0,
+    superName: 'Practice Target',
+    superDesc:
+      'Absorbs practice strikes with a 4-frame tilt + flying straw hit reaction (2f highlight flash) and a 10-frame snap-and-collapse death pile.',
+    superFrameLabels: ['Idle Sway 1', 'Idle Sway 2', 'Idle Sway 3', 'Idle Sway 4', 'Idle Sway 5', 'Idle Sway 6'],
+    designSpecs: [
+      'Native 100×100 pixels (not upscaled): ~21×24 px wooden & straw dummy centered at x=50 with base on row 60',
+      'Snapped strictly to 8 master palette colors (#7b4e16, #946835, #f4cca1, #eea160, #564064, #d95763, #dff6f5, #302c2e)',
+      '8 directions differ by chest bullseye angle (front S centered, SE/SW & E/W angled/side, back N/NE/NW showing burlap patch & waist rope)',
+      'Actions: 6f idle sway, 4f hit tilt with 2f #dff6f5 outline flash, 10f death (flat wood & straw pile by frame 5 held through 10)',
+      'Separate shadow layer: 14×5 px flat ellipse at #302c2e 75% opacity under (50, 60)',
+    ],
+    drawFn: drawTargetDummyDirectional,
   },
 ];
 

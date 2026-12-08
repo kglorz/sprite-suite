@@ -443,7 +443,7 @@ test('dead Mage/Z4P caster receives Ice Shatter damage telemetry without gaining
   const res = runBattleSimulation({
     playerFormation: [mage, screen1, screen2],
     aiFormation: enemies,
-    seed: 11,
+    seed: 23,
     isOverclock: true,
     recordSnapshots: true,
     recordLogs: true,

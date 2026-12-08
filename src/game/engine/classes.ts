@@ -34,7 +34,22 @@ export interface ClassDefinition {
 }
 
 export type SynergyTag = 'vanguard' | 'dominion' | 'skirmisher' | 'precision' | 'artillery';
-export const COMBAT_RULES_VERSION = 6;
+export const COMBAT_RULES_VERSION = 7;
+
+export {
+  ABILITY_CAST_CONFIGS,
+  getAbilityCastConfig,
+  getClassAbilityCastConfig,
+  getClassAbilityCastId,
+  msToCastTicks,
+  resolveCastPhase,
+} from './casting';
+export type {
+  AbilityCastConfig,
+  AbilityCastId,
+  AbilityCastKind,
+  AbilityCastPhase,
+} from './casting';
 
 export const UNIT_CLASS_IDS: UnitClassId[] = [
   'knight',

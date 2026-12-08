@@ -1,4 +1,5 @@
 import {
+  AbilityCastId,
   CLASS_BALANCE,
   CLASS_DEFS,
   COMBAT_RULES_VERSION,
@@ -7,14 +8,19 @@ import {
   TeamSynergyRanks,
   computeDominionDurationSec,
   computeTeamSynergyRanks,
+  getAbilityCastConfig,
   getArcherRamp,
   getArcherSuper,
+  getClassAbilityCastConfig,
+  getClassAbilityCastId,
   getDefaultPSOProfile,
   getEligibleArtilleryAtkSpeedBonus,
   getEligiblePrecisionCritBonus,
   getEligibleSkirmisherMoveBonus,
   getEligibleVanguardHpThreshold,
   getUnitStatsForTier,
+  msToCastTicks,
+  resolveCastPhase,
 } from './classes';
 import {
   BATTLEFIELD_CONFIG,
@@ -37,6 +43,7 @@ import {
 } from './hex';
 import { SeededRNG } from './rng';
 import {
+  ActiveCastState,
   AxialCoord,
   BattleResult,
   BattleSnapshot,
@@ -94,6 +101,8 @@ interface SimContext {
   freezeSourceByUnitId: Map<string, string>;
   shatterSourceByUnitId: Map<string, string>;
   diedAtTickByUnitId: Map<string, number>;
+  moveLockUntilTickByUnitId: Map<string, number>;
+  pendingPassiveLockByUnitId: Map<string, { abilityId: AbilityCastId; startedTick: number; durationTicks: number }>;
   suddenDeathDamage: Record<Team, number>;
   suddenDeathDeaths: Record<Team, number>;
   tactical: BattleTacticalTelemetry;
@@ -171,7 +180,120 @@ function toBattleUnit(placed: PlacedUnit, team: Team, experiment?: SimulationOpt
     kills: 0,
     damageDealt: 0,
     damageTaken: 0,
+    activeCast: null,
   };
+}
+
+function cloneActiveCast(cast: ActiveCastState | null | undefined): ActiveCastState | null {
+  if (!cast) return null;
+  return {
+    ...cast,
+    lockedHex: { ...cast.lockedHex },
+  };
+}
+
+function buildActiveCastState(
+  unit: BattleUnitState,
+  abilityId: AbilityCastId,
+  startedTick: number,
+  durationTicks: number,
+  currentTick: number
+): ActiveCastState {
+  const cfg = getAbilityCastConfig(abilityId);
+  const elapsedTicks = Math.max(0, currentTick - startedTick);
+  return {
+    abilityId,
+    kind: cfg.kind,
+    phase: resolveCastPhase(cfg, elapsedTicks * CLASS_BALANCE.tickMs),
+    startedTick,
+    durationTicks,
+    remainingTicks: Math.max(0, durationTicks - elapsedTicks),
+    locksMovement: cfg.locksMovement,
+    locksBasicAttack: cfg.locksBasicAttack,
+    lockedHex: { q: unit.q, r: unit.r },
+  };
+}
+
+function clearUnitCastState(ctx: SimContext, unit: BattleUnitState): void {
+  unit.activeCast = null;
+  ctx.moveLockUntilTickByUnitId.delete(unit.id);
+  ctx.pendingPassiveLockByUnitId.delete(unit.id);
+}
+
+function isUnitMovementLockedByCast(ctx: SimContext, unit: BattleUnitState): boolean {
+  if (unit.activeCast?.locksMovement) return true;
+  const until = ctx.moveLockUntilTickByUnitId.get(unit.id) ?? 0;
+  return until > ctx.tick;
+}
+
+function startActiveCast(ctx: SimContext, unit: BattleUnitState, abilityId: AbilityCastId): void {
+  if (!unit.alive) return;
+  const cfg = getAbilityCastConfig(abilityId);
+  const durationTicks = msToCastTicks(cfg.movementLockDurationMs, CLASS_BALANCE.tickMs);
+  if (!cfg.locksMovement || durationTicks <= 0) return;
+
+  const lockEndTick = ctx.tick + durationTicks;
+  const prevMoveLockEnd = ctx.moveLockUntilTickByUnitId.get(unit.id) ?? 0;
+  if (lockEndTick > prevMoveLockEnd) {
+    ctx.moveLockUntilTickByUnitId.set(unit.id, lockEndTick);
+  }
+
+  if (ctx.recordTelemetry) {
+    const ut = ctx.telemetryMap.get(unit.id);
+    if (ut) ut.stationaryCasts = (ut.stationaryCasts ?? 0) + 1;
+  }
+
+  // If a passive triggers while a stationary Super is still resolving, preserve the Super's
+  // attack/super lock cleanly and resume any leftover passive movement lock after the Super finishes.
+  if (unit.activeCast && unit.activeCast.kind === 'super' && cfg.kind === 'passive') {
+    const superEndTick = unit.activeCast.startedTick + unit.activeCast.durationTicks;
+    if (lockEndTick > superEndTick) {
+      ctx.pendingPassiveLockByUnitId.set(unit.id, {
+        abilityId,
+        startedTick: ctx.tick,
+        durationTicks,
+      });
+    }
+    return;
+  }
+
+  ctx.pendingPassiveLockByUnitId.delete(unit.id);
+  unit.activeCast = buildActiveCastState(unit, abilityId, ctx.tick, durationTicks, ctx.tick);
+}
+
+function refreshUnitActiveCast(ctx: SimContext, unit: BattleUnitState): void {
+  if (!unit.activeCast) {
+    if ((ctx.moveLockUntilTickByUnitId.get(unit.id) ?? 0) <= ctx.tick) {
+      ctx.moveLockUntilTickByUnitId.delete(unit.id);
+    }
+    return;
+  }
+
+  const elapsedTicks = ctx.tick - unit.activeCast.startedTick;
+  if (elapsedTicks >= unit.activeCast.durationTicks) {
+    const pending = ctx.pendingPassiveLockByUnitId.get(unit.id);
+    ctx.pendingPassiveLockByUnitId.delete(unit.id);
+    if (pending && ctx.tick < pending.startedTick + pending.durationTicks) {
+      unit.activeCast = buildActiveCastState(
+        unit,
+        pending.abilityId,
+        pending.startedTick,
+        pending.durationTicks,
+        ctx.tick
+      );
+    } else {
+      unit.activeCast = null;
+      if ((ctx.moveLockUntilTickByUnitId.get(unit.id) ?? 0) <= ctx.tick) {
+        ctx.moveLockUntilTickByUnitId.delete(unit.id);
+      }
+    }
+    return;
+  }
+
+  const cfg = getAbilityCastConfig(unit.activeCast.abilityId);
+  unit.activeCast.remainingTicks = unit.activeCast.durationTicks - elapsedTicks;
+  unit.activeCast.phase = resolveCastPhase(cfg, elapsedTicks * CLASS_BALANCE.tickMs);
+  unit.activeCast.lockedHex = { q: unit.q, r: unit.r };
 }
 
 function isUnitInvisible(unit: BattleUnitState): boolean {
@@ -294,6 +416,7 @@ function applyProvocation(ctx: SimContext, knight: BattleUnitState) {
       const kt = ctx.telemetryMap.get(knight.id);
       if (kt) kt.passiveActivations += 1;
     }
+    startActiveCast(ctx, knight, 'knight_passive_taunt');
     addEffect(ctx, { type: 'taunt_ring', team: knight.team, q: knight.q, r: knight.r, ttlTicks: 12 });
     addLog(ctx, knight.team, 'status', `${unitLabel(knight)} activates ${CLASS_DEFS.knight.passiveName[knight.team]} and provokes ${affected} nearby ${affected === 1 ? 'enemy' : 'enemies'}`, knight.id);
   }
@@ -837,6 +960,7 @@ function applyDamage(
   if (defender.hp <= 0) {
     defender.hp = 0;
     defender.alive = false;
+    clearUnitCastState(ctx, defender);
     killed = true;
     ctx.shieldSourceByUnitId.delete(defender.id);
     ctx.stunSourceByUnitId.delete(defender.id);
@@ -1019,12 +1143,18 @@ export function previewOpeningArcherBarrage(
   return unit ? previewArcherBarrage(units, unit, playerWeights, aiWeights) : null;
 }
 
-function tryCastArcherBarrage(ctx: SimContext, unit: BattleUnitState, target: BattleUnitState, weights: PSOWeights): boolean {
+function prepareArcherBarragePlan(ctx: SimContext, unit: BattleUnitState, target: BattleUnitState, weights: PSOWeights) {
   const plan = planArcherBarrage(ctx, unit, target, weights);
-  if (!plan) return false;
+  if (!plan) return null;
   const utility = Math.min(1, plan.potentialHits * 0.12);
   const basicUtility = hexDistance(unit, target) <= unit.range ? getBasicActionUtility(ctx, unit, target) : 0;
-  if (utility - basicUtility < getSuperThreshold(weights, 'archer') && unit.superWaitTicks < SUPER_WAIT_TICKS) return false;
+  if (utility - basicUtility < getSuperThreshold(weights, 'archer') && unit.superWaitTicks < SUPER_WAIT_TICKS) return null;
+  return plan;
+}
+
+function tryCastArcherBarrage(ctx: SimContext, unit: BattleUnitState, target: BattleUnitState, weights: PSOWeights): boolean {
+  const plan = prepareArcherBarragePlan(ctx, unit, target, weights);
+  if (!plan) return false;
 
   unit.facingDir = closestHexDir(unit, plan.target, unit.facingDir);
   if (ctx.recordTelemetry) {
@@ -1073,6 +1203,7 @@ function tryCastArcherBarrage(ctx: SimContext, unit: BattleUnitState, target: Ba
   }
   unit.energy = 0;
   unit.superWaitTicks = 0;
+  startActiveCast(ctx, unit, 'archer_super_barrage');
   return true;
 }
 
@@ -1313,6 +1444,7 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
       addLog(ctx, unit.team, 'super', `${unitLabel(unit)} casts ${superName} (+${unit.shield} shield)`, unit.id);
       unit.energy = 0;
       unit.superWaitTicks = 0;
+      startActiveCast(ctx, unit, 'knight_super_aegis');
       return true;
     }
     case 'barbarian': {
@@ -1376,12 +1508,16 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
             occupied.delete(hexKey(enemy.q, enemy.r));
             enemy.q = pushQ;
             enemy.r = pushR;
+            if (enemy.activeCast) {
+              enemy.activeCast.lockedHex = { q: pushQ, r: pushR };
+            }
             occupied.add(hexKey(enemy.q, enemy.r));
           }
         }
       }
       unit.energy = 0;
       unit.superWaitTicks = 0;
+      startActiveCast(ctx, unit, 'barbarian_super_cleave');
       return true;
     }
     case 'assassin': {
@@ -1533,6 +1669,7 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
       }
       unit.energy = 0;
       unit.superWaitTicks = 0;
+      startActiveCast(ctx, unit, 'mage_super_nova');
       return true;
     }
   }
@@ -1691,7 +1828,12 @@ function performBasicAttack(ctx: SimContext, unit: BattleUnitState, target: Batt
 function moveUnit(ctx: SimContext, unit: BattleUnitState, target: BattleUnitState, weights: PSOWeights) {
   const occupied = getOccupiedSet(ctx, unit.id);
   const neighbors = hexNeighbors(unit.q, unit.r).filter((h) => !occupied.has(hexKey(h.q, h.r)));
-  if (neighbors.length === 0) return;
+  if (neighbors.length === 0) {
+    if (ctx.recordTelemetry && hexDistance(unit, target) > unit.range) {
+      ctx.tactical.byTeam[unit.team].moveBlockedByNoPath = (ctx.tactical.byTeam[unit.team].moveBlockedByNoPath ?? 0) + 1;
+    }
+    return;
+  }
 
   const dist = hexDistance(unit, target);
 
@@ -1746,7 +1888,12 @@ function moveUnit(ctx: SimContext, unit: BattleUnitState, target: BattleUnitStat
   // Advance toward target if out of range (BFS around allies, enemies, and invisible blockers)
   if (dist > unit.range) {
     const qLen = runBfsFromUnit(ctx, unit, target);
-    if (qLen === 0) return;
+    if (qLen === 0) {
+      if (ctx.recordTelemetry) {
+        ctx.tactical.byTeam[unit.team].moveBlockedByNoPath = (ctx.tactical.byTeam[unit.team].moveBlockedByNoPath ?? 0) + 1;
+      }
+      return;
+    }
 
     let bestFirstIdx = -1;
     let bestGoalSteps = Infinity;
@@ -1803,7 +1950,11 @@ function moveUnit(ctx: SimContext, unit: BattleUnitState, target: BattleUnitStat
       unit.r = CELL_R[bestFirstIdx];
       unit.facingDir = closestHexDir(unit, target, unit.facingDir);
       unit.moveCooldownTicks = getMoveTicks(ctx, unit);
+    } else if (ctx.recordTelemetry) {
+      ctx.tactical.byTeam[unit.team].moveBlockedByNoPath = (ctx.tactical.byTeam[unit.team].moveBlockedByNoPath ?? 0) + 1;
     }
+  } else if (ctx.recordTelemetry) {
+    ctx.tactical.byTeam[unit.team].tacticalHoldTicks = (ctx.tactical.byTeam[unit.team].tacticalHoldTicks ?? 0) + 1;
   }
 }
 
@@ -1817,7 +1968,7 @@ function captureSnapshot(ctx: SimContext): BattleSnapshot {
   return {
     tick: ctx.tick,
     elapsedMs: ctx.tick * CLASS_BALANCE.tickMs,
-    units: ctx.units.map((u) => ({ ...u })),
+    units: ctx.units.map((u) => ({ ...u, activeCast: cloneActiveCast(u.activeCast) })),
     effects: ctx.effects.map((e) => ({ ...e })),
     overclockCountdownMs,
     isSuddenDeath,
@@ -1923,6 +2074,8 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
         survived: true,
         suddenDeathDamageTaken: 0,
         killedBySuddenDeath: false,
+        castLockMs: 0,
+        stationaryCasts: 0,
       });
     }
   }
@@ -1951,6 +2104,8 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
     freezeSourceByUnitId: new Map(),
     shatterSourceByUnitId: new Map(),
     diedAtTickByUnitId: new Map(),
+    moveLockUntilTickByUnitId: new Map(),
+    pendingPassiveLockByUnitId: new Map(),
     suddenDeathDamage: { player: 0, ai: 0 },
     suddenDeathDeaths: { player: 0, ai: 0 },
     tactical: {
@@ -1979,6 +2134,12 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
           unusedShieldExpired: 0,
           aoeMultiHitsTaken: 0,
           backlineDeathsWithoutProtection: 0,
+          castLockedTicks: 0,
+          moveBlockedByCastLock: 0,
+          moveBlockedByCc: 0,
+          moveBlockedByCooldown: 0,
+          moveBlockedByNoPath: 0,
+          tacticalHoldTicks: 0,
         },
         ai: {
           attacksForcedByTaunt: 0,
@@ -2004,6 +2165,12 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
           unusedShieldExpired: 0,
           aoeMultiHitsTaken: 0,
           backlineDeathsWithoutProtection: 0,
+          castLockedTicks: 0,
+          moveBlockedByCastLock: 0,
+          moveBlockedByCc: 0,
+          moveBlockedByCooldown: 0,
+          moveBlockedByNoPath: 0,
+          tacticalHoldTicks: 0,
         },
       },
     },
@@ -2043,6 +2210,9 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
       if (ctx.tick === MAX_TICKS + 1) {
         fitnessSnapshot = captureFitnessSnapshot(ctx);
         endVanish(ctx, 'Sudden Death');
+        for (const u of ctx.units) {
+          clearUnitCastState(ctx, u);
+        }
         addLog(
           ctx,
           'system',
@@ -2068,6 +2238,7 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
         if (u.hp <= 0) {
           u.hp = 0;
           u.alive = false;
+          clearUnitCastState(ctx, u);
           if (ctx.recordTelemetry) {
             const ut = ctx.telemetryMap.get(u.id);
             if (ut) ut.killedBySuddenDeath = true;
@@ -2121,9 +2292,10 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
       addLog(ctx, 'system', 'overclock', 'Singularity Overclock: +1 Mana to all units');
     }
 
-    // Tick down status timers & cooldowns
+    // Tick down status timers, active casts, & cooldowns
     for (const u of ctx.units) {
       if (!u.alive) continue;
+      refreshUnitActiveCast(ctx, u);
       if (u.classId === 'barbarian' && !u.frenzyUsed && u.hp < u.maxHp * CLASS_BALANCE.barbarianFrenzyHpThreshold) {
         u.frenzyUsed = true;
         u.frenzyTicks = Math.round(CLASS_BALANCE.barbarianFrenzyDurationSec * TICKS_PER_SECOND);
@@ -2131,6 +2303,7 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
           const ut = ctx.telemetryMap.get(u.id);
           if (ut) ut.passiveActivations += 1;
         }
+        startActiveCast(ctx, u, 'barbarian_passive_frenzy');
         addLog(ctx, u.team, 'status', `${unitLabel(u)} activates ${CLASS_DEFS.barbarian.passiveName[u.team]}`, u.id);
       }
       if (u.frenzyTicks > 0) u.frenzyTicks -= 1;
@@ -2193,7 +2366,7 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
       if (u.alive && u.freezeTicks <= 0 && u.stunTicks <= 0) {
         if (u.actionCooldownTicks > 0) u.actionCooldownTicks -= 1;
         if (u.moveCooldownTicks > 0) u.moveCooldownTicks -= 1;
-        if (u.energy >= u.maxEnergy) u.superWaitTicks += 1;
+        if (u.energy >= u.maxEnergy && !u.activeCast?.locksBasicAttack) u.superWaitTicks += 1;
       }
     }
 
@@ -2223,7 +2396,21 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
 
     for (const u of order) {
       if (!u.alive) continue;
-      if (u.freezeTicks > 0 || u.stunTicks > 0) continue;
+      const moveLockedByCast = isUnitMovementLockedByCast(ctx, u);
+      const attackLockedByCast = Boolean(u.activeCast?.locksBasicAttack);
+
+      if (ctx.recordTelemetry && moveLockedByCast) {
+        ctx.tactical.byTeam[u.team].castLockedTicks = (ctx.tactical.byTeam[u.team].castLockedTicks ?? 0) + 1;
+        const ut = ctx.telemetryMap.get(u.id);
+        if (ut) ut.castLockMs = (ut.castLockMs ?? 0) + CLASS_BALANCE.tickMs;
+      }
+
+      if (u.freezeTicks > 0 || u.stunTicks > 0) {
+        if (ctx.recordTelemetry) {
+          ctx.tactical.byTeam[u.team].moveBlockedByCc = (ctx.tactical.byTeam[u.team].moveBlockedByCc ?? 0) + 1;
+        }
+        continue;
+      }
 
       const weights = getWeightsForUnit(ctx, u);
       const target = selectTarget(ctx, u, weights);
@@ -2234,19 +2421,42 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
 
       u.targetId = target.id;
 
-      // Movement phase (step toward or kite)
-      if (u.moveCooldownTicks <= 0) {
+      // Movement phase (step toward or kite unless locked by an active stationary cast)
+      const preMoveQ = u.q;
+      const preMoveR = u.r;
+      if (u.moveCooldownTicks <= 0 && !moveLockedByCast) {
         moveUnit(ctx, u, target, weights);
+      } else if (ctx.recordTelemetry) {
+        const distNow = hexDistance(u, target);
+        const wantsKite = u.range > 1 && distNow < u.range &&
+          distNow < u.range + (1 - u.range) * (1 - preference(weights, 'd_kite'));
+        if (moveLockedByCast) {
+          if (u.moveCooldownTicks <= 0 && (distNow > u.range || wantsKite)) {
+            ctx.tactical.byTeam[u.team].moveBlockedByCastLock =
+              (ctx.tactical.byTeam[u.team].moveBlockedByCastLock ?? 0) + 1;
+          }
+        } else if (u.moveCooldownTicks > 0 && (distNow > u.range || wantsKite)) {
+          ctx.tactical.byTeam[u.team].moveBlockedByCooldown =
+            (ctx.tactical.byTeam[u.team].moveBlockedByCooldown ?? 0) + 1;
+        }
       }
+      const movedVoluntarilyThisTick = u.q !== preMoveQ || u.r !== preMoveR;
 
       // Action phase
       const distAfterMove = hexDistance(u, target);
-      if (u.actionCooldownTicks <= 0) {
+      if (u.actionCooldownTicks <= 0 && !attackLockedByCast) {
         if (u.energy >= u.maxEnergy) {
+          const superCfg = getClassAbilityCastConfig(u.classId, 'super');
           if (u.classId === 'archer') {
-            if (tryCastArcherBarrage(ctx, u, target, weights)) {
-              u.actionCooldownTicks = getActionIntervalTicks(ctx, u);
-              continue;
+            const plan = prepareArcherBarragePlan(ctx, u, target, weights);
+            if (plan) {
+              if (movedVoluntarilyThisTick && superCfg.locksMovement) {
+                continue;
+              }
+              if (tryCastArcherBarrage(ctx, u, target, weights)) {
+                u.actionCooldownTicks = getActionIntervalTicks(ctx, u);
+                continue;
+              }
             }
           } else if (u.classId === 'assassin' && u.tier === 3) {
             if (tryCastTier3ShadowSlash(ctx, u, target, weights)) {
@@ -2260,10 +2470,14 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
               superUtility - normalUtility >= getSuperThreshold(weights, u.classId) ||
               u.superWaitTicks >= SUPER_WAIT_TICKS
             );
-            if (canCastNow && (u.classId === 'knight' || u.classId === 'assassin' || distAfterMove <= u.range) &&
-                castSuper(ctx, u, target)) {
-              u.actionCooldownTicks = getActionIntervalTicks(ctx, u);
-              continue;
+            if (canCastNow && (u.classId === 'knight' || u.classId === 'assassin' || distAfterMove <= u.range)) {
+              if (movedVoluntarilyThisTick && superCfg.locksMovement) {
+                continue;
+              }
+              if (castSuper(ctx, u, target)) {
+                u.actionCooldownTicks = getActionIntervalTicks(ctx, u);
+                continue;
+              }
             }
           }
         }
@@ -2382,7 +2596,7 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
     aiSurvivors: livingAi.length,
     playerTotalDamage,
     aiTotalDamage,
-    finalUnits: ctx.units.map((u) => ({ ...u })),
+    finalUnits: ctx.units.map((u) => ({ ...u, activeCast: cloneActiveCast(u.activeCast) })),
     logs: ctx.logs,
     snapshots: ctx.recordSnapshots ? snapshots : undefined,
     fitnessSnapshot,

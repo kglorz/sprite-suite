@@ -111,7 +111,7 @@ export function GameApp(_props: GameAppProps = {}) {
   const [tickIndex, setTickIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [victoryCelebration, setVictoryCelebration] = useState(false);
-  const [battleSpeed, setBattleSpeed] = useState<1 | 2>(() =>
+  const [battleSpeed, setBattleSpeed] = useState<0.5 | 1 | 2>(() =>
     settings.animationSpeed === 2 ? 2 : 1
   );
   const [isReplayMode, setIsReplayMode] = useState(false);
@@ -744,6 +744,7 @@ export function GameApp(_props: GameAppProps = {}) {
     setSelectedUnitId(null);
     setArmedBenchClass(null);
     setIsReplayMode(false);
+    setBattleSpeed((prev) => (prev === 0.5 ? settings.animationSpeed : prev));
     setVictoryCelebration(false);
     const runId = ++pipelineRunIdRef.current;
 
@@ -1332,6 +1333,7 @@ export function GameApp(_props: GameAppProps = {}) {
       }
 
       if (campaign.phase === 'BATTLE') {
+        if (e.key === '0' && isReplayMode) setBattleSpeed(0.5);
         if (e.key === '1') setBattleSpeed(1);
         if (e.key === '2') setBattleSpeed(2);
       }
@@ -1530,7 +1532,7 @@ export function GameApp(_props: GameAppProps = {}) {
               isReplayMode={isReplayMode}
               canRetryBattle={!campaignBeforeReplay.current}
               damageMeterOpen={damageMeterOpen}
-              battleSpeed={battleSpeed}
+              battleSpeed={battleSpeed === 0.5 ? 1 : battleSpeed}
               onChangeBattleSpeed={setBattleSpeed}
               onRetryBattle={() => setRestartConfirmOpen(true)}
               {...navigationActions}
@@ -1655,6 +1657,7 @@ export function GameApp(_props: GameAppProps = {}) {
                   setBattleIntroDone(true);
                   setIsPlaying(false);
                   setIsReplayMode(false);
+                  setBattleSpeed((prev) => (prev === 0.5 ? settings.animationSpeed : prev));
                   const original = campaignBeforeReplay.current;
                   campaignBeforeReplay.current = null;
                   setCampaign((p) => original ?? { ...p, phase: 'RESULT' });

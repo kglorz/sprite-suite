@@ -339,7 +339,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             className="btn-ghost self-start mt-4 px-2 py-1 text-[10px] font-mono uppercase tracking-widest"
             onClick={() => setSetupOpen(false)}
           >
-            Esc&nbsp;&nbsp;Back to menu
+            Back to menu
           </button>
         </main>
       ) : (
