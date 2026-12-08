@@ -1085,72 +1085,381 @@ function getAssassinAttackPose(
   const ready = getAssassinCrouchedReadyPose(base, bx, cy, flipLookX);
   const fSign = flipLookX ? -1 : 1;
 
-  const fwdX =
-    base === 'S' || base === 'N'
-      ? 0
-      : base === 'W'
-      ? -1
-      : base === 'E'
-      ? 1
-      : fSign;
-  const fwdY = base === 'N' || base === 'NE' ? -0.8 : base === 'E' || base === 'W' ? 0.05 : 0.75;
+  if (base === 'S') {
+    switch (frame) {
+      case 0:
+        return {
+          ...ready,
+          vlHx: bx - 5.8,
+          vlHy: cy - 4.0,
+          vlDx: -0.68,
+          vlDy: -0.73,
+          vrHx: bx + 5.2,
+          vrHy: cy + 2.1,
+          vrDx: 0.85,
+          vrDy: 0.52,
+        };
+      case 1:
+        return {
+          ...ready,
+          vlHx: bx - 1.6,
+          vlHy: cy + 3.4,
+          vlDx: 0.25,
+          vlDy: 0.97,
+          vrHx: bx + 5.3,
+          vrHy: cy + 1.8,
+          vrDx: 0.82,
+          vrDy: 0.57,
+        };
+      case 2:
+        return {
+          ...ready,
+          vlHx: bx + 3.2,
+          vlHy: cy + 3.1,
+          vlDx: 0.88,
+          vlDy: 0.48,
+          vrHx: bx + 5.6,
+          vrHy: cy - 2.0,
+          vrDx: 0.72,
+          vrDy: -0.69,
+        };
+      case 3:
+        return {
+          ...ready,
+          vlHx: bx - 5.2,
+          vlHy: cy + 2.1,
+          vlDx: -0.85,
+          vlDy: 0.52,
+          vrHx: bx + 5.8,
+          vrHy: cy - 4.0,
+          vrDx: 0.68,
+          vrDy: -0.73,
+        };
+      case 4:
+        return {
+          ...ready,
+          vlHx: bx - 5.3,
+          vlHy: cy + 1.8,
+          vlDx: -0.82,
+          vlDy: 0.57,
+          vrHx: bx + 1.6,
+          vrHy: cy + 3.4,
+          vrDx: -0.25,
+          vrDy: 0.97,
+        };
+      case 5:
+        return {
+          ...ready,
+          vlHx: bx - 5.2,
+          vlHy: cy + 1.5,
+          vlDx: -0.8,
+          vlDy: 0.6,
+          vrHx: bx - 3.2,
+          vrHy: cy + 3.1,
+          vrDx: -0.88,
+          vrDy: 0.48,
+        };
+      case 6:
+        return {
+          ...ready,
+          vlHx: bx - 4.6,
+          vlHy: cy + 1.9,
+          vrHx: bx + 2.6,
+          vrHy: cy + 2.2,
+          vrDx: 0.45,
+          vrDy: 0.89,
+        };
+      default:
+        return ready;
+    }
+  }
 
+  if (base === 'SE') {
+    switch (frame) {
+      case 0:
+        return {
+          ...ready,
+          vlHx: bx - 4.8 * fSign,
+          vlHy: cy - 4.0,
+          vlDx: -0.64 * fSign,
+          vlDy: -0.77,
+          vrHx: bx + 4.4 * fSign,
+          vrHy: cy + 1.9,
+          vrDx: 0.84 * fSign,
+          vrDy: 0.54,
+        };
+      case 1:
+        return {
+          ...ready,
+          vlHx: bx + 2.8 * fSign,
+          vlHy: cy + 2.8,
+          vlDx: 0.58 * fSign,
+          vlDy: 0.81,
+          vrHx: bx + 3.6 * fSign,
+          vrHy: cy + 2.0,
+          vrDx: 0.78 * fSign,
+          vrDy: 0.62,
+        };
+      case 2:
+        return {
+          ...ready,
+          vlHx: bx + 5.2 * fSign,
+          vlHy: cy + 1.2,
+          vlDx: 0.95 * fSign,
+          vlDy: 0.31,
+          vrHx: bx + 3.6 * fSign,
+          vrHy: cy - 3.6,
+          vrDx: 0.45 * fSign,
+          vrDy: -0.89,
+        };
+      case 3:
+        return {
+          ...ready,
+          vlHx: bx - 4.4 * fSign,
+          vlHy: cy + 1.8,
+          vlDx: -0.78 * fSign,
+          vlDy: 0.62,
+          vrHx: bx + 2.0 * fSign,
+          vrHy: cy - 4.8,
+          vrDx: 0.16 * fSign,
+          vrDy: -0.99,
+        };
+      case 4:
+        return {
+          ...ready,
+          vlHx: bx - 4.3 * fSign,
+          vlHy: cy + 1.5,
+          vlDx: -0.76 * fSign,
+          vlDy: 0.65,
+          vrHx: bx + 5.6 * fSign,
+          vrHy: cy + 1.4,
+          vrDx: 0.91 * fSign,
+          vrDy: 0.42,
+        };
+      case 5:
+        return {
+          ...ready,
+          vlHx: bx - 4.2 * fSign,
+          vlHy: cy + 1.5,
+          vlDx: -0.74 * fSign,
+          vlDy: 0.67,
+          vrHx: bx + 3.4 * fSign,
+          vrHy: cy + 3.8,
+          vrDx: 0.38 * fSign,
+          vrDy: 0.92,
+        };
+      case 6:
+        return {
+          ...ready,
+          vlHx: bx - 3.8 * fSign,
+          vlHy: cy + 1.5,
+          vrHx: bx + 4.3 * fSign,
+          vrHy: cy + 2.2,
+          vrDx: 0.72 * fSign,
+          vrDy: 0.69,
+        };
+      default:
+        return ready;
+    }
+  }
+
+  if (base === 'E' || base === 'W') {
+    const pDir = base === 'E' ? 1 : -1;
+    const setFront = (hx: number, hy: number, dx: number, dy: number, behind = false) =>
+      base === 'E'
+        ? { vrHx: hx, vrHy: hy, vrDx: dx, vrDy: dy, vrBehind: behind }
+        : { vlHx: hx, vlHy: hy, vlDx: dx, vlDy: dy, vlBehind: behind };
+    const setBack = (hx: number, hy: number, dx: number, dy: number, behind = true) =>
+      base === 'E'
+        ? { vlHx: hx, vlHy: hy, vlDx: dx, vlDy: dy, vlBehind: behind }
+        : { vrHx: hx, vrHy: hy, vrDx: dx, vrDy: dy, vrBehind: behind };
+
+    switch (frame) {
+      case 0:
+        return {
+          ...ready,
+          ...setFront(bx - 2.3 * pDir, cy - 4.4, -0.45 * pDir, -0.89, false),
+          ...setBack(bx + 1.4 * pDir, cy + 2.2, 0.74 * pDir, 0.67, true),
+        };
+      case 1:
+        return {
+          ...ready,
+          ...setFront(bx + 5.2 * pDir, cy + 0.5, 0.96 * pDir, 0.28, false),
+          ...setBack(bx - 2.8 * pDir, cy + 1.8, -0.78 * pDir, 0.62, true),
+        };
+      case 2:
+        return {
+          ...ready,
+          ...setFront(bx + 4.3 * pDir, cy + 3.6, 0.56 * pDir, 0.83, false),
+          ...setBack(bx - 1.2 * pDir, cy - 4.2, -0.25 * pDir, -0.97, true),
+        };
+      case 3:
+        return {
+          ...ready,
+          ...setFront(bx - 2.2 * pDir, cy + 2.2, -0.65 * pDir, 0.76, false),
+          ...setBack(bx + 1.0 * pDir, cy - 4.8, 0.18 * pDir, -0.98, false),
+        };
+      case 4:
+        return {
+          ...ready,
+          ...setFront(bx - 2.8 * pDir, cy + 1.8, -0.78 * pDir, 0.62, false),
+          ...setBack(bx + 5.6 * pDir, cy - 0.8, 0.98 * pDir, -0.18, false),
+        };
+      case 5:
+        return {
+          ...ready,
+          ...setFront(bx - 2.5 * pDir, cy + 1.6, -0.74 * pDir, 0.67, false),
+          ...setBack(bx + 4.7 * pDir, cy + 2.9, 0.72 * pDir, 0.69, false),
+        };
+      case 6:
+        return {
+          ...ready,
+          ...setFront(bx + 2.2 * pDir, cy + 1.5, 0.88 * pDir, -0.1, false),
+          ...setBack(bx + 1.6 * pDir, cy + 2.0, 0.6 * pDir, 0.8, true),
+        };
+      default:
+        return ready;
+    }
+  }
+
+  if (base === 'NE') {
+    switch (frame) {
+      case 0:
+        return {
+          ...ready,
+          vlHx: bx - 5.5 * fSign,
+          vlHy: cy - 3.6,
+          vlDx: -0.68 * fSign,
+          vlDy: -0.73,
+          vlBehind: fSign < 0,
+        };
+      case 1:
+        return {
+          ...ready,
+          vlHx: bx + 5.2 * fSign,
+          vlHy: cy - 2.8,
+          vlDx: 0.86 * fSign,
+          vlDy: -0.51,
+          vlBehind: false,
+        };
+      case 2:
+        return {
+          ...ready,
+          vlHx: bx + 5.8 * fSign,
+          vlHy: cy + 1.2,
+          vlDx: 0.94 * fSign,
+          vlDy: 0.34,
+          vlBehind: false,
+          vrHx: bx + 5.0 * fSign,
+          vrHy: cy - 3.6,
+          vrDx: 0.55 * fSign,
+          vrDy: -0.84,
+          vrBehind: true,
+        };
+      case 3:
+        return {
+          ...ready,
+          vrHx: bx + 5.5 * fSign,
+          vrHy: cy - 4.2,
+          vrDx: 0.52 * fSign,
+          vrDy: -0.85,
+          vrBehind: true,
+        };
+      case 4:
+        return {
+          ...ready,
+          vrHx: bx + 5.6 * fSign,
+          vrHy: cy - 1.6,
+          vrDx: 0.92 * fSign,
+          vrDy: -0.39,
+          vrBehind: false,
+        };
+      case 5:
+        return {
+          ...ready,
+          vrHx: bx - 4.6 * fSign,
+          vrHy: cy - 2.6,
+          vrDx: -0.72 * fSign,
+          vrDy: -0.69,
+          vrBehind: true,
+        };
+      case 6:
+        return {
+          ...ready,
+          vlHx: ready.vlHx + fSign * 0.7,
+          vrHx: ready.vrHx + fSign * 0.7,
+        };
+      default:
+        return ready;
+    }
+  }
+
+  // N (facing straight away — keep blade swings visible outside/above the hood)
   switch (frame) {
     case 0:
       return {
         ...ready,
-        vlHx: ready.vlHx - 0.8,
-        vlHy: ready.vlHy - 1.0,
-        vrHx: ready.vrHx + 0.6,
-        vrHy: ready.vrHy - 0.5,
+        vlHx: bx - 5.8,
+        vlHy: cy + 1.4,
+        vlDx: -0.84,
+        vlDy: -0.54,
+        vlBehind: true,
       };
     case 1:
       return {
         ...ready,
-        vlHx: bx + fwdX * 4.5 + (fwdX === 0 ? -2.8 : -0.5),
-        vlHy: cy + fwdY * 3.0 - 0.8,
-        vlDx: fwdX || 0.7,
-        vlDy: fwdY - 0.35,
-        vlBehind: base === 'N',
+        vlHx: bx - 5.6,
+        vlHy: cy - 4.2,
+        vlDx: -0.42,
+        vlDy: -0.91,
+        vlBehind: true,
       };
     case 2:
       return {
         ...ready,
-        vlHx: bx + fwdX * 5.1 + (fwdX === 0 ? 1.8 : 0.3),
-        vlHy: cy + fwdY * 3.5 + 1.1,
-        vlDx: fwdX || 0.72,
-        vlDy: fwdY + 0.35,
-        vlBehind: base === 'N',
+        vlHx: bx + 2.4,
+        vlHy: cy - 5.6,
+        vlDx: 0.64,
+        vlDy: -0.77,
+        vlBehind: true,
+        vrHx: bx + 5.5,
+        vrHy: cy + 0.6,
+        vrDx: 0.82,
+        vrDy: -0.57,
+        vrBehind: true,
       };
     case 3:
       return {
         ...ready,
-        vrHx: ready.vrHx + 0.8,
-        vrHy: ready.vrHy - 1.1,
+        vrHx: bx + 5.8,
+        vrHy: cy + 1.4,
+        vrDx: 0.84,
+        vrDy: -0.54,
+        vrBehind: true,
       };
     case 4:
       return {
         ...ready,
-        vrHx: bx + fwdX * 4.7 + (fwdX === 0 ? 2.8 : 0.5),
-        vrHy: cy + fwdY * 3.1 - 0.8,
-        vrDx: fwdX || -0.7,
-        vrDy: fwdY - 0.3,
-        vrBehind: base === 'N',
+        vrHx: bx + 5.6,
+        vrHy: cy - 4.2,
+        vrDx: 0.42,
+        vrDy: -0.91,
+        vrBehind: true,
       };
     case 5:
       return {
         ...ready,
-        vrHx: bx + fwdX * 5.1 + (fwdX === 0 ? -1.8 : -0.3),
-        vrHy: cy + fwdY * 3.6 + 1.1,
-        vrDx: fwdX || -0.72,
-        vrDy: fwdY + 0.35,
-        vrBehind: base === 'N',
+        vrHx: bx - 2.4,
+        vrHy: cy - 5.6,
+        vrDx: -0.64,
+        vrDy: -0.77,
+        vrBehind: true,
       };
     case 6:
       return {
         ...ready,
-        vlHx: ready.vlHx + fwdX * 0.8,
-        vrHx: ready.vrHx + fwdX * 0.8,
+        vlHx: bx - 5.2,
+        vrHx: bx + 5.2,
       };
     default:
       return ready;
@@ -2703,11 +3012,11 @@ export function drawAssassinDirectional(
       drawMeleeSwipeArc(fx, dir, acx, acy, isImpact ? 4 : 5, {
         phase: isImpact ? 'impact' : 'follow',
         swingSign: isSecond ? -1 : 1,
-        radius: 11.2,
-        maxHalfThick: 1.55,
-        spread: 1.32,
-        forwardShift: 2.3,
-        sharpness: 1.55,
+        radius: 11.4,
+        maxHalfThick: 2.25,
+        spread: 1.4,
+        forwardShift: 2.35,
+        sharpness: 1.0,
       });
     }
   }

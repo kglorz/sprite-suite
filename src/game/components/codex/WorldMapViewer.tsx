@@ -127,10 +127,10 @@ export const WorldMapViewer: React.FC<WorldMapViewerProps> = ({
 
   return (
     <div className="war-panel p-3.5 flex flex-col gap-3 min-h-0">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--fi-border-standard)] pb-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 codex-divider-b pb-2.5">
         <div>
           <div className="codex-section-kicker">Continental Atlas</div>
-          <h2 className="font-display text-sm font-bold text-[var(--fi-text-primary)]">
+          <h2 className="font-display text-sm font-bold text-[#F5C26B]">
             Shattered Horizon Continent · Region Survey
           </h2>
         </div>
@@ -140,19 +140,19 @@ export const WorldMapViewer: React.FC<WorldMapViewerProps> = ({
             type="button"
             onClick={() => applyZoom(-ZOOM_STEP)}
             disabled={zoom <= MIN_ZOOM}
-            className="btn-secondary px-2.5 py-1 text-[10px] font-mono tabular-nums whitespace-nowrap"
+            className="codex-ctrl-btn px-2.5 py-1 text-[10px] font-mono tabular-nums whitespace-nowrap"
             aria-label="Zoom out map"
           >
             −
           </button>
-          <span className="px-2 py-1 text-[10px] font-mono border border-[var(--fi-border-standard)] bg-[#101216] text-[var(--fi-text-primary)] tabular-nums">
+          <span className="codex-bevel-box px-2 py-1 text-[10px] font-mono text-[#EDE3CE] tabular-nums">
             {Math.round(zoom * 100)}%
           </span>
           <button
             type="button"
             onClick={() => applyZoom(ZOOM_STEP)}
             disabled={zoom >= MAX_ZOOM}
-            className="btn-secondary px-2.5 py-1 text-[10px] font-mono tabular-nums whitespace-nowrap"
+            className="codex-ctrl-btn px-2.5 py-1 text-[10px] font-mono tabular-nums whitespace-nowrap"
             aria-label="Zoom in map"
           >
             +
@@ -160,7 +160,7 @@ export const WorldMapViewer: React.FC<WorldMapViewerProps> = ({
           <button
             type="button"
             onClick={() => focusSelectedRegion(selectedRegionId)}
-            className="btn-secondary px-2.5 py-1 text-[10px] whitespace-nowrap"
+            className="codex-ctrl-btn px-2.5 py-1 text-[10px] whitespace-nowrap"
             title="Center map on selected region"
           >
             <PixelUiIcon name="crosshair" size={11} />
@@ -170,7 +170,7 @@ export const WorldMapViewer: React.FC<WorldMapViewerProps> = ({
             type="button"
             onClick={resetView}
             disabled={zoom === 1 && pan.x === 0 && pan.y === 0}
-            className="btn-secondary px-2.5 py-1 text-[10px] whitespace-nowrap"
+            className="codex-ctrl-btn px-2.5 py-1 text-[10px] whitespace-nowrap"
           >
             Reset
           </button>
@@ -197,7 +197,7 @@ export const WorldMapViewer: React.FC<WorldMapViewerProps> = ({
             panY: pan.y,
           };
         }}
-        className={`relative border border-[var(--fi-border-standard)] bg-[#0C1016] overflow-hidden select-none focus:outline-none focus:border-[var(--fi-human-gold-bright)] ${
+        className={`codex-bevel-box relative bg-[#0C1016] overflow-hidden select-none focus:outline-none ${
           zoom > 1 ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'
         }`}
         aria-label="Interactive continent atlas. Use plus and minus keys to zoom, arrow keys or drag to pan, and click region pins to inspect."
@@ -482,15 +482,15 @@ export const WorldMapViewer: React.FC<WorldMapViewerProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--text-secondary)]">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 inline-block bg-[#E4BC78] border border-[#101216]" />
+            <span className="w-2.5 h-2.5 inline-block bg-[#E4BC78] border-2 border-[#0D0B10]" />
             Humanity Homelands
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 inline-block bg-[#EA580C] border border-[#101216]" />
+            <span className="w-2.5 h-2.5 inline-block bg-[#EA580C] border-2 border-[#0D0B10]" />
             Volcanic / Rift Zones
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 inline-block bg-[#64BFC5] border border-[#101216]" />
+            <span className="w-2.5 h-2.5 inline-block bg-[#64BFC5] border-2 border-[#0D0B10]" />
             Crash Site &amp; Cybernetic Infection
           </span>
         </div>

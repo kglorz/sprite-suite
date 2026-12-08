@@ -3098,23 +3098,246 @@
 }
 
 /* =========================================================================
-   TACTICAL CODEX OVERLAY (FORGED IRON ARCHIVE)
+   TACTICAL CODEX OVERLAY (16-BIT PIXEL-ART RPG ARCHIVE)
    ========================================================================= */
 
 .mm-app .codex-overlay {
-  background:
-    radial-gradient(ellipse 90% 45% at 50% 0%, rgba(228, 188, 120, 0.06), transparent 65%),
-    radial-gradient(ellipse 80% 40% at 85% 100%, rgba(100, 191, 197, 0.06), transparent 70%),
-    #101216;
+  --cdx-outline: #0D0B10;
+  --cdx-desc: #EDE3CE;
+  --cdx-amber: #F5C26B;
+  --cdx-muted: #B9AD97;
+  --cdx-trim: #E2B76B;
+  --cdx-bevel: #8C5828;
+  --cdx-bevel-hi: #F5C26B;
+  --cdx-bevel-lo: #4B2D14;
+  --cdx-panel-bg: #1E1A22;
+  --cdx-inset-bg: #15121A;
+  --cdx-active-bg: #2E2216;
+  --cdx-active-border: #E2B76B;
+  --cdx-led-a: #F5C26B;
+  --cdx-led-b: #E2B76B;
+  --cdx-frame-panel: var(--px-panel-codexHumanPanel);
+  --cdx-frame-inset: var(--px-panel-codexHumanInset);
+
+  --text-primary: var(--cdx-desc);
+  --text-secondary: var(--cdx-desc);
+  --text-muted: var(--cdx-muted);
+  --fi-text-primary: var(--cdx-desc);
+  --fi-text-secondary: var(--cdx-desc);
+  --fi-text-muted: var(--cdx-muted);
+
   border-radius: 0;
+  background-color: #110F15;
+  background-image:
+    repeating-conic-gradient(rgba(226, 183, 107, 0.024) 0% 25%, transparent 0% 50%),
+    linear-gradient(180deg, rgba(226, 183, 107, 0.045) 0%, transparent 180px);
+  background-size: 4px 4px, 100% 100%;
 }
 
+.mm-app .codex-overlay[data-codex-faction="machines"] {
+  --cdx-trim: #7A899E;
+  --cdx-bevel: #4A5769;
+  --cdx-bevel-hi: #B2C0D4;
+  --cdx-bevel-lo: #262F3B;
+  --cdx-panel-bg: #141A23;
+  --cdx-inset-bg: #0E131B;
+  --cdx-active-bg: #122933;
+  --cdx-active-border: #38F2FF;
+  --cdx-led-a: #38F2FF;
+  --cdx-led-b: #FF3B30;
+  --cdx-frame-panel: var(--px-panel-codexMachinesPanel);
+  --cdx-frame-inset: var(--px-panel-codexMachinesInset);
+
+  background-color: #0D1118;
+  background-image:
+    repeating-conic-gradient(rgba(56, 242, 255, 0.025) 0% 25%, transparent 0% 50%),
+    linear-gradient(180deg, rgba(56, 242, 255, 0.05) 0%, transparent 190px);
+  background-size: 4px 4px, 100% 100%;
+}
+
+/* Tactile 16-bit interior surface textures (stone ashlar + pixel dithering for Humanity; brushed steel + circuit matrix for Machines) */
+.mm-app .codex-overlay .war-panel:not(.him-panel):not(.panel-humanity):not(.panel-machines),
+.mm-app .codex-overlay .codex-panel {
+  border-style: solid;
+  border-color: transparent;
+  border-width: 9px;
+  border-radius: 0;
+  border-image-source: var(--cdx-frame-panel);
+  border-image-slice: 24;
+  border-image-width: 11px;
+  border-image-repeat: stretch;
+  background-clip: padding-box;
+  background-color: var(--cdx-panel-bg);
+  background-image:
+    repeating-conic-gradient(rgba(255, 255, 255, 0.016) 0% 25%, rgba(13, 11, 16, 0.14) 0% 50%),
+    linear-gradient(90deg, rgba(226, 183, 107, 0.035) 2px, transparent 2px),
+    linear-gradient(180deg, rgba(226, 183, 107, 0.04) 2px, transparent 2px);
+  background-size: 4px 4px, 48px 24px, 48px 24px;
+  background-position: 0 0, 0 0, 24px 12px;
+  image-rendering: pixelated;
+  box-shadow: 0 4px 0 #0D0B10;
+}
+
+.mm-app .codex-overlay[data-codex-faction="machines"] .war-panel:not(.him-panel):not(.panel-humanity):not(.panel-machines),
+.mm-app .codex-overlay[data-codex-faction="machines"] .codex-panel {
+  background-image:
+    repeating-conic-gradient(rgba(56, 242, 255, 0.02) 0% 25%, rgba(13, 11, 16, 0.18) 0% 50%),
+    repeating-linear-gradient(0deg, rgba(122, 137, 158, 0.045) 0px, rgba(122, 137, 158, 0.045) 2px, transparent 2px, transparent 8px),
+    linear-gradient(90deg, rgba(56, 242, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(56, 242, 255, 0.04) 1px, transparent 1px);
+  background-size: 4px 4px, 100% 8px, 32px 32px, 32px 32px;
+}
+
+.mm-app .codex-overlay .war-subpanel,
+.mm-app .codex-overlay .codex-subpanel {
+  border-style: solid;
+  border-color: transparent;
+  border-width: 7px;
+  border-radius: 0;
+  border-image-source: var(--cdx-frame-inset);
+  border-image-slice: 16;
+  border-image-width: 8px;
+  border-image-repeat: stretch;
+  background-clip: padding-box;
+  background-color: var(--cdx-inset-bg);
+  background-image:
+    repeating-conic-gradient(rgba(255, 255, 255, 0.015) 0% 25%, rgba(13, 11, 16, 0.18) 0% 50%);
+  background-size: 4px 4px;
+  image-rendering: pixelated;
+  box-shadow: inset 0 2px 0 rgba(13, 11, 16, 0.65);
+}
+
+/* Override specific panel surfaces inside dynamic modal contexts */
+.mm-app .codex-overlay .codex-panel.is-humanity {
+  --cdx-trim: #E2B76B;
+  --cdx-bevel: #8C5828;
+  --cdx-bevel-lo: #4B2D14;
+  --cdx-panel-bg: #1E1A22;
+  --cdx-inset-bg: #15121A;
+  border-image-source: var(--px-panel-codexHumanPanel);
+  background-color: #1E1A22;
+}
+.mm-app .codex-overlay .codex-panel.is-machines {
+  --cdx-trim: #7A899E;
+  --cdx-bevel: #4A5769;
+  --cdx-bevel-lo: #262F3B;
+  --cdx-panel-bg: #141A23;
+  --cdx-inset-bg: #0E131B;
+  border-image-source: var(--px-panel-codexMachinesPanel);
+  background-color: #141A23;
+  background-image:
+    repeating-conic-gradient(rgba(56, 242, 255, 0.02) 0% 25%, rgba(13, 11, 16, 0.18) 0% 50%),
+    repeating-linear-gradient(0deg, rgba(122, 137, 158, 0.045) 0px, rgba(122, 137, 158, 0.045) 2px, transparent 2px, transparent 8px),
+    linear-gradient(90deg, rgba(56, 242, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(56, 242, 255, 0.04) 1px, transparent 1px);
+  background-size: 4px 4px, 100% 8px, 32px 32px, 32px 32px;
+}
+.mm-app .codex-overlay .codex-subpanel.is-humanity {
+  border-image-source: var(--px-panel-codexHumanInset);
+  background-color: #15121A;
+}
+.mm-app .codex-overlay .codex-subpanel.is-machines {
+  border-image-source: var(--px-panel-codexMachinesInset);
+  background-color: #0E131B;
+}
+
+/* Thick pixel dividers replacing 1px border-b / border-t */
+.mm-app .codex-divider-b {
+  border-bottom: 3px solid var(--cdx-outline);
+  box-shadow: 0 2px 0 var(--cdx-bevel);
+}
+
+.mm-app .codex-divider-t {
+  border-top: 3px solid var(--cdx-outline);
+  box-shadow: inset 0 2px 0 var(--cdx-bevel);
+}
+
+/* Chunky 3px-4px Pixel Bevel Box for inset cards, telemetry cells & code snippets */
+.mm-app .codex-bevel-box {
+  background-color: var(--cdx-inset-bg);
+  background-image:
+    repeating-conic-gradient(rgba(255, 255, 255, 0.014) 0% 25%, rgba(13, 11, 16, 0.2) 0% 50%);
+  background-size: 4px 4px;
+  border: 3px solid var(--cdx-outline);
+  box-shadow:
+    inset 2px 2px 0 var(--cdx-bevel),
+    inset -2px -2px 0 var(--cdx-bevel-lo),
+    0 2px 0 var(--cdx-outline);
+}
+
+.mm-app .codex-bevel-box.is-tier-ok {
+  background-color: #15241A;
+  box-shadow:
+    inset 2px 2px 0 #4D9E65,
+    inset -2px -2px 0 #1E442A,
+    0 2px 0 var(--cdx-outline);
+}
+
+.mm-app .codex-bevel-box.is-tier-human {
+  background-color: #2B2014;
+  box-shadow:
+    inset 2px 2px 0 #E2B76B,
+    inset -2px -2px 0 #6D421B,
+    0 2px 0 var(--cdx-outline);
+}
+
+.mm-app .codex-bevel-box.is-tier-machines {
+  background-color: #11262E;
+  box-shadow:
+    inset 2px 2px 0 #38F2FF,
+    inset -2px -2px 0 #195663,
+    0 2px 0 var(--cdx-outline);
+}
+
+/* Crisp 1px pixel drop-shadows behind headers & titles */
+.mm-app .codex-overlay h1,
+.mm-app .codex-overlay h2,
+.mm-app .codex-overlay h3,
+.mm-app .codex-title,
+.mm-app .codex-section-kicker,
+.mm-app .codex-brand-eyebrow,
+.mm-app .codex-roster-name,
+.mm-app .codex-ability-tab-name,
+.mm-app .codex-stat-value {
+  text-shadow: 1px 1px 0 #0D0B10, 2px 2px 0 rgba(13, 11, 16, 0.85);
+}
+
+/* Header with chunky 16-bit beveled trim & dynamic faction corner LEDs/rivets */
 .mm-app .codex-header {
+  position: relative;
   flex-shrink: 0;
-  background: #161B21;
-  border-bottom: 2px solid var(--fi-border-standard);
-  box-shadow: 0 3px 0 #080A0C;
-  padding: 10px 16px;
+  background-color: var(--cdx-panel-bg);
+  background-image:
+    repeating-conic-gradient(rgba(255, 255, 255, 0.015) 0% 25%, rgba(13, 11, 16, 0.16) 0% 50%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 45%);
+  background-size: 4px 4px, 100% 100%;
+  border-top: 3px solid var(--cdx-outline);
+  border-bottom: 4px solid var(--cdx-outline);
+  box-shadow:
+    inset 0 3px 0 var(--cdx-trim),
+    inset 0 -3px 0 var(--cdx-bevel),
+    0 4px 0 #0D0B10;
+  padding: 10px 18px;
+}
+
+.mm-app .codex-header::before,
+.mm-app .codex-header::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--cdx-outline);
+  background: var(--cdx-led-a);
+  box-shadow: inset 2px 2px 0 #EDE3CE;
+  pointer-events: none;
+}
+.mm-app .codex-header::before {
+  left: 6px;
+}
+.mm-app .codex-header::after {
+  right: 6px;
+  background: var(--cdx-led-b);
 }
 
 .mm-app .codex-header-top {
@@ -3138,7 +3361,7 @@
   font: 700 9px/1.1 var(--font-mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--fi-human-gold-antique);
+  color: var(--cdx-trim);
 }
 
 .mm-app .codex-title {
@@ -3146,40 +3369,61 @@
   font: 700 17px/1.15 var(--font-display);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--fi-text-primary);
+  color: var(--cdx-amber);
 }
 
 .mm-app .codex-primary-tabs {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .mm-app .codex-primary-tab {
   padding: 7px 14px;
-  border: 2px solid var(--fi-border-standard);
-  background: #1C2228;
-  color: var(--fi-text-secondary);
-  font: 700 11px/1.1 var(--font-display);
+  border: 3px solid var(--cdx-outline);
+  background-color: var(--cdx-inset-bg);
+  background-image:
+    repeating-conic-gradient(rgba(255, 255, 255, 0.014) 0% 25%, rgba(13, 11, 16, 0.15) 0% 50%);
+  background-size: 4px 4px;
+  color: var(--cdx-desc);
+  font: 700 10.5px/1.15 var(--font-display);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  text-shadow: 1px 1px 0 #0D0B10;
   border-radius: 0;
+  box-shadow:
+    0 3px 0 var(--cdx-outline),
+    inset 2px 2px 0 var(--cdx-bevel),
+    inset -2px -2px 0 var(--cdx-bevel-lo);
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: transform 80ms steps(2), background-color 110ms ease, color 110ms ease;
 }
 
 .mm-app .codex-primary-tab:hover {
-  background: #252D35;
-  border-color: var(--fi-human-gold-antique);
-  color: var(--fi-human-gold-bright);
+  background-color: var(--cdx-active-bg);
+  color: var(--cdx-amber);
+  box-shadow:
+    0 3px 0 var(--cdx-outline),
+    inset 2px 2px 0 var(--cdx-trim),
+    inset -2px -2px 0 var(--cdx-bevel);
+}
+
+.mm-app .codex-primary-tab:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 var(--cdx-outline),
+    inset 2px 2px 0 var(--cdx-bevel-lo);
 }
 
 .mm-app .codex-primary-tab.is-active {
-  background: #2C2117;
-  border-color: var(--fi-human-gold-bright);
-  color: var(--fi-human-gold-bright);
-  box-shadow: inset 0 -2px 0 0 var(--fi-human-gold-antique);
+  background-color: var(--cdx-active-bg);
+  color: var(--cdx-amber);
+  box-shadow:
+    0 3px 0 var(--cdx-outline),
+    inset 2px 2px 0 var(--cdx-bevel-hi),
+    inset -2px -2px 0 var(--cdx-bevel),
+    inset 0 -4px 0 var(--cdx-active-border);
 }
 
 .mm-app .codex-header-actions {
@@ -3199,7 +3443,11 @@
   font: 700 10px/1.2 var(--font-mono);
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: var(--fi-human-gold-antique);
+  color: var(--cdx-amber);
+}
+
+.mm-app .codex-overlay[data-codex-faction="machines"] .codex-section-kicker {
+  color: #38F2FF;
 }
 
 .mm-app .codex-tab-stack {
@@ -3217,10 +3465,10 @@
   padding-right: 4px;
 }
 
-/* TAB I — UNITS 3-COLUMN GRID */
+/* TAB I — UNITS 3-COLUMN GRID (Widened left column so Barbarian & Assassin never truncate) */
 .mm-app .codex-units-grid {
   display: grid;
-  grid-template-columns: 196px minmax(256px, 300px) minmax(0, 1fr);
+  grid-template-columns: 248px minmax(256px, 304px) minmax(0, 1fr);
   gap: 10px;
   height: 100%;
   min-height: 0;
@@ -3241,7 +3489,7 @@
 
 @media (max-width: 1180px) {
   .mm-app .codex-units-grid {
-    grid-template-columns: 192px minmax(0, 1fr);
+    grid-template-columns: 240px minmax(0, 1fr);
     overflow-y: auto;
   }
   .mm-app .codex-units-col {
@@ -3258,14 +3506,18 @@
   }
 }
 
-/* Segmented Humans / Machines Faction Toggle */
+/* Segmented Humans / Machines Faction Toggle (Chunky 3px Pixel Housing) */
 .mm-app .codex-faction-toggle {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  padding: 3px;
-  gap: 3px;
-  background: #0D1015;
-  border: 2px solid var(--fi-border-standard);
+  padding: 4px;
+  gap: 4px;
+  background-color: var(--cdx-inset-bg);
+  border: 3px solid var(--cdx-outline);
+  box-shadow:
+    inset 2px 2px 0 #070609,
+    inset -2px -2px 0 var(--cdx-bevel),
+    0 2px 0 var(--cdx-outline);
   border-radius: 0;
 }
 
@@ -3275,38 +3527,43 @@
   justify-content: center;
   gap: 6px;
   min-height: 36px;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--fi-text-muted);
-  font: 700 11px/1.1 var(--font-display);
+  padding: 5px 8px;
+  border: 3px solid var(--cdx-outline);
+  background: #1A1821;
+  color: var(--cdx-muted);
+  font: 700 10.5px/1.1 var(--font-display);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   border-radius: 0;
+  box-shadow:
+    inset 2px 2px 0 #2F2B3B,
+    inset -2px -2px 0 #0F0D14;
   cursor: pointer;
-  transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+  transition: transform 80ms steps(2), background-color 110ms ease, color 110ms ease;
 }
 
 .mm-app .codex-faction-btn:hover:not(.is-active) {
-  background: #192028;
-  color: var(--fi-text-primary);
+  background: #25222F;
+  color: var(--cdx-desc);
 }
 
 .mm-app .codex-faction-btn.is-active.is-humanity {
-  background: #332517;
-  border-color: var(--fi-human-gold-bright);
-  color: var(--fi-human-gold-bright);
-  box-shadow: inset 0 -2px 0 0 var(--fi-human-gold-antique);
+  background: #362516;
+  color: #F5C26B;
+  box-shadow:
+    inset 2px 2px 0 #E2B76B,
+    inset -2px -2px 0 #6A3E1A;
 }
 
 .mm-app .codex-faction-btn.is-active.is-machines {
-  background: #142E34;
-  border-color: var(--fi-machine-cyan);
-  color: var(--fi-machine-cyan);
-  box-shadow: inset 0 -2px 0 0 var(--fi-machine-teal);
+  background: #112B33;
+  color: #38F2FF;
+  box-shadow:
+    inset 2px 2px 0 #38F2FF,
+    inset -2px -2px 0 #1A5663;
 }
 
-/* Dedicated Clickable Unit Card (Icon + Name only) */
+/* Dedicated Clickable Unit Card (Recessed Pixel Portrait + Full Non-Truncating Name) */
 .mm-app .codex-roster-list {
   display: flex;
   flex-direction: column;
@@ -3314,70 +3571,108 @@
 }
 
 .mm-app .codex-roster-card {
+  position: relative;
   width: 100%;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 46px;
+  gap: 9px;
+  min-height: 48px;
   padding: 5px 8px;
-  border: 2px solid var(--fi-border-standard);
-  background: #14181E;
+  border: 3px solid var(--cdx-outline);
+  background-color: var(--cdx-inset-bg);
+  background-image:
+    repeating-conic-gradient(rgba(255, 255, 255, 0.014) 0% 25%, rgba(13, 11, 16, 0.16) 0% 50%);
+  background-size: 4px 4px;
+  box-shadow:
+    inset 2px 2px 0 var(--cdx-bevel),
+    inset -2px -2px 0 var(--cdx-bevel-lo),
+    0 3px 0 var(--cdx-outline);
   text-align: left;
   cursor: pointer;
   border-radius: 0;
-  transition: background-color 110ms ease, border-color 110ms ease;
+  transition: transform 80ms steps(2), background-color 110ms ease;
 }
 
 .mm-app .codex-roster-card:hover {
-  background: #1D242C;
+  background-color: #26212E;
+}
+
+.mm-app .codex-roster-card:active {
+  transform: translateY(1px);
 }
 
 .mm-app .codex-roster-card.is-humanity:hover:not(.is-selected) {
-  border-color: var(--fi-human-gold-antique);
+  box-shadow:
+    inset 2px 2px 0 #E2B76B,
+    inset -2px -2px 0 #5E3A1A,
+    0 3px 0 var(--cdx-outline);
 }
 
 .mm-app .codex-roster-card.is-machines:hover:not(.is-selected) {
-  border-color: var(--fi-machine-teal);
+  background-color: #16222E;
+  box-shadow:
+    inset 2px 2px 0 #7A899E,
+    inset -2px -2px 0 #263241,
+    0 3px 0 var(--cdx-outline);
 }
 
 .mm-app .codex-roster-card.is-selected.is-humanity {
-  background: #2C2117;
-  border-color: var(--fi-human-gold-bright);
-  box-shadow: inset 4px 0 0 0 var(--fi-human-gold-bright);
+  background-color: #332416;
+  box-shadow:
+    inset 3px 3px 0 #E2B76B,
+    inset -2px -2px 0 #6A3E1A,
+    inset 5px 0 0 #F5C26B,
+    0 3px 0 var(--cdx-outline);
 }
 
 .mm-app .codex-roster-card.is-selected.is-machines {
-  background: #142B30;
-  border-color: var(--fi-machine-cyan);
-  box-shadow: inset 4px 0 0 0 var(--fi-machine-cyan);
+  background-color: #132833;
+  box-shadow:
+    inset 3px 3px 0 #38F2FF,
+    inset -2px -2px 0 #1B5461,
+    inset 5px 0 0 #FF3B30,
+    0 3px 0 var(--cdx-outline);
 }
 
+/* Recessed Pixel-Art Portrait Socket */
 .mm-app .codex-roster-portrait {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   flex-shrink: 0;
-  background: #0D1117;
-  border: 1px solid #303943;
+  background-color: #0B0A0F;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(226, 183, 107, 0.14), transparent 72%);
+  border: 3px solid var(--cdx-outline);
+  box-shadow:
+    inset 2px 2px 0 #050408,
+    inset -2px -2px 0 var(--cdx-bevel);
+}
+
+.mm-app .codex-overlay[data-codex-faction="machines"] .codex-roster-portrait {
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(56, 242, 255, 0.14), transparent 72%);
 }
 
 .mm-app .codex-roster-name {
   min-width: 0;
   flex: 1;
-  font: 700 13px/1.25 var(--font-display);
+  font: 700 11.5px/1.25 var(--font-display);
   letter-spacing: 0.02em;
-  color: var(--fi-text-primary);
+  white-space: nowrap;
+  color: var(--cdx-desc);
 }
 
 .mm-app .codex-roster-card.is-selected.is-humanity .codex-roster-name {
-  color: var(--fi-human-gold-bright);
+  color: #F5C26B;
 }
 
 .mm-app .codex-roster-card.is-selected.is-machines .codex-roster-name {
-  color: var(--fi-machine-cyan);
+  color: #38F2FF;
 }
 
 /* Primary Center Visual Focus: Training Grounds Stage */
@@ -3394,13 +3689,22 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid var(--fi-border-standard);
-  background: #10151D;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 7px;
+  border-image-source: var(--px-panel-codexHumanInset);
+  border-image-slice: 16;
+  border-image-width: 8px;
+  border-image-repeat: stretch;
+  background-clip: padding-box;
+  background-color: #16121A;
+  box-shadow: 0 3px 0 #0D0B10;
   overflow: hidden;
 }
 
 .mm-app .codex-training-viewport.is-machines {
-  background: #0D151B;
+  border-image-source: var(--px-panel-codexMachinesInset);
+  background-color: #0E141D;
 }
 
 .mm-app .codex-training-canvas {
@@ -3413,7 +3717,80 @@
   display: block;
 }
 
-/* Center Showcase Stage & Interactive Controls (Toggleable Animation Display Panel) */
+/* Tactile 16-bit Pixel-Art Transport Control Buttons (Training Grounds Modal) */
+.mm-app .codex-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 3px solid #0D0B10;
+  background-color: #2B2320;
+  color: #EDE3CE;
+  font: 700 9.5px/1 var(--font-display);
+  text-shadow: 1px 1px 0 #0D0B10;
+  box-shadow:
+    0 3px 0 #0D0B10,
+    inset 2px 2px 0 #B58749,
+    inset -2px -2px 0 #4B2D14;
+  border-radius: 0;
+  cursor: pointer;
+  transition: transform 60ms steps(2), background-color 100ms ease;
+}
+
+.mm-app .codex-ctrl-btn:hover {
+  background-color: #3A2C22;
+  color: #F5C26B;
+  box-shadow:
+    0 3px 0 #0D0B10,
+    inset 2px 2px 0 #F5C26B,
+    inset -2px -2px 0 #6A3E1A;
+}
+
+.mm-app .codex-ctrl-btn:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 #0D0B10,
+    inset 2px 2px 0 #4B2D14;
+}
+
+.mm-app .codex-ctrl-btn.is-active {
+  background-color: #3B2816;
+  color: #F5C26B;
+  box-shadow:
+    0 3px 0 #0D0B10,
+    inset 2px 2px 0 #F5C26B,
+    inset -2px -2px 0 #8C5828;
+}
+
+.mm-app .codex-ctrl-btn.is-machines {
+  background-color: #1D2532;
+  box-shadow:
+    0 3px 0 #0D0B10,
+    inset 2px 2px 0 #7A899E,
+    inset -2px -2px 0 #28313E;
+}
+
+.mm-app .codex-ctrl-btn.is-machines:hover {
+  background-color: #243342;
+  color: #38F2FF;
+  box-shadow:
+    0 3px 0 #0D0B10,
+    inset 2px 2px 0 #38F2FF,
+    inset -2px -2px 0 #1A5663;
+}
+
+.mm-app .codex-ctrl-btn.is-machines.is-active {
+  background-color: #122E38;
+  color: #38F2FF;
+  box-shadow:
+    0 3px 0 #0D0B10,
+    inset 2px 2px 0 #38F2FF,
+    inset -2px -2px 0 #154C59;
+}
+
+/* Center Showcase Stage & Interactive Controls */
 .mm-app .codex-sprite-stage {
   position: relative;
   display: flex;
@@ -3421,18 +3798,30 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 8px 8px;
-  border: 2px solid var(--fi-border-standard);
-  background:
-    radial-gradient(circle at 50% 48%, rgba(228, 188, 120, 0.14) 0%, transparent 62%),
-    #0E1217;
+  padding: 12px 8px 10px;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 7px;
+  border-image-source: var(--px-panel-codexHumanInset);
+  border-image-slice: 16;
+  border-image-width: 8px;
+  border-image-repeat: stretch;
+  background-clip: padding-box;
+  background-color: #141118;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(226, 183, 107, 0.18) 0%, transparent 62%),
+    repeating-conic-gradient(rgba(255, 255, 255, 0.015) 0% 25%, rgba(13, 11, 16, 0.2) 0% 50%);
+  background-size: 100% 100%, 4px 4px;
+  box-shadow: 0 3px 0 #0D0B10;
   overflow: hidden;
 }
 
 .mm-app .codex-sprite-stage.is-machines {
-  background:
-    radial-gradient(circle at 50% 48%, rgba(100, 191, 197, 0.16) 0%, transparent 62%),
-    #0C1317;
+  border-image-source: var(--px-panel-codexMachinesInset);
+  background-color: #0E141D;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(56, 242, 255, 0.16) 0%, transparent 62%),
+    repeating-conic-gradient(rgba(56, 242, 255, 0.02) 0% 25%, rgba(13, 11, 16, 0.22) 0% 50%);
 }
 
 .mm-app .codex-sprite-stage-grid {
@@ -3440,9 +3829,15 @@
   inset: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    linear-gradient(to right, rgba(226, 183, 107, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(226, 183, 107, 0.06) 1px, transparent 1px);
   background-size: 24px 24px;
+}
+
+.mm-app .codex-sprite-stage.is-machines .codex-sprite-stage-grid {
+  background-image:
+    linear-gradient(to right, rgba(56, 242, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 242, 255, 0.07) 1px, transparent 1px);
 }
 
 .mm-app .codex-sprite-canvas {
@@ -3464,10 +3859,13 @@
   justify-content: space-between;
   gap: 8px;
   padding: 6px 10px;
-  background: rgba(16, 18, 22, 0.9);
-  border: 1px solid var(--fi-border-standard);
+  background: var(--cdx-inset-bg);
+  border: 3px solid var(--cdx-outline);
+  box-shadow:
+    inset 2px 2px 0 var(--cdx-bevel),
+    inset -2px -2px 0 var(--cdx-bevel-lo);
   font: 600 10px/1.2 var(--font-mono);
-  color: var(--fi-text-secondary);
+  color: var(--cdx-desc);
 }
 
 .mm-app .codex-synergy-link {
@@ -3475,19 +3873,39 @@
   align-items: center;
   gap: 5px;
   padding: 4px 8px;
-  border: 1px solid var(--fi-border-standard);
-  background: #14181E;
-  color: var(--fi-text-primary);
+  border: 3px solid var(--cdx-outline);
+  background: var(--cdx-inset-bg);
+  color: var(--cdx-desc);
   font: 600 10px/1.1 var(--font-mono);
   border-radius: 0;
+  box-shadow:
+    inset 2px 2px 0 var(--cdx-bevel),
+    inset -2px -2px 0 var(--cdx-bevel-lo),
+    0 2px 0 var(--cdx-outline);
   cursor: pointer;
-  transition: border-color 110ms ease, color 110ms ease, background-color 110ms ease;
+  transition: transform 60ms steps(2), background-color 110ms ease, color 110ms ease;
 }
 
 .mm-app .codex-synergy-link:hover {
-  background: #1F262F;
-  border-color: var(--fi-human-gold-bright);
-  color: var(--fi-human-gold-bright);
+  background: var(--cdx-active-bg);
+  color: #F5C26B;
+  box-shadow:
+    inset 2px 2px 0 var(--cdx-trim),
+    inset -2px -2px 0 var(--cdx-bevel),
+    0 2px 0 var(--cdx-outline);
+}
+
+.mm-app .codex-tactical-tag {
+  display: inline-block;
+  margin-top: auto;
+  padding: 4px 7px;
+  border: 3px solid var(--cdx-outline);
+  background: var(--cdx-inset-bg);
+  color: var(--cdx-desc);
+  font: 600 9.5px/1.3 var(--font-mono);
+  box-shadow:
+    inset 2px 2px 0 var(--cdx-bevel),
+    inset -2px -2px 0 var(--cdx-bevel-lo);
 }
 
 .mm-app .codex-ability-card,
@@ -3503,52 +3921,65 @@
   align-items: flex-start;
   gap: 2px;
   min-width: 0;
-  padding: 6px 7px;
-  border: 2px solid var(--fi-border-standard);
-  background: #14181E;
+  padding: 6px 8px;
+  border: 3px solid var(--cdx-outline);
+  background: var(--cdx-inset-bg);
+  box-shadow:
+    inset 2px 2px 0 var(--cdx-bevel),
+    inset -2px -2px 0 var(--cdx-bevel-lo),
+    0 2px 0 var(--cdx-outline);
   text-align: left;
   border-radius: 0;
   cursor: pointer;
-  transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+  transition: transform 60ms steps(2), background-color 110ms ease, color 110ms ease;
 }
 
 .mm-app .codex-ability-tab:hover {
-  background: #1D242C;
+  background: var(--cdx-active-bg);
 }
 
 .mm-app .codex-ability-tab-kicker {
   font: 700 9px/1 var(--font-mono);
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--fi-text-muted);
+  color: var(--cdx-muted);
 }
 
 .mm-app .codex-ability-tab-name {
   width: 100%;
   font: 700 11px/1.15 var(--font-display);
-  color: var(--fi-text-primary);
+  color: var(--cdx-desc);
 }
 
 .mm-app .codex-ability-tab.is-active.is-humanity {
-  background: #2C2117;
-  border-color: var(--fi-human-gold-bright);
-  box-shadow: inset 0 -2px 0 0 var(--fi-human-gold-antique);
+  background: #332416;
+  box-shadow:
+    inset 2px 2px 0 #F5C26B,
+    inset -2px -2px 0 #6A3E1A,
+    inset 0 -3px 0 #E2B76B,
+    0 2px 0 var(--cdx-outline);
 }
 
 .mm-app .codex-ability-tab.is-active.is-humanity .codex-ability-tab-kicker,
 .mm-app .codex-ability-tab.is-active.is-humanity .codex-ability-tab-name {
-  color: var(--fi-human-gold-bright);
+  color: #F5C26B;
 }
 
 .mm-app .codex-ability-tab.is-active.is-machines {
-  background: #142B30;
-  border-color: var(--fi-machine-cyan);
-  box-shadow: inset 0 -2px 0 0 var(--fi-machine-teal);
+  background: #122933;
+  box-shadow:
+    inset 2px 2px 0 #38F2FF,
+    inset -2px -2px 0 #1A5663,
+    inset 0 -3px 0 #38F2FF,
+    0 2px 0 var(--cdx-outline);
 }
 
-.mm-app .codex-ability-tab.is-active.is-machines .codex-ability-tab-kicker,
+.mm-app .codex-ability-tab.is-active.is-machines .codex-ability-tab-kicker {
+  color: #38F2FF;
+}
+
 .mm-app .codex-ability-tab.is-active.is-machines .codex-ability-tab-name {
-  color: var(--fi-machine-cyan);
+  color: #F5C26B;
 }
 
 .mm-app .codex-dir-btn,
@@ -3557,31 +3988,41 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 4px 6px;
-  border: 1px solid var(--fi-border-standard);
-  background: #14181E;
-  color: var(--fi-text-secondary);
+  gap: 5px;
+  padding: 5px 8px;
+  border: 3px solid var(--cdx-outline);
+  background: var(--cdx-inset-bg);
+  color: var(--cdx-desc);
   font: 600 10px/1.15 var(--font-mono);
   border-radius: 0;
+  box-shadow:
+    inset 2px 2px 0 var(--cdx-bevel),
+    inset -2px -2px 0 var(--cdx-bevel-lo),
+    0 2px 0 var(--cdx-outline);
   cursor: pointer;
-  transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+  transition: transform 60ms steps(2), background-color 110ms ease, color 110ms ease;
 }
 
 .mm-app .codex-dir-btn:hover,
 .mm-app .codex-anim-btn:hover,
 .mm-app .codex-cat-btn:hover {
-  background: #1E252D;
-  border-color: var(--fi-human-gold-antique);
-  color: var(--fi-text-primary);
+  background: var(--cdx-active-bg);
+  color: #F5C26B;
+  box-shadow:
+    inset 2px 2px 0 var(--cdx-trim),
+    inset -2px -2px 0 var(--cdx-bevel),
+    0 2px 0 var(--cdx-outline);
 }
 
 .mm-app .codex-dir-btn.is-active,
 .mm-app .codex-anim-btn.is-active,
 .mm-app .codex-cat-btn.is-active {
-  background: #2C2117;
-  border-color: var(--fi-human-gold-bright);
-  color: var(--fi-human-gold-bright);
+  background: var(--cdx-active-bg);
+  color: #F5C26B;
+  box-shadow:
+    inset 2px 2px 0 #F5C26B,
+    inset -2px -2px 0 var(--cdx-bevel),
+    0 2px 0 var(--cdx-outline);
 }
 
 /* Right Column Tier Buttons & Stat Cells */
@@ -3592,36 +4033,53 @@
   gap: 6px;
   min-width: 0;
   padding: 5px 7px;
-  border: 2px solid var(--fi-border-standard);
-  background: #14181E;
-  color: var(--fi-text-secondary);
+  border: 3px solid var(--cdx-outline);
+  background: var(--cdx-inset-bg);
+  color: var(--cdx-muted);
   font: 700 11px/1.1 var(--font-display);
+  text-shadow: 1px 1px 0 #0D0B10;
   border-radius: 0;
+  box-shadow:
+    inset 2px 2px 0 var(--cdx-bevel),
+    inset -2px -2px 0 var(--cdx-bevel-lo),
+    0 2px 0 var(--cdx-outline);
   cursor: pointer;
-  transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+  transition: transform 60ms steps(2), background-color 110ms ease, color 110ms ease;
 }
 
 .mm-app .codex-tier-btn:hover {
-  background: #1D242C;
-  color: var(--fi-text-primary);
+  background: var(--cdx-active-bg);
+  color: var(--cdx-desc);
 }
 
 .mm-app .codex-tier-btn.is-active.is-humanity {
-  background: #2C2117;
-  border-color: var(--fi-human-gold-bright);
-  color: var(--fi-human-gold-bright);
+  background: #332416;
+  color: #F5C26B;
+  box-shadow:
+    inset 2px 2px 0 #F5C26B,
+    inset -2px -2px 0 #6A3E1A,
+    0 2px 0 var(--cdx-outline);
 }
 
 .mm-app .codex-tier-btn.is-active.is-machines {
-  background: #142B30;
-  border-color: var(--fi-machine-cyan);
-  color: var(--fi-machine-cyan);
+  background: #122933;
+  color: #F5C26B;
+  box-shadow:
+    inset 2px 2px 0 #38F2FF,
+    inset -2px -2px 0 #1A5663,
+    0 2px 0 var(--cdx-outline);
 }
 
 .mm-app .codex-stat-cell {
-  background: #14181E;
-  border: 1px solid var(--fi-border-standard);
-  padding: 4px 6px;
+  background-color: var(--cdx-inset-bg);
+  background-image:
+    repeating-conic-gradient(rgba(255, 255, 255, 0.014) 0% 25%, rgba(13, 11, 16, 0.18) 0% 50%);
+  background-size: 4px 4px;
+  border: 3px solid var(--cdx-outline);
+  box-shadow:
+    inset 2px 2px 0 var(--cdx-bevel),
+    inset -2px -2px 0 var(--cdx-bevel-lo);
+  padding: 5px 7px;
   min-width: 0;
 }
 
@@ -3629,12 +4087,12 @@
   font: 600 9px/1.15 var(--font-mono);
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  color: var(--fi-text-muted);
+  color: var(--cdx-muted);
 }
 
 .mm-app .codex-stat-value {
   font: 700 12px/1.15 var(--font-mono);
-  color: var(--fi-text-primary);
+  color: var(--cdx-desc);
 }
 
 .mm-app .codex-stat-delta {
@@ -3646,15 +4104,14 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--fi-text-primary);
+  color: var(--cdx-desc);
   cursor: pointer;
   border-radius: 0;
-  transition: border-color 110ms ease, color 110ms ease;
+  transition: color 110ms ease, background-color 110ms ease;
 }
 
 .mm-app .codex-inline-link:hover {
-  border-color: var(--fi-human-gold-bright);
-  color: var(--fi-human-gold-bright);
+  color: #F5C26B;
 }
 
 /* TAB II — GLOSSARY SEARCH & HIGHLIGHT */
@@ -3663,12 +4120,19 @@
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  background: #101216;
-  border: 2px solid var(--fi-border-standard);
+  background-color: var(--cdx-inset-bg);
+  border: 3px solid var(--cdx-outline);
+  box-shadow:
+    inset 2px 2px 0 #070609,
+    inset -2px -2px 0 var(--cdx-bevel),
+    0 2px 0 var(--cdx-outline);
 }
 
 .mm-app .codex-search-box:focus-within {
-  border-color: var(--fi-human-gold-bright);
+  box-shadow:
+    inset 2px 2px 0 #F5C26B,
+    inset -2px -2px 0 var(--cdx-bevel),
+    0 2px 0 var(--cdx-outline);
 }
 
 .mm-app .codex-search-input {
@@ -3677,17 +4141,18 @@
   background: transparent;
   border: 0;
   outline: none;
-  color: var(--fi-text-primary);
+  color: var(--cdx-desc);
   font: 500 12px/1.3 var(--font-sans);
 }
 
 .mm-app .codex-search-input::placeholder {
-  color: var(--fi-text-muted);
+  color: var(--cdx-muted);
 }
 
 .mm-app .codex-glossary-highlight {
-  border-color: var(--fi-human-gold-bright);
-  box-shadow: inset 0 0 0 1px var(--fi-human-gold-bright);
+  box-shadow:
+    0 0 0 3px #F5C26B,
+    0 4px 0 #0D0B10;
 }
 
 /* TAB III — MECHANICS LAYOUT */
@@ -3713,7 +4178,7 @@
 
 .mm-app .codex-chapter-num {
   font: 700 10px/1.3 var(--font-mono);
-  color: var(--fi-human-gold-antique);
+  color: var(--cdx-trim);
   flex-shrink: 0;
 }
 
@@ -3723,32 +4188,42 @@
   align-items: flex-start;
   gap: 8px;
   padding: 8px 9px;
-  border: 1px solid var(--fi-border-standard);
-  background: #14181E;
+  border: 3px solid var(--cdx-outline);
+  background: var(--cdx-inset-bg);
+  box-shadow:
+    inset 2px 2px 0 var(--cdx-bevel),
+    inset -2px -2px 0 var(--cdx-bevel-lo);
   text-align: left;
   cursor: pointer;
   border-radius: 0;
 }
 
 .mm-app .codex-chapter-btn:hover {
-  background: #1D242C;
-  border-color: var(--fi-human-gold-antique);
+  background: var(--cdx-active-bg);
+  box-shadow:
+    inset 2px 2px 0 var(--cdx-trim),
+    inset -2px -2px 0 var(--cdx-bevel);
 }
 
 .mm-app .codex-chapter-btn.is-active {
-  background: #242B33;
-  border-color: var(--fi-human-gold-bright);
-  box-shadow: inset 3px 0 0 0 var(--fi-human-gold-bright);
+  background: var(--cdx-active-bg);
+  box-shadow:
+    inset 2px 2px 0 #F5C26B,
+    inset -2px -2px 0 var(--cdx-bevel),
+    inset 4px 0 0 #F5C26B;
 }
 
 .mm-app .codex-chapter-btn.is-active .codex-chapter-num {
-  color: var(--fi-human-gold-bright);
+  color: #F5C26B;
 }
 
 .mm-app .codex-table-wrap {
   overflow-x: auto;
-  border: 1px solid var(--fi-border-standard);
-  background: #101216;
+  border: 3px solid var(--cdx-outline);
+  background: var(--cdx-inset-bg);
+  box-shadow:
+    inset 2px 2px 0 var(--cdx-bevel),
+    inset -2px -2px 0 var(--cdx-bevel-lo);
 }
 
 .mm-app .codex-table {
@@ -3760,9 +4235,10 @@
 
 .mm-app .codex-table th {
   padding: 7px 10px;
-  background: #1B2128;
-  border-bottom: 1px solid var(--fi-border-standard);
-  color: var(--fi-human-gold-bright);
+  background: #251E28;
+  border-bottom: 3px solid var(--cdx-outline);
+  color: #F5C26B;
+  text-shadow: 1px 1px 0 #0D0B10;
   font: 700 10px/1.2 var(--font-mono);
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -3771,8 +4247,8 @@
 
 .mm-app .codex-table td {
   padding: 7px 10px;
-  border-bottom: 1px solid rgba(70, 81, 90, 0.35);
-  color: var(--fi-text-primary);
+  border-bottom: 2px solid #0D0B10;
+  color: var(--cdx-desc);
   vertical-align: top;
 }
 
@@ -3821,6 +4297,7 @@
     opacity: 0.85;
   }
 }
+
 
 
 

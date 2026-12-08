@@ -201,7 +201,7 @@ export const UNIT_CODEX_META: Record<UnitClassId, UnitCodexMeta> = {
     machinesLore:
       'Refractive stealth constructs designated .exe that blink across hexes to eliminate weakened targets and cloak again on takedown.',
     castingSummary:
-      'Exempt from stationary cast-locks (locksMovement: false). Opening invisibility never breaks on attacks or Supers; only kill-triggered stealth breaks on the next strike.',
+      'Exempt from stationary cast-locks (casts freely while moving). Opening invisibility never breaks on attacks or Supers; only kill-triggered stealth breaks on the next strike.',
     visualMapping: {
       humanity: ABILITY_ASSET_REGISTRY.humanity.assassin,
       machines: ABILITY_ASSET_REGISTRY.machines.assassin,
@@ -312,15 +312,15 @@ export function getUnitAbilitiesStructured(
   const b = CLASS_BALANCE;
   const pct = (v: number) => Math.round(v * 100);
 
-  let basicTargeting = 'Focuses nearest hostile within 1 hex (shifted by Taunt & class weights).';
+  let basicTargeting = 'Priority: Nearest Threat • Focuses closest hostile within 1 hex.';
   if (classId === 'assassin') {
-    basicTargeting = 'Prioritizes deep backline and low-HP targets per w_backline / w_execute.';
+    basicTargeting = 'Priority: Backline • Low HP (stealthed flanks & weakened targets).';
   } else if (classId === 'archer') {
-    basicTargeting = `Fires up to ${def.range} hexes (effective DPS weighted by w_effectiveDamage); kites when foes close in (d_kite).`;
+    basicTargeting = `Priority: Softest Targets • ${def.range}-Hex Standoff Kiting.`;
   } else if (classId === 'mage') {
-    basicTargeting = `Fires up to ${def.range} hexes aiming at dense clusters (w_splash) while kiting threats (d_kite).`;
+    basicTargeting = `Priority: Dense Clusters • ${def.range}-Hex Splash Kiting.`;
   } else if (classId === 'barbarian') {
-    basicTargeting = 'Advances on high-density melee clusters (w_cluster) or closest foes (w_nearest).';
+    basicTargeting = 'Priority: Clustered Foes • Advances into dense melee pockets.';
   }
 
   let passiveTrigger = '';
@@ -332,7 +332,7 @@ export function getUnitAbilitiesStructured(
       passiveTrigger = `Every ${b.knightProvocationEveryAttacks} incoming attacks (hits absorbed by shields still increment counter).`;
       passiveSynergy =
         'Vanguard (Lv1/Lv2) grants +1 resource per 10 / 8 actual HP lost (shield absorption does not trigger Vanguard). Dominion extends taunt duration up to 2.5s.';
-      superSynergy = `Dominion does not alter shields, but holds Bastion until utility/patience threshold (${team === 'player' ? 'p_shield' : 'p_shield'}).`;
+      superSynergy = 'Dominion does not alter shields; Bastion waits until sustained frontline threat or missing-HP thresholds are met.';
       break;
     case 'barbarian':
       passiveTrigger = `Self-heal (${pct(b.barbarianHealPctMaxHp)}% max HP) every ${b.barbarianHealEveryAttacks} basic attacks; Frenzy/Redline once per battle below ${pct(b.barbarianFrenzyHpThreshold)}% HP.`;
@@ -849,12 +849,12 @@ export const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
   },
   {
     id: 'kiting',
-    term: 'Ranged Kiting (d_kite)',
+    term: 'Ranged Kiting (Standoff Range)',
     aliases: ['Kiting', 'Distance Control'],
     category: 'combat_terms',
     summary: 'Archers and Mages step away when enemies close inside preferred standoff distance.',
     detail:
-      'Governs ranged spacing using each unit’s PSO d_kite weight [0,1]. High d_kite holds near max weapon range when safe hexes are available; low d_kite stands closer and trades aggressively.',
+      'Governs ranged spacing using each unit’s adaptive Kite Range weight. High priority holds near max weapon range when safe hexes are available; lower priority stands closer and trades aggressively.',
     relatedTerms: ['pso_weights', 'move_speed'],
   },
   {
@@ -963,7 +963,7 @@ export const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
     category: 'abilities',
     summary: 'Intentional brief self-root while channeling an ability—NOT an enemy stun or freeze.',
     detail:
-      'Tracked across Windup -> Release -> Recovery phases (`ABILITY_CAST_CONFIGS`). Knight, Barbarian, Archer Super, and Mage Super lock movement during release; Assassin & .exe have locksMovement: false. Forced knockback updates `lockedHex` without breaking the cast.',
+      'Tracked across Windup -> Release -> Recovery phases. Knight, Barbarian, Archer Super, and Mage Super lock movement during release; Assassin & .exe remain mobile on all casts. Forced knockback shifts the caster’s anchor cleanly without breaking the cast.',
     links: [{ label: 'Abilities & Casting Chapter', target: { tab: 'mechanics', chapterId: 'abilities_casting' } }],
   },
   {
@@ -980,7 +980,7 @@ export const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
     term: '7-Hex Flower Cluster',
     aliases: ['AoE Cluster', 'Glacial Nova', 'Thunder Pillar'],
     category: 'abilities',
-    summary: 'Target center hex plus all 6 valid adjacent neighbor hexes (`getFlowerCluster`).',
+    summary: 'Target center hex plus all 6 valid adjacent neighbor hexes.',
     detail: 'Used by Mage Glacial Nova and Z4P Thunder Pillar for instant AoE damage and Frozen/Paralyzed application.',
     links: [{ label: 'View Mage / Z4P', target: { tab: 'units', team: 'player', classId: 'mage' } }],
   },

@@ -88,54 +88,56 @@ const BattlefieldZoneInteractiveDiagram: React.FC = () => {
         </div>
       </div>
 
-      <svg
-        viewBox="0 0 385 224"
-        className="w-full h-auto bg-[#101216] border border-[var(--fi-border-standard)]"
-        role="img"
-        aria-label="Interactive 7 by 10 hex battlefield diagram"
-      >
-        {hexCells.map((cell) => {
-          const { cx, cy } = toSvg(cell.axial);
-          const zone = getZoneForHex(cell.axial.q, cell.axial.r);
-          const isSel =
-            cell.col === selectedHex.col && cell.row === selectedHex.row;
-          let fill = '#1B2229';
-          let stroke = '#38434F';
-          if (zone === 'player') {
-            fill = '#2E2416';
-            stroke = '#9A7844';
-          } else if (zone === 'ai') {
-            fill = '#152C31';
-            stroke = '#30646C';
-          }
-          if (isSel) {
-            stroke = zone === 'ai' ? '#64BFC5' : '#E4BC78';
-          }
-          return (
-            <polygon
-              key={hexKey(cell.axial.q, cell.axial.r)}
-              points={hexPoints(cx, cy, radius - 1.2)}
-              fill={fill}
-              stroke={stroke}
-              strokeWidth={isSel ? 2.2 : 1}
-              className="cursor-pointer"
-              onClick={() => setSelectedHex(cell)}
-            />
-          );
-        })}
-      </svg>
+      <div className="codex-bevel-box overflow-hidden">
+        <svg
+          viewBox="0 0 385 224"
+          className="w-full h-auto bg-[#121018] block"
+          role="img"
+          aria-label="Interactive 7 by 10 hex battlefield diagram"
+        >
+          {hexCells.map((cell) => {
+            const { cx, cy } = toSvg(cell.axial);
+            const zone = getZoneForHex(cell.axial.q, cell.axial.r);
+            const isSel =
+              cell.col === selectedHex.col && cell.row === selectedHex.row;
+            let fill = '#1B2229';
+            let stroke = '#38434F';
+            if (zone === 'player') {
+              fill = '#2E2416';
+              stroke = '#9A7844';
+            } else if (zone === 'ai') {
+              fill = '#152C31';
+              stroke = '#30646C';
+            }
+            if (isSel) {
+              stroke = zone === 'ai' ? '#38F2FF' : '#F5C26B';
+            }
+            return (
+              <polygon
+                key={hexKey(cell.axial.q, cell.axial.r)}
+                points={hexPoints(cx, cy, radius - 1.2)}
+                fill={fill}
+                stroke={stroke}
+                strokeWidth={isSel ? 2.2 : 1}
+                className="cursor-pointer"
+                onClick={() => setSelectedHex(cell)}
+              />
+            );
+          })}
+        </svg>
+      </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
-        <div className="p-2 border border-[var(--fi-human-bronze)] bg-[#1A1610]">
-          <strong className="text-[var(--fi-human-gold-bright)]">Columns 0–2 (21 Hexes):</strong>{' '}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-[#EDE3CE]">
+        <div className="codex-bevel-box is-tier-human p-2">
+          <strong className="text-[#F5C26B]">Columns 0–2 (21 Hexes):</strong>{' '}
           Humanity deployment zone.
         </div>
-        <div className="p-2 border border-[var(--fi-border-standard)] bg-[#14181D]">
-          <strong className="text-[var(--fi-text-primary)]">Columns 3–6 (28 Hexes):</strong>{' '}
+        <div className="codex-bevel-box p-2">
+          <strong className="text-[#EDE3CE]">Columns 3–6 (28 Hexes):</strong>{' '}
           Neutral central combat zone (opens on start).
         </div>
-        <div className="p-2 border border-[var(--fi-machine-teal)] bg-[#0F1E22]">
-          <strong className="text-[var(--fi-machine-cyan)]">Columns 7–9 (21 Hexes):</strong>{' '}
+        <div className="codex-bevel-box is-tier-machines p-2">
+          <strong className="text-[#38F2FF]">Columns 7–9 (21 Hexes):</strong>{' '}
           Machines deployment zone.
         </div>
       </div>
@@ -171,28 +173,28 @@ const CombatTimingInteractiveWidget: React.FC = () => {
         className="war-slider w-full"
       />
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-        <div className="p-2.5 bg-[#14181D] border border-[var(--fi-border-standard)]">
+        <div className="codex-bevel-box p-2.5">
           <div className="text-[10px] font-mono uppercase text-[var(--text-muted)]">Phase</div>
           <div
             className="font-semibold mt-0.5"
-            style={{ color: isSuddenDeath ? 'var(--fi-him-red)' : 'var(--fi-success)' }}
+            style={{ color: isSuddenDeath ? '#FF3B30' : '#7AE582' }}
           >
             {isSuddenDeath ? 'Sudden Death Attrition' : 'Normal Combat'}
           </div>
         </div>
-        <div className="p-2.5 bg-[#14181D] border border-[var(--fi-border-standard)]">
+        <div className="codex-bevel-box p-2.5">
           <div className="text-[10px] font-mono uppercase text-[var(--text-muted)]">
             Cumulative SD Drain
           </div>
-          <div className="font-semibold mt-0.5 tabular-nums">
+          <div className="font-semibold mt-0.5 tabular-nums text-[#EDE3CE]">
             {totalDrain} HP / living unit
           </div>
         </div>
-        <div className="p-2.5 bg-[#14181D] border border-[var(--fi-border-standard)]">
+        <div className="codex-bevel-box p-2.5">
           <div className="text-[10px] font-mono uppercase text-[var(--text-muted)]">
             Year 5 Overclock Pulses
           </div>
-          <div className="font-semibold mt-0.5 tabular-nums text-[var(--fi-machine-cyan)]">
+          <div className="font-semibold mt-0.5 tabular-nums text-[#38F2FF]">
             +{overclockTicks} Mana / Energy
           </div>
         </div>
@@ -249,7 +251,7 @@ export const MechanicsTab: React.FC<MechanicsTabProps> = ({
             <p>
               Both factions share 5 balanced archetypes. Every unit occupies <strong className="text-[var(--fi-text-primary)]">1 Army Space</strong> regardless of Tier or class, and duplicate classes are allowed freely within your Year’s cap.
             </p>
-            <div className="overflow-x-auto war-subpanel p-3">
+            <div className="codex-table-wrap p-1">
               <table className="codex-table">
                 <thead>
                   <tr>
@@ -301,7 +303,7 @@ export const MechanicsTab: React.FC<MechanicsTabProps> = ({
                   Ranged Kiting Geometry
                 </div>
                 <p>
-                  Archers and Mages evaluate adjacent open hexes to preserve preferred standoff distance (`d_kite`) rather than standing in melee range when escape lanes exist.
+                  Archers and Mages evaluate adjacent open hexes to preserve preferred standoff distance (Kite Range) rather than standing in melee range when escape lanes exist.
                 </p>
               </div>
             </div>
@@ -382,10 +384,10 @@ export const MechanicsTab: React.FC<MechanicsTabProps> = ({
           <div className="space-y-4 text-xs leading-relaxed text-[var(--text-secondary)]">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               <div className="war-subpanel p-3 space-y-1">
-                <div className="font-semibold text-[var(--fi-human-gold-bright)]">
+                <div className="font-semibold text-[#F5C26B]">
                   Damage &amp; Crit Formula
                 </div>
-                <code className="block p-2 bg-[#101216] border border-[var(--fi-border-standard)] font-mono text-[11px] text-[var(--fi-text-primary)]">
+                <code className="codex-bevel-box block p-2 font-mono text-[11px] text-[#EDE3CE]">
                   raw = isCrit ? Math.ceil(baseRaw * 1.5) : baseRaw
                   <br />
                   effective = Math.max(1, raw - Math.max(0, def - ignoreDef))
@@ -433,11 +435,11 @@ export const MechanicsTab: React.FC<MechanicsTabProps> = ({
 
       case 'abilities_casting':
         return (
-          <div className="space-y-4 text-xs leading-relaxed text-[var(--text-secondary)]">
+          <div className="space-y-4 text-xs leading-relaxed text-[#EDE3CE]">
             <p>
-              Ability casts advance through <strong className="text-[var(--fi-text-primary)]">Windup -&gt; Release -&gt; Recovery</strong> phases inside `casting.ts`. While `locksMovement` is true, the caster plants on `lockedHex` until the cast completes.
+              Ability casts advance through <strong className="text-[#F5C26B]">Windup -&gt; Release -&gt; Recovery</strong> phases. While movement lock is active, the caster plants firmly on its current hex until the cast sequence completes.
             </p>
-            <div className="overflow-x-auto war-subpanel p-3">
+            <div className="codex-table-wrap p-1">
               <table className="codex-table">
                 <thead>
                   <tr>
@@ -474,7 +476,7 @@ export const MechanicsTab: React.FC<MechanicsTabProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
               <div className="war-subpanel p-3 space-y-1">
-                <div className="font-semibold text-[var(--fi-human-gold-bright)]">
+                <div className="font-semibold text-[#F5C26B]">
                   Cast Lock ≠ Enemy CC
                 </div>
                 <p>
@@ -482,19 +484,19 @@ export const MechanicsTab: React.FC<MechanicsTabProps> = ({
                 </p>
               </div>
               <div className="war-subpanel p-3 space-y-1">
-                <div className="font-semibold text-[var(--fi-machine-cyan)]">
+                <div className="font-semibold text-[#38F2FF]">
                   Assassin / .exe Exemption
                 </div>
                 <p>
-                  Both Shadow Veil / Cloak Protocol and Shadow Slash / Phantom Execution have `locksMovement: false`, permitting instant stealth transitions and multi-hex blinks.
+                  Both Shadow Veil / Cloak Protocol and Shadow Slash / Phantom Execution are fully mobile casts, permitting instant stealth transitions and multi-hex blinks.
                 </p>
               </div>
               <div className="war-subpanel p-3 space-y-1">
-                <div className="font-semibold text-[var(--fi-text-primary)]">
+                <div className="font-semibold text-[#EDE3CE]">
                   Knockback Preserves Casts
                 </div>
                 <p>
-                  If Barbarian / rzr T3 knocks back an enemy mid-cast, `lockedHex` updates to the displaced hex without canceling the active cast sequence.
+                  If Barbarian / rzr T3 knocks back an enemy mid-cast, the caster’s anchor updates cleanly to the displaced hex without canceling the active cast sequence.
                 </p>
               </div>
             </div>
@@ -564,11 +566,11 @@ export const MechanicsTab: React.FC<MechanicsTabProps> = ({
                   { label: 'Eliminations', w: ENGINE_MVP_WEIGHTS.eliminations, note: 'Direct combat takedowns' },
                   { label: 'Survival', w: ENGINE_MVP_WEIGHTS.survival, note: '65% time alive + 35% end standing' },
                 ].map((cat) => (
-                  <div key={cat.label} className="p-2.5 bg-[#14181D] border border-[var(--fi-border-standard)]">
-                    <div className="font-mono text-sm font-bold text-[var(--fi-human-gold-bright)] tabular-nums">
+                  <div key={cat.label} className="codex-bevel-box p-2.5">
+                    <div className="font-mono text-sm font-bold text-[#F5C26B] tabular-nums">
                       {Math.round(cat.w * 100)}%
                     </div>
-                    <div className="font-semibold text-[var(--fi-text-primary)] mt-0.5">{cat.label}</div>
+                    <div className="font-semibold text-[#EDE3CE] mt-0.5">{cat.label}</div>
                     <div className="text-[10px] text-[var(--text-muted)] mt-1">{cat.note}</div>
                   </div>
                 ))}
@@ -579,22 +581,22 @@ export const MechanicsTab: React.FC<MechanicsTabProps> = ({
             </div>
 
             <div className="war-subpanel p-3.5 space-y-2">
-              <div className="codex-section-kicker">4-Card Post-Battle H.I.M. Intel Report (explainer.ts)</div>
+              <div className="codex-section-kicker">4-Card Post-Battle H.I.M. Intel Report</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div className="p-2.5 bg-[#14181D] border border-[var(--fi-border-standard)]">
-                  <strong className="text-[var(--fi-him-red)]">1. Strategic Evolution (GA)</strong>
+                <div className="codex-bevel-box p-2.5">
+                  <strong className="text-[#FF3B30]">1. Strategic Evolution (GA)</strong>
                   <p className="mt-1">Tracks recurring Humanity staples, runs 8-seed class-ablation counterfactuals, and states H.I.M.’s next squad goal.</p>
                 </div>
-                <div className="p-2.5 bg-[#14181D] border border-[var(--fi-border-standard)]">
+                <div className="codex-bevel-box p-2.5">
                   <strong className="text-[#B388FF]">2. Enemy PSO Calibration</strong>
                   <p className="mt-1">Lists candidate weight adjustments and clearly distinguishes match-level weights from unconfirmed campaign incumbents.</p>
                 </div>
-                <div className="p-2.5 bg-[#14181D] border border-[var(--fi-border-standard)]">
+                <div className="codex-bevel-box p-2.5">
                   <strong className="text-[#60A5FA]">3. Humanity Countermeasures</strong>
                   <p className="mt-1">Reports Auto-Tune blue-team adjustments or notes when heroes fought at baseline 0.50 defaults.</p>
                 </div>
-                <div className="p-2.5 bg-[#14181D] border border-[var(--fi-border-standard)]">
-                  <strong className="text-[var(--fi-human-gold-bright)]">4. Match Telemetry Summary</strong>
+                <div className="codex-bevel-box p-2.5">
+                  <strong className="text-[#F5C26B]">4. Match Telemetry Summary</strong>
                   <p className="mt-1">Summarizes realized damage, Super casts, shields absorbed, CC duration, eliminations, and Overclock drain.</p>
                 </div>
               </div>
@@ -604,11 +606,11 @@ export const MechanicsTab: React.FC<MechanicsTabProps> = ({
 
       case 'campaign_progression':
         return (
-          <div className="space-y-4 text-xs leading-relaxed text-[var(--text-secondary)]">
+          <div className="space-y-4 text-xs leading-relaxed text-[#EDE3CE]">
             <p>
-              Each Epoch runs a <strong className="text-[var(--fi-text-primary)]">Best-of-5 Years</strong> campaign: the first faction to reach 3 Year victories claims the Epoch early, or Year 5 concludes it.
+              Each Epoch runs a <strong className="text-[#F5C26B]">Best-of-5 Years</strong> campaign: the first faction to reach 3 Year victories claims the Epoch early, or Year 5 concludes it.
             </p>
-            <div className="overflow-x-auto war-subpanel p-3">
+            <div className="codex-table-wrap p-1">
               <table className="codex-table">
                 <thead>
                   <tr>
@@ -626,7 +628,7 @@ export const MechanicsTab: React.FC<MechanicsTabProps> = ({
                       <td className="tabular-nums">{row.spaceCap} units</td>
                       <td className="tabular-nums">{row.winValorTotal}</td>
                       <td className="tabular-nums">{row.lossValorTotal}</td>
-                      <td className={row.isOverclock ? 'text-[var(--fi-machine-cyan)] font-semibold' : ''}>
+                      <td className={row.isOverclock ? 'text-[#38F2FF] font-semibold' : ''}>
                         {row.isOverclock ? 'Singularity Overclock (+1 Mana/2s)' : 'Standard Rules'}
                       </td>
                     </tr>
@@ -636,21 +638,21 @@ export const MechanicsTab: React.FC<MechanicsTabProps> = ({
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
               <div className="war-subpanel p-3 space-y-1">
-                <div className="font-semibold text-[var(--fi-text-primary)]">Retry Year</div>
+                <div className="font-semibold text-[#F5C26B]">Retry Year</div>
                 <p>
                   Rewinds back to Prep for the current Year, discarding that Year’s outcome and Valor gain cleanly.
                 </p>
               </div>
               <div className="war-subpanel p-3 space-y-1">
-                <div className="font-semibold text-[var(--fi-text-primary)]">Retry Epoch</div>
+                <div className="font-semibold text-[#F5C26B]">Retry Epoch</div>
                 <p>
-                  Restarts the current Epoch at Year 1 without committing the unaccepted logs into H.I.M.’s permanent training history.
+                  Restarts the current Epoch at Year 1 without committing the unaccepted logs into H.I.M.’s permanent training archive.
                 </p>
               </div>
               <div className="war-subpanel p-3 space-y-1">
-                <div className="font-semibold text-[var(--fi-human-gold-bright)]">Commit &amp; Next Epoch</div>
+                <div className="font-semibold text-[#F5C26B]">Commit &amp; Next Epoch</div>
                 <p>
-                  Appends Epoch battle logs to `trainingHistory`, powering cross-Epoch GA learning from Epoch 2+ Year 1 onward.
+                  Appends Epoch battle logs to the permanent campaign archive, powering cross-Epoch GA learning from Epoch 2+ Year 1 onward.
                 </p>
               </div>
             </div>
@@ -694,24 +696,24 @@ export const MechanicsTab: React.FC<MechanicsTabProps> = ({
 
       {/* Active Chapter Reader */}
       <section className="codex-mechanics-reader war-panel p-4 flex flex-col min-h-0">
-        <div className="border-b border-[var(--fi-border-standard)] pb-3 mb-3 shrink-0">
+        <div className="codex-divider-b pb-3 mb-3 shrink-0">
           <div className="text-[10px] font-mono uppercase tracking-widest text-[var(--text-muted)]">
             Chapter {String(currentMeta.number).padStart(2, '0')} of {MECHANICS_CHAPTERS.length}
           </div>
-          <h2 className="font-display text-xl font-bold text-[var(--fi-human-gold-bright)] mt-0.5">
+          <h2 className="font-display text-xl font-bold text-[#F5C26B] mt-0.5">
             {currentMeta.title}
           </h2>
-          <p className="text-xs text-[var(--text-secondary)] mt-0.5">{currentMeta.subtitle}</p>
+          <p className="text-xs text-[#EDE3CE] opacity-90 mt-0.5">{currentMeta.subtitle}</p>
         </div>
 
         <div className="codex-scroll-region flex-1 pr-1">{renderChapterBody()}</div>
 
-        <div className="flex items-center justify-between gap-2 pt-3 mt-3 border-t border-[var(--fi-border-standard)] shrink-0">
+        <div className="flex items-center justify-between gap-2 pt-3 mt-3 codex-divider-t shrink-0">
           <button
             type="button"
             disabled={chapterIndex === 0}
             onClick={() => onSelectChapter(MECHANICS_CHAPTERS[chapterIndex - 1].id)}
-            className="btn-secondary px-3 py-1.5 text-[10px] whitespace-nowrap"
+            className="codex-ctrl-btn px-3 py-1.5 text-[10px] whitespace-nowrap"
           >
             ← Previous Chapter
           </button>
@@ -722,7 +724,7 @@ export const MechanicsTab: React.FC<MechanicsTabProps> = ({
             type="button"
             disabled={chapterIndex >= MECHANICS_CHAPTERS.length - 1}
             onClick={() => onSelectChapter(MECHANICS_CHAPTERS[chapterIndex + 1].id)}
-            className="btn-secondary px-3 py-1.5 text-[10px] whitespace-nowrap"
+            className="codex-ctrl-btn px-3 py-1.5 text-[10px] whitespace-nowrap"
           >
             Next Chapter →
           </button>

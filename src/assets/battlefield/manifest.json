@@ -12,7 +12,12 @@
         "cellHeight": 48,
         "padding": 8,
         "spacing": 8,
-        "content": { "x": 5, "y": 2, "width": 38, "height": 44 }
+        "content": {
+          "x": 5,
+          "y": 2,
+          "width": 38,
+          "height": 44
+        }
       }
     },
     "robot_crash_site": {
@@ -26,7 +31,12 @@
         "cellHeight": 48,
         "padding": 8,
         "spacing": 8,
-        "content": { "x": 5, "y": 2, "width": 38, "height": 44 }
+        "content": {
+          "x": 5,
+          "y": 2,
+          "width": 38,
+          "height": 44
+        }
       }
     },
     "ashen_clearing": {
@@ -40,7 +50,12 @@
         "cellHeight": 48,
         "padding": 8,
         "spacing": 8,
-        "content": { "x": 5, "y": 2, "width": 38, "height": 44 }
+        "content": {
+          "x": 5,
+          "y": 2,
+          "width": 38,
+          "height": 44
+        }
       }
     },
     "hex_overlays": {
@@ -54,7 +69,12 @@
         "cellHeight": 48,
         "padding": 8,
         "spacing": 8,
-        "content": { "x": 5, "y": 2, "width": 38, "height": 44 }
+        "content": {
+          "x": 5,
+          "y": 2,
+          "width": 38,
+          "height": 44
+        }
       }
     },
     "castle_keep_pieces": {

@@ -104,13 +104,13 @@ export const GlossaryTab: React.FC<GlossaryTabProps> = ({
                     isHighlighted ? 'codex-glossary-highlight' : ''
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2 border-b border-[var(--fi-border-standard)] pb-2">
+                  <div className="flex items-start justify-between gap-2 codex-divider-b pb-2">
                     <div className="flex items-center gap-2 min-w-0">
                       {entry.uiIcon && <ApprovedUiIcon name={entry.uiIcon} size={18} />}
                       {entry.statIcon && <ApprovedTooltipStatIcon id={entry.statIcon} size={16} />}
                       {entry.currencyIcon === 'valor' && <ValorIcon size={16} />}
                       {entry.currencyIcon === 'chips' && <ChipsIcon size={16} />}
-                      <h2 className="font-display text-sm font-bold text-[var(--fi-human-gold-bright)] truncate">
+                      <h2 className="font-display text-sm font-bold text-[#F5C26B] truncate">
                         {entry.term}
                       </h2>
                     </div>
@@ -125,16 +125,16 @@ export const GlossaryTab: React.FC<GlossaryTabProps> = ({
                     </div>
                   )}
 
-                  <p className="text-xs font-semibold text-[var(--fi-text-primary)] leading-snug">
+                  <p className="text-xs font-semibold text-[#EDE3CE] leading-snug">
                     {entry.summary}
                   </p>
-                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  <p className="text-xs text-[#EDE3CE] opacity-90 leading-relaxed">
                     {entry.detail}
                   </p>
 
                   {((entry.relatedTerms && entry.relatedTerms.length > 0) ||
                     (entry.links && entry.links.length > 0)) && (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-2 mt-auto border-t border-[var(--fi-border-standard)]">
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 mt-auto codex-divider-t">
                       {entry.relatedTerms?.map((relId) => {
                         const rel = TERM_LOOKUP_MAP.get(relId);
                         if (!rel) return null;
@@ -143,7 +143,7 @@ export const GlossaryTab: React.FC<GlossaryTabProps> = ({
                             key={relId}
                             type="button"
                             onClick={() => onSelectRelatedTerm(relId)}
-                            className="codex-inline-link text-[10px] font-mono px-1.5 py-0.5 border border-[var(--fi-border-standard)] bg-[#14181D] whitespace-nowrap"
+                            className="codex-dir-btn text-[10px] font-mono px-2 py-0.5 whitespace-nowrap"
                           >
                             #{rel.term}
                           </button>
@@ -154,7 +154,7 @@ export const GlossaryTab: React.FC<GlossaryTabProps> = ({
                           key={idx}
                           type="button"
                           onClick={() => onNavigate(link.target)}
-                          className="btn-secondary px-2 py-0.5 text-[10px] whitespace-nowrap"
+                          className="codex-ctrl-btn px-2 py-0.5 text-[10px] whitespace-nowrap"
                         >
                           {link.label} →
                         </button>

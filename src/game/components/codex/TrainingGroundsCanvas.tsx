@@ -13,7 +13,7 @@ import {
   getBarrierAssets,
   getSpriteSuiteUnitDef,
 } from '../../../engine/hexArenaBoard';
-import { SPRITE_SIZE } from '../../../engine/pixel';
+import { PixelGrid, SPRITE_SIZE, hex as hexCol } from '../../../engine/pixel';
 import { getAssassinStealthAuraSprite } from '../../../engine/assassinSprites';
 import {
   drawArcherRapidWispSprites,
@@ -46,6 +46,7 @@ import { axialToOffset, offsetToAxial } from '../../engine/hex';
 import type { BattleSnapshot, BattleUnitState, Team, Tier, UnitClassId, VisualEffect } from '../../engine/types';
 import {
   TIER_RANK_ICON_BY_TEAM,
+  computeExeAttackVisualPosition,
   drawArenaTargetIndicator,
   drawArenaVisualEffect,
   drawBarbarianThresholdSlit,
@@ -55,11 +56,13 @@ import {
   easeOutCubic,
   getAssassinSuperPoseState,
   getAssassinSuperSequenceSpec,
+  getUnitAttackAnimDurationMs,
+  getWhiteHitFlashSprite,
+  isPendingFlowerAoeImpact,
   traceHexPolygon,
   traceRoundedRect,
   type VisualCoordMapper,
 } from '../arenaVisualEffects';
-import { PixelUiIcon } from '../PixelUiIcons';
 
 interface TrainingGroundsCanvasProps {
   active: boolean;
@@ -116,6 +119,261 @@ function getCachedDummyShadow(): HTMLCanvasElement {
   return dummyShadowCache;
 }
 
+const trainingBackdropCache = new Map<Team, HTMLCanvasElement>();
+
+function getTrainingBackdropCanvas(team: Team): HTMLCanvasElement {
+  const cached = trainingBackdropCache.get(team);
+  if (cached) return cached;
+
+  const w = CANVAS_W;
+  const h = CANVAS_H;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext('2d');
+  if (!ctx) return out;
+  ctx.imageSmoothingEnabled = false;
+
+  const px = 2;
+  if (team === 'player') {
+    // 16-bit Medieval Stone Courtyard Backdrop (#1E1A22 base, ashlar flagstones, bronze sconces)
+    ctx.fillStyle = '#18141C';
+    ctx.fillRect(0, 0, w, h);
+
+    // Ashlar stone blocks in 2px pixel alignment
+    const tileW = 44;
+    const tileH = 24;
+    const stoneTones = ['#1E1A22', '#211C26', '#1B1720', '#241E29'];
+    for (let row = 0; row * tileH < h; row++) {
+      const offsetX = (row % 2) * (tileW / 2);
+      for (let col = -1; col * tileW < w + tileW; col++) {
+        const bx = col * tileW + offsetX;
+        const by = row * tileH;
+        const hash = ((row * 17 + col * 31) % stoneTones.length + stoneTones.length) % stoneTones.length;
+        ctx.fillStyle = stoneTones[hash];
+        ctx.fillRect(bx + px, by + px, tileW - px * 2, tileH - px * 2);
+        // Top-left stone bevel glint
+        ctx.fillStyle = '#2B2432';
+        ctx.fillRect(bx + px, by + px, tileW - px * 2, px);
+        ctx.fillRect(bx + px, by + px, px, tileH - px * 2);
+        // Bottom-right mortar shadow
+        ctx.fillStyle = '#120F16';
+        ctx.fillRect(bx + px, by + tileH - px, tileW - px, px);
+        ctx.fillRect(bx + tileW - px, by + px, px, tileH - px);
+      }
+    }
+
+    // Subtle pixel-dithered vignette around perimeter
+    ctx.fillStyle = 'rgba(13, 11, 16, 0.55)';
+    for (let y = 0; y < h; y += px * 2) {
+      for (let x = 0; x < w; x += px * 2) {
+        const edge = x < 28 || x > w - 30 || y < 22 || y > h - 24;
+        const outer = x < 12 || x > w - 14 || y < 10 || y > h - 12;
+        if (outer || (edge && ((x + y) / (px * 2)) % 2 === 0)) {
+          ctx.fillRect(x, y, px, px);
+        }
+      }
+    }
+
+    // Decorative bronze stone corner brackets
+    const drawCornerBracket = (cx: number, cy: number, dx: number, dy: number) => {
+      ctx.fillStyle = '#0D0B10';
+      ctx.fillRect(cx, cy, 14, 14);
+      ctx.fillStyle = '#8C5828';
+      ctx.fillRect(cx + 2, cy + 2, 10, 10);
+      ctx.fillStyle = '#E2B76B';
+      ctx.fillRect(cx + (dx > 0 ? 2 : 6), cy + (dy > 0 ? 2 : 6), 6, 4);
+      ctx.fillStyle = '#F5C26B';
+      ctx.fillRect(cx + 4, cy + 4, 2, 2);
+    };
+    drawCornerBracket(6, 6, 1, 1);
+    drawCornerBracket(w - 20, 6, -1, 1);
+    drawCornerBracket(6, h - 20, 1, -1);
+    drawCornerBracket(w - 20, h - 20, -1, -1);
+  } else {
+    // 16-bit Brushed Gunmetal Steel Test Bay Deck (#121822 base, bolted plates, cyan/crimson LED rails)
+    ctx.fillStyle = '#0F141D';
+    ctx.fillRect(0, 0, w, h);
+
+    const plateW = 62;
+    const plateH = 34;
+    for (let row = 0; row * plateH < h; row++) {
+      for (let col = 0; col * plateW < w; col++) {
+        const bx = col * plateW;
+        const by = row * plateH;
+        const alt = (row + col) % 2 === 0;
+        ctx.fillStyle = alt ? '#151D28' : '#121923';
+        ctx.fillRect(bx + px, by + px, plateW - px * 2, plateH - px * 2);
+
+        // Brushed steel horizontal grain streaks
+        ctx.fillStyle = '#1B2534';
+        ctx.fillRect(bx + 6, by + 8, plateW - 16, px);
+        ctx.fillRect(bx + 12, by + 20, plateW - 22, px);
+
+        // Top-left bevel highlight & bottom-right seam
+        ctx.fillStyle = '#253142';
+        ctx.fillRect(bx + px, by + px, plateW - px * 2, px);
+        ctx.fillStyle = '#0B0E14';
+        ctx.fillRect(bx, by + plateH - px, plateW, px);
+        ctx.fillRect(bx + plateW - px, by, px, plateH);
+
+        // Corner bolts on outer deck perimeter
+        if (row === 0 || row === 9 || col === 0 || col === 9) {
+          ctx.fillStyle = '#4A596E';
+          ctx.fillRect(bx + 4, by + 4, 2, 2);
+          ctx.fillRect(bx + plateW - 8, by + plateH - 8, 2, 2);
+        }
+      }
+    }
+
+    // Etched cyan alignment rails framing the combat bay
+    ctx.fillStyle = 'rgba(56, 242, 255, 0.22)';
+    ctx.fillRect(24, 16, w - 48, 2);
+    ctx.fillRect(24, h - 18, w - 48, 2);
+    ctx.fillRect(18, 22, 2, h - 44);
+    ctx.fillRect(w - 20, 22, 2, h - 44);
+
+    // Corner steel caps with glowing cyan / crimson LED pips
+    const drawSteelLed = (cx: number, cy: number, led: string) => {
+      ctx.fillStyle = '#0D0B10';
+      ctx.fillRect(cx, cy, 14, 14);
+      ctx.fillStyle = '#4B586B';
+      ctx.fillRect(cx + 2, cy + 2, 10, 10);
+      ctx.fillStyle = '#7A899E';
+      ctx.fillRect(cx + 2, cy + 2, 8, 2);
+      ctx.fillStyle = led;
+      ctx.fillRect(cx + 5, cy + 5, 4, 4);
+    };
+    drawSteelLed(6, 6, '#38F2FF');
+    drawSteelLed(w - 20, 6, '#FF3B30');
+    drawSteelLed(6, h - 20, '#38F2FF');
+    drawSteelLed(w - 20, h - 20, '#FF3B30');
+  }
+
+  trainingBackdropCache.set(team, out);
+  return out;
+}
+
+type TransportSpriteKind = 'play' | 'pause' | 'step' | 'restart';
+const transportSpriteUrlCache = new Map<string, string>();
+
+function getTransportSpriteUrl(kind: TransportSpriteKind, isMachines: boolean): string {
+  const cacheKey = `${kind}_${isMachines ? 'm' : 'h'}`;
+  const hit = transportSpriteUrlCache.get(cacheKey);
+  if (hit) return hit;
+
+  const g = new PixelGrid(12, 12);
+  const o = hexCol('#0D0B10');
+  const hi = hexCol('#EDE3CE');
+  const mid = isMachines ? hexCol('#38F2FF') : hexCol('#F5C26B');
+  const shade = isMachines ? hexCol('#1A8F9E') : hexCol('#A66B2B');
+
+  const maps: Record<TransportSpriteKind, readonly string[]> = {
+    play: [
+      '..oo........',
+      '.oHMo.......',
+      '.oHMMo......',
+      '.oHMMMo.....',
+      '.oHMMMMo....',
+      '.oHMMMMMo...',
+      '.oHMMMMo....',
+      '.oHMMMo.....',
+      '.oHMMo......',
+      '.oHMo.......',
+      '..oo........',
+      '............',
+    ],
+    pause: [
+      '.ooo..ooo...',
+      'oHMo..oHMo..',
+      'oHMo..oHMo..',
+      'oHMo..oHMo..',
+      'oHMo..oHMo..',
+      'oHMo..oHMo..',
+      'oHMo..oHMo..',
+      'oHMo..oHMo..',
+      'oSMo..oSMo..',
+      'oSSo..oSSo..',
+      '.ooo..ooo...',
+      '............',
+    ],
+    step: [
+      '.oo.....ooo.',
+      'oHMo...oHMo.',
+      'oHMMo..oHMo.',
+      'oHMMMo.oHMo.',
+      'oHMMMo.oHMo.',
+      'oHMMMo.oHMo.',
+      'oHMMo..oHMo.',
+      'oHMo...oSMo.',
+      'oSSo...oSSo.',
+      '.oo.....ooo.',
+      '............',
+      '............',
+    ],
+    restart: [
+      '...oooooo...',
+      '.ooHHMMMMo..',
+      'oHHMooSSMMo.',
+      'oHMo....oSMo',
+      'oMo......ooo',
+      'oMo....ooo..',
+      'oSMo..oHMMo.',
+      '.oSMooHHMo..',
+      '..oMMMMMo...',
+      '...ooooo....',
+      '............',
+      '............',
+    ],
+  };
+
+  const rows = maps[kind];
+  for (let y = 0; y < 12; y++) {
+    const row = rows[y] ?? '';
+    for (let x = 0; x < 12; x++) {
+      const ch = row[x];
+      if (ch === 'o') g.set(x, y, o);
+      else if (ch === 'H') g.set(x, y, hi);
+      else if (ch === 'M') g.set(x, y, mid);
+      else if (ch === 'S') g.set(x, y, shade);
+    }
+  }
+
+  const src = g.toCanvas();
+  const out = document.createElement('canvas');
+  out.width = 24;
+  out.height = 24;
+  const octx = out.getContext('2d');
+  let url = '';
+  if (octx) {
+    octx.imageSmoothingEnabled = false;
+    octx.drawImage(src, 0, 0, 24, 24);
+    url = out.toDataURL('image/png');
+  }
+  transportSpriteUrlCache.set(cacheKey, url);
+  return url;
+}
+
+const PixelTransportSprite: React.FC<{
+  kind: TransportSpriteKind;
+  isMachines: boolean;
+  size?: number;
+}> = ({ kind, isMachines, size = 14 }) => {
+  const url = typeof document !== 'undefined' ? getTransportSpriteUrl(kind, isMachines) : '';
+  if (!url) return null;
+  return (
+    <img
+      src={url}
+      alt=""
+      aria-hidden="true"
+      width={size}
+      height={size}
+      className="block shrink-0"
+      style={{ imageRendering: 'pixelated' }}
+    />
+  );
+};
+
 export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
   active,
   team,
@@ -141,6 +399,33 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
   const lastScenarioKeyRef = useRef('');
   const deathTickMapRef = useRef<Map<string, number>>(new Map());
   const attackStartTickMapRef = useRef<Map<string, number>>(new Map());
+  const attackAnimMapRef = useRef<
+    Map<
+      string,
+      {
+        startMs: number;
+        durationMs: number;
+        originQ: number;
+        originR: number;
+        targetQ?: number;
+        targetR?: number;
+        strikeWispsFired?: boolean;
+        vanishWispMs?: number;
+      }
+    >
+  >(new Map());
+  const exeWispsRef = useRef<
+    Array<{
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      size: number;
+      bornMs: number;
+      lifeMs: number;
+      color: string;
+    }>
+  >([]);
   const barrierBreakTickRef = useRef<Map<string, number>>(new Map());
   const prevShieldRef = useRef<Map<string, number>>(new Map());
   const dummyMoveMapRef = useRef<
@@ -171,6 +456,8 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
   const resetPlaybackTrackers = useCallback(() => {
     deathTickMapRef.current.clear();
     attackStartTickMapRef.current.clear();
+    attackAnimMapRef.current.clear();
+    exeWispsRef.current = [];
     barrierBreakTickRef.current.clear();
     prevShieldRef.current.clear();
     dummyMoveMapRef.current.clear();
@@ -375,16 +662,10 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
         ? Math.max(0, Math.min(1, (now - tweenStartRef.current) / Math.max(16, tickDuration)))
         : 1;
 
-      // 1. Crisp twilight sky/ground backdrop matching the pixel training arena
+      // 1. Textured 16-bit Stone Courtyard / Steel Test Bay Backdrop
       ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-      ctx.fillStyle = team === 'player' ? '#141B24' : '#101820';
-      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-      // Subtle horizon bands (no smooth gradients — crisp stepped bands)
-      ctx.fillStyle = team === 'player' ? '#19222C' : '#142029';
-      ctx.fillRect(0, 0, CANVAS_W, 88);
-      ctx.fillStyle = '#0F151D';
-      ctx.fillRect(0, CANVAS_H - 52, CANVAS_W, 52);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(getTrainingBackdropCanvas(team), 0, 0, CANVAS_W, CANVAS_H);
 
       // 2. Render Training Grounds Hex Tiles (back-to-front so 2.5D soil borders overlap downward cleanly)
       const tilesMap = getCachedTrainingTiles();
@@ -577,8 +858,8 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
           vy = prevPx.y + (currPx.y - prevPx.y) * tweenProgress;
         }
 
-        // Brief melee lunge toward target on swipe frame
-        if (!isDummy && u.alive && !snappedByTeleport) {
+        // Brief melee lunge toward target on swipe frame (skip .exe whose Sprite Studio frames handle dash/backflip)
+        if (!isDummy && u.alive && !snappedByTeleport && !(u.team === 'ai' && u.classId === 'assassin')) {
           const swipe = snap.effects.find(
             (e) =>
               e.type === 'melee_swipe' &&
@@ -605,9 +886,40 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
         let animState: AnimState = 'idle';
         let animFrame = 0;
 
+        let atkDurMs = getUnitAttackAnimDurationMs(
+          u.classId,
+          u.team,
+          speed,
+          u.atkSpeedStacks,
+          u.frenzyTicks > 0
+        );
         if (pu && u.attackCount > pu.attackCount) {
           attackStartTickMapRef.current.set(u.id, snap.tick);
+          if (snapChanged && !isDummy && !reduced && u.alive) {
+            const tgt = u.targetId ? snap.units.find((e) => e.id === u.targetId) : undefined;
+            const swipeMatch = snap.effects.find(
+              (e) =>
+                e.type === 'melee_swipe' &&
+                e.team === u.team &&
+                e.q === u.q &&
+                e.r === u.r &&
+                e.targetQ !== undefined &&
+                e.targetR !== undefined
+            );
+            attackAnimMapRef.current.set(u.id, {
+              startMs: now,
+              durationMs: atkDurMs,
+              originQ: u.q,
+              originR: u.r,
+              targetQ: tgt?.q ?? swipeMatch?.targetQ,
+              targetR: tgt?.r ?? swipeMatch?.targetR,
+              strikeWispsFired: false,
+              vanishWispMs: 0,
+            });
+          }
         }
+        const existingTimedAttack = !isDummy ? attackAnimMapRef.current.get(u.id) : undefined;
+        if (existingTimedAttack) atkDurMs = existingTimedAttack.durationMs;
         const atkStartTick = attackStartTickMapRef.current.get(u.id);
         const atkAgeTicks = atkStartTick !== undefined ? snap.tick - atkStartTick : -1;
 
@@ -692,7 +1004,7 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
             });
           } else if (mageCascade || archerRamp) {
             passiveAnimMapRef.current.set(u.id, {
-              startMs: now + Math.round(240 / speed),
+              startMs: now + atkDurMs,
               durationMs: Math.round(640 / speed),
             });
           }
@@ -732,6 +1044,8 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
           continue;
         }
 
+        const pendingFlowerImpact = isPendingFlowerAoeImpact(u, snap.effects);
+
         if (isDummy) {
           if (!u.alive) {
             animState = 'death';
@@ -743,7 +1057,7 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
           } else if (dummyVariant === 'angry' && atkAgeTicks >= 0 && atkAgeTicks < 6) {
             animState = 'attack';
             animFrame = Math.min(7, Math.floor((atkAgeTicks / 6) * 8));
-          } else if (u.hitFlashTicks > 0) {
+          } else if (u.hitFlashTicks > 0 && !pendingFlowerImpact) {
             animState = 'hit';
             animFrame = Math.max(0, Math.min(3, 3 - u.hitFlashTicks));
           } else {
@@ -754,6 +1068,8 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
           const suiteDef = getSpriteSuiteUnitDef(u.team, u.classId);
           const timedSuper = superAnimMapRef.current.get(u.id);
           const timedPassive = passiveAnimMapRef.current.get(u.id);
+          const isExe = u.team === 'ai' && u.classId === 'assassin';
+          const exeAtkTickSpan = 13;
 
           if (!u.alive) {
             animState = 'death';
@@ -791,15 +1107,85 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
             const totalF = getUnitAnimFrameCount(suiteDef, 'passive');
             const p01 = Math.max(0, (now - timedPassive.startMs) / Math.max(1, timedPassive.durationMs));
             animFrame = Math.min(totalF - 1, Math.floor(p01 * totalF));
-          } else if (atkAgeTicks >= 0 && atkAgeTicks < 5) {
+          } else if (
+            playing &&
+            existingTimedAttack &&
+            now >= existingTimedAttack.startMs &&
+            now - existingTimedAttack.startMs < existingTimedAttack.durationMs
+          ) {
             animState = 'attack';
             const totalF = getUnitAnimFrameCount(suiteDef, 'attack');
-            animFrame = Math.min(totalF - 1, Math.floor((atkAgeTicks / 5) * totalF));
+            const p01 = (now - existingTimedAttack.startMs) / Math.max(1, existingTimedAttack.durationMs);
+            animFrame = Math.min(totalF - 1, Math.floor(p01 * totalF));
+            if (
+              isExe &&
+              !reduced &&
+              existingTimedAttack.targetQ !== undefined &&
+              existingTimedAttack.targetR !== undefined
+            ) {
+              const originPx = layout.mapper.hexToPixel(existingTimedAttack.originQ, existingTimedAttack.originR);
+              const tgtPx = layout.mapper.hexToPixel(existingTimedAttack.targetQ, existingTimedAttack.targetR);
+              const exePos = computeExeAttackVisualPosition(originPx, tgtPx, p01, layout.mapper.hexRadius);
+              vx = exePos.x;
+              vy = exePos.y;
+              unitPixelPos.set(u.id, { x: vx, y: vy });
+              if (
+                exePos.frame <= 1 &&
+                (!existingTimedAttack.vanishWispMs || now - existingTimedAttack.vanishWispMs >= 45)
+              ) {
+                existingTimedAttack.vanishWispMs = now;
+                exeWispsRef.current.push({
+                  x: vx + (Math.random() - 0.5) * 14,
+                  y: vy + (Math.random() - 0.5) * 8,
+                  vx: (Math.random() - 0.5) * 26,
+                  vy: -16 - Math.random() * 14,
+                  size: 2.2,
+                  bornMs: now,
+                  lifeMs: 280,
+                  color: Math.random() < 0.5 ? '#5eead4' : '#e0fffe',
+                });
+              } else if (exePos.frame >= 3 && !existingTimedAttack.strikeWispsFired) {
+                existingTimedAttack.strikeWispsFired = true;
+                const atkAngle = Math.atan2(tgtPx.y - originPx.y, tgtPx.x - originPx.x);
+                for (let k = 0; k < 6; k++) {
+                  const spread = atkAngle + (k - 2.5) * 0.34;
+                  exeWispsRef.current.push({
+                    x: tgtPx.x + (Math.random() - 0.5) * 8,
+                    y: tgtPx.y - 6 + (Math.random() - 0.5) * 6,
+                    vx: Math.cos(spread) * 52,
+                    vy: Math.sin(spread) * 34 - 10,
+                    size: 2.5,
+                    bornMs: now,
+                    lifeMs: 260,
+                    color: k % 2 === 0 ? '#5eead4' : '#e0fffe',
+                  });
+                }
+              }
+            }
+          } else if (!playing && atkAgeTicks >= 0 && atkAgeTicks < (isExe ? exeAtkTickSpan : 9)) {
+            animState = 'attack';
+            const totalF = getUnitAnimFrameCount(suiteDef, 'attack');
+            const p01 = atkAgeTicks / (isExe ? exeAtkTickSpan : 9);
+            animFrame = Math.min(totalF - 1, Math.floor(p01 * totalF));
+            if (
+              isExe &&
+              !reduced &&
+              existingTimedAttack &&
+              existingTimedAttack.targetQ !== undefined &&
+              existingTimedAttack.targetR !== undefined
+            ) {
+              const originPx = layout.mapper.hexToPixel(existingTimedAttack.originQ, existingTimedAttack.originR);
+              const tgtPx = layout.mapper.hexToPixel(existingTimedAttack.targetQ, existingTimedAttack.targetR);
+              const exePos = computeExeAttackVisualPosition(originPx, tgtPx, p01, layout.mapper.hexRadius);
+              vx = exePos.x;
+              vy = exePos.y;
+              unitPixelPos.set(u.id, { x: vx, y: vy });
+            }
           } else if (pu && (pu.q !== u.q || pu.r !== u.r) && !snappedByTeleport) {
             animState = 'move';
             const totalF = getUnitAnimFrameCount(suiteDef, 'move');
             animFrame = Math.floor(now / 95) % totalF;
-          } else if (u.hitFlashTicks > 0) {
+          } else if (u.hitFlashTicks > 0 && !pendingFlowerImpact) {
             animState = 'hit';
             const totalF = getUnitAnimFrameCount(suiteDef, 'hit');
             animFrame = Math.min(totalF - 1, Math.max(0, 3 - u.hitFlashTicks));
@@ -860,14 +1246,14 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
             ctx.drawImage(getCachedDummyShadow(), dx, dy, dw, dh);
           }
 
+          const pendingFlower = isPendingFlowerAoeImpact(u, snap.effects);
+          const freezeFromAi = u.freezeSourceTeam ? u.freezeSourceTeam === 'ai' : team === 'ai';
           const frozenSprites =
-            u.alive && u.freezeTicks > 0 && u.team === 'ai'
-              ? null
-              : u.alive && u.freezeTicks > 0 && team === 'player'
-                ? drawFrozenStatusSprites(Math.floor(now / 120) % 8)
-                : null;
+            u.alive && u.freezeTicks > 0 && !freezeFromAi && !pendingFlower
+              ? drawFrozenStatusSprites(Math.floor(now / 120) % 8)
+              : null;
           const paralyzedSprites =
-            u.alive && u.freezeTicks > 0 && team === 'ai'
+            u.alive && u.freezeTicks > 0 && freezeFromAi && !pendingFlower
               ? drawParalyzedStatusSprites(Math.floor(now / 75) % 8)
               : null;
           const stunnedSprites =
@@ -882,7 +1268,11 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
           if (stunnedSprites) ctx.drawImage(stunnedSprites.bg, dx, dy, dw, dh);
 
           const dummySprite = getCachedDummySprite(facing, animState, animFrame, dummyVariant);
-          ctx.drawImage(dummySprite, dx + jitterX, dy, dw, dh);
+          const finalDummySprite =
+            u.alive && u.hitFlashTicks > 0 && !pendingFlower
+              ? getWhiteHitFlashSprite(dummySprite, u.hitFlashTicks)
+              : dummySprite;
+          ctx.drawImage(finalDummySprite, dx + jitterX, dy, dw, dh);
 
           if (frozenSprites) ctx.drawImage(frozenSprites.fg, dx, dy, dw, dh);
           if (paralyzedSprites) ctx.drawImage(paralyzedSprites.fg, dx, dy, dw, dh);
@@ -917,6 +1307,27 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
         ctx.fill();
         ctx.restore();
 
+        const pendingFlowerUnit = isPendingFlowerAoeImpact(u, snap.effects);
+        const unitFreezeFromAi = u.freezeSourceTeam ? u.freezeSourceTeam === 'ai' : team === 'ai';
+        const unitFrozenSprites =
+          u.alive && u.freezeTicks > 0 && !unitFreezeFromAi && !pendingFlowerUnit
+            ? drawFrozenStatusSprites(Math.floor(now / 120) % 8)
+            : null;
+        const unitParalyzedSprites =
+          u.alive && u.freezeTicks > 0 && unitFreezeFromAi && !pendingFlowerUnit
+            ? drawParalyzedStatusSprites(Math.floor(now / 75) % 8)
+            : null;
+        const unitStunnedSprites =
+          u.alive && u.stunTicks > 0
+            ? drawStunnedStatusSprites(Math.floor(now / 100) % 8)
+            : null;
+        const unitJitterX =
+          unitParalyzedSprites && Math.floor(now / 55) % 2 === 0
+            ? 1
+            : unitParalyzedSprites
+              ? -1
+              : 0;
+
         const rageFlames =
           u.alive && suiteDef.id === 'barbarian' && isFrenzied && animState !== 'passive'
             ? drawBarbarianRageFlameSprites(Math.floor(now / 95) % 8)
@@ -929,33 +1340,41 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
         ctx.imageSmoothingEnabled = false;
         if (rageFlames) ctx.drawImage(rageFlames.bg, dx, dy, dw, dh);
         if (archerWisps) ctx.drawImage(archerWisps.bg, dx, dy, dw, dh);
+        if (unitFrozenSprites) ctx.drawImage(unitFrozenSprites.bg, dx, dy, dw, dh);
+        if (unitParalyzedSprites) ctx.drawImage(unitParalyzedSprites.bg, dx, dy, dw, dh);
+        if (unitStunnedSprites) ctx.drawImage(unitStunnedSprites.bg, dx, dy, dw, dh);
 
         const isStealth =
           u.alive &&
           (suiteDef.id === 'assassin' || suiteDef.id === 'exe') &&
           isStealthed &&
+          animState !== 'attack' &&
           animState !== 'passive' &&
           animState !== 'super';
-        if (isStealth) {
-          const stealthSp =
-            suiteDef.id === 'exe'
-              ? getExeVanishGhostSprite(
-                  sprite,
-                  `demo_${suiteDef.id}_${facing}_${animState}_${animFrame}`,
-                  Math.floor(now / 95) % 8
-                )
-              : getAssassinStealthAuraSprite(
-                  sprite,
-                  `demo_${suiteDef.id}_${facing}_${animState}_${animFrame}`,
-                  Math.floor(now / 95) % 8
-                );
-          ctx.drawImage(stealthSp, dx, dy, dw, dh);
-        } else {
-          ctx.drawImage(sprite, dx, dy, dw, dh);
-        }
+        const baseUnitSprite = isStealth
+          ? suiteDef.id === 'exe'
+            ? getExeVanishGhostSprite(
+                sprite,
+                `demo_${suiteDef.id}_${facing}_${animState}_${animFrame}`,
+                Math.floor(now / 95) % 8
+              )
+            : getAssassinStealthAuraSprite(
+                sprite,
+                `demo_${suiteDef.id}_${facing}_${animState}_${animFrame}`,
+                Math.floor(now / 95) % 8
+              )
+          : sprite;
+        const finalUnitSprite =
+          u.alive && u.hitFlashTicks > 0 && !pendingFlowerUnit
+            ? getWhiteHitFlashSprite(baseUnitSprite, u.hitFlashTicks)
+            : baseUnitSprite;
+        ctx.drawImage(finalUnitSprite, dx + unitJitterX, dy, dw, dh);
 
         if (rageFlames) ctx.drawImage(rageFlames.fg, dx, dy, dw, dh);
         if (archerWisps) ctx.drawImage(archerWisps.fg, dx, dy, dw, dh);
+        if (unitFrozenSprites) ctx.drawImage(unitFrozenSprites.fg, dx, dy, dw, dh);
+        if (unitParalyzedSprites) ctx.drawImage(unitParalyzedSprites.fg, dx, dy, dw, dh);
+        if (unitStunnedSprites) ctx.drawImage(unitStunnedSprites.fg, dx, dy, dw, dh);
 
         if (
           u.alive &&
@@ -995,6 +1414,27 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
           layout.mapper,
           superStepByEffectId.get(eff.id)
         );
+      }
+
+      // 8b. Transient .exe vanish/strike teal spark wisps
+      if (exeWispsRef.current.length > 0) {
+        const aliveWisps: typeof exeWispsRef.current = [];
+        for (const w of exeWispsRef.current) {
+          const ageSec = (now - w.bornMs) / 1000;
+          const maxSec = w.lifeMs / 1000;
+          if (ageSec < 0 || ageSec >= maxSec) continue;
+          aliveWisps.push(w);
+          const t = 1 - ageSec / maxSec;
+          const sz = Math.max(1, Math.round(w.size * t));
+          const wx = w.x + w.vx * ageSec;
+          const wy = w.y + w.vy * ageSec;
+          ctx.save();
+          ctx.globalAlpha = t * 0.9;
+          ctx.fillStyle = w.color;
+          ctx.fillRect(Math.round(wx - sz / 2), Math.round(wy - sz / 2), sz, sz);
+          ctx.restore();
+        }
+        exeWispsRef.current = aliveWisps;
       }
 
       // 9. Knight Passive Taunt Redirection Indicator (shows Flank Dummy target switching onto Knight)
@@ -1092,6 +1532,9 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
           }
         }
         ctx.restore();
+        if (!isDummy && u.classId === 'barbarian') {
+          drawBarbarianThresholdSlit(ctx, bx, by, barW, hpH);
+        }
 
         // Mana / Energy bar
         if (!isDummy) {
@@ -1169,14 +1612,15 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
           ctx.fillStyle = '#F5C542';
           ctx.fillText('STUN', visualX, by - 5);
           ctx.restore();
-        } else if (u.freezeTicks > 0) {
+        } else if (u.freezeTicks > 0 && !isPendingFlowerAoeImpact(u, snap.effects)) {
+          const freezeFromAi = u.freezeSourceTeam ? u.freezeSourceTeam === 'ai' : team === 'ai';
           ctx.save();
           ctx.font = '700 8px "JetBrains Mono", monospace';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#080A0C';
-          ctx.fillText(team === 'ai' ? 'PARA' : 'FROZEN', visualX + 1, by - 4);
+          ctx.fillText(freezeFromAi ? 'PARA' : 'FROZEN', visualX + 1, by - 4);
           ctx.fillStyle = '#BAE6FD';
-          ctx.fillText(team === 'ai' ? 'PARA' : 'FROZEN', visualX, by - 5);
+          ctx.fillText(freezeFromAi ? 'PARA' : 'FROZEN', visualX, by - 5);
           ctx.restore();
         } else if (u.atkSlowTicks > 0 || u.moveSlowTicks > 0) {
           ctx.save();
@@ -1204,54 +1648,57 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
   const faction = team === 'player' ? 'humanity' : 'machines';
 
   return (
-    <div className={`codex-training-stage war-panel p-2.5 flex flex-col gap-2 min-w-0 min-h-0 flex-1 is-${faction}`}>
+    <div className={`codex-training-stage codex-panel p-2.5 flex flex-col gap-2 min-w-0 min-h-0 flex-1 is-${faction}`}>
       {/* Compact Header Strip */}
       <div className="flex items-center justify-between gap-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           <span className="codex-section-kicker shrink-0">Training Grounds</span>
-          <span className="text-[11px] font-semibold text-[var(--fi-text-primary)] truncate">
+          <span className="text-[11px] font-semibold text-[#EDE3CE] truncate">
             {scenario.abilityName}
           </span>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <span className="text-[10px] font-mono text-[var(--text-muted)] tabular-nums mr-1">
             {((currentSnap?.tick ?? 0) * 0.05).toFixed(1)}s
           </span>
           <button
             type="button"
             onClick={() => setPlaying((p) => !p)}
-            className="btn-secondary is-sm px-2 py-0.5 text-[10px]"
+            className={`codex-ctrl-btn is-${faction} ${playing ? 'is-active' : ''}`}
             aria-label={playing ? 'Pause demonstration' : 'Play demonstration'}
             title={playing ? 'Pause' : 'Play'}
           >
-            <PixelUiIcon name={playing ? 'pause' : 'play'} size={10} />
+            <PixelTransportSprite kind={playing ? 'pause' : 'play'} isMachines={faction === 'machines'} size={13} />
+            <span className="hidden sm:inline">{playing ? 'Pause' : 'Play'}</span>
           </button>
           <button
             type="button"
             onClick={handleStep}
-            className="btn-secondary is-sm px-2 py-0.5 text-[10px]"
+            className={`codex-ctrl-btn is-${faction}`}
             aria-label="Step one tick"
             title="Step Tick"
           >
-            <PixelUiIcon name="step" size={10} />
+            <PixelTransportSprite kind="step" isMachines={faction === 'machines'} size={13} />
+            <span className="hidden sm:inline">Step</span>
           </button>
           <button
             type="button"
             onClick={handleRestart}
-            className="btn-secondary is-sm px-2 py-0.5 text-[10px]"
+            className={`codex-ctrl-btn is-${faction}`}
             aria-label="Replay demonstration"
             title="Replay"
           >
-            <PixelUiIcon name="restart" size={10} />
+            <PixelTransportSprite kind="restart" isMachines={faction === 'machines'} size={13} />
+            <span className="hidden sm:inline">Replay</span>
           </button>
           <button
             type="button"
             onClick={() => setSpeed((s) => (s === 1 ? 1.5 : s === 1.5 ? 2 : 1))}
-            className="btn-secondary is-sm px-2 py-0.5 text-[10px] font-mono tabular-nums"
+            className={`codex-ctrl-btn is-${faction} font-mono tabular-nums ${speed > 1 ? 'is-active' : ''}`}
             aria-label="Toggle playback speed"
             title="Playback Speed"
           >
-            {speed}x
+            <span>{speed}x</span>
           </button>
         </div>
       </div>
@@ -1268,8 +1715,8 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
       </div>
 
       {/* Concise Live Verification & Setup Readout */}
-      <div className="war-subpanel px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] min-w-0">
-        <span className="text-[var(--fi-text-secondary)] truncate min-w-0">
+      <div className={`codex-subpanel is-${faction} px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] min-w-0`}>
+        <span className="text-[#EDE3CE] truncate min-w-0">
           {scenario.setupNote ?? scenario.summary}
         </span>
         <span
@@ -1277,8 +1724,8 @@ export const TrainingGroundsCanvas: React.FC<TrainingGroundsCanvasProps> = ({
           style={{
             color:
               faction === 'humanity'
-                ? 'var(--fi-human-gold-bright)'
-                : 'var(--fi-machine-cyan)',
+                ? '#F5C26B'
+                : '#38F2FF',
           }}
         >
           {summaryMetric}

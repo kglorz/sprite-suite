@@ -69,10 +69,10 @@ export const WorldMapTab: React.FC<WorldMapTabProps> = ({
         {/* World History Chronicle */}
         {showChronicle && (
           <section className="war-panel p-4 space-y-3" aria-label="World history chronicle">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--fi-border-standard)] pb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 codex-divider-b pb-2">
               <div className="flex items-center gap-2">
                 <HimCrestIcon variant="mini_16" size={16} decorative />
-                <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--fi-text-primary)]">
+                <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[#F5C26B]">
                   Historical Chronicle · How H.I.M. Reached the Continent
                 </h2>
               </div>
@@ -83,28 +83,34 @@ export const WorldMapTab: React.FC<WorldMapTabProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
               {WORLD_CHRONICLE.map((ev) => {
-                const borderColor =
+                const toneColor =
                   ev.tone === 'him'
-                    ? '#DA454B'
+                    ? '#FF3B30'
                     : ev.tone === 'machines'
-                      ? '#64BFC5'
-                      : '#E4BC78';
+                      ? '#38F2FF'
+                      : '#F5C26B';
                 return (
                   <article
                     key={ev.era}
-                    className="war-subpanel p-3 space-y-1.5 border-l-2"
-                    style={{ borderLeftColor: borderColor }}
+                    className="codex-bevel-box p-3 space-y-1.5"
                   >
-                    <div
-                      className="text-[10px] font-mono font-bold uppercase tracking-wider"
-                      style={{ color: borderColor }}
-                    >
-                      {ev.era}
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className="inline-block w-2.5 h-2.5 shrink-0 border-2 border-[#0D0B10]"
+                        style={{ backgroundColor: toneColor }}
+                        aria-hidden="true"
+                      />
+                      <span
+                        className="text-[10px] font-mono font-bold uppercase tracking-wider"
+                        style={{ color: toneColor }}
+                      >
+                        {ev.era}
+                      </span>
                     </div>
-                    <h3 className="font-display text-xs font-bold text-[var(--fi-text-primary)]">
+                    <h3 className="font-display text-xs font-bold text-[#F5C26B]">
                       {ev.title}
                     </h3>
-                    <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                    <p className="text-[11px] text-[#EDE3CE] leading-relaxed">
                       {ev.detail}
                     </p>
                   </article>

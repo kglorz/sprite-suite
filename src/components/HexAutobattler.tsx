@@ -3684,6 +3684,7 @@ export const HexAutobattler: React.FC = () => {
               u.alive &&
               (u.def.id === 'assassin' || u.def.id === 'exe') &&
               u.vanishActiveTimer > 0 &&
+              u.animState !== 'attack' &&
               u.animState !== 'passive' &&
               u.animState !== 'super';
             if (isStealthInvisible) {

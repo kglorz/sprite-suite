@@ -121,9 +121,12 @@ export const CodexScreen: React.FC<CodexScreenProps> = ({
 
   if (!open) return null;
 
+  const activeFaction = activeTab === 'units' && unitTeam === 'ai' ? 'machines' : 'humanity';
+
   return (
     <div
-      className="codex-overlay fixed inset-0 flex flex-col bg-[#101216] text-[var(--fi-text-primary)] overflow-hidden"
+      data-codex-faction={activeFaction}
+      className="codex-overlay fixed inset-0 flex flex-col text-[#EDE3CE] overflow-hidden"
       style={{ zIndex: 'calc(var(--z-modal) + 10)' }}
       role="dialog"
       aria-modal="true"

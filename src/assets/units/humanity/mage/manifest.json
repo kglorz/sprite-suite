@@ -491,6 +491,44 @@
       },
       "padding": 0,
       "spacing": 0
+    },
+    "sit": {
+      "file": "sprites/sit.png",
+      "width": 800,
+      "height": 800,
+      "rows": 8,
+      "columns": 8,
+      "framesPerDirection": 8,
+      "frameWidth": 100,
+      "frameHeight": 100,
+      "directions": [
+        "N",
+        "NE",
+        "E",
+        "SE",
+        "S",
+        "SW",
+        "W",
+        "NW"
+      ],
+      "directionOrder": [
+        "N",
+        "NE",
+        "E",
+        "SE",
+        "S",
+        "SW",
+        "W",
+        "NW"
+      ],
+      "fps": 8,
+      "loop": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.85
+      },
+      "padding": 0,
+      "spacing": 0
     }
   }
 }

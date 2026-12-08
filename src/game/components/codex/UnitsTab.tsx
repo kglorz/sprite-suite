@@ -132,17 +132,20 @@ export const UnitsTab: React.FC<UnitsTabProps> = ({
           onClick={() => setOpenDemoAbility(null)}
         >
           <div
-            className={`war-panel p-3.5 w-full max-w-[780px] max-h-[92vh] flex flex-col gap-2.5 shadow-2xl overflow-hidden is-${faction}`}
+            className={`codex-panel is-${faction} p-3.5 w-full max-w-[780px] max-h-[92vh] flex flex-col gap-2.5 shadow-2xl overflow-hidden`}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--fi-border-standard)] pb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 codex-divider-b pb-2">
               <div className="flex items-center gap-2 min-w-0">
                 <FactionEmblemIcon faction={faction} variant="badge_16" size={16} />
-                <span className="font-display text-base font-bold text-[var(--fi-text-primary)] truncate">
+                <h2 className="font-display text-base font-bold text-[#F5C26B] truncate">
                   {displayName}
-                </span>
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+                </h2>
+                <span
+                  className="text-[10px] font-mono uppercase tracking-wider"
+                  style={{ color: isHuman ? '#E2B76B' : '#38F2FF' }}
+                >
                   · Ability Demonstration
                 </span>
               </div>
@@ -170,7 +173,7 @@ export const UnitsTab: React.FC<UnitsTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setOpenDemoAbility(null)}
-                  className="btn-secondary is-sm px-2.5 py-1 text-[10px]"
+                  className={`codex-ctrl-btn is-${faction} px-2.5 py-1 text-[10px]`}
                   aria-label="Close ability demonstration"
                 >
                   <PixelUiIcon name="x" size={10} />
@@ -215,19 +218,19 @@ export const UnitsTab: React.FC<UnitsTabProps> = ({
             />
 
             {/* Synced Corresponding Ability Description */}
-            <div className="war-subpanel p-2.5 space-y-1 text-[11px] leading-snug">
+            <div className={`codex-subpanel is-${faction} p-2.5 space-y-1 text-[11px] leading-snug`}>
               {openDemoAbility === 'basic' && (
                 <>
                   <div className="flex items-center justify-between gap-2">
-                    <strong className="font-display text-xs" style={{ color: titleAccent }}>
+                    <strong className="font-display text-xs text-[#F5C26B]">
                       {abilities.basic.name}
                     </strong>
                     <span className="text-[10px] font-mono text-[var(--text-muted)] tabular-nums">
                       Range {abilities.basic.range} · {abilities.basic.atkSpeed}/s · {abilities.basic.critPct}% Crit
                     </span>
                   </div>
-                  <p className="text-[var(--text-primary)]">
-                    {abilities.basic.description} Grants +1 {isHuman ? 'Mana' : 'Energy'} per hit (+1 on kill). Targeting: {abilities.basic.targetingRule}
+                  <p className="text-[#EDE3CE]">
+                    {abilities.basic.description} Grants +1 {isHuman ? 'Mana' : 'Energy'} per hit (+1 on kill). {abilities.basic.targetingRule}
                   </p>
                 </>
               )}
@@ -235,15 +238,15 @@ export const UnitsTab: React.FC<UnitsTabProps> = ({
               {openDemoAbility === 'passive' && (
                 <>
                   <div className="flex items-center justify-between gap-2">
-                    <strong className="font-display text-xs text-[var(--fi-success)]">
+                    <strong className="font-display text-xs text-[#F5C26B]">
                       {abilities.passive.name}
                     </strong>
                     <span className="text-[10px] font-mono text-[var(--text-muted)]">
                       Trigger: {abilities.passive.triggerCondition}
                     </span>
                   </div>
-                  <p className="text-[var(--text-primary)]">{abilities.passive.tier1Desc}</p>
-                  <p className={tier >= 2 ? 'text-[var(--fi-success)]' : 'text-[var(--text-muted)]'}>
+                  <p className="text-[#EDE3CE]">{abilities.passive.tier1Desc}</p>
+                  <p style={{ color: tier >= 2 ? '#F5C26B' : 'var(--text-muted)' }}>
                     <strong>{isHuman ? 'Veteran (T2+)' : 'Gen 2+ (T2+)'}:</strong>{' '}
                     {abilities.passive.tier2PlusDesc}
                   </p>
@@ -253,7 +256,7 @@ export const UnitsTab: React.FC<UnitsTabProps> = ({
               {openDemoAbility === 'super' && (
                 <>
                   <div className="flex items-center justify-between gap-2">
-                    <strong className="font-display text-xs" style={{ color: titleAccent }}>
+                    <strong className="font-display text-xs text-[#F5C26B]">
                       {abilities.super.name}
                     </strong>
                     <span className="text-[10px] font-mono text-[var(--text-muted)] tabular-nums">
@@ -261,15 +264,14 @@ export const UnitsTab: React.FC<UnitsTabProps> = ({
                       {abilities.super.locksMovement ? `${abilities.super.castLockMs}ms cast lock` : 'Mobile cast'}
                     </span>
                   </div>
-                  <p className="text-[var(--text-primary)]">{abilities.super.tier1Desc}</p>
+                  <p className="text-[#EDE3CE]">{abilities.super.tier1Desc}</p>
                   <p
-                    className={
-                      tier === 3
-                        ? isHuman
-                          ? 'text-[var(--fi-human-gold-bright)]'
-                          : 'text-[var(--fi-machine-cyan)]'
-                        : 'text-[var(--text-muted)]'
-                    }
+                    style={{
+                      color:
+                        tier === 3
+                          ? '#F5C26B'
+                          : 'var(--text-muted)',
+                    }}
                   >
                     <strong>{isHuman ? 'Master (T3)' : 'Gen 3 (T3)'}:</strong>{' '}
                     {abilities.super.tier3Desc}

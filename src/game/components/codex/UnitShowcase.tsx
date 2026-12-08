@@ -202,26 +202,23 @@ export const UnitShowcase: React.FC<UnitShowcaseProps> = ({
 
   return (
     <section
-      className={`codex-unit-showcase war-panel p-3 flex flex-col gap-2 min-h-0 min-w-0 overflow-hidden is-${faction}`}
+      className={`codex-unit-showcase codex-panel p-3 flex flex-col gap-2 min-h-0 min-w-0 overflow-hidden is-${faction}`}
     >
       {/* Top Unit Identity Header (keep Humanity / Machines label + crest) */}
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--fi-border-standard)] pb-2 min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-2 codex-divider-b pb-2 min-w-0">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
             <FactionEmblemIcon faction={faction} variant="badge_16" size={16} />
             <span
               className="text-[10px] font-mono uppercase tracking-widest truncate"
               style={{
-                color:
-                  faction === 'humanity'
-                    ? 'var(--fi-human-gold-bright)'
-                    : 'var(--fi-machine-cyan)',
+                color: faction === 'humanity' ? '#F5C26B' : '#38F2FF',
               }}
             >
               {faction === 'humanity' ? 'Humanity' : 'Machines'}
             </span>
           </div>
-          <h2 className="font-display text-xl font-bold tracking-wide text-[var(--fi-text-primary)] mt-0.5 break-words">
+          <h2 className="font-display text-xl font-bold tracking-wide text-[#F5C26B] mt-0.5 break-words">
             {displayName}
           </h2>
         </div>
@@ -264,7 +261,7 @@ export const UnitShowcase: React.FC<UnitShowcaseProps> = ({
         <button
           type="button"
           onClick={() => rotateDirection(1)}
-          className="btn-secondary is-sm px-3 py-1"
+          className={`codex-ctrl-btn is-${faction} px-3 py-1`}
           aria-label="Rotate unit clockwise"
           title="Rotate Clockwise"
         >
@@ -280,7 +277,7 @@ export const UnitShowcase: React.FC<UnitShowcaseProps> = ({
         <button
           type="button"
           onClick={() => rotateDirection(-1)}
-          className="btn-secondary is-sm px-3 py-1"
+          className={`codex-ctrl-btn is-${faction} px-3 py-1`}
           aria-label="Rotate unit counter-clockwise"
           title="Rotate Counter-Clockwise"
         >
@@ -296,7 +293,7 @@ export const UnitShowcase: React.FC<UnitShowcaseProps> = ({
       </div>
 
       {/* Place of Origin & Short Lore Description only */}
-      <div className="war-subpanel p-2.5 space-y-1.5 mt-auto min-w-0 overflow-hidden">
+      <div className="codex-subpanel p-2.5 space-y-1.5 mt-auto min-w-0 overflow-hidden">
         {homeland && (
           <div className="flex items-center justify-between gap-2 min-w-0">
             <span className="codex-section-kicker shrink-0">Origin</span>
@@ -317,7 +314,7 @@ export const UnitShowcase: React.FC<UnitShowcaseProps> = ({
             </button>
           </div>
         )}
-        <p className="text-[11px] leading-snug text-[var(--text-secondary)] break-words">
+        <p className="text-[11px] leading-snug text-[#EDE3CE] break-words">
           {team === 'player' ? meta.humanityLore : meta.machinesLore}
         </p>
       </div>

@@ -38,7 +38,7 @@ import { getStriderSuperMuzzleOffset } from '../../engine/striderSprites';
 import { getZ4pSuperTipOffset } from '../../engine/z4pSprites';
 import { facingAngleToDirection8, hexDirIndexToAngleRad } from '../../shared/assets';
 import { CLASS_BALANCE } from '../engine/classes';
-import { DIR_ANGLES_RAD } from '../engine/hex';
+import { DIR_ANGLES_RAD, hexDistance } from '../engine/hex';
 import type { AxialCoord, BattleUnitState, Team, UnitClassId, VisualEffect } from '../engine/types';
 
 export interface VisualCoordMapper {
@@ -71,6 +71,66 @@ export const TIER_RANK_ICON_BY_TEAM: Record<Team, Record<1 | 2 | 3, GameUiIconDe
 export function easeOutCubic(t: number): number {
   const clamped = Math.max(0, Math.min(1, t));
   return 1 - Math.pow(1 - clamped, 3);
+}
+
+const whiteHitFlashCache = new WeakMap<HTMLCanvasElement, Map<number, HTMLCanvasElement>>();
+
+/**
+ * Generates and caches a crisp bright-white hit-flash variant of any sprite canvas
+ * (preserving ground-shadow alpha near the bottom edge so shadows never flash white).
+ */
+export function getWhiteHitFlashSprite(
+  source: HTMLCanvasElement,
+  hitFlashTicks: number
+): HTMLCanvasElement {
+  if (hitFlashTicks <= 0 || source.width <= 0 || source.height <= 0) return source;
+  const level = hitFlashTicks >= 3 ? 3 : hitFlashTicks === 2 ? 2 : 1;
+  let byLevel = whiteHitFlashCache.get(source);
+  if (!byLevel) {
+    byLevel = new Map<number, HTMLCanvasElement>();
+    whiteHitFlashCache.set(source, byLevel);
+  }
+  const cached = byLevel.get(level);
+  if (cached) return cached;
+
+  const w = source.width;
+  const h = source.height;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const octx = out.getContext('2d');
+  if (!octx) return source;
+  octx.drawImage(source, 0, 0);
+
+  try {
+    const img = octx.getImageData(0, 0, w, h);
+    const d = img.data;
+    const mix = level === 3 ? 0.92 : level === 2 ? 0.74 : 0.5;
+    const shadowCutoffY = Math.floor(h * 0.82);
+    for (let y = 0; y < h; y++) {
+      const minA = y <= shadowCutoffY ? 60 : 200;
+      const rowOffset = y * w * 4;
+      for (let x = 0; x < w; x++) {
+        const idx = rowOffset + x * 4;
+        const a = d[idx + 3];
+        if (a > minA) {
+          d[idx] = Math.round(d[idx] + (255 - d[idx]) * mix);
+          d[idx + 1] = Math.round(d[idx + 1] + (255 - d[idx + 1]) * mix);
+          d[idx + 2] = Math.round(d[idx + 2] + (255 - d[idx + 2]) * mix);
+        }
+      }
+    }
+    octx.putImageData(img, 0, 0);
+  } catch {
+    octx.save();
+    octx.globalCompositeOperation = 'source-atop';
+    octx.fillStyle = `rgba(255, 255, 255, ${level === 3 ? 0.88 : level === 2 ? 0.68 : 0.45})`;
+    octx.fillRect(0, 0, w, h);
+    octx.restore();
+  }
+
+  byLevel.set(level, out);
+  return out;
 }
 
 export function hashEffectOffset(id: string): { dx: number; dy: number } {
@@ -239,6 +299,104 @@ export function drawBarbarianThresholdSlit(
   ctx.fillStyle = '#FEF08A';
   ctx.fillRect(sx - 0.5, by, 1.2, hpH);
   ctx.restore();
+}
+
+export function getUnitAttackAnimDurationMs(
+  classId: UnitClassId,
+  team: Team,
+  speedScale = 1,
+  atkSpeedStacks = 0,
+  frenzied = false
+): number {
+  let baseMs = 460;
+  if (classId === 'assassin') {
+    baseMs = team === 'ai' ? 640 : 440;
+  } else if (classId === 'archer') {
+    baseMs = Math.max(320, Math.min(440, Math.round(440 / (1 + Math.max(0, atkSpeedStacks) * 0.15))));
+  } else if (classId === 'barbarian') {
+    baseMs = frenzied ? 420 : 460;
+  }
+  return Math.max(120, Math.round(baseMs / Math.max(0.5, speedScale)));
+}
+
+/**
+ * Exact Hex Arena (Sprite Studio) .exe basic attack trajectory:
+ * - frames 0..1: stays at origin while vanishing
+ * - frames 2..3: snaps in front of target hex for decisive strike
+ * - frames 4..7: aerial backflip arc back to origin hex
+ */
+export function computeExeAttackVisualPosition(
+  originPx: { x: number; y: number },
+  targetPx: { x: number; y: number },
+  progress01: number,
+  hexRadius = ARENA_HEX_RADIUS
+): { x: number; y: number; frame: number; sub: number } {
+  const totalFrames = 8;
+  const clampedP = Math.max(0, Math.min(0.9999, progress01));
+  const floatFrame = clampedP * totalFrames;
+  const frame = Math.min(7, Math.floor(floatFrame));
+  const sub = floatFrame - frame;
+  const dxAtk = targetPx.x - originPx.x;
+  const dyAtk = targetPx.y - originPx.y;
+  const distAtk = Math.hypot(dxAtk, dyAtk) || 1;
+  const scale = hexRadius / 38;
+  const standOff = Math.min(15 * scale, distAtk * 0.25);
+  const strikeX = targetPx.x - (dxAtk / distAtk) * standOff;
+  const strikeY = targetPx.y - (dyAtk / distAtk) * standOff;
+  if (frame <= 1) {
+    return { x: originPx.x, y: originPx.y, frame, sub };
+  }
+  if (frame <= 3) {
+    return { x: strikeX, y: strikeY, frame, sub };
+  }
+  const backT = Math.min(1, (frame - 4 + sub) / 3.2);
+  return {
+    x: strikeX + (originPx.x - strikeX) * backT,
+    y: strikeY + (originPx.y - strikeY) * backT - Math.sin(backT * Math.PI) * 22 * scale,
+    frame,
+    sub,
+  };
+}
+
+function getPendingFlowerRequiredDelta(
+  q: number,
+  r: number,
+  sourceTeam: Team | undefined,
+  effects: readonly VisualEffect[],
+  requireExactTickDelta?: number
+): number | null {
+  for (const eff of effects) {
+    if (eff.type !== 'flower_aoe') continue;
+    if (sourceTeam && eff.team !== sourceTeam) continue;
+    const dist = hexDistance({ q, r }, { q: eff.q, r: eff.r });
+    if (dist > 1) continue;
+    const frameDelta = Math.max(0, eff.maxTtlTicks - eff.ttlTicks);
+    if (requireExactTickDelta !== undefined && frameDelta !== requireExactTickDelta) continue;
+    const impactTicks = 14;
+    if (frameDelta >= impactTicks) continue;
+    const impactFrame12 = Math.min(11, Math.max(0, Math.floor((frameDelta / impactTicks) * 12)));
+    // Z4P: center hex struck when huge lightning pillar plunges at impactFrame12 === 5 (tick delta 6),
+    // ring-1 hexes struck when chains burst outward at impactFrame12 === 6 (tick delta 7).
+    // Mage: falling glacier lands on target cluster at impactFrame12 === 6 (tick delta 7).
+    const isCenterZ4pStrike = eff.team === 'ai' && dist === 0;
+    const requiredImpactFrame = isCenterZ4pStrike ? 5 : 6;
+    if (impactFrame12 < requiredImpactFrame) {
+      return isCenterZ4pStrike ? 6 : 7;
+    }
+  }
+  return null;
+}
+
+/**
+ * Returns true while a frozen/paralyzed unit is inside a `flower_aoe` cluster
+ * whose visual impact (Z4P thunder strike / Mage glacier slam) hasn't landed yet.
+ */
+export function isPendingFlowerAoeImpact(
+  unit: Pick<BattleUnitState, 'q' | 'r' | 'freezeTicks' | 'freezeSourceTeam'>,
+  effects: readonly VisualEffect[]
+): boolean {
+  if (unit.freezeTicks <= 0) return false;
+  return getPendingFlowerRequiredDelta(unit.q, unit.r, unit.freezeSourceTeam, effects) !== null;
 }
 
 export function traceRoundedRect(
@@ -569,6 +727,12 @@ export function drawArenaVisualEffect(
     const suiteDef = getSpriteSuiteUnitDef(eff.team, 'assassin');
     const originDir = facingAngleToDirection8(hexDirIndexToAngleRad(cast.originFacingDir));
 
+    const casterState = liveUnits?.find((u) => u.id === cast.assassinId);
+    const casterHitTicks =
+      casterState && casterState.alive && casterState.hitFlashTicks > 0
+        ? casterState.hitFlashTicks
+        : 0;
+
     if (!reducedMotion && pose.atOrigin) {
       const sp = getArenaCombatSprite(suiteDef, originDir, pose.animState, pose.animFrame, false, false, 0);
       const dw = Math.round(sp.width * spriteScale);
@@ -586,7 +750,9 @@ export function drawArenaVisualEffect(
           ? getExeVanishGhostSprite(sp, `ss_orig_${eff.team}_${originDir}_${pose.animFrame}`, frame8)
           : getAssassinStealthAuraSprite(sp, `ss_orig_${eff.team}_${originDir}_${pose.animFrame}`, frame8)
         : sp;
-      ctx.drawImage(toDraw, dx, dy, dw, dh);
+      const finalOriginDraw =
+        casterHitTicks > 0 ? getWhiteHitFlashSprite(toDraw, casterHitTicks) : toDraw;
+      ctx.drawImage(finalOriginDraw, dx, dy, dw, dh);
       ctx.restore();
     }
 
@@ -621,7 +787,9 @@ export function drawArenaVisualEffect(
         ctx.ellipse(landing.x, landing.y + 4, hexRadius * 0.42, hexRadius * 0.17, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(sp, dx, dy, dw, dh);
+        const cloneDraw =
+          isWinner && casterHitTicks > 0 ? getWhiteHitFlashSprite(sp, casterHitTicks) : sp;
+        ctx.drawImage(cloneDraw, dx, dy, dw, dh);
         ctx.restore();
       }
     }
@@ -1077,8 +1245,12 @@ export function drawArenaVisualEffect(
     return;
   }
 
-  // 7. Melee Slash Swipe Arcs (suppress when paired with Assassin / .exe Sprite Studio teleport super)
+  // 7. Melee Slash Swipe Arcs (suppress when paired with Assassin / .exe Sprite Studio teleport super,
+  // and omit for .exe basic attacks which use Sprite Studio's baked teal slash + target sparks)
   if (eff.type === 'melee_swipe' && eff.targetQ !== undefined && eff.targetR !== undefined) {
+    if (eff.team === 'ai' && eff.classId === 'assassin') {
+      return;
+    }
     if (
       liveEffects?.some(
         (m) =>
@@ -1099,18 +1271,19 @@ export function drawArenaVisualEffect(
     const sweepEnd = angle - 1.05 + Math.min(1, progress * 1.45) * 2.1;
     const sweepStart = angle - 1.05 + Math.max(0, progress - 0.3) * 2.1;
     if (sweepEnd > sweepStart) {
-      const baseColor = eff.isCrit
-        ? '#F5C542'
-        : eff.team === 'ai'
-          ? eff.classId === 'assassin'
-            ? '#ef4444'
-            : '#fb7185'
-          : '#38bdf8';
-      const isRedSlash = baseColor === '#ef4444' || baseColor === '#fb7185';
+      const isAssassinWhite = eff.classId === 'assassin';
+      const baseColor = isAssassinWhite
+        ? '#f1f5f9'
+        : eff.isCrit
+          ? '#F5C542'
+          : eff.team === 'ai'
+            ? '#fb7185'
+            : '#38bdf8';
+      const isRedSlash = baseColor === '#fb7185';
       ctx.save();
       ctx.globalAlpha = alpha * (isRedSlash ? 0.8 : 0.65);
       ctx.strokeStyle = baseColor;
-      ctx.lineWidth = eff.isCrit ? 5.5 : isRedSlash ? 4.2 : 5;
+      ctx.lineWidth = isAssassinWhite ? 4.5 : eff.isCrit ? 5.5 : isRedSlash ? 4.2 : 5;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.arc(sx, sy, 17, sweepStart, sweepEnd);
@@ -1193,12 +1366,44 @@ export function drawArenaVisualEffect(
   }
 
   if ((eff.type === 'damage' || eff.type === 'heal') && showDamageNumbers && eff.text) {
+    let dmgProgress = progress;
+    if (eff.type === 'damage' && liveEffects) {
+      const pendingDelta = getPendingFlowerRequiredDelta(
+        eff.q,
+        eff.r,
+        eff.team,
+        liveEffects,
+        frameDelta
+      );
+      if (pendingDelta !== null) {
+        return;
+      }
+      // If this damage popup came from a flower_aoe cast on the same tick, start floating on impact tick
+      const matchingFlower = liveEffects.find(
+        (f) =>
+          f.type === 'flower_aoe' &&
+          f.team === eff.team &&
+          hexDistance({ q: eff.q, r: eff.r }, { q: f.q, r: f.r }) <= 1 &&
+          Math.max(0, f.maxTtlTicks - f.ttlTicks) === frameDelta
+      );
+      if (matchingFlower) {
+        const landDelta =
+          matchingFlower.team === 'ai' &&
+          hexDistance({ q: eff.q, r: eff.r }, { q: matchingFlower.q, r: matchingFlower.r }) === 0
+            ? 6
+            : 7;
+        dmgProgress = Math.max(
+          0,
+          Math.min(0.999, (frameDelta - landDelta) / Math.max(1, eff.maxTtlTicks - landDelta))
+        );
+      }
+    }
     const jitter = hashEffectOffset(eff.id);
-    const rise = easeOutCubic(progress) * 26;
+    const rise = easeOutCubic(dmgProgress) * 26;
     const xPos = pos.x + jitter.dx;
     const yPos = pos.y - 24 - rise + jitter.dy;
     ctx.save();
-    ctx.globalAlpha = Math.max(0, 1 - progress * 0.85);
+    ctx.globalAlpha = Math.max(0, 1 - dmgProgress * 0.85);
     ctx.font = eff.isCrit
       ? '700 12px "Press Start 2P", "Pixelify Sans", monospace'
       : '700 10px "Press Start 2P", "Pixelify Sans", monospace';

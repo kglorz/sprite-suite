@@ -27,24 +27,24 @@ export const RegionDetails: React.FC<RegionDetailsProps> = ({
 
   return (
     <aside className="war-panel p-4 flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-2 border-b border-[var(--fi-border-standard)] pb-2.5">
+      <div className="flex items-start justify-between gap-2 codex-divider-b pb-2.5">
         <div className="min-w-0">
           <div className="codex-section-kicker" style={{ color: region.accentColor }}>
             {region.biome}
           </div>
-          <h3 className="font-display text-base font-bold text-[var(--fi-text-primary)] mt-0.5">
+          <h3 className="font-display text-base font-bold text-[#F5C26B] mt-0.5">
             {region.name}
           </h3>
-          <div className="text-[11px] font-mono text-[var(--text-secondary)]">
+          <div className="text-[11px] font-mono text-[#EDE3CE] opacity-85">
             {region.subtitle}
           </div>
         </div>
-        <span className="p-2 border border-[var(--fi-border-standard)] bg-[#101216] shrink-0">
+        <span className="codex-bevel-box p-2 shrink-0">
           <PixelUiIcon name={region.iconName} size={16} />
         </span>
       </div>
 
-      <p className="text-xs text-[var(--fi-text-primary)] leading-relaxed">
+      <p className="text-xs text-[#EDE3CE] leading-relaxed">
         {region.summary}
       </p>
 
@@ -149,10 +149,10 @@ export const RegionDetails: React.FC<RegionDetailsProps> = ({
       )}
 
       {(region.id === 'southern_desert' || region.id === 'crash_site') && (
-        <div className="p-2.5 border border-[var(--fi-border-standard)] bg-[#101216] text-[11px] text-[var(--text-secondary)]">
-          <strong className="text-[var(--fi-text-primary)]">Geographical Note:</strong> The{' '}
+        <div className="codex-bevel-box p-2.5 text-[11px] text-[#EDE3CE]">
+          <strong className="text-[#F5C26B]">Geographical Note:</strong> The{' '}
           <span className="text-[#D97706]">Southern Desert</span> (Assassins’ Guild) is an indigenous arid frontier distinct from the{' '}
-          <span className="text-[var(--fi-machine-cyan)]">Cybernetic Infection</span> spreading strictly along the extreme southern Machine Crash Site coastline.
+          <span className="text-[#38F2FF]">Cybernetic Infection</span> spreading strictly along the extreme southern Machine Crash Site coastline.
         </div>
       )}
     </aside>

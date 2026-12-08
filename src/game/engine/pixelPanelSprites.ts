@@ -31,7 +31,11 @@ export type PixelPanelVariant =
   | 'modal'
   | 'humanity'
   | 'machines'
-  | 'him';
+  | 'him'
+  | 'codexHumanPanel'
+  | 'codexMachinesPanel'
+  | 'codexHumanInset'
+  | 'codexMachinesInset';
 
 const FORGED_PANEL_PAL = {
   outline: hex('#101216'),
@@ -115,6 +119,178 @@ function buildStandardPanel(c: StandardColors): PixelGrid {
 
   // Flat center fill [6..41, 6..41]
   g.rect(6, 6, 36, 36, c.fill);
+  return g;
+}
+
+function buildCodexHumanPanel(): PixelGrid {
+  const g = new PixelGrid(PANEL_SIZE, PANEL_SIZE);
+  const out = hex('#0D0B10');
+  const gold = hex('#E2B76B');
+  const amber = hex('#F5C26B');
+  const glint = hex('#EDE3CE');
+  const bronze = hex('#8C5828');
+  const bronzeDeep = hex('#4B2D14');
+  const dropShade = hex('#120E16');
+
+  // 2px stepped #0D0B10 outer outline (with 1px notched outer pixel corners for RPG look)
+  g.rect(2, 0, 44, 2, out);
+  g.rect(2, 46, 44, 2, out);
+  g.rect(0, 2, 2, 44, out);
+  g.rect(46, 2, 2, 44, out);
+  g.rect(1, 1, 2, 2, out);
+  g.rect(45, 1, 2, 2, out);
+  g.rect(1, 45, 2, 2, out);
+  g.rect(45, 45, 2, 2, out);
+
+  // 4px thick frame band: top/left warm medieval gold -> bronze bevel; bottom/right bronze -> deep shadow
+  g.rect(2, 2, 44, 4, gold);
+  g.rect(2, 2, 4, 44, gold);
+  g.rect(2, 42, 44, 4, bronze);
+  g.rect(42, 2, 4, 44, bronze);
+
+  // Top-left 1px bright amber/parchment highlight & bottom-right 2px deep bronze drop shadow
+  g.rect(3, 2, 42, 1, glint);
+  g.rect(2, 3, 1, 42, glint);
+  g.rect(4, 3, 40, 1, amber);
+  g.rect(3, 4, 1, 40, amber);
+  g.rect(4, 44, 41, 2, bronzeDeep);
+  g.rect(44, 4, 2, 42, bronzeDeep);
+
+  // Inner 2px #0D0B10 rim + 2px inner cast drop-shadow
+  drawFrameRing(g, 6, 6, 36, 36, 2, out);
+  g.rect(8, 8, 32, 2, dropShade);
+  g.rect(8, 8, 2, 32, dropShade);
+
+  // Decorative 10x10 corner medieval bronze/gold rivet caps (stay inside 12px slice)
+  const drawRivetCorner = (cx: number, cy: number, flipX: boolean, flipY: boolean) => {
+    g.rect(cx, cy, 10, 10, out);
+    g.rect(cx + 1, cy + 1, 8, 8, bronze);
+    g.rect(cx + 2, cy + 2, 6, 6, gold);
+    g.rect(cx + 2, cy + 5, 6, 3, bronze);
+    g.rect(cx + 5, cy + 2, 3, 6, bronze);
+    // Stud center
+    g.rect(cx + 3, cy + 3, 4, 4, amber);
+    g.rect(cx + 3, cy + 3, 2, 2, glint);
+    g.rect(cx + 6, cy + 6, 1, 1, bronzeDeep);
+    // Flanking rivet pips along frame edge
+    const px = flipX ? cx - 2 : cx + 10;
+    const py = flipY ? cy - 2 : cy + 10;
+    g.rect(px, cy + 3, 2, 2, amber);
+    g.rect(cx + 3, py, 2, 2, amber);
+  };
+  drawRivetCorner(0, 0, false, false);
+  drawRivetCorner(38, 0, true, false);
+  drawRivetCorner(0, 38, false, true);
+  drawRivetCorner(38, 38, true, true);
+
+  // Leave interior [12..35, 12..35] transparent so panel stone texture renders natively
+  return g;
+}
+
+function buildCodexMachinesPanel(): PixelGrid {
+  const g = new PixelGrid(PANEL_SIZE, PANEL_SIZE);
+  const out = hex('#0D0B10');
+  const steel = hex('#7A899E');
+  const steelHi = hex('#B2C0D4');
+  const steelMid = hex('#586578');
+  const steelShade = hex('#374150');
+  const cyan = hex('#38F2FF');
+  const cyanDim = hex('#197C8A');
+  const crimson = hex('#FF3B30');
+  const glint = hex('#E6F9FF');
+
+  // Crisp #0D0B10 pixel-stepped outer frame
+  g.rect(2, 0, 44, 2, out);
+  g.rect(2, 46, 44, 2, out);
+  g.rect(0, 2, 2, 44, out);
+  g.rect(46, 2, 2, 44, out);
+  g.rect(1, 1, 2, 2, out);
+  g.rect(45, 1, 2, 2, out);
+  g.rect(1, 45, 2, 2, out);
+  g.rect(45, 45, 2, 2, out);
+
+  // 4px Brushed gunmetal steel armor band
+  g.rect(2, 2, 44, 4, steel);
+  g.rect(2, 2, 4, 44, steel);
+  g.rect(2, 42, 44, 4, steelMid);
+  g.rect(42, 2, 4, 44, steelMid);
+
+  // Top-left steel highlight + bottom-right drop shadow
+  g.rect(3, 2, 42, 1, steelHi);
+  g.rect(2, 3, 1, 42, steelHi);
+  g.rect(4, 44, 41, 2, steelShade);
+  g.rect(44, 4, 2, 42, steelShade);
+
+  // Inner 2px #0D0B10 seam + 1px cyan/teal circuit trim
+  drawFrameRing(g, 6, 6, 36, 36, 2, out);
+  g.rect(8, 8, 32, 1, cyanDim);
+  g.rect(8, 8, 1, 32, cyanDim);
+
+  // Decorative 10x10 corner gunmetal bolt plates + glowing cyan / crimson LED pips
+  const drawBoltLedCorner = (
+    cx: number,
+    cy: number,
+    ledCol: ColorRGBA,
+    flipX: boolean,
+    flipY: boolean
+  ) => {
+    g.rect(cx, cy, 10, 10, out);
+    g.rect(cx + 1, cy + 1, 8, 8, steelMid);
+    g.rect(cx + 1, cy + 1, 7, 1, steelHi);
+    g.rect(cx + 1, cy + 1, 1, 7, steelHi);
+    g.rect(cx + 2, cy + 2, 6, 6, steel);
+    g.rect(cx + 2, cy + 7, 6, 2, steelShade);
+    g.rect(cx + 7, cy + 2, 2, 6, steelShade);
+    // Glowing LED dot with 1px center glint
+    g.rect(cx + 3, cy + 3, 4, 4, out);
+    g.rect(cx + 4, cy + 4, 2, 2, ledCol);
+    g.set(cx + 4, cy + 4, glint);
+    // Corner trace / micro-bolt accent along beam
+    const px = flipX ? cx - 2 : cx + 10;
+    const py = flipY ? cy - 2 : cy + 10;
+    g.rect(px, cy + 3, 2, 2, cyan);
+    g.rect(cx + 3, py, 2, 2, cyanDim);
+  };
+  drawBoltLedCorner(0, 0, cyan, false, false);
+  drawBoltLedCorner(38, 0, crimson, true, false);
+  drawBoltLedCorner(0, 38, crimson, false, true);
+  drawBoltLedCorner(38, 38, cyan, true, true);
+
+  return g;
+}
+
+function buildCodexCompactInset(isMachines: boolean): PixelGrid {
+  const g = new PixelGrid(PANEL_SIZE, PANEL_SIZE);
+  const out = hex('#0D0B10');
+  const frameCol = isMachines ? hex('#5D6B7E') : hex('#8C5828');
+  const hiCol = isMachines ? hex('#9AA9BE') : hex('#E2B76B');
+  const shadeCol = isMachines ? hex('#333D4B') : hex('#4B2D14');
+  const glintCol = isMachines ? hex('#38F2FF') : hex('#F5C26B');
+  const altLed = isMachines ? hex('#FF3B30') : hex('#E2B76B');
+
+  // 2px crisp #0D0B10 outer outline
+  drawFrameRing(g, 0, 0, 48, 48, 2, out);
+  // 3px beveled inner frame
+  drawFrameRing(g, 2, 2, 44, 44, 3, frameCol, shadeCol, frameCol, shadeCol);
+  // 1px top-left highlight & 1px bottom-right rim bounce
+  g.rect(2, 2, 44, 1, hiCol);
+  g.rect(2, 2, 1, 44, hiCol);
+  g.rect(3, 45, 43, 1, out);
+  g.rect(45, 3, 1, 43, out);
+  // Inner 1px outline rim inside 8px slice
+  drawFrameRing(g, 5, 5, 38, 38, 1, out);
+
+  // 4x4 decorative corner rivets / LED bolts
+  const drawMiniCorner = (cx: number, cy: number, dot: ColorRGBA) => {
+    g.rect(cx, cy, 6, 6, out);
+    g.rect(cx + 1, cy + 1, 4, 4, frameCol);
+    g.rect(cx + 2, cy + 2, 2, 2, dot);
+  };
+  drawMiniCorner(1, 1, glintCol);
+  drawMiniCorner(41, 1, altLed);
+  drawMiniCorner(1, 41, altLed);
+  drawMiniCorner(41, 41, glintCol);
+
   return g;
 }
 
@@ -446,6 +622,18 @@ function buildPanelGrid(variant: PixelPanelVariant): PixelGrid {
 
     case 'him':
       return buildHimPanel();
+
+    case 'codexHumanPanel':
+      return buildCodexHumanPanel();
+
+    case 'codexMachinesPanel':
+      return buildCodexMachinesPanel();
+
+    case 'codexHumanInset':
+      return buildCodexCompactInset(false);
+
+    case 'codexMachinesInset':
+      return buildCodexCompactInset(true);
   }
 }
 
@@ -480,6 +668,10 @@ export function registerPixelPanelCssVars(): void {
     'humanity',
     'machines',
     'him',
+    'codexHumanPanel',
+    'codexMachinesPanel',
+    'codexHumanInset',
+    'codexMachinesInset',
   ];
 
   for (const variant of variants) {

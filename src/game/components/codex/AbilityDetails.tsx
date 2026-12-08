@@ -69,11 +69,12 @@ const MiniHexDiagram: React.FC<{
     return pts.join(' ');
   };
 
-  const accent = team === 'player' ? '#E4BC78' : '#64BFC5';
+  const faction = team === 'player' ? 'humanity' : 'machines';
+  const accent = team === 'player' ? '#E2B76B' : '#38F2FF';
 
   return (
-    <div className="war-panel p-4 w-full max-w-[460px] space-y-2.5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--fi-border-standard)] pb-2">
+    <div className={`codex-panel is-${faction} p-4 w-full max-w-[460px] space-y-2.5 shadow-2xl`} onClick={(e) => e.stopPropagation()}>
+      <div className="flex flex-wrap items-center justify-between gap-2 codex-divider-b pb-2">
         <div className="codex-section-kicker">Hex Geometry Preview</div>
         <div className="flex items-center gap-1.5">
           <div className="flex items-center gap-1" role="group" aria-label="Ability diagram mode">
@@ -97,7 +98,7 @@ const MiniHexDiagram: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="btn-secondary is-sm px-2 py-1 text-[10px]"
+            className={`codex-ctrl-btn is-${faction} px-2 py-1 text-[10px]`}
             aria-label="Close hex geometry preview"
           >
             <PixelUiIcon name="x" size={10} />
@@ -106,16 +107,18 @@ const MiniHexDiagram: React.FC<{
         </div>
       </div>
 
-      <div className="text-xs font-semibold text-[var(--fi-text-primary)]">
+      <h3 className="text-xs font-bold text-[#F5C26B]">
         {diagram.title}
-      </div>
+      </h3>
 
-      <svg
-        viewBox="0 0 320 212"
-        className="w-full h-auto bg-[#101216] border border-[var(--fi-border-standard)]"
-        role="img"
-        aria-label={`${diagram.title}. ${diagram.caption}`}
-      >
+      <div className="codex-bevel-box overflow-hidden">
+        <svg
+          viewBox="0 0 320 212"
+          className="w-full h-auto block"
+          style={{ backgroundColor: team === 'player' ? '#18141C' : '#0E131B' }}
+          role="img"
+          aria-label={`${diagram.title}. ${diagram.caption}`}
+        >
         {cells.map(({ hex }) => {
           const { cx, cy } = toSvg(hex);
           const k = hexKey(hex.q, hex.r);
@@ -249,13 +252,14 @@ const MiniHexDiagram: React.FC<{
             </g>
           );
         })()}
-      </svg>
+        </svg>
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--text-muted)]">
         <span>U = Caster · E = Target · A = Ally</span>
         <span>Primary = Active Area</span>
       </div>
-      <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+      <p className="text-[11px] leading-relaxed text-[#EDE3CE]">
         {diagram.caption}
       </p>
     </div>
@@ -291,7 +295,8 @@ export const AbilityDetails: React.FC<AbilityDetailsProps> = ({
   }, [diagramOpen]);
 
   const isHuman = team === 'player';
-  const titleAccent = isHuman ? 'var(--fi-human-gold-bright)' : 'var(--fi-machine-cyan)';
+  const faction = isHuman ? 'humanity' : 'machines';
+  const kickerAccent = isHuman ? '#F5C26B' : '#38F2FF';
 
   const openDiagram = (mode: 'passive' | 'super') => {
     setDiagramMode(mode);
@@ -301,19 +306,18 @@ export const AbilityDetails: React.FC<AbilityDetailsProps> = ({
   return (
     <>
       <div className="codex-abilities-row grid grid-cols-1 md:grid-cols-3 gap-2 min-w-0 flex-1 min-h-0">
-        {/* Basic Attack Card (vital info only, magnifying button beside ability name) */}
-        <article className="codex-ability-card war-panel p-2.5 flex flex-col gap-1.5 min-w-0 overflow-hidden">
+        {/* Basic Attack Card */}
+        <article className="codex-ability-card codex-panel p-2.5 flex flex-col gap-1.5 min-w-0 overflow-hidden">
           <div className="flex items-center justify-between gap-1 min-w-0">
-            <span className="codex-section-kicker">Basic Attack</span>
+            <span className="codex-section-kicker" style={{ color: kickerAccent }}>
+              Basic Attack
+            </span>
             <span className="text-[9.5px] font-mono text-[var(--text-muted)] tabular-nums truncate">
               R{abilities.basic.range} · {abilities.basic.atkSpeed}/s · {abilities.basic.critPct}%
             </span>
           </div>
           <div className="flex items-center justify-between gap-1.5 min-w-0">
-            <h3
-              className="font-display text-sm font-bold leading-tight truncate min-w-0"
-              style={{ color: titleAccent }}
-            >
+            <h3 className="font-display text-sm font-bold leading-tight text-[#F5C26B] truncate min-w-0">
               {abilities.basic.name}
             </h3>
             <button
@@ -322,24 +326,25 @@ export const AbilityDetails: React.FC<AbilityDetailsProps> = ({
               aria-expanded={openDemoAbility === 'basic'}
               aria-label={`View ${abilities.basic.name} animation demo`}
               title={`Inspect ${abilities.basic.name} in Training Grounds`}
-              className="btn-secondary is-sm px-1.5 py-0.5 shrink-0"
+              className={`codex-ctrl-btn is-${faction} px-1.5 py-0.5 shrink-0`}
             >
               <PixelUiIcon name="magnify" size={11} />
             </button>
           </div>
-          <p className="text-[10.5px] leading-snug text-[var(--text-secondary)] break-words">
+          <p className="text-[10.5px] leading-snug text-[#EDE3CE] break-words">
             {abilities.basic.description} +1 {isHuman ? 'Mana' : 'Energy'}/hit (+1 kill).
           </p>
-          <p className="text-[10px] leading-snug text-[var(--text-muted)] mt-auto pt-1 border-t border-[var(--fi-border-standard)] break-words">
-            <strong className="text-[var(--fi-text-primary)]">Target:</strong>{' '}
+          <div className="codex-tactical-tag break-words">
             {abilities.basic.targetingRule}
-          </p>
+          </div>
         </article>
 
-        {/* Passive Ability Card (vital info only, magnifying button beside ability name) */}
-        <article className="codex-ability-card war-panel p-2.5 flex flex-col gap-1.5 min-w-0 overflow-hidden">
+        {/* Passive Ability Card */}
+        <article className="codex-ability-card codex-panel p-2.5 flex flex-col gap-1.5 min-w-0 overflow-hidden">
           <div className="flex items-center justify-between gap-1 min-w-0">
-            <span className="codex-section-kicker text-[var(--fi-success)]">Passive</span>
+            <span className="codex-section-kicker" style={{ color: isHuman ? '#7AE582' : '#38F2FF' }}>
+              Passive
+            </span>
             <span className="text-[9.5px] font-mono text-[var(--text-muted)] tabular-nums truncate">
               {abilities.passive.castLockMs > 0
                 ? `${abilities.passive.castLockMs}ms lock`
@@ -347,7 +352,7 @@ export const AbilityDetails: React.FC<AbilityDetailsProps> = ({
             </span>
           </div>
           <div className="flex items-center justify-between gap-1.5 min-w-0">
-            <h3 className="font-display text-sm font-bold leading-tight text-[var(--fi-success)] truncate min-w-0">
+            <h3 className="font-display text-sm font-bold leading-tight text-[#F5C26B] truncate min-w-0">
               {abilities.passive.name}
             </h3>
             <button
@@ -356,22 +361,27 @@ export const AbilityDetails: React.FC<AbilityDetailsProps> = ({
               aria-expanded={openDemoAbility === 'passive'}
               aria-label={`View ${abilities.passive.name} animation demo`}
               title={`Inspect ${abilities.passive.name} in Training Grounds`}
-              className="btn-secondary is-sm px-1.5 py-0.5 shrink-0"
+              className={`codex-ctrl-btn is-${faction} px-1.5 py-0.5 shrink-0`}
             >
               <PixelUiIcon name="magnify" size={11} />
             </button>
           </div>
-          <p className="text-[10.5px] leading-snug text-[var(--text-secondary)] break-words">
+          <p className="text-[10.5px] leading-snug text-[#EDE3CE] break-words">
             {abilities.passive.tier1Desc}
           </p>
           <div
-            className={`px-1.5 py-1 border text-[10px] leading-snug break-words min-w-0 ${
+            className={`codex-bevel-box px-2 py-1 text-[10px] leading-snug break-words min-w-0 ${
               tier >= 2
-                ? 'border-[var(--fi-success)] bg-[#14231B] text-[var(--fi-text-primary)]'
-                : 'border-[var(--fi-border-standard)] bg-[#14181D] text-[var(--text-muted)]'
+                ? isHuman
+                  ? 'is-tier-human text-[#EDE3CE]'
+                  : 'is-tier-machines text-[#EDE3CE]'
+                : 'text-[var(--text-muted)]'
             }`}
           >
-            <span className="font-mono uppercase text-[9px]">
+            <span
+              className="font-mono uppercase text-[9px] font-bold"
+              style={{ color: tier >= 2 ? '#F5C26B' : 'var(--text-muted)' }}
+            >
               {isHuman ? 'T2+' : 'Gen2+'}:
             </span>{' '}
             {abilities.passive.tier2PlusDesc}
@@ -388,13 +398,13 @@ export const AbilityDetails: React.FC<AbilityDetailsProps> = ({
           </div>
         </article>
 
-        {/* Super Ability Card (vital info only, magnifying button beside ability name) */}
-        <article className="codex-ability-card war-panel p-2.5 flex flex-col gap-1.5 min-w-0 overflow-hidden">
+        {/* Super Ability Card */}
+        <article className="codex-ability-card codex-panel p-2.5 flex flex-col gap-1.5 min-w-0 overflow-hidden">
           <div className="flex items-center justify-between gap-1 min-w-0">
-            <span className="codex-section-kicker" style={{ color: titleAccent }}>
+            <span className="codex-section-kicker" style={{ color: kickerAccent }}>
               Super
             </span>
-            <span className="inline-flex items-center gap-1 text-[9.5px] font-mono text-[var(--fi-text-primary)] tabular-nums truncate">
+            <span className="inline-flex items-center gap-1 text-[9.5px] font-mono text-[#EDE3CE] tabular-nums truncate">
               <ApprovedTooltipStatIcon id={isHuman ? 'stat_mana' : 'stat_energy'} size={11} />
               <span>
                 {abilities.super.manaCost} {isHuman ? 'Mana' : 'Energy'}
@@ -402,10 +412,7 @@ export const AbilityDetails: React.FC<AbilityDetailsProps> = ({
             </span>
           </div>
           <div className="flex items-center justify-between gap-1.5 min-w-0">
-            <h3
-              className="font-display text-sm font-bold leading-tight truncate min-w-0"
-              style={{ color: titleAccent }}
-            >
+            <h3 className="font-display text-sm font-bold leading-tight text-[#F5C26B] truncate min-w-0">
               {abilities.super.name}
             </h3>
             <button
@@ -414,24 +421,27 @@ export const AbilityDetails: React.FC<AbilityDetailsProps> = ({
               aria-expanded={openDemoAbility === 'super'}
               aria-label={`View ${abilities.super.name} animation demo`}
               title={`Inspect ${abilities.super.name} in Training Grounds`}
-              className="btn-secondary is-sm px-1.5 py-0.5 shrink-0"
+              className={`codex-ctrl-btn is-${faction} px-1.5 py-0.5 shrink-0`}
             >
               <PixelUiIcon name="magnify" size={11} />
             </button>
           </div>
-          <p className="text-[10.5px] leading-snug text-[var(--text-secondary)] break-words">
+          <p className="text-[10.5px] leading-snug text-[#EDE3CE] break-words">
             {abilities.super.tier1Desc}
           </p>
           <div
-            className={`px-1.5 py-1 border text-[10px] leading-snug break-words min-w-0 ${
+            className={`codex-bevel-box px-2 py-1 text-[10px] leading-snug break-words min-w-0 ${
               tier === 3
                 ? isHuman
-                  ? 'border-[var(--fi-human-gold-bright)] bg-[#231B12] text-[var(--fi-text-primary)]'
-                  : 'border-[var(--fi-machine-cyan)] bg-[#112428] text-[var(--fi-text-primary)]'
-                : 'border-[var(--fi-border-standard)] bg-[#14181D] text-[var(--text-muted)]'
+                  ? 'is-tier-human text-[#EDE3CE]'
+                  : 'is-tier-machines text-[#EDE3CE]'
+                : 'text-[var(--text-muted)]'
             }`}
           >
-            <span className="font-mono uppercase text-[9px]">
+            <span
+              className="font-mono uppercase text-[9px] font-bold"
+              style={{ color: tier === 3 ? '#F5C26B' : 'var(--text-muted)' }}
+            >
               {isHuman ? 'T3' : 'Gen3'}:
             </span>{' '}
             {abilities.super.tier3Desc}

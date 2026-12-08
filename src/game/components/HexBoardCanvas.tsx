@@ -19,6 +19,7 @@ import { ENV_TILE_SIZE } from '../../engine/environmentTiles';
 import { getExeVanishGhostSprite } from '../../engine/exeSprites';
 import {
   TIER_RANK_ICON_BY_TEAM,
+  computeExeAttackVisualPosition,
   drawArenaTargetIndicator,
   drawArenaVisualEffect,
   drawBarbarianThresholdSlit,
@@ -29,6 +30,9 @@ import {
   getArenaHexPolygonPoints,
   getAssassinSuperPoseState,
   getAssassinSuperSequenceSpec,
+  getUnitAttackAnimDurationMs,
+  getWhiteHitFlashSprite,
+  isPendingFlowerAoeImpact,
   traceHexPolygon,
   traceRoundedRect,
 } from './arenaVisualEffects';
@@ -197,6 +201,7 @@ interface UnitVisualTween {
   lastKillVanishTicks: number;
   lastFacingDir: number;
   attackStartMs?: number;
+  attackDurationMs?: number;
   passiveStartMs?: number;
   passiveDurationMs?: number;
   superStartMs?: number;
@@ -211,6 +216,12 @@ interface UnitVisualTween {
   lungeToQ?: number;
   lungeToR?: number;
   lungeStartMs?: number;
+  attackOriginQ?: number;
+  attackOriginR?: number;
+  attackTargetQ?: number;
+  attackTargetR?: number;
+  exeStrikeWispsFired?: boolean;
+  exeVanishWispMs?: number;
   wasCastMovementLocked?: boolean;
   activeCastKind?: 'passive' | 'super';
   activeCastAbilityId?: string;
@@ -1040,13 +1051,34 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
 
       if (!reduced && u.alive && u.attackCount > prev.lastAttackCount) {
         prev.attackStartMs = now;
-        if (u.range === 1 && u.targetId) {
-          const tgt = battleSnapshot.units.find((e) => e.id === u.targetId);
-          if (tgt) {
-            prev.lungeToQ = tgt.q;
-            prev.lungeToR = tgt.r;
-            prev.lungeStartMs = now;
-          }
+        prev.attackDurationMs = getUnitAttackAnimDurationMs(
+          u.classId,
+          u.team,
+          speedScale,
+          u.atkSpeedStacks,
+          u.frenzyTicks > 0
+        );
+        const tgt = u.targetId ? battleSnapshot.units.find((e) => e.id === u.targetId) : undefined;
+        const swipeMatch = newEffectsThisTick.find(
+          (eff) =>
+            eff.type === 'melee_swipe' &&
+            eff.team === u.team &&
+            eff.q === u.q &&
+            eff.r === u.r &&
+            eff.targetQ !== undefined &&
+            eff.targetR !== undefined
+        );
+        if (u.team === 'ai' && u.classId === 'assassin') {
+          prev.attackOriginQ = u.q;
+          prev.attackOriginR = u.r;
+          prev.attackTargetQ = tgt?.q ?? swipeMatch?.targetQ;
+          prev.attackTargetR = tgt?.r ?? swipeMatch?.targetR;
+          prev.exeStrikeWispsFired = false;
+          prev.exeVanishWispMs = 0;
+        } else if (u.range === 1 && tgt) {
+          prev.lungeToQ = tgt.q;
+          prev.lungeToR = tgt.r;
+          prev.lungeStartMs = now;
         }
       }
 
@@ -1129,7 +1161,16 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           prev.passiveStartMs = now;
           prev.passiveDurationMs = Math.round(640 / speedScale);
         } else if (archerRapidRhythm || mageCascade) {
-          prev.passiveStartMs = now + Math.round(240 / speedScale);
+          const atkDurMs =
+            prev.attackDurationMs ??
+            getUnitAttackAnimDurationMs(
+              u.classId,
+              u.team,
+              speedScale,
+              u.atkSpeedStacks,
+              u.frenzyTicks > 0
+            );
+          prev.passiveStartMs = now + atkDurMs;
           prev.passiveDurationMs = Math.round(640 / speedScale);
         }
       }
@@ -2171,6 +2212,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
           taunted: boolean;
           slowed: boolean;
           barrierBroken: boolean;
+          hitFlashTicks: number;
           isLiveUfoDrag: boolean;
           isPlacementGhost?: boolean;
           showHudBars?: boolean;
@@ -2251,6 +2293,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
               taunted: false,
               slowed: false,
               barrierBroken: false,
+              hitFlashTicks: 0,
               isLiveUfoDrag: false,
             });
           }
@@ -2295,6 +2338,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
                 taunted: false,
                 slowed: false,
                 barrierBroken: false,
+                hitFlashTicks: 0,
                 isLiveUfoDrag: false,
                 showHudBars: introSched.landed,
               });
@@ -2405,6 +2449,59 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
               facingOverride = tw.superOriginFacing;
             }
 
+            const isExeAttackMotion =
+              !reduced &&
+              u.team === 'ai' &&
+              u.classId === 'assassin' &&
+              !shadowSlash &&
+              !u.activeCast?.locksMovement &&
+              !assassinSuperPose &&
+              tw?.attackStartMs !== undefined &&
+              tw.attackOriginQ !== undefined &&
+              tw.attackOriginR !== undefined &&
+              tw.attackTargetQ !== undefined &&
+              tw.attackTargetR !== undefined &&
+              now - tw.attackStartMs >= 0 &&
+              now - tw.attackStartMs < (tw.attackDurationMs ?? 640);
+            if (isExeAttackMotion && tw) {
+              const originPx = gameAxialToArenaPixel(tw.attackOriginQ!, tw.attackOriginR!, 'castle_west');
+              const tgtPx = gameAxialToArenaPixel(tw.attackTargetQ!, tw.attackTargetR!, 'castle_west');
+              const exeProgress = (now - tw.attackStartMs!) / Math.max(1, tw.attackDurationMs ?? 640);
+              const exePos = computeExeAttackVisualPosition(originPx, tgtPx, exeProgress, ARENA_HEX_RADIUS);
+              vx = exePos.x;
+              vy = exePos.y;
+              glideLiftY = 0;
+              if (exePos.frame <= 1 && (!tw.exeVanishWispMs || now - tw.exeVanishWispMs >= 45)) {
+                tw.exeVanishWispMs = now;
+                wispsRef.current.push({
+                  x: vx + (Math.random() - 0.5) * 14,
+                  y: vy + (Math.random() - 0.5) * 8,
+                  vx: (Math.random() - 0.5) * 26,
+                  vy: -16 - Math.random() * 14,
+                  size: 2.2,
+                  life: 0.28,
+                  maxLife: 0.28,
+                  color: Math.random() < 0.5 ? '#5eead4' : '#e0fffe',
+                });
+              } else if (exePos.frame >= 3 && !tw.exeStrikeWispsFired) {
+                tw.exeStrikeWispsFired = true;
+                const atkAngle = Math.atan2(tgtPx.y - originPx.y, tgtPx.x - originPx.x);
+                for (let k = 0; k < 6; k++) {
+                  const spread = atkAngle + (k - 2.5) * 0.34;
+                  wispsRef.current.push({
+                    x: tgtPx.x + (Math.random() - 0.5) * 8,
+                    y: tgtPx.y - 6 + (Math.random() - 0.5) * 6,
+                    vx: Math.cos(spread) * 52,
+                    vy: Math.sin(spread) * 34 - 10,
+                    size: 2.5,
+                    life: 0.26,
+                    maxLife: 0.26,
+                    color: k % 2 === 0 ? '#5eead4' : '#e0fffe',
+                  });
+                }
+              }
+            }
+
             unitPixelPos.set(u.id, { x: vx, y: vy });
             if (hideForShadowSlash) continue;
 
@@ -2412,6 +2509,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
             let animFrame = reduced ? 0 : Math.floor(now / 135) % 8;
             const activeCastLock = !reduced && u.activeCast?.locksMovement ? u.activeCast : null;
             const attackElapsed = now - (tw?.attackStartMs ?? -Infinity);
+            const attackDur = tw?.attackDurationMs ?? 440;
             const passiveElapsed = now - (tw?.passiveStartMs ?? -Infinity);
             const passiveDur = tw?.passiveDurationMs ?? 640;
             const superElapsed = now - (tw?.superStartMs ?? -Infinity);
@@ -2425,9 +2523,10 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
                   !(
                     (tw?.attackStartMs ?? -Infinity) > (tw?.passiveStartMs ?? -Infinity) &&
                     attackElapsed >= 0 &&
-                    attackElapsed < 240
+                    attackElapsed < attackDur
                   )));
 
+            const pendingFlowerImpact = isPendingFlowerAoeImpact(u, st.battleSnapshot.effects);
             if (battleWinner && u.team === battleWinner) {
               animState = 'victory';
               const fc = getUnitAnimFrameCount(suiteDef, 'victory');
@@ -2461,15 +2560,15 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
                     ? (activeCastLock.durationTicks - activeCastLock.remainingTicks) / Math.max(1, activeCastLock.durationTicks)
                     : 0;
               animFrame = Math.min(fc - 1, Math.max(0, Math.floor(progress01 * fc)));
-            } else if (!reduced && attackElapsed >= 0 && attackElapsed < 240) {
+            } else if (!reduced && attackElapsed >= 0 && attackElapsed < attackDur) {
               animState = 'attack';
               const fc = getUnitAnimFrameCount(suiteDef, 'attack');
-              animFrame = Math.min(fc - 1, Math.floor((attackElapsed / 240) * fc));
+              animFrame = Math.min(fc - 1, Math.floor((attackElapsed / Math.max(1, attackDur)) * fc));
             } else if (tw && !reduced && !activeCastLock && hopElapsed >= 0 && hopElapsed < tw.moveDurationMs) {
               animState = 'move';
               const fc = getUnitAnimFrameCount(suiteDef, 'move');
               animFrame = Math.min(fc - 1, Math.floor((hopElapsed / Math.max(1, tw.moveDurationMs)) * fc));
-            } else if (u.hitFlashTicks > 0) {
+            } else if (u.hitFlashTicks > 0 && !pendingFlowerImpact) {
               animState = 'hit';
               const fc = getUnitAnimFrameCount(suiteDef, 'hit');
               animFrame = Math.min(fc - 1, Math.floor(((3 - u.hitFlashTicks) / 3) * fc));
@@ -2508,12 +2607,13 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
               incomingAttackCount: u.incomingAttackCount,
               stealthed: !(battleWinner && u.team === battleWinner) && u.classId === 'assassin' && u.vanishTicks > 0,
               ambushReady: u.classId === 'assassin' && u.vanishBonusReady,
-              frozen: u.freezeTicks > 0 && u.freezeSourceTeam !== 'ai',
-              paralyzed: u.freezeTicks > 0 && u.freezeSourceTeam === 'ai',
+              frozen: u.freezeTicks > 0 && u.freezeSourceTeam !== 'ai' && !pendingFlowerImpact,
+              paralyzed: u.freezeTicks > 0 && u.freezeSourceTeam === 'ai' && !pendingFlowerImpact,
               stunned: u.stunTicks > 0,
               taunted: u.tauntTicks > 0,
               slowed: u.slowTicks > 0 || u.atkSlowTicks > 0 || u.moveSlowTicks > 0,
               barrierBroken,
+              hitFlashTicks: !pendingFlowerImpact ? u.hitFlashTicks : 0,
               isLiveUfoDrag: false,
             });
           }
@@ -2586,6 +2686,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
                 taunted: false,
                 slowed: false,
                 barrierBroken: false,
+                hitFlashTicks: 0,
                 isLiveUfoDrag: Boolean(isDragged && activeDrag?.isMachine),
                 isPlacementGhost: isGhostOverlay,
               });
@@ -2646,6 +2747,7 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
                 taunted: false,
                 slowed: false,
                 barrierBroken: false,
+                hitFlashTicks: 0,
                 isLiveUfoDrag: false,
                 isPlacementGhost: true,
               });
@@ -2840,25 +2942,27 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
             u.alive &&
             (suiteDef.id === 'assassin' || suiteDef.id === 'exe') &&
             u.stealthed &&
+            u.animState !== 'attack' &&
             u.animState !== 'passive' &&
             u.animState !== 'super';
-          if (isStealthInvisible) {
-            const stealthSprite =
-              suiteDef.id === 'exe'
-                ? getExeVanishGhostSprite(
-                    sprite,
-                    `${suiteDef.id}_${u.facing}_${u.animState}_${u.animFrame}`,
-                    Math.floor(now / 95) % 8
-                  )
-                : getAssassinStealthAuraSprite(
-                    sprite,
-                    `${suiteDef.id}_${u.facing}_${u.animState}_${u.animFrame}`,
-                    Math.floor(now / 95) % 8
-                  );
-            ctx.drawImage(stealthSprite, drawX + statusJitterX, drawY, dw, dh);
-          } else {
-            ctx.drawImage(sprite, drawX + statusJitterX, drawY, dw, dh);
-          }
+          const baseSpriteToDraw = isStealthInvisible
+            ? suiteDef.id === 'exe'
+              ? getExeVanishGhostSprite(
+                  sprite,
+                  `${suiteDef.id}_${u.facing}_${u.animState}_${u.animFrame}`,
+                  Math.floor(now / 95) % 8
+                )
+              : getAssassinStealthAuraSprite(
+                  sprite,
+                  `${suiteDef.id}_${u.facing}_${u.animState}_${u.animFrame}`,
+                  Math.floor(now / 95) % 8
+                )
+            : sprite;
+          const finalSprite =
+            u.alive && u.hitFlashTicks > 0
+              ? getWhiteHitFlashSprite(baseSpriteToDraw, u.hitFlashTicks)
+              : baseSpriteToDraw;
+          ctx.drawImage(finalSprite, drawX + statusJitterX, drawY, dw, dh);
 
           if (rageFlameSprites) ctx.drawImage(rageFlameSprites.fg, drawX, drawY, dw, dh);
           if (archerWispSprites) ctx.drawImage(archerWispSprites.fg, drawX, drawY, dw, dh);
@@ -3082,6 +3186,9 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
             }
           }
           ctx.restore();
+          if (u.classId === 'barbarian') {
+            drawBarbarianThresholdSlit(ctx, bx, by, barW, hpH);
+          }
 
           // Rounded Mana / Energy Bar below the Health Bar
           const manaY = by + hpH + barGap;
@@ -3309,7 +3416,8 @@ export const HexBoardCanvas: React.FC<HexBoardCanvasProps> = ({
                 st.settings.colorBlindMode,
                 reduced,
                 unitPixelPos,
-                st.battleSnapshot.units
+                st.battleSnapshot.units,
+                activeRenderEffects
               );
             }
           }

@@ -92,8 +92,8 @@ export const AlgorithmGuide: React.FC<AlgorithmGuideProps> = ({ mode }) => {
 
         {/* Archive Sampling Breakdown */}
         <div className="war-subpanel p-3.5 space-y-2.5">
-          <div className="codex-section-kicker">Opponent Archive Weighting (ga.ts)</div>
-          <div className="flex h-4 w-full border border-[var(--fi-border-standard)] overflow-hidden">
+          <div className="codex-section-kicker">Opponent Archive Weighting</div>
+          <div className="codex-bevel-box flex h-4 w-full overflow-hidden">
             {ARCHIVE_MIX.map((item) => (
               <div
                 key={item.label}
@@ -104,12 +104,12 @@ export const AlgorithmGuide: React.FC<AlgorithmGuideProps> = ({ mode }) => {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
             {ARCHIVE_MIX.map((item) => (
-              <div key={item.label} className="p-2 bg-[#14181D] border border-[var(--fi-border-standard)] text-xs">
+              <div key={item.label} className="codex-bevel-box p-2 text-xs">
                 <div className="flex items-center justify-between font-mono text-[10px]">
                   <span style={{ color: item.color }}>{item.label}</span>
-                  <span className="tabular-nums font-bold">{item.pct}%</span>
+                  <span className="tabular-nums font-bold text-[#F5C26B]">{item.pct}%</span>
                 </div>
-                <p className="text-[11px] text-[var(--text-secondary)] mt-1">{item.note}</p>
+                <p className="text-[11px] text-[#EDE3CE] mt-1">{item.note}</p>
               </div>
             ))}
           </div>
@@ -117,7 +117,7 @@ export const AlgorithmGuide: React.FC<AlgorithmGuideProps> = ({ mode }) => {
 
         {/* Interactive Pipeline Stepper */}
         <div className="war-subpanel p-3.5 space-y-2.5">
-          <div className="codex-section-kicker">Evolutionary Pipeline (Passive Diagram)</div>
+          <div className="codex-section-kicker">Evolutionary Pipeline (Interactive Stages)</div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
             {GA_STAGES.map((st) => (
               <button
@@ -131,7 +131,7 @@ export const AlgorithmGuide: React.FC<AlgorithmGuideProps> = ({ mode }) => {
               </button>
             ))}
           </div>
-          <p className="text-xs leading-relaxed text-[var(--fi-text-primary)] p-2.5 bg-[#12161B] border border-[var(--fi-border-standard)]">
+          <p className="codex-bevel-box text-xs leading-relaxed text-[#EDE3CE] p-2.5">
             {stageObj.detail}
           </p>
         </div>
@@ -139,7 +139,7 @@ export const AlgorithmGuide: React.FC<AlgorithmGuideProps> = ({ mode }) => {
         {/* Difficulty Scaling Table */}
         <div className="war-subpanel p-3.5 space-y-2">
           <div className="codex-section-kicker">Difficulty Search Parameters</div>
-          <div className="overflow-x-auto">
+          <div className="codex-table-wrap p-1">
             <table className="codex-table">
               <thead>
                 <tr>
@@ -173,11 +173,11 @@ export const AlgorithmGuide: React.FC<AlgorithmGuideProps> = ({ mode }) => {
   if (mode === 'enemy_pso') {
     return (
       <div className="space-y-4">
-        <blockquote className="war-panel p-3.5 border-[#B388FF]">
+        <blockquote className="codex-panel is-machines p-3.5">
           <div className="text-[10px] font-mono uppercase tracking-widest text-[#B388FF]">
             H.I.M. Tactical Recalibration · Enemy PSO
           </div>
-          <p className="text-sm font-display italic text-[var(--fi-text-primary)] mt-0.5">
+          <p className="text-sm font-display italic text-[#EDE3CE] mt-0.5">
             “A superior army is meaningless without superior execution.”
           </p>
         </blockquote>
@@ -194,12 +194,13 @@ export const AlgorithmGuide: React.FC<AlgorithmGuideProps> = ({ mode }) => {
               </span>
             </div>
 
-            <svg
-              viewBox="0 0 240 180"
-              className="w-full h-auto bg-[#101216] border border-[var(--fi-border-standard)]"
-              role="img"
-              aria-label={`Illustrative PSO swarm at iteration ${swarmIter} of 5`}
-            >
+            <div className="codex-bevel-box overflow-hidden">
+              <svg
+                viewBox="0 0 240 180"
+                className="w-full h-auto bg-[#0E131B] block"
+                role="img"
+                aria-label={`Illustrative PSO swarm at iteration ${swarmIter} of 5`}
+              >
               {/* Grid lines */}
               <line x1="20" y1="90" x2="220" y2="90" stroke="#222933" strokeWidth="1" />
               <line x1="120" y1="15" x2="120" y2="165" stroke="#222933" strokeWidth="1" />
@@ -248,27 +249,28 @@ export const AlgorithmGuide: React.FC<AlgorithmGuideProps> = ({ mode }) => {
                   strokeWidth="1"
                 />
               ))}
-            </svg>
+              </svg>
+            </div>
 
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setSwarmIter((i) => Math.min(5, i + 1))}
                 disabled={swarmIter >= 5}
-                className="btn-primary flex-1 py-1.5 text-[10px]"
+                className="codex-ctrl-btn is-machines flex-1 py-1.5 text-[10px]"
               >
                 Step Iteration
               </button>
               <button
                 type="button"
                 onClick={() => setSwarmIter(0)}
-                className="btn-secondary px-3 py-1.5 text-[10px]"
+                className="codex-ctrl-btn is-machines px-3 py-1.5 text-[10px]"
               >
                 Reset
               </button>
             </div>
             <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-              Particles explore `[0, 1]` tactical weights using ring neighborhood attraction (left/self/right `lbest`, inertia `0.9 → 0.4`, velocity clamped to `[-0.2, 0.2]`).
+              Particles explore `[0, 1]` tactical weights using ring neighborhood attraction (left/self/right local best, inertia `0.9 → 0.4`, velocity clamped to `[-0.2, 0.2]`).
             </p>
           </div>
 
@@ -277,17 +279,17 @@ export const AlgorithmGuide: React.FC<AlgorithmGuideProps> = ({ mode }) => {
               <div className="font-semibold text-[#B388FF]">
                 Matched-Seed Validation Gate
               </div>
-              <p className="text-[var(--text-secondary)] leading-relaxed">
+              <p className="text-[#EDE3CE] leading-relaxed">
                 A swarm challenger never overwrites the incumbent unless it clears matched-seed validation (`12` seeds on Normal, `20` on Hard):
               </p>
-              <code className="block p-2 bg-[#101216] border border-[var(--fi-border-standard)] font-mono text-[11px] text-[var(--fi-text-primary)]">
+              <code className="codex-bevel-box block p-2 font-mono text-[11px] text-[#EDE3CE]">
                 challengerWins &gt;= incumbentWins AND challengerFitness &gt; incumbentFitness + 0.01
               </code>
             </div>
 
             <div className="war-subpanel p-3.5 space-y-2">
               <div className="codex-section-kicker">3 Tuned Dimensions per Deployed Class</div>
-              <div className="overflow-x-auto">
+              <div className="codex-table-wrap p-1">
                 <table className="codex-table">
                   <thead>
                     <tr>
@@ -321,25 +323,25 @@ export const AlgorithmGuide: React.FC<AlgorithmGuideProps> = ({ mode }) => {
   // Humanity Countermeasures (blue)
   return (
     <div className="space-y-4">
-      <div className="war-panel p-3.5 border-[#60A5FA]">
-        <div className="text-[10px] font-mono uppercase tracking-widest text-[#60A5FA]">
+      <div className="war-panel p-3.5">
+        <div className="text-[10px] font-mono uppercase tracking-widest text-[#38F2FF]">
           Humanity Tactical Countermeasures · Blue-Team PSO
         </div>
-        <p className="text-xs leading-relaxed text-[var(--text-secondary)] mt-1">
-          After H.I.M.’s Genetic Algorithm drafts the Machine formation and Enemy PSO calibrates Machine behavior, Humanity can run an optional matching PSO stage when <strong className="text-[var(--fi-text-primary)]">Hero Auto-Tune</strong> is enabled in Army Prep (Normal and Hard difficulties).
+        <p className="text-xs leading-relaxed text-[#EDE3CE] mt-1">
+          After H.I.M.’s Genetic Algorithm drafts the Machine formation and Enemy PSO calibrates Machine behavior, Humanity can run an optional matching PSO stage when <strong className="text-[#F5C26B]">Hero Auto-Tune</strong> is enabled in Army Prep (Normal and Hard difficulties).
         </p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
         <div className="war-subpanel p-3.5 space-y-1.5">
-          <div className="font-semibold text-[#60A5FA]">Auto-Tune Enabled (Recommended)</div>
-          <p className="text-[var(--text-secondary)] leading-relaxed">
-            Swarm trials test your deployed hero classes against H.I.M.’s freshly compiled formation—tuning Archers’ `d_kite`, Knights’ `w_allyProtection`, Assassins’ `w_execute` / `w_backline`, and Super patience thresholds against this specific Machine lineup.
+          <div className="font-semibold text-[#38F2FF]">Auto-Tune Enabled (Recommended)</div>
+          <p className="text-[#EDE3CE] leading-relaxed">
+            Swarm trials test your deployed hero classes against H.I.M.’s freshly compiled formation—tuning Archers’ Kite Range, Knights’ Ally Guard, Assassins’ Execute / Backline Dive priorities, and Super patience thresholds against this specific Machine lineup.
           </p>
         </div>
         <div className="war-subpanel p-3.5 space-y-1.5">
-          <div className="font-semibold text-[var(--fi-text-primary)]">Manual / Disabled Baseline</div>
-          <p className="text-[var(--text-secondary)] leading-relaxed">
+          <div className="font-semibold text-[#F5C26B]">Manual / Disabled Baseline</div>
+          <p className="text-[#EDE3CE] leading-relaxed">
             When disabled (or on Easy difficulty), Humanity heroes fight using balanced `0.50` default tactical weights across all three dimensions per class.
           </p>
         </div>

@@ -20,7 +20,7 @@ export const UnitRoster: React.FC<UnitRosterProps> = ({
   const faction = team === 'player' ? 'humanity' : 'machines';
 
   return (
-    <aside className="codex-unit-roster war-panel p-3 flex flex-col gap-3 min-h-0">
+    <aside className="codex-unit-roster codex-panel p-2 flex flex-col gap-2.5 min-h-0">
       <div
         role="group"
         aria-label="Toggle faction"
@@ -77,7 +77,7 @@ export const UnitRoster: React.FC<UnitRosterProps> = ({
                   size={34}
                 />
               </span>
-              <span className="codex-roster-name truncate">{displayName}</span>
+              <span className="codex-roster-name">{displayName}</span>
             </button>
           );
         })}

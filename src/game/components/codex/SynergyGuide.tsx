@@ -53,12 +53,13 @@ export const SynergyGuide: React.FC<SynergyGuideProps> = ({ onNavigate }) => {
         {/* Interactive 5-Synergy Class Ring */}
         <div className="war-subpanel p-3 space-y-2">
           <div className="codex-section-kicker">Interactive Synergy Ring</div>
-          <svg
-            viewBox="0 0 360 274"
-            className="w-full h-auto bg-[#101216] border border-[var(--fi-border-standard)]"
-            role="img"
-            aria-label="Five-class synergy network diagram"
-          >
+          <div className="codex-bevel-box overflow-hidden">
+            <svg
+              viewBox="0 0 360 274"
+              className="w-full h-auto bg-[#121018] block"
+              role="img"
+              aria-label="Five-class synergy network diagram"
+            >
             {RING_EDGES.map((edge) => {
               const na = RING_NODES[edge.a];
               const nb = RING_NODES[edge.b];
@@ -146,7 +147,8 @@ export const SynergyGuide: React.FC<SynergyGuideProps> = ({ onNavigate }) => {
                 </g>
               );
             })}
-          </svg>
+            </svg>
+          </div>
           <p className="text-[11px] text-[var(--text-muted)]">
             Click any synergy link to inspect eligible classes, or click a class node to open its full unit dossier.
           </p>
@@ -154,13 +156,13 @@ export const SynergyGuide: React.FC<SynergyGuideProps> = ({ onNavigate }) => {
 
         {/* Selected Synergy Detail + All 5 Cards */}
         <div className="space-y-2.5">
-          <div className="war-panel p-3.5 space-y-2.5 border-[var(--fi-human-gold-bright)]">
+          <div className="war-panel p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ApprovedSynergyIcon faction="humanity" synergyId={activeSynergy} tier="lv2" size={22} />
                 <ApprovedSynergyIcon faction="machines" synergyId={activeSynergy} tier="lv2" size={22} />
                 <div>
-                  <h3 className="font-display text-base font-bold text-[var(--fi-human-gold-bright)]">
+                  <h3 className="font-display text-base font-bold text-[#F5C26B]">
                     {activeMeta.name}
                   </h3>
                   <div className="text-[10px] font-mono text-[var(--text-muted)]">
@@ -174,7 +176,7 @@ export const SynergyGuide: React.FC<SynergyGuideProps> = ({ onNavigate }) => {
                     key={cls}
                     type="button"
                     onClick={() => onNavigate({ tab: 'units', team: 'player', classId: cls })}
-                    className="btn-secondary px-2 py-1 text-[10px] whitespace-nowrap"
+                    className="codex-ctrl-btn px-2 py-1 text-[10px] whitespace-nowrap"
                   >
                     <UnitPortrait classId={cls} team="player" variant="icon" size={14} />
                     <span>
@@ -186,17 +188,17 @@ export const SynergyGuide: React.FC<SynergyGuideProps> = ({ onNavigate }) => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              <div className="p-2.5 bg-[#151A20] border border-[var(--fi-border-standard)]">
-                <div className="text-[10px] font-mono uppercase text-[var(--fi-human-gold-bright)] mb-1">
+              <div className="codex-bevel-box is-tier-human p-2.5">
+                <div className="text-[10px] font-mono uppercase text-[#F5C26B] mb-1">
                   Level 1 (2+ Tag Count)
                 </div>
-                <div className="text-[var(--text-secondary)]">{activeMeta.lv1Effect}</div>
+                <div className="text-[#EDE3CE]">{activeMeta.lv1Effect}</div>
               </div>
-              <div className="p-2.5 bg-[#151A20] border border-[var(--fi-border-standard)]">
-                <div className="text-[10px] font-mono uppercase text-[var(--fi-machine-cyan)] mb-1">
+              <div className="codex-bevel-box is-tier-machines p-2.5">
+                <div className="text-[10px] font-mono uppercase text-[#38F2FF] mb-1">
                   Level 2 (3+ Tag Count)
                 </div>
-                <div className="text-[var(--text-secondary)]">{activeMeta.lv2Effect}</div>
+                <div className="text-[#EDE3CE]">{activeMeta.lv2Effect}</div>
               </div>
             </div>
           </div>
@@ -248,8 +250,8 @@ export const SynergyGuide: React.FC<SynergyGuideProps> = ({ onNavigate }) => {
           <div className="font-semibold text-[var(--fi-machine-cyan)]">
             Strict Class-Tag Scope
           </div>
-          <p className="text-[var(--text-secondary)] leading-relaxed">
-            Synergy bonuses apply <strong>only</strong> to units carrying that tag (`getEligibleSynergyRank`). For example, Precision boosts Assassins and Archers only—never Mages or Knights.
+          <p className="text-[#EDE3CE] leading-relaxed">
+            Synergy bonuses apply <strong>only</strong> to units carrying that tag. For example, Precision boosts Assassins and Archers only—never Mages or Knights.
           </p>
         </div>
         <div className="war-subpanel p-3 space-y-1">
