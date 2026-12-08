@@ -19,6 +19,7 @@ import { runBattleSimulation, selectOpeningTarget, type SimulationOptions } from
 import type { CampaignState, PlacedUnit, Team, Tier, UnitClassId, YearLog } from './types';
 import './simulator.vanish.test';
 import './simulator.archer.test';
+import './auditRegression.test';
 import { canReplayBattle } from '../components/battlePlayback';
 
 function placed(id: string, classId: UnitClassId, tier: Tier, col: number, row: number): PlacedUnit {

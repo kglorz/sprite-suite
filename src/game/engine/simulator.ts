@@ -1,4 +1,21 @@
-import { CLASS_BALANCE, CLASS_DEFS, COMBAT_RULES_VERSION, MAGE_STATUS, SynergyTag, getArcherRamp, getArcherSuper, getDefaultPSOProfile, getUnitStatsForTier } from './classes';
+import {
+  CLASS_BALANCE,
+  CLASS_DEFS,
+  COMBAT_RULES_VERSION,
+  MAGE_STATUS,
+  SynergyTag,
+  TeamSynergyRanks,
+  computeDominionDurationSec,
+  computeTeamSynergyRanks,
+  getArcherRamp,
+  getArcherSuper,
+  getDefaultPSOProfile,
+  getEligibleArtilleryAtkSpeedBonus,
+  getEligiblePrecisionCritBonus,
+  getEligibleSkirmisherMoveBonus,
+  getEligibleVanguardHpThreshold,
+  getUnitStatsForTier,
+} from './classes';
 import {
   BATTLEFIELD_CONFIG,
   CENTER_ROW,
@@ -14,7 +31,6 @@ import {
   hexKey,
   hexNeighbors,
   isAttackFromRear,
-  isAttackFromFront,
   isHexInTeamZone,
   isValidHex,
   offsetToAxial,
@@ -76,6 +92,7 @@ interface SimContext {
   shieldSourceByUnitId: Map<string, string>;
   stunSourceByUnitId: Map<string, string>;
   freezeSourceByUnitId: Map<string, string>;
+  shatterSourceByUnitId: Map<string, string>;
   diedAtTickByUnitId: Map<string, number>;
   suddenDeathDamage: Record<Team, number>;
   suddenDeathDeaths: Record<Team, number>;
@@ -97,9 +114,7 @@ function getMoveTicks(ctx: SimContext, unit: BattleUnitState): number {
   const frenzy = unit.frenzyTicks > 0
     ? (unit.tier >= 2 ? CLASS_BALANCE.barbarianFrenzyMovePctT2 : CLASS_BALANCE.barbarianFrenzyMovePctT1)
     : 0;
-  const hasSkirmisher = CLASS_DEFS[unit.classId].tags.includes('skirmisher');
-  const skirmisherRank = hasSkirmisher ? ctx.synergyRanks[unit.team].skirmisher ?? 0 : 0;
-  const skirmisher = skirmisherRank === 3 ? 0.2 : skirmisherRank === 2 ? 0.1 : 0;
+  const skirmisher = getEligibleSkirmisherMoveBonus(unit.classId, ctx.synergyRanks[unit.team]);
   const frost = unit.moveSlowTicks > 0 ? 1 - CLASS_BALANCE.mageFrostMoveSlowPct : 1;
   const openingMobility = ctx.assassinExperiment === 'opening-mobility' && unit.initialVanishTicks > 0 ? 1.25 : 1;
   return Math.max(1, Math.round(1000 / (unit.moveSpeed * (1 + frenzy + skirmisher) * frost * openingMobility) / CLASS_BALANCE.tickMs));
@@ -247,33 +262,13 @@ function gainEnergy(unit: BattleUnitState, amount: number) {
   unit.energy = Math.min(unit.maxEnergy, unit.energy + amount);
 }
 
-function buildSynergyRanks(formation: readonly PlacedUnit[]): Partial<Record<SynergyTag, 2 | 3>> {
-  const counts: Partial<Record<SynergyTag, number>> = {};
-  for (const unit of formation) {
-    for (const tag of CLASS_DEFS[unit.classId].tags) counts[tag] = (counts[tag] ?? 0) + 1;
-  }
-  const ranks: Partial<Record<SynergyTag, 2 | 3>> = {};
-  for (const tag of Object.keys(counts) as SynergyTag[]) {
-    const count = counts[tag] ?? 0;
-    if (count >= 3) ranks[tag] = 3;
-    else if (count >= 2) ranks[tag] = 2;
-  }
-  return ranks;
-}
-
 function getDominionTicks(ctx: SimContext, source: BattleUnitState, durationSec: number): number {
-  const rank = ctx.synergyRanks[source.team].dominion ?? 0;
-  const bonus = rank === 3 ? CLASS_BALANCE.dominionDurationPctT3 : rank === 2 ? CLASS_BALANCE.dominionDurationPctT2 : 0;
-  const duration = Math.min(CLASS_BALANCE.maxHardCcSec, durationSec * (1 + bonus));
-  return Math.round(duration * TICKS_PER_SECOND);
+  const effectiveSec = computeDominionDurationSec(source.classId, ctx.synergyRanks[source.team], durationSec);
+  return Math.round(effectiveSec * TICKS_PER_SECOND);
 }
 
 function getVanguardThreshold(ctx: SimContext, unit: BattleUnitState): number | null {
-  if (!CLASS_DEFS[unit.classId].tags.includes('vanguard')) return null;
-  const rank = ctx.synergyRanks[unit.team].vanguard ?? 0;
-  if (rank === 3) return CLASS_BALANCE.vanguardManaHpThresholdT3;
-  if (rank === 2) return CLASS_BALANCE.vanguardManaHpThresholdT2;
-  return null;
+  return getEligibleVanguardHpThreshold(unit.classId, ctx.synergyRanks[unit.team]);
 }
 
 function applyProvocation(ctx: SimContext, knight: BattleUnitState) {
@@ -287,8 +282,10 @@ function applyProvocation(ctx: SimContext, knight: BattleUnitState) {
   let affected = 0;
   for (const enemy of ctx.units) {
     if (enemy.alive && enemy.team !== knight.team && !isUnitInvisible(enemy) && hexDistance(knight, enemy) <= radius) {
-      enemy.tauntTicks = Math.max(enemy.tauntTicks, duration);
-      enemy.tauntSourceId = knight.id;
+      if (duration >= enemy.tauntTicks) {
+        enemy.tauntTicks = duration;
+        enemy.tauntSourceId = knight.id;
+      }
       affected += 1;
     }
   }
@@ -308,8 +305,7 @@ function getWeightsForUnit(ctx: SimContext, unit: BattleUnitState): PSOWeights {
 
 function getEffectiveAtkSpeed(ctx: SimContext, unit: BattleUnitState): number {
   const rampBonus = unit.atkSpeedStacks * CLASS_BALANCE.archerRampPctPerStack;
-  const artilleryRank = CLASS_DEFS[unit.classId].tags.includes('artillery') ? ctx.synergyRanks[unit.team].artillery ?? 0 : 0;
-  const artilleryMult = 1 + (artilleryRank === 3 ? 0.1 : artilleryRank === 2 ? 0.05 : 0);
+  const artilleryMult = 1 + getEligibleArtilleryAtkSpeedBonus(unit.classId, ctx.synergyRanks[unit.team]);
   const frenzyMult = unit.frenzyTicks > 0
     ? 1 + (unit.tier >= 2 ? CLASS_BALANCE.barbarianFrenzySpeedPctT2 : CLASS_BALANCE.barbarianFrenzySpeedPctT1)
     : 1;
@@ -317,7 +313,7 @@ function getEffectiveAtkSpeed(ctx: SimContext, unit: BattleUnitState): number {
   return Math.max(0.2, unit.baseAtkSpeed * artilleryMult * (1 + rampBonus) * frenzyMult * slowMult);
 }
 
-function getEffectiveAtk(unit: BattleUnitState): number {
+function getEffectiveAtk(unit: Pick<BattleUnitState, 'classId' | 'tier' | 'atk' | 'frenzyTicks'>): number {
   let atk = unit.atk;
   if (unit.classId === 'barbarian' && unit.frenzyTicks > 0) {
     atk *= unit.tier >= 2 ? 1 + CLASS_BALANCE.barbarianFrenzyAtkPctT2 : 1 + CLASS_BALANCE.barbarianFrenzyAtkPctT1;
@@ -488,29 +484,85 @@ function getMageSplashTargets(ctx: TargetingContext, unit: BattleUnitState, targ
   );
 }
 
-function getEffectiveCritChance(ctx: TargetingContext, attacker: BattleUnitState): number {
-  const precisionRank = CLASS_DEFS[attacker.classId].tags.includes('precision') ? ctx.synergyRanks[attacker.team].precision ?? 0 : 0;
-  const critBonus = precisionRank === 3 ? 0.1 : precisionRank === 2 ? 0.05 : 0;
+export interface PredictedHitOutcome {
+  rawDamage: number;
+  totalHitValue: number;
+  shieldAbsorbed: number;
+  actualHpLost: number;
+  overkill: number;
+}
+
+export interface PredictedBasicDamage {
+  normal: number;
+  critical: number;
+  normalHit: number;
+  criticalHit: number;
+  expectedHpDamage: number;
+  critChance: number;
+}
+
+export function computeDamageAfterDefense(defenderDef: number, rawDamage: number, ignoreDef = 0): number {
+  return Math.max(1, rawDamage - Math.max(0, defenderDef - ignoreDef));
+}
+
+export function predictHitOutcome(
+  defender: Pick<BattleUnitState, 'hp' | 'def' | 'shield'>,
+  rawDamage: number,
+  ignoreDef = 0
+): PredictedHitOutcome {
+  const totalHitValue = computeDamageAfterDefense(defender.def, rawDamage, ignoreDef);
+  const shieldAbsorbed = Math.min(Math.max(0, defender.shield), totalHitValue);
+  const hpAfterShield = Math.max(0, totalHitValue - shieldAbsorbed);
+  const actualHpLost = Math.min(Math.max(0, defender.hp), hpAfterShield);
+  const overkill = Math.max(0, hpAfterShield - actualHpLost);
+  return { rawDamage, totalHitValue, shieldAbsorbed, actualHpLost, overkill };
+}
+
+export function computeBasicRawDamage(
+  attacker: Pick<BattleUnitState, 'classId' | 'tier' | 'atk' | 'frenzyTicks' | 'vanishBonusReady'>,
+  isCrit: boolean
+): number {
+  const baseRaw = getEffectiveAtk(attacker);
+  const critAdjusted = isCrit ? Math.ceil(baseRaw * 1.5) : baseRaw;
+  const ambushMultiplier = attacker.classId === 'assassin' && attacker.vanishBonusReady ? AMBUSH_MULTIPLIER : 1;
+  return critAdjusted * ambushMultiplier;
+}
+
+export function getEffectiveCritChanceForUnit(
+  attacker: Pick<BattleUnitState, 'classId' | 'critRate'>,
+  teamRanks: TeamSynergyRanks
+): number {
+  const critBonus = getEligiblePrecisionCritBonus(attacker.classId, teamRanks);
   return Math.min(1, attacker.critRate + critBonus);
 }
 
-function getBasicDamageOutcomes(ctx: TargetingContext, attacker: BattleUnitState, target: BattleUnitState): { normal: number; critical: number; critChance: number } {
-  const baseRaw = getEffectiveAtk(attacker);
-  const ambushReady = attacker.classId === 'assassin' && attacker.vanishBonusReady;
-  const damageMultiplier = ambushReady ? AMBUSH_MULTIPLIER : 1;
-  const normalRaw = baseRaw * damageMultiplier;
-  const criticalRaw = Math.ceil(baseRaw * 1.5) * damageMultiplier;
-  const adjustedDamage = (damage: number) => {
-    let dealt = Math.max(1, damage - Math.max(0, target.def));
-    if (target.classId === 'knight' && isAttackFromFront(target, target.facingDir, attacker)) dealt = Math.max(1, dealt - 1);
-    const shieldAbsorbed = Math.min(target.shield, dealt);
-    return Math.min(target.hp, Math.max(0, dealt - shieldAbsorbed));
-  };
+function getEffectiveCritChance(ctx: TargetingContext, attacker: BattleUnitState): number {
+  return getEffectiveCritChanceForUnit(attacker, ctx.synergyRanks[attacker.team]);
+}
+
+export function predictBasicDamageOutcomes(
+  attacker: Pick<BattleUnitState, 'classId' | 'tier' | 'atk' | 'critRate' | 'frenzyTicks' | 'vanishBonusReady'>,
+  target: Pick<BattleUnitState, 'hp' | 'def' | 'shield'>,
+  teamRanks: TeamSynergyRanks = {}
+): PredictedBasicDamage {
+  const normalRaw = computeBasicRawDamage(attacker, false);
+  const criticalRaw = computeBasicRawDamage(attacker, true);
+  const normalOutcome = predictHitOutcome(target, normalRaw);
+  const criticalOutcome = predictHitOutcome(target, criticalRaw);
+  const critChance = getEffectiveCritChanceForUnit(attacker, teamRanks);
+  const expectedHpDamage = normalOutcome.actualHpLost * (1 - critChance) + criticalOutcome.actualHpLost * critChance;
   return {
-    normal: adjustedDamage(normalRaw),
-    critical: adjustedDamage(criticalRaw),
-    critChance: getEffectiveCritChance(ctx, attacker),
+    normal: normalOutcome.actualHpLost,
+    critical: criticalOutcome.actualHpLost,
+    normalHit: normalOutcome.totalHitValue,
+    criticalHit: criticalOutcome.totalHitValue,
+    expectedHpDamage,
+    critChance,
   };
+}
+
+function getBasicDamageOutcomes(ctx: TargetingContext, attacker: BattleUnitState, target: BattleUnitState): PredictedBasicDamage {
+  return predictBasicDamageOutcomes(attacker, target, ctx.synergyRanks[attacker.team]);
 }
 
 function preference(weights: PSOWeights, key: keyof PSOWeights): number {
@@ -608,9 +660,8 @@ function scoreTargetPool(
         const ratio = unit.tier >= 2 ? CLASS_BALANCE.mageSplashPctT2 : CLASS_BALANCE.mageSplashPctT1;
         const raw = getEffectiveAtk(unit) * ratio;
         const splashDamage = getMageSplashTargets(ctx, unit, item.e).reduce((sum, splashTarget) => {
-          const effective = Math.max(1, raw - splashTarget.def);
-          const dealt = Math.min(splashTarget.hp, Math.max(0, effective - Math.min(splashTarget.shield, effective)));
-          return sum + dealt / Math.max(1, splashTarget.maxHp);
+          const outcome = predictHitOutcome(splashTarget, raw);
+          return sum + outcome.actualHpLost / Math.max(1, splashTarget.maxHp);
         }, 0);
         score += (0.2 + 0.6 * preference(weights, 'w_splash')) * Math.min(1, splashDamage / 2);
         break;
@@ -674,15 +725,11 @@ export function selectOpeningTarget(
   if (!unit) return null;
 
   const synergyRanks = {
-    player: buildSynergyRanks(playerFormation),
-    ai: buildSynergyRanks(aiFormation),
+    player: computeTeamSynergyRanks(playerFormation),
+    ai: computeTeamSynergyRanks(aiFormation),
   };
   const weights = unit.team === 'player' ? playerWeights : aiWeights;
   return selectTarget({ units, synergyRanks }, unit, weights[unit.classId]);
-}
-
-function damageAfterDefense(defender: BattleUnitState, rawDamage: number, ignoreDef = 0): number {
-  return Math.max(1, rawDamage - Math.max(0, defender.def - ignoreDef));
 }
 
 function applyDamage(
@@ -702,15 +749,15 @@ function applyDamage(
 ): { actualHPDamage: number; killed: boolean } {
   if (!defender.alive) return { actualHPDamage: 0, killed: false };
 
-  const totalHitValue = damageAfterDefense(defender, rawDamage, opts.ignoreDef);
-  let hpLoss = totalHitValue;
-  let absorbed = 0;
+  const { totalHitValue, shieldAbsorbed: absorbed, actualHpLost, overkill } = predictHitOutcome(
+    defender,
+    rawDamage,
+    opts.ignoreDef
+  );
 
-  if (defender.shield > 0) {
-    absorbed = Math.min(defender.shield, totalHitValue);
+  if (absorbed > 0) {
     defender.shield -= absorbed;
-    hpLoss -= absorbed;
-    if (ctx.recordTelemetry && absorbed > 0) {
+    if (ctx.recordTelemetry) {
       const defT = ctx.telemetryMap.get(defender.id);
       if (defT) defT.shieldAbsorbed += absorbed;
       const sourceId = ctx.shieldSourceByUnitId.get(defender.id);
@@ -721,12 +768,13 @@ function applyDamage(
           srcT.allyProtectionValue += absorbed;
         }
       }
-      if (defender.shield <= 0) ctx.shieldSourceByUnitId.delete(defender.id);
+    }
+    if (defender.shield <= 0) {
+      defender.shield = 0;
+      ctx.shieldSourceByUnitId.delete(defender.id);
     }
   }
 
-  const actualHpLost = Math.min(defender.hp, hpLoss);
-  const overkill = Math.max(0, hpLoss - actualHpLost);
   defender.hp -= actualHpLost;
   defender.damageTaken += totalHitValue;
   defender.hitFlashTicks = 3;
@@ -790,6 +838,16 @@ function applyDamage(
     defender.hp = 0;
     defender.alive = false;
     killed = true;
+    ctx.shieldSourceByUnitId.delete(defender.id);
+    ctx.stunSourceByUnitId.delete(defender.id);
+    ctx.freezeSourceByUnitId.delete(defender.id);
+    ctx.shatterSourceByUnitId.delete(defender.id);
+    for (const other of ctx.units) {
+      if (other.alive && other.tauntSourceId === defender.id) {
+        other.tauntTicks = 0;
+        other.tauntSourceId = null;
+      }
+    }
     if (ctx.recordTelemetry && !ctx.diedAtTickByUnitId.has(defender.id)) {
       ctx.diedAtTickByUnitId.set(defender.id, ctx.tick);
     }
@@ -945,8 +1003,8 @@ export function previewArcherBarrage(
   units: BattleUnitState[], unit: BattleUnitState, playerWeights = getDefaultPSOProfile(), aiWeights = getDefaultPSOProfile(),
 ) {
   const ctx = { units, synergyRanks: {
-    player: buildSynergyRanks(units.filter(({ team }) => team === 'player')),
-    ai: buildSynergyRanks(units.filter(({ team }) => team === 'ai')),
+    player: computeTeamSynergyRanks(units.filter(({ team }) => team === 'player')),
+    ai: computeTeamSynergyRanks(units.filter(({ team }) => team === 'ai')),
   } };
   const weights = (unit.team === 'player' ? playerWeights : aiWeights).archer;
   return planArcherBarrage(ctx, unit, selectTarget(ctx, unit, weights), weights);
@@ -1020,12 +1078,12 @@ function tryCastArcherBarrage(ctx: SimContext, unit: BattleUnitState, target: Ba
 
 function getBasicActionUtility(ctx: SimContext, unit: BattleUnitState, target: BattleUnitState): number {
   const damage = getBasicDamageOutcomes(ctx, unit, target);
-  let utility = (damage.normal * (1 - damage.critChance) + damage.critical * damage.critChance) / Math.max(1, target.maxHp);
+  let utility = damage.expectedHpDamage / Math.max(1, target.maxHp);
   if (unit.classId === 'mage') {
     utility += getMageSplashTargets(ctx, unit, target).reduce((sum, enemy) => {
       const pct = unit.tier >= 2 ? CLASS_BALANCE.mageSplashPctT2 : CLASS_BALANCE.mageSplashPctT1;
       const raw = getEffectiveAtk(unit) * pct;
-      return sum + Math.min(enemy.hp, Math.max(1, raw - enemy.def)) / Math.max(1, enemy.maxHp);
+      return sum + predictHitOutcome(enemy, raw).actualHpLost / Math.max(1, enemy.maxHp);
     }, 0);
   }
   return Math.max(0, Math.min(1, utility));
@@ -1045,10 +1103,11 @@ function getSuperUtility(ctx: SimContext, unit: BattleUnitState, target: BattleU
     }
     case 'barbarian': {
       const raw = unit.tier === 3 ? CLASS_BALANCE.barbarianSuperRawT3 : CLASS_BALANCE.barbarianSuperRawT1;
+      const ignoreDef = unit.tier === 3 ? CLASS_BALANCE.barbarianSuperIgnoreDefT3 : 0;
       const hits = enemies.filter((enemy) => hexDistance(unit, enemy) === 1);
       const damage = hits.reduce((sum, enemy) => {
-        const effective = Math.max(1, raw - Math.max(0, enemy.def - (unit.tier === 3 ? CLASS_BALANCE.barbarianSuperIgnoreDefT3 : 0)));
-        return sum + Math.min(enemy.hp + enemy.shield, effective) / Math.max(1, enemy.maxHp);
+        const hit = predictHitOutcome(enemy, raw, ignoreDef);
+        return sum + (hit.actualHpLost + hit.shieldAbsorbed) / Math.max(1, enemy.maxHp);
       }, 0);
       const collisions = unit.tier === 3 ? hits.filter((enemy) => {
         const dq = enemy.q - unit.q;
@@ -1067,10 +1126,12 @@ function getSuperUtility(ctx: SimContext, unit: BattleUnitState, target: BattleU
       if (!victim) return 0;
       const raw = shadowSlashRawDamage(victim, CLASS_BALANCE.assassinSuperRawT1);
       const critChance = getEffectiveCritChance(ctx, unit);
-      const normal = damageAfterDefense(victim, raw);
-      const critical = damageAfterDefense(victim, Math.ceil(raw * 1.5));
-      const killProbability = (1 - critChance) * Number(normal >= victim.hp + victim.shield) + critChance * Number(critical >= victim.hp + victim.shield);
-      return Math.max(0, Math.min(1, 0.45 * killProbability + 0.35 * Math.min(1, (normal * (1 - critChance) + critical * critChance) / victim.maxHp) + 0.2));
+      const normalHit = predictHitOutcome(victim, raw);
+      const critHit = predictHitOutcome(victim, Math.ceil(raw * 1.5));
+      const killProbability = (1 - critChance) * Number(normalHit.actualHpLost >= victim.hp) + critChance * Number(critHit.actualHpLost >= victim.hp);
+      const expectedValue = (normalHit.actualHpLost + normalHit.shieldAbsorbed) * (1 - critChance) +
+        (critHit.actualHpLost + critHit.shieldAbsorbed) * critChance;
+      return Math.max(0, Math.min(1, 0.45 * killProbability + 0.35 * Math.min(1, expectedValue / victim.maxHp) + 0.2));
     }
     case 'archer': return 0; // Barrage utility is evaluated with its firing solution.
     case 'mage': {
@@ -1078,8 +1139,8 @@ function getSuperUtility(ctx: SimContext, unit: BattleUnitState, target: BattleU
       const affected = enemies.filter((enemy) => cluster.some((hex) => hex.q === enemy.q && hex.r === enemy.r));
       const raw = unit.tier === 3 ? CLASS_BALANCE.mageSuperRawT3 : CLASS_BALANCE.mageSuperRawT1;
       const damageValue = affected.reduce((sum, enemy) => {
-        const effective = Math.max(1, raw - enemy.def);
-        return sum + Math.min(enemy.hp + enemy.shield, effective) / Math.max(1, enemy.maxHp);
+        const hit = predictHitOutcome(enemy, raw);
+        return sum + (hit.actualHpLost + hit.shieldAbsorbed) / Math.max(1, enemy.maxHp);
       }, 0);
       const controlValue = affected.filter((enemy) => enemy.freezeTicks <= 0 && enemy.stunTicks <= 0).length * 0.08;
       const uncovered = affected.filter((enemy) => !ctx.frostFields.some((field) =>
@@ -1110,10 +1171,10 @@ function tryCastTier3ShadowSlash(ctx: SimContext, unit: BattleUnitState, target:
   const ignoreDef = CLASS_BALANCE.assassinSuperIgnoreDefT3;
   let utility = 0.12;
   for (const { target: victim, rawDamage: raw } of plan.clones) {
-    const normal = Math.max(0, damageAfterDefense(victim, raw, ignoreDef) - victim.shield);
-    const critical = Math.max(0, damageAfterDefense(victim, Math.ceil(raw * 1.5), ignoreDef) - victim.shield);
-    const expectedDamage = Math.min(victim.hp, normal) * (1 - critChance) + Math.min(victim.hp, critical) * critChance;
-    const killChance = Number(normal >= victim.hp) * (1 - critChance) + Number(critical >= victim.hp) * critChance;
+    const normalHit = predictHitOutcome(victim, raw, ignoreDef);
+    const critHit = predictHitOutcome(victim, Math.ceil(raw * 1.5), ignoreDef);
+    const expectedDamage = normalHit.actualHpLost * (1 - critChance) + critHit.actualHpLost * critChance;
+    const killChance = Number(normalHit.actualHpLost >= victim.hp) * (1 - critChance) + Number(critHit.actualHpLost >= victim.hp) * critChance;
     utility += 0.5 * expectedDamage / victim.maxHp + executionWeight * killChance;
     if (victim.range > 1) utility += backlineWeight * expectedDamage / victim.hp;
   }
@@ -1214,26 +1275,36 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
   switch (unit.classId) {
     case 'knight': {
       unit.facingDir = closestHexDir(unit, target, unit.facingDir);
+      const shieldDurationTicks = Math.round(CLASS_BALANCE.knightShieldDurationSec * TICKS_PER_SECOND);
+      const applyShield = (recipient: BattleUnitState, targetAmount: number): number => {
+        const prevShield = recipient.shield;
+        const nextShield = Math.max(prevShield, targetAmount);
+        const addedShield = Math.max(0, nextShield - prevShield);
+        recipient.shield = nextShield;
+        if (targetAmount >= prevShield) {
+          recipient.shieldTicks = shieldDurationTicks;
+          if (ctx.recordTelemetry) ctx.shieldSourceByUnitId.set(recipient.id, unit.id);
+        } else {
+          recipient.shieldTicks = Math.max(recipient.shieldTicks, shieldDurationTicks);
+        }
+        return addedShield;
+      };
       const ownPct = unit.tier === 3 ? CLASS_BALANCE.knightShieldPctT3 : CLASS_BALANCE.knightShieldPctT1;
-      unit.shield = Math.round(unit.maxHp * ownPct);
-      unit.shieldTicks = Math.round(CLASS_BALANCE.knightShieldDurationSec * 20);
+      const selfAdded = applyShield(unit, Math.round(unit.maxHp * ownPct));
       if (ctx.recordTelemetry) {
-        ctx.shieldSourceByUnitId.set(unit.id, unit.id);
         const kt = ctx.telemetryMap.get(unit.id);
         if (kt) {
           kt.supersCast += 1;
-          kt.shieldGrantedSelf += unit.shield;
+          kt.shieldGrantedSelf += selfAdded;
         }
       }
       if (unit.tier === 3) {
         for (const ally of ctx.units) {
           if (ally.alive && ally.team === unit.team && ally.id !== unit.id && hexDistance(unit, ally) === 1) {
-            ally.shield = Math.round(ally.maxHp * CLASS_BALANCE.knightAllyShieldPctT3);
-            ally.shieldTicks = unit.shieldTicks;
+            const allyAdded = applyShield(ally, Math.round(ally.maxHp * CLASS_BALANCE.knightAllyShieldPctT3));
             if (ctx.recordTelemetry) {
-              ctx.shieldSourceByUnitId.set(ally.id, unit.id);
               const kt = ctx.telemetryMap.get(unit.id);
-              if (kt) kt.shieldGrantedAllies += ally.shield;
+              if (kt) kt.shieldGrantedAllies += allyAdded;
             }
           }
         }
@@ -1295,9 +1366,12 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
           const pushQ = enemy.q + dq;
           const pushR = enemy.r + dr;
           if (!isValidHex(pushQ, pushR) || occupied.has(hexKey(pushQ, pushR))) {
-            enemy.stunTicks = Math.max(enemy.stunTicks, Math.round(CLASS_BALANCE.barbarianStunSec * 20));
-            if (ctx.recordTelemetry) ctx.stunSourceByUnitId.set(enemy.id, unit.id);
-            addLog(ctx, unit.team, 'status', `${unitLabel(enemy)} collided and is stunned for 1s`, unit.id, enemy.id);
+            const stunDurationTicks = Math.round(CLASS_BALANCE.barbarianStunSec * TICKS_PER_SECOND);
+            if (stunDurationTicks >= enemy.stunTicks) {
+              enemy.stunTicks = stunDurationTicks;
+              if (ctx.recordTelemetry) ctx.stunSourceByUnitId.set(enemy.id, unit.id);
+            }
+            addLog(ctx, unit.team, 'status', `${unitLabel(enemy)} collided and is stunned for ${CLASS_BALANCE.barbarianStunSec}s`, unit.id, enemy.id);
           } else {
             occupied.delete(hexKey(enemy.q, enemy.r));
             enemy.q = pushQ;
@@ -1434,11 +1508,10 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
               e.freezeSourceTeam = unit.team;
               if (ctx.recordTelemetry) ctx.freezeSourceByUnitId.set(e.id, unit.id);
             }
-            e.freezeTicks = Math.max(e.freezeTicks, freezeDuration);
-            if (unit.tier === 3) {
-              // Mark pending shatter bonus by storing on unit/tag? Let's store via negative? No, add field or track via map!
-              shatterMap.set(e.id, unit.id);
+            if (unit.tier === 3 && (!ctx.shatterSourceByUnitId.has(e.id) || freezeDuration >= e.freezeTicks)) {
+              ctx.shatterSourceByUnitId.set(e.id, unit.id);
             }
+            e.freezeTicks = Math.max(e.freezeTicks, freezeDuration);
           }
         }
       }
@@ -1464,9 +1537,6 @@ function castSuper(ctx: SimContext, unit: BattleUnitState, target: BattleUnitSta
     }
   }
 }
-
-// Track Tier 3 Mage shatter sources per battle
-let shatterMap = new Map<string, string>();
 
 function performBasicAttack(ctx: SimContext, unit: BattleUnitState, target: BattleUnitState) {
   if (ctx.recordTelemetry) {
@@ -1503,9 +1573,9 @@ function performBasicAttack(ctx: SimContext, unit: BattleUnitState, target: Batt
   const isRanged = unit.range > 1;
   const isCrit = ctx.rng.chance(getEffectiveCritChance(ctx, unit));
   const effectiveAtk = getEffectiveAtk(unit);
-  let rawDamage = isCrit ? Math.ceil(effectiveAtk * 1.5) : effectiveAtk;
-  if (unit.classId === 'assassin' && unit.vanishBonusReady) {
-    rawDamage *= AMBUSH_MULTIPLIER;
+  const ambushUsed = unit.classId === 'assassin' && unit.vanishBonusReady;
+  const rawDamage = computeBasicRawDamage(unit, isCrit);
+  if (ambushUsed) {
     unit.vanishBonusReady = false;
     if (ctx.recordTelemetry) {
       const ut = ctx.telemetryMap.get(unit.id);
@@ -1783,8 +1853,16 @@ function createBattleUnits(
     ...playerFormation.map((u) => toBattleUnit(u, 'player', experiment)),
     ...aiFormation.map((u) => toBattleUnit(u, 'ai', experiment)),
   ];
+  const seenIds = new Set<string>();
   const cells = new Set<number>();
   for (const unit of units) {
+    if (!unit.id || typeof unit.id !== 'string' || !unit.id.trim()) {
+      throw new Error('Every unit must have a non-empty unique ID');
+    }
+    if (seenIds.has(unit.id)) {
+      throw new Error(`Duplicate unit ID detected across battle formations: "${unit.id}"`);
+    }
+    seenIds.add(unit.id);
     if (!isValidHex(unit.q, unit.r)) throw new RangeError(`Unit ${unit.id} is outside the battlefield`);
     const cell = hexIndex(unit.q, unit.r);
     if (cells.has(cell)) throw new RangeError(`Multiple units occupy hex ${unit.q},${unit.r}`);
@@ -1808,10 +1886,9 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
     units.filter((u) => u.team === 'ai').reduce((s, u) => s + u.maxHp, 0)
   );
 
-  shatterMap = new Map<string, string>();
   const synergyRanks: Record<Team, Partial<Record<SynergyTag, 2 | 3>>> = {
-    player: buildSynergyRanks(options.playerFormation),
-    ai: buildSynergyRanks(options.aiFormation),
+    player: computeTeamSynergyRanks(options.playerFormation),
+    ai: computeTeamSynergyRanks(options.aiFormation),
   };
 
   const recordTelemetry = options.recordTelemetry !== false;
@@ -1872,6 +1949,7 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
     shieldSourceByUnitId: new Map(),
     stunSourceByUnitId: new Map(),
     freezeSourceByUnitId: new Map(),
+    shatterSourceByUnitId: new Map(),
     diedAtTickByUnitId: new Map(),
     suddenDeathDamage: { player: 0, ai: 0 },
     suddenDeathDeaths: { player: 0, ai: 0 },
@@ -2098,9 +2176,9 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
       if (u.freezeTicks > 0) {
         u.freezeTicks -= 1;
         if (u.freezeTicks === 0 && ctx.recordTelemetry) ctx.freezeSourceByUnitId.delete(u.id);
-        if (u.freezeTicks === 0 && shatterMap.has(u.id)) {
-          const casterId = shatterMap.get(u.id)!;
-          shatterMap.delete(u.id);
+        if (u.freezeTicks === 0 && ctx.shatterSourceByUnitId.has(u.id)) {
+          const casterId = ctx.shatterSourceByUnitId.get(u.id)!;
+          ctx.shatterSourceByUnitId.delete(u.id);
           const caster = ctx.units.find((c) => c.id === casterId) ?? null;
           addEffect(ctx, { type: 'shatter', team: caster?.team ?? 'player', q: u.q, r: u.r, ttlTicks: 10 });
           applyDamage(ctx, caster, u, CLASS_BALANCE.mageSuperShatterBonus, {

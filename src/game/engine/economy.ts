@@ -74,6 +74,7 @@ export function validateFormation(
   }
 
   const byHex = new Map<string, PlacedUnit[]>();
+  const byId = new Map<string, PlacedUnit[]>();
   const invalidZoneIds: string[] = [];
   for (const unit of formation) {
     if (!isHexInTeamZone(unit.q, unit.r, team)) {
@@ -83,6 +84,22 @@ export function validateFormation(
     const list = byHex.get(key) ?? [];
     list.push(unit);
     byHex.set(key, list);
+
+    const idList = byId.get(unit.id) ?? [];
+    idList.push(unit);
+    byId.set(unit.id, idList);
+  }
+
+  for (const [dupId, units] of byId.entries()) {
+    if (!dupId || !dupId.trim() || units.length > 1) {
+      issues.push({
+        code: 'DUPLICATE_ID',
+        message: !dupId || !dupId.trim()
+          ? 'Unit has missing ID'
+          : `Duplicate unit ID "${dupId}"`,
+        unitIds: units.map((u) => u.id),
+      });
+    }
   }
 
   if (invalidZoneIds.length > 0) {
@@ -107,9 +124,13 @@ export function validateFormation(
 }
 
 let idCounter = 1;
-export function nextUnitId(prefix = 'u'): string {
-  idCounter += 1;
-  return `${prefix}_${Date.now().toString(36)}_${idCounter}`;
+export function nextUnitId(prefix = 'u', existingIds?: ReadonlySet<string>): string {
+  let candidate: string;
+  do {
+    idCounter += 1;
+    candidate = `${prefix}_${Date.now().toString(36)}_${idCounter}`;
+  } while (existingIds?.has(candidate));
+  return candidate;
 }
 
 export function cloneFormation(formation: readonly PlacedUnit[]): PlacedUnit[] {

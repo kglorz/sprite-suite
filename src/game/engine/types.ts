@@ -50,7 +50,7 @@ export interface PlacedUnit {
 }
 
 export interface ValidationIssue {
-  code: 'EMPTY_BOARD' | 'OVER_SPACE' | 'OVER_VALOR' | 'SHARED_HEX' | 'INVALID_ZONE';
+  code: 'EMPTY_BOARD' | 'OVER_SPACE' | 'OVER_VALOR' | 'SHARED_HEX' | 'INVALID_ZONE' | 'DUPLICATE_ID';
   message: string;
   unitIds: string[];
 }

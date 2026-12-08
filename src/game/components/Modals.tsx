@@ -218,11 +218,11 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
             <summary className="font-semibold text-[var(--text-primary)] cursor-pointer">Unit Codex</summary>
             <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-mono text-[var(--text-secondary)]">
               {([1, 2, 3] as const).map((tier) => (
-                <span key={tier} className="inline-flex items-center gap-1">
-                  <TierRankIcon faction="humanity" tier={tier} size={14} />
+                <span key={tier} className="inline-flex items-center gap-1.5">
+                  <TierRankIcon faction="humanity" tier={tier} size={20} />
                   <span>{TIER_BONUSES[tier].label.player}</span>
                   <span>/</span>
-                  <TierRankIcon faction="machines" tier={tier} size={14} />
+                  <TierRankIcon faction="machines" tier={tier} size={20} />
                   <span>{TIER_BONUSES[tier].label.ai}</span>
                 </span>
               ))}
@@ -383,9 +383,10 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, onStartTuto
             <div className="font-semibold text-[var(--text-primary)]">Combat &amp; Mana</div>
             <p>
               Damage = max(1, ATK − DEF); crits deal 1.5× rounded up. Units gain +1 Mana per
-              basic attack and +1 per takedown; active Vanguard synergy grants +1 Mana per 10 / 8
-              HP lost. Year 5 triggers Singularity Overclock (+1 Mana every 2s for both sides), and
-              battles exceeding 30s enter Sudden Death (60 HP/s drain).
+              basic attack and +1 per takedown; active Vanguard synergy grants Knights &amp;
+              Barbarians +1 Mana per 10 / 8 actual HP lost. Year 5 triggers Singularity Overclock
+              (+1 Mana every 2s for both sides), and battles exceeding 30s enter Sudden Death
+              (60 HP/s drain).
             </p>
           </div>
 

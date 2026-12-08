@@ -2543,7 +2543,7 @@
 }
 
 /* =========================================================================
-   COMPACT LANDSCAPE UNIT TOOLTIP & RIGHT-SIDE ABILITY INSPECTOR
+   COMPACT LANDSCAPE UNIT TOOLTIP
    Faction-themed: Humanity (bronze/gold/parchment) vs Machines (petrol/teal/cyan)
    ========================================================================= */
 .mm-app .unit-tooltip-panel {
@@ -2621,8 +2621,8 @@
 .mm-app .unit-tooltip-tier {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font: 700 9px/1 var(--font-mono);
+  gap: 5px;
+  font: 700 9.5px/1 var(--font-mono);
   color: var(--fi-human-gold-bright);
 }
 .mm-app .unit-tooltip-panel[data-faction="machines"] .unit-tooltip-tier {
@@ -2679,7 +2679,7 @@
   white-space: nowrap;
 }
 
-.mm-app .unit-tooltip-ability-btn {
+.mm-app .unit-tooltip-ability-card {
   position: relative;
   display: flex;
   align-items: center;
@@ -2697,10 +2697,8 @@
   border-image-width: 6px;
   border-image-repeat: stretch;
   image-rendering: pixelated;
-  cursor: pointer;
-  transition: filter 90ms ease;
 }
-.mm-app .unit-tooltip-ability-btn::before {
+.mm-app .unit-tooltip-ability-card::before {
   content: "";
   position: absolute;
   left: 1px;
@@ -2710,37 +2708,27 @@
   background: var(--fi-human-gold-bright);
 }
 
-.mm-app .unit-tooltip-ability-btn.is-passive::before {
+.mm-app .unit-tooltip-ability-card.is-passive::before {
   background: var(--fi-success);
 }
-.mm-app .unit-tooltip-ability-btn.is-super::before {
+.mm-app .unit-tooltip-ability-card.is-super::before {
   background: var(--fi-human-gold-bright);
 }
-.mm-app .unit-tooltip-panel[data-faction="machines"] .unit-tooltip-ability-btn.is-super::before {
+.mm-app .unit-tooltip-panel[data-faction="machines"] .unit-tooltip-ability-card.is-super::before {
   background: var(--fi-machine-cyan);
-}
-
-.mm-app .unit-tooltip-ability-btn:hover,
-.mm-app .unit-tooltip-ability-btn:focus-visible {
-  border-image-source: var(--px-panel-humanityCompact);
-  outline: none;
-}
-.mm-app .unit-tooltip-panel[data-faction="machines"] .unit-tooltip-ability-btn:hover,
-.mm-app .unit-tooltip-panel[data-faction="machines"] .unit-tooltip-ability-btn:focus-visible {
-  border-image-source: var(--px-panel-machinesCompact);
 }
 
 .mm-app .unit-tooltip-ability-kind {
   font: 600 7px/1.1 var(--font-mono);
   margin-bottom: 2px;
 }
-.mm-app .unit-tooltip-ability-btn.is-passive .unit-tooltip-ability-kind {
+.mm-app .unit-tooltip-ability-card.is-passive .unit-tooltip-ability-kind {
   color: var(--fi-success);
 }
-.mm-app .unit-tooltip-ability-btn.is-super .unit-tooltip-ability-kind {
+.mm-app .unit-tooltip-ability-card.is-super .unit-tooltip-ability-kind {
   color: var(--fi-human-gold-bright);
 }
-.mm-app .unit-tooltip-panel[data-faction="machines"] .unit-tooltip-ability-btn.is-super .unit-tooltip-ability-kind {
+.mm-app .unit-tooltip-panel[data-faction="machines"] .unit-tooltip-ability-card.is-super .unit-tooltip-ability-kind {
   color: var(--fi-machine-cyan);
 }
 
@@ -2753,15 +2741,6 @@
   margin-top: 3px;
   font: 500 8.5px/1.35 var(--font-sans);
   color: var(--fi-text-muted);
-}
-
-.mm-app .unit-tooltip-ability-arrow {
-  flex: 0 0 auto;
-  font: 700 14px/1 var(--font-mono);
-  color: var(--fi-text-muted);
-}
-.mm-app .unit-tooltip-ability-btn:hover .unit-tooltip-ability-arrow {
-  color: var(--panel-heading);
 }
 
 .mm-app .unit-tooltip-super-row {
@@ -2792,91 +2771,6 @@
 }
 .mm-app .unit-tooltip-panel[data-faction="machines"] .unit-tooltip-cost-box {
   color: var(--fi-machine-cyan);
-}
-
-/* Right-Side Ability Inspector Panel */
-.mm-app .ability-inspector-dock {
-  --insp-sub-bg: var(--fi-bg-subpanel);
-  --insp-inner-border: var(--fi-human-bronze);
-  --insp-inset-sprite: var(--px-panel-humanityInset);
-  --insp-highlight-sprite: var(--px-panel-humanityCompact);
-  position: absolute;
-  right: 12px;
-  top: 52px;
-  z-index: 26;
-  width: min(326px, calc(100vw - 24px));
-  max-height: calc(100% - 176px);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 7px 8px;
-  border-style: solid;
-  border-color: transparent;
-  border-width: 12px;
-  border-radius: 0;
-  background: transparent;
-  border-image-source: var(--px-panel-humanity);
-  border-image-slice: 24 fill;
-  border-image-width: 12px;
-  border-image-repeat: stretch;
-  image-rendering: pixelated;
-  box-shadow: 0 4px 0 #080A0C;
-  overflow-y: auto;
-}
-
-.mm-app .ability-inspector-dock[data-faction="machines"] {
-  --insp-sub-bg: #122428;
-  --insp-inner-border: var(--fi-machine-teal);
-  --insp-inset-sprite: var(--px-panel-machinesInset);
-  --insp-highlight-sprite: var(--px-panel-machinesCompact);
-  border-image-source: var(--px-panel-machines);
-}
-
-.mm-app .ability-inspector-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 7px;
-  border-bottom: 1px solid var(--insp-inner-border);
-}
-
-.mm-app .ability-inspector-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.mm-app .ability-inspector-subcard {
-  padding: 4px 6px;
-  border-style: solid;
-  border-color: transparent;
-  border-width: 6px;
-  border-radius: 0;
-  background: transparent;
-  border-image-source: var(--insp-inset-sprite);
-  border-image-slice: 16 fill;
-  border-image-width: 6px;
-  border-image-repeat: stretch;
-  image-rendering: pixelated;
-}
-
-.mm-app .ability-inspector-subcard[data-highlighted="true"] {
-  border-image-source: var(--insp-highlight-sprite);
-}
-
-.mm-app .ability-inspector-chip {
-  background: var(--insp-sub-bg);
-  border: 1px solid var(--insp-inner-border);
-  border-radius: 0;
-}
-
-@media (max-width: 740px) {
-  .mm-app .ability-inspector-dock {
-    top: 48px;
-    right: 8px;
-    max-height: min(calc(100dvh - 110px), calc(100% - 120px));
-  }
 }
 
 /* Post-Battle Debrief & Most Valuable Piece Showcase */

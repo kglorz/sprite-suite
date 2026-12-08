@@ -382,6 +382,93 @@ export function getUnitStatsForTier(classId: UnitClassId, tier: Tier) {
   };
 }
 
+export type TeamSynergyRanks = Partial<Record<SynergyTag, 2 | 3>>;
+export type EligibleSynergyRank = 0 | 2 | 3;
+
+export function computeTeamSynergyRanks(formation: readonly Pick<PlacedUnit, 'classId'>[]): TeamSynergyRanks {
+  const counts: Partial<Record<SynergyTag, number>> = {};
+  for (const unit of formation) {
+    for (const tag of CLASS_DEFS[unit.classId].tags) {
+      counts[tag] = (counts[tag] ?? 0) + 1;
+    }
+  }
+  const ranks: TeamSynergyRanks = {};
+  for (const tag of Object.keys(counts) as SynergyTag[]) {
+    const count = counts[tag] ?? 0;
+    if (count >= 3) ranks[tag] = 3;
+    else if (count >= 2) ranks[tag] = 2;
+  }
+  return ranks;
+}
+
+export function isClassEligibleForSynergy(classId: UnitClassId, synergyId: SynergyTag): boolean {
+  return CLASS_DEFS[classId].tags.includes(synergyId);
+}
+
+export function getEligibleSynergyRank(
+  classId: UnitClassId,
+  synergyId: SynergyTag,
+  teamRanks: TeamSynergyRanks
+): EligibleSynergyRank {
+  if (!isClassEligibleForSynergy(classId, synergyId)) return 0;
+  return teamRanks[synergyId] ?? 0;
+}
+
+export function getEligibleVanguardHpThreshold(
+  classId: UnitClassId,
+  teamRanks: TeamSynergyRanks
+): number | null {
+  const rank = getEligibleSynergyRank(classId, 'vanguard', teamRanks);
+  if (rank === 3) return CLASS_BALANCE.vanguardManaHpThresholdT3;
+  if (rank === 2) return CLASS_BALANCE.vanguardManaHpThresholdT2;
+  return null;
+}
+
+export function getEligibleSkirmisherMoveBonus(
+  classId: UnitClassId,
+  teamRanks: TeamSynergyRanks
+): number {
+  const rank = getEligibleSynergyRank(classId, 'skirmisher', teamRanks);
+  return rank === 3 ? 0.2 : rank === 2 ? 0.1 : 0;
+}
+
+export function getEligiblePrecisionCritBonus(
+  classId: UnitClassId,
+  teamRanks: TeamSynergyRanks
+): number {
+  const rank = getEligibleSynergyRank(classId, 'precision', teamRanks);
+  return rank === 3 ? 0.1 : rank === 2 ? 0.05 : 0;
+}
+
+export function getEligibleArtilleryAtkSpeedBonus(
+  classId: UnitClassId,
+  teamRanks: TeamSynergyRanks
+): number {
+  const rank = getEligibleSynergyRank(classId, 'artillery', teamRanks);
+  return rank === 3 ? 0.1 : rank === 2 ? 0.05 : 0;
+}
+
+export function getEligibleDominionCcBonus(
+  classId: UnitClassId,
+  teamRanks: TeamSynergyRanks
+): number {
+  const rank = getEligibleSynergyRank(classId, 'dominion', teamRanks);
+  return rank === 3
+    ? CLASS_BALANCE.dominionDurationPctT3
+    : rank === 2
+      ? CLASS_BALANCE.dominionDurationPctT2
+      : 0;
+}
+
+export function computeDominionDurationSec(
+  classId: UnitClassId,
+  teamRanks: TeamSynergyRanks,
+  baseDurationSec: number
+): number {
+  const bonus = getEligibleDominionCcBonus(classId, teamRanks);
+  return Math.min(CLASS_BALANCE.maxHardCcSec, baseDurationSec * (1 + bonus));
+}
+
 export function getDefaultPSOWeights(): PSOWeights {
   return {
     w_allyProtection: 0.5,

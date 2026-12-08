@@ -116,7 +116,7 @@ function migrateFormation(units: readonly PlacedUnit[], team: Team, sourceVersio
   const migrated: PlacedUnit[] = [];
   const ids = new Set<string>();
   for (const unit of units) {
-    if (!unit || typeof unit.id !== 'string' || ids.has(unit.id) || !Object.hasOwn(CLASS_DEFS, unit.classId) ||
+    if (!unit || typeof unit.id !== 'string' || !unit.id.trim() || ids.has(unit.id) || !Object.hasOwn(CLASS_DEFS, unit.classId) ||
         (unit.tier !== 1 && unit.tier !== 2 && unit.tier !== 3) ||
         !Number.isInteger(unit.q) || !Number.isInteger(unit.r)) return null;
     ids.add(unit.id);
@@ -169,6 +169,28 @@ function migrateFormation(units: readonly PlacedUnit[], team: Team, sourceVersio
   return migrated;
 }
 
+export function disambiguateCrossTeamIds(
+  playerFormation: readonly PlacedUnit[],
+  aiFormation: readonly PlacedUnit[]
+): PlacedUnit[] {
+  const reservedIds = new Set(playerFormation.map((u) => u.id));
+  const seenAiIds = new Set<string>();
+  return aiFormation.map((unit) => {
+    let nextId = unit.id;
+    if (reservedIds.has(nextId) || seenAiIds.has(nextId)) {
+      let suffix = 1;
+      let candidate = `ai_migrated_${unit.id}`;
+      while (reservedIds.has(candidate) || seenAiIds.has(candidate)) {
+        suffix += 1;
+        candidate = `ai_migrated_${unit.id}_${suffix}`;
+      }
+      nextId = candidate;
+    }
+    seenAiIds.add(nextId);
+    return nextId === unit.id ? unit : { ...unit, id: nextId };
+  });
+}
+
 function migrateLog(log: YearLog, saveVersion: number): YearLog {
   const battlefieldVersion = log.battlefieldVersion ?? saveVersion;
   const source = log.formationBattlefieldVersion ?? battlefieldVersion;
@@ -182,11 +204,12 @@ function migrateLog(log: YearLog, saveVersion: number): YearLog {
   const player = migrateFormation(log.playerFormation, 'player', source);
   const ai = migrateFormation(log.aiFormation, 'ai', source);
   if (!player || !ai) return { ...next, formationBattlefieldVersion: undefined };
+  const disambiguatedAi = disambiguateCrossTeamIds(player, ai);
 
   return {
     ...next,
     playerFormation: player,
-    aiFormation: ai,
+    aiFormation: disambiguatedAi,
     formationBattlefieldVersion: BATTLEFIELD_CONFIG.version,
     originalDeployment: log.originalDeployment ?? (source !== BATTLEFIELD_CONFIG.version
       ? { playerFormation: log.playerFormation, aiFormation: log.aiFormation }
@@ -223,6 +246,12 @@ export function migrateCampaignState(parsed: CampaignState): CampaignState | nul
     deployments.lastYearPlayerFormation = [];
     deployments.aiFormation = [];
     deployments.lastKnownAiFormation = [];
+  } else {
+    deployments.aiFormation = disambiguateCrossTeamIds(deployments.playerFormation, deployments.aiFormation);
+    deployments.lastKnownAiFormation = disambiguateCrossTeamIds(
+      deployments.lastYearPlayerFormation,
+      deployments.lastKnownAiFormation
+    );
   }
 
   const currentEpochLogs = (parsed.currentEpochLogs ?? []).map((log) => migrateLog(log, sourceVersion));

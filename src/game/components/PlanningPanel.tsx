@@ -293,7 +293,7 @@ export function RightInspectorPanel({
                     <span>{team === 'player' ? def.playerName : def.aiName}</span>
                   </h3>
                   <p className="prep-label flex items-center gap-1.5">
-                    <TierRankIcon faction={team === 'player' ? 'humanity' : 'machines'} tier={unit.tier} size={14} />
+                    <TierRankIcon faction={team === 'player' ? 'humanity' : 'machines'} tier={unit.tier} size={20} />
                     <span>Tier {unit.tier} · {def.role} · {def.space} Space</span>
                   </p>
                   <div className="flex items-center gap-1.5 mt-1.5" aria-label="Unit synergies">

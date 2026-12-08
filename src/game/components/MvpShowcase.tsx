@@ -485,8 +485,8 @@ export const MvpShowcase: React.FC<MvpShowcaseProps> = ({ mvp, compact = false }
           >
             {mvp.displayName}
           </span>
-          <span className="inline-flex items-center gap-1 text-[9px] font-mono text-[var(--fi-text-secondary)] shrink-0">
-            <TierRankIcon faction={isHumanity ? 'humanity' : 'machines'} tier={mvp.tier} size={10} />
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-[var(--fi-text-secondary)] shrink-0">
+            <TierRankIcon faction={isHumanity ? 'humanity' : 'machines'} tier={mvp.tier} size={20} />
             <span>{mvp.tierLabel}</span>
           </span>
         </div>

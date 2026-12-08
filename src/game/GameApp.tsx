@@ -18,7 +18,6 @@ import { ResultPanel } from './components/ResultPanel';
 import { SynergyColumn } from './components/SynergyColumn';
 import { ArmyPresetId, TarotPrepFooter } from './components/TarotPrepFooter';
 import type { BenchDiscardEvent } from './components/SpriteBench';
-import { AbilityInspector, type InspectedAbilityTarget } from './components/AbilityInspector';
 import { TitleScreen } from './components/TitleScreen';
 import { UnitTooltip } from './components/UnitTooltip';
 import { ValorRefundOverlay, type CurrencyFlightBurst } from './components/ValorRefundOverlay';
@@ -97,9 +96,8 @@ export function GameApp(_props: GameAppProps = {}) {
   const [redoStack, setRedoStack] = useState<PlacedUnit[][]>([]);
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [armedBenchClass, setArmedBenchClass] = useState<UnitClassId | null>(null);
-  // Pure UI hover & ability inspector state
+  // Pure UI hover tooltip state
   const [hoverInfo, setHoverInfo] = useState<HoverUnitInfo | null>(null);
-  const [inspectedAbility, setInspectedAbility] = useState<InspectedAbilityTarget | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   // Portal Analysis & Battle Intro Coordination
@@ -135,6 +133,19 @@ export function GameApp(_props: GameAppProps = {}) {
   const [currencyBursts, setCurrencyBursts] = useState<CurrencyFlightBurst[]>([]);
   const [valorPulseKey, setValorPulseKey] = useState(0);
   const burstSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (campaign.screen !== 'GAME' || campaign.phase !== 'PLAN') {
+      setBenchDiscardEvent(null);
+      setBoardDragState(null);
+      setCurrencyBursts([]);
+      setValorPulseKey(0);
+    }
+  }, [campaign.screen, campaign.phase]);
+
+  const handleBenchDiscardComplete = useCallback((key: number) => {
+    setBenchDiscardEvent((prev) => (prev?.key === key ? null : prev));
+  }, []);
 
   const toastTimerRef = useRef<number | null>(null);
   const showToast = useCallback((msg: string) => {
@@ -242,7 +253,6 @@ export function GameApp(_props: GameAppProps = {}) {
       clearHoverImmediately();
       setRestartConfirmOpen(false);
       setHomeConfirmOpen(false);
-      setInspectedAbility(null);
       setCurrencyBursts([]);
       setVictoryCelebration(false);
       pipelineRunIdRef.current += 1;
@@ -387,8 +397,13 @@ export function GameApp(_props: GameAppProps = {}) {
         showToast('Hex is already occupied.');
         return;
       }
+      const existingIds = new Set([
+        ...campaign.playerFormation.map((u) => u.id),
+        ...campaign.aiFormation.map((u) => u.id),
+        ...campaign.lastKnownAiFormation.map((u) => u.id),
+      ]);
       const newUnit: PlacedUnit = {
-        id: nextUnitId('p'),
+        id: nextUnitId('p', existingIds),
         classId,
         tier: 1,
         q,
@@ -399,7 +414,7 @@ export function GameApp(_props: GameAppProps = {}) {
       setArmedBenchClass(null);
       playPlaceSound(settings.soundEnabled);
     },
-    [campaign.phase, campaign.playerFormation, applyFormationChange, showToast, settings.soundEnabled]
+    [campaign.phase, campaign.playerFormation, campaign.aiFormation, campaign.lastKnownAiFormation, applyFormationChange, showToast, settings.soundEnabled]
   );
 
   const handleMoveUnit = useCallback(
@@ -501,14 +516,22 @@ export function GameApp(_props: GameAppProps = {}) {
 
   const handleCopyLastYear = useCallback(() => {
     if (campaign.phase !== 'PLAN' || campaign.lastYearPlayerFormation.length === 0) return;
-    const copied = campaign.lastYearPlayerFormation.map((u) => ({
-      ...u,
-      id: nextUnitId('p'),
-    }));
+    const usedIds = new Set([
+      ...campaign.aiFormation.map((u) => u.id),
+      ...campaign.lastKnownAiFormation.map((u) => u.id),
+    ]);
+    const copied = campaign.lastYearPlayerFormation.map((u) => {
+      const id = nextUnitId('p', usedIds);
+      usedIds.add(id);
+      return {
+        ...u,
+        id,
+      };
+    });
     applyFormationChange(copied);
     setSelectedUnitId(null);
     showToast("Copied last Year's formation.");
-  }, [campaign.phase, campaign.lastYearPlayerFormation, applyFormationChange, showToast]);
+  }, [campaign.phase, campaign.lastYearPlayerFormation, campaign.aiFormation, campaign.lastKnownAiFormation, applyFormationChange, showToast]);
 
   const handleClearBoard = useCallback(() => {
     if (campaign.phase !== 'PLAN') return;
@@ -555,10 +578,16 @@ export function GameApp(_props: GameAppProps = {}) {
               { col: 1, row: 3, classId: 'barbarian' },
             ];
 
+      const usedIds = new Set([
+        ...campaign.aiFormation.map((u) => u.id),
+        ...campaign.lastKnownAiFormation.map((u) => u.id),
+      ]);
       const formation: PlacedUnit[] = slots.slice(0, spaceCap).map((slot) => {
         const { q, r } = offsetToAxial(slot.col, slot.row);
+        const id = nextUnitId('p', usedIds);
+        usedIds.add(id);
         return {
-          id: nextUnitId('p'),
+          id,
           classId: slot.classId,
           tier: 1,
           q,
@@ -578,6 +607,8 @@ export function GameApp(_props: GameAppProps = {}) {
     },
     [
       campaign.phase,
+      campaign.aiFormation,
+      campaign.lastKnownAiFormation,
       spaceCap,
       applyFormationChange,
       handleAutoFill,
@@ -1017,6 +1048,10 @@ export function GameApp(_props: GameAppProps = {}) {
       return;
     }
 
+    setBenchDiscardEvent(null);
+    setBoardDragState(null);
+    setCurrencyBursts([]);
+    setValorPulseKey(0);
     setUndoStack([]);
     setRedoStack([]);
     setSelectedUnitId(null);
@@ -1034,6 +1069,10 @@ export function GameApp(_props: GameAppProps = {}) {
 
   const handleRetryYear = useCallback(() => {
     setVictoryCelebration(false);
+    setBenchDiscardEvent(null);
+    setBoardDragState(null);
+    setCurrencyBursts([]);
+    setValorPulseKey(0);
     setIsPlaying(false);
     setBattleIntroDone(true);
     setUndoStack([]);
@@ -1133,6 +1172,10 @@ export function GameApp(_props: GameAppProps = {}) {
 
   const handleCommitAndAdvanceEpoch = useCallback(() => {
     setVictoryCelebration(false);
+    setBenchDiscardEvent(null);
+    setBoardDragState(null);
+    setCurrencyBursts([]);
+    setValorPulseKey(0);
     setUndoStack([]);
     setRedoStack([]);
     setSelectedUnitId(null);
@@ -1165,6 +1208,10 @@ export function GameApp(_props: GameAppProps = {}) {
 
   const handleRetryCurrentEpoch = useCallback(() => {
     setVictoryCelebration(false);
+    setBenchDiscardEvent(null);
+    setBoardDragState(null);
+    setCurrencyBursts([]);
+    setValorPulseKey(0);
     setUndoStack([]);
     setRedoStack([]);
     setSelectedUnitId(null);
@@ -1194,6 +1241,10 @@ export function GameApp(_props: GameAppProps = {}) {
     clearSavedCampaign();
     const fresh = createInitialCampaignState(campaign.tutorialCompleted);
     setVictoryCelebration(false);
+    setBenchDiscardEvent(null);
+    setBoardDragState(null);
+    setCurrencyBursts([]);
+    setValorPulseKey(0);
     setUndoStack([]);
     setRedoStack([]);
     setSelectedUnitId(null);
@@ -1212,6 +1263,10 @@ export function GameApp(_props: GameAppProps = {}) {
         ? 'PLAN'
         : saved.phase;
     setVictoryCelebration(false);
+    setBenchDiscardEvent(null);
+    setBoardDragState(null);
+    setCurrencyBursts([]);
+    setValorPulseKey(0);
     setCampaign({ ...saved, screen: saved.screen === 'EPOCH_SUMMARY' ? 'EPOCH_SUMMARY' : 'GAME', phase: safePhase });
     campaignBeforeReplay.current = null;
     setUndoStack([]);
@@ -1559,6 +1614,7 @@ export function GameApp(_props: GameAppProps = {}) {
                 isDraggingBoardUnit={Boolean(boardDragState)}
                 boardDragOverBench={Boolean(boardDragState?.overBench)}
                 discardEvent={benchDiscardEvent}
+                onDiscardComplete={handleBenchDiscardComplete}
                 planToast={toast}
                 valorPulseKey={valorPulseKey}
                 hasLastYearFormation={campaign.lastYearPlayerFormation.length > 0}
@@ -1625,41 +1681,12 @@ export function GameApp(_props: GameAppProps = {}) {
                 onRetryYear={handleRetryYear}
               />
             )}
-            {/* Right-Side Ability Inspector Panel */}
-            <AbilityInspector
-              target={(() => {
-                if (!inspectedAbility) return null;
-                if (
-                  (campaign.phase === 'BATTLE' || campaign.phase === 'RESULT') &&
-                  currentBattleSnapshot &&
-                  inspectedAbility.unitId
-                ) {
-                  const synced = currentBattleSnapshot.units.find(
-                    (u) => u.id === inspectedAbility.unitId
-                  );
-                  if (synced) {
-                    return {
-                      ...inspectedAbility,
-                      tier: synced.tier,
-                      liveUnit: synced,
-                      allLiveUnits: currentBattleSnapshot.units,
-                    };
-                  }
-                }
-                return inspectedAbility;
-              })()}
-              onSelectKind={(abilityKind) =>
-                setInspectedAbility((prev) => (prev ? { ...prev, abilityKind } : prev))
-              }
-              onClose={() => setInspectedAbility(null)}
-            />
           </main>
         </div>
       )}
 
       {/* Floating Tooltip & Toast */}
       <UnitTooltip
-        interactive={false}
         info={(() => {
           if (!hoverInfo) return null;
           if (
@@ -1687,10 +1714,6 @@ export function GameApp(_props: GameAppProps = {}) {
           }
           return hoverInfo;
         })()}
-        onInspectAbility={(req) => {
-          clearHoverImmediately();
-          setInspectedAbility(req);
-        }}
       />
 
       {toast && !(campaign.screen === 'GAME' && isPlanning) && (

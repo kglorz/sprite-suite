@@ -375,7 +375,7 @@ export const BattlePanel: React.FC<BattlePanelProps> = ({
                     <TierRankIcon
                       faction={followed.team === 'player' ? 'humanity' : 'machines'}
                       tier={followed.tier}
-                      size={14}
+                      size={20}
                     />
                     <span className="text-[var(--gold)] font-mono">T{followed.tier}</span>
                   </span>

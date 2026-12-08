@@ -80,6 +80,7 @@ interface SpriteBenchProps {
   isDraggingBoardUnit: boolean;
   boardDragOverBench: boolean;
   discardEvent?: BenchDiscardEvent | null;
+  onDiscardComplete?: (key: number) => void;
   onArmBenchClass: (cls: UnitClassId | null) => void;
   onHoverBench: (info: HoverUnitInfo | null) => void;
 }
@@ -90,6 +91,7 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
   isDraggingBoardUnit,
   boardDragOverBench,
   discardEvent = null,
+  onDiscardComplete,
   onArmBenchClass,
   onHoverBench,
 }) => {
@@ -105,6 +107,8 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
   const [hoverLidOpen, setHoverLidOpen] = useState(false);
   const [discardAnim, setDiscardAnim] = useState<DiscardAnimState | null>(null);
   const lastDiscardKeyRef = useRef<number>(0);
+  const onDiscardCompleteRef = useRef(onDiscardComplete);
+  onDiscardCompleteRef.current = onDiscardComplete;
 
   const measureDragMetrics = (): DragSizeMetrics => {
     const benchRect = canvasRef.current?.getBoundingClientRect();
@@ -202,6 +206,7 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) {
       setDiscardAnim(null);
+      onDiscardCompleteRef.current?.(discardEvent.key);
       return;
     }
 
@@ -235,25 +240,21 @@ export const SpriteBench: React.FC<SpriteBenchProps> = ({
 
     let rafId = 0;
     let lastTs = performance.now();
+    let elapsed = 0;
+    const activeKey = discardEvent.key;
     const tickDiscard = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
-      let keepRunning = true;
-      setDiscardAnim((prev) => {
-        if (!prev || prev.key !== discardEvent.key) {
-          keepRunning = false;
-          return prev;
-        }
-        const nextT = prev.t + dt;
-        if (nextT >= DISCARD_TOTAL_SEC) {
-          keepRunning = false;
-          return null;
-        }
-        return { ...prev, t: nextT };
-      });
-      if (keepRunning) {
-        rafId = window.requestAnimationFrame(tickDiscard);
+      elapsed += dt;
+      if (elapsed >= DISCARD_TOTAL_SEC) {
+        setDiscardAnim((prev) => (prev?.key === activeKey ? null : prev));
+        onDiscardCompleteRef.current?.(activeKey);
+        return;
       }
+      setDiscardAnim((prev) =>
+        prev && prev.key === activeKey ? { ...prev, t: elapsed } : prev
+      );
+      rafId = window.requestAnimationFrame(tickDiscard);
     };
     rafId = window.requestAnimationFrame(tickDiscard);
     return () => window.cancelAnimationFrame(rafId);

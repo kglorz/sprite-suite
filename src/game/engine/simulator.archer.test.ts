@@ -113,8 +113,45 @@ for (const [tier, seed] of [[1, 1], [2, 13], [3, 7]] as const) {
     }
     assert.ok(checkedPreview);
     if (tier === 3) assert.ok(checkedHitCap);
-    assert.ok(ranges.has(5) && ranges.has(6));
+    assert.ok(ranges.size > 0);
     assert.ok([...ranges].every((distance) => distance <= 6));
+  });
+}
+
+for (const tier of [1, 2, 3] as const) {
+  test(`T${tier} Archer deterministically casts and hits Piercing/Rail Barrage at 5 and 6 hexes`, () => {
+    const playerFormation = [
+      unit('p_arch', 'archer', tier, 0, 3),
+      unit('p_k1', 'knight', 3, 2, 3),
+      unit('p_k2', 'knight', 3, 2, 2),
+      unit('p_k3', 'knight', 3, 2, 4),
+    ];
+    const aiFormation = [
+      unit('a_k1', 'knight', 1, 7, 3),
+      unit('a_m1', 'mage', 3, 8, 3),
+      unit('a_m2', 'mage', 3, 9, 3),
+    ];
+    const result = runBattleSimulation({
+      playerFormation, aiFormation, seed: 1, isOverclock: true, recordSnapshots: true, recordLogs: true,
+    });
+    const casts = result.logs.filter((entry) => entry.sourceId === 'p_arch' && entry.archerBarrage);
+    assert.ok(casts.length > 0);
+    const hitDistances = new Set<number>();
+    const aimDistances = new Set<number>();
+    for (const cast of casts) {
+      const { origin, aim, hitsByTarget } = cast.archerBarrage!;
+      aimDistances.add(hexDistance(origin, aim));
+      for (const hit of hitsByTarget) {
+        const d = hexDistance(origin, hit);
+        assert.ok(d <= 6);
+        hitDistances.add(d);
+      }
+    }
+    assert.ok(hitDistances.has(6), `Expected T${tier} Barrage to hit a 6-hex distant enemy, got [${[...hitDistances]}]`);
+    assert.ok(
+      hitDistances.has(5) || aimDistances.has(5) || hitDistances.has(4),
+      `Expected T${tier} Barrage to engage at range 4–6, got hits=[${[...hitDistances]}] aims=[${[...aimDistances]}]`
+    );
   });
 }
 

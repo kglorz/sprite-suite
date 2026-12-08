@@ -357,7 +357,7 @@ interface TierRankIconProps {
 export function TierRankIcon({
   faction,
   tier,
-  size = 16,
+  size = 20,
   label,
   decorative = true,
 }: TierRankIconProps) {

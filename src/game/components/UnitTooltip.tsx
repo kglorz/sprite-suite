@@ -13,7 +13,7 @@ import {
 } from '../engine/classes';
 import { getUnitLiveSkillStatus } from '../engine/skillIndicators';
 import { SYNERGY_TOOLTIP_META } from '../engine/synergyOrder';
-import type { BattleUnitState, Team, Tier, UnitClassId } from '../engine/types';
+import type { Team, UnitClassId } from '../engine/types';
 import {
   ApprovedStatusIcon,
   ApprovedSynergyIcon,
@@ -24,22 +24,8 @@ import {
 import type { HoverUnitInfo } from './HexBoardCanvas';
 import { useUniformTextFit, type UniformTextFitGroup } from './useUniformTextFit';
 
-export interface AbilityInspectRequest {
-  team: Team;
-  classId: UnitClassId;
-  tier: Tier;
-  abilityKind: 'passive' | 'super' | 'basic';
-  unitId?: string;
-  liveUnit?: BattleUnitState;
-  allLiveUnits?: BattleUnitState[];
-}
-
 interface UnitTooltipProps {
   info: HoverUnitInfo | null;
-  interactive?: boolean;
-  onInspectAbility?: (req: AbilityInspectRequest) => void;
-  onTooltipMouseEnter?: () => void;
-  onTooltipMouseLeave?: () => void;
 }
 
 const SE_ANGLE_RAD = Math.PI / 4;
@@ -210,16 +196,8 @@ const UNIT_TOOLTIP_FIT_GROUPS: readonly UniformTextFitGroup[] = [
   { selector: '.unit-tooltip-ability-name', maxPx: 10, minPx: 6.5 },
 ];
 
-export const UnitTooltip: React.FC<UnitTooltipProps> = ({
-  info,
-  interactive = true,
-  onInspectAbility,
-  onTooltipMouseEnter,
-  onTooltipMouseLeave,
-}) => {
+export const UnitTooltip: React.FC<UnitTooltipProps> = ({ info }) => {
   const cardRef = useRef<HTMLDivElement>(null);
-  const isCardHoveredRef = useRef(false);
-  const lastHoverKeyRef = useRef<string | null>(null);
   const [coords, setCoords] = useState<{ left: number; top: number }>({ left: 16, top: 16 });
 
   useUniformTextFit(cardRef, UNIT_TOOLTIP_FIT_GROUPS, [
@@ -230,20 +208,7 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
   ]);
 
   useLayoutEffect(() => {
-    if (!interactive) {
-      isCardHoveredRef.current = false;
-    }
     if (!info) {
-      isCardHoveredRef.current = false;
-      lastHoverKeyRef.current = null;
-      return;
-    }
-
-    const nextKey = `${info.source ?? 'board'}:${info.team}:${info.classId}:${info.unitId ?? `${info.q},${info.r}`}`;
-    const isSameHoveredTarget = lastHoverKeyRef.current === nextKey;
-    lastHoverKeyRef.current = nextKey;
-
-    if (interactive && isSameHoveredTarget && isCardHoveredRef.current) {
       return;
     }
 
@@ -475,44 +440,14 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
       ? `${info.energy}/${info.maxEnergy}`
       : String(def.energyCost);
 
-  const inspectAbility = (abilityKind: 'passive' | 'super') => {
-    onInspectAbility?.({
-      team: info.team,
-      classId: info.classId,
-      tier: info.tier,
-      abilityKind,
-      unitId: info.unitId,
-      liveUnit: info.liveUnit,
-      allLiveUnits: info.allLiveUnits,
-    });
-  };
-
   return (
     <div
       ref={cardRef}
-      role="dialog"
+      role="tooltip"
       data-faction={faction}
       aria-label={`${name} (${tierName}) details`}
-      onMouseEnter={
-        interactive
-          ? () => {
-              isCardHoveredRef.current = true;
-              onTooltipMouseEnter?.();
-            }
-          : undefined
-      }
-      onMouseLeave={
-        interactive
-          ? () => {
-              isCardHoveredRef.current = false;
-              onTooltipMouseLeave?.();
-            }
-          : undefined
-      }
       style={{ left: coords.left, top: coords.top, zIndex: 'var(--z-tooltip)' }}
-      className={`unit-tooltip-panel fixed w-[404px] max-w-[calc(100vw-20px)] ${
-        interactive ? 'pointer-events-auto' : 'pointer-events-none'
-      }`}
+      className="unit-tooltip-panel fixed w-[404px] max-w-[calc(100vw-20px)] pointer-events-none"
     >
       {/* Header: Animated Sprite + Name + Two Smaller Tags + Tier Name on Right */}
       <div className="unit-tooltip-header">
@@ -532,7 +467,7 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
               {name}
             </span>
             <span className="unit-tooltip-tier shrink-0">
-              <TierRankIcon faction={faction} tier={info.tier} size={13} />
+              <TierRankIcon faction={faction} tier={info.tier} size={22} />
               <span>{tierName}</span>
             </span>
           </div>
@@ -597,13 +532,8 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
         ))}
       </div>
 
-      {/* Passive Clickable Ability Button */}
-      <button
-        type="button"
-        onClick={() => inspectAbility('passive')}
-        className="unit-tooltip-ability-btn is-passive"
-        aria-label={`Inspect Passive: ${def.passiveName[info.team]}`}
-      >
+      {/* Passive Ability Summary */}
+      <div className="unit-tooltip-ability-card is-passive">
         <div className="min-w-0 flex-1 text-left">
           <div className="unit-tooltip-ability-kind">Passive</div>
           <div className="unit-tooltip-ability-name whitespace-nowrap min-w-0">
@@ -611,17 +541,11 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
           </div>
           <div className="unit-tooltip-ability-short">{def.passiveShort[info.team]}</div>
         </div>
-        <span className="unit-tooltip-ability-arrow" aria-hidden="true">›</span>
-      </button>
+      </div>
 
-      {/* Super Clickable Ability Button + Right Mana/Energy Cost Cell */}
+      {/* Super Ability Summary + Right Mana/Energy Cost Cell */}
       <div className="unit-tooltip-super-row">
-        <button
-          type="button"
-          onClick={() => inspectAbility('super')}
-          className="unit-tooltip-ability-btn is-super min-w-0 flex-1"
-          aria-label={`Inspect Super: ${def.superName[info.team]}`}
-        >
+        <div className="unit-tooltip-ability-card is-super min-w-0 flex-1">
           <div className="min-w-0 flex-1 text-left">
             <div className="unit-tooltip-ability-kind">Super</div>
             <div className="unit-tooltip-ability-name whitespace-nowrap min-w-0">
@@ -629,8 +553,7 @@ export const UnitTooltip: React.FC<UnitTooltipProps> = ({
             </div>
             <div className="unit-tooltip-ability-short">{def.superShort[info.team]}</div>
           </div>
-          <span className="unit-tooltip-ability-arrow" aria-hidden="true">›</span>
-        </button>
+        </div>
 
         <div
           className="unit-tooltip-cost-box shrink-0"

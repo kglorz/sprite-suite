@@ -18,6 +18,7 @@ interface TarotPrepFooterProps {
   isDraggingBoardUnit: boolean;
   boardDragOverBench: boolean;
   discardEvent?: BenchDiscardEvent | null;
+  onDiscardComplete?: (key: number) => void;
   planToast?: string | null;
   valorPulseKey?: number;
   hasLastYearFormation: boolean;
@@ -40,6 +41,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
   isDraggingBoardUnit,
   boardDragOverBench,
   discardEvent = null,
+  onDiscardComplete,
   planToast = null,
   valorPulseKey = 0,
   hasLastYearFormation,
@@ -265,6 +267,7 @@ export const TarotPrepFooter: React.FC<TarotPrepFooterProps> = ({
             isDraggingBoardUnit={isDraggingBoardUnit}
             boardDragOverBench={boardDragOverBench}
             discardEvent={discardEvent}
+            onDiscardComplete={onDiscardComplete}
             onArmBenchClass={onArmBenchClass}
             onHoverBench={onHoverBench}
           />
