@@ -155,10 +155,10 @@ export class AssetLoader {
         if (res) tasks.push(this.loadImage(res));
       }
       for (const cls of Object.keys(UNIT_ASSET_FOLDERS.humanity) as UnitClassKey[]) {
-        tasks.push(this.preloadUnit('humanity', cls, ['idle'], ['bust', 'full_body']));
+        tasks.push(this.preloadUnit('humanity', cls, ['idle', 'victory'], ['bust', 'full_body']));
       }
       for (const cls of Object.keys(UNIT_ASSET_FOLDERS.machines) as UnitClassKey[]) {
-        tasks.push(this.preloadUnit('machines', cls, ['idle'], ['icon', 'bust']));
+        tasks.push(this.preloadUnit('machines', cls, ['idle', 'victory'], ['icon', 'bust']));
       }
     }
 
@@ -171,7 +171,7 @@ export class AssetLoader {
         const emblem = this.resolver.resolveFactionEmblem(faction);
         if (emblem) tasks.push(this.loadImage(emblem));
         for (const cls of Object.keys(UNIT_ASSET_FOLDERS[faction]) as UnitClassKey[]) {
-          tasks.push(this.preloadUnit(faction, cls, ['idle', 'lift', 'float', 'drop'], ['icon', 'bust', 'full_body']));
+          tasks.push(this.preloadUnit(faction, cls, ['idle', 'victory', 'lift', 'float', 'drop'], ['icon', 'bust', 'full_body']));
         }
       }
       for (const uiName of ['icons', 'synergy_humanity', 'synergy_machines'] as const) {

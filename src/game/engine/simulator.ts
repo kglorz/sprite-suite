@@ -64,6 +64,30 @@ import {
   VisualEffect,
 } from './types';
 
+export interface TrainingDemoUnitOverride {
+  maxHp?: number;
+  hp?: number;
+  energy?: number;
+  atk?: number;
+  def?: number;
+  attackCount?: number;
+  incomingAttackCount?: number;
+  atkSpeedStacks?: number;
+  initialVanishTicks?: number;
+  facingDir?: number;
+  allowMove?: boolean;
+  allowBasicAttack?: boolean;
+  allowSuper?: boolean;
+  basicAttackIntervalTicks?: number;
+  initialActionCooldownTicks?: number;
+}
+
+export interface TrainingDemoConfig {
+  unitOverrides?: Record<string, TrainingDemoUnitOverride>;
+  maxTicks?: number;
+  tailTicksAfterTeamWipe?: number;
+}
+
 export interface SimulationOptions {
   playerFormation: readonly PlacedUnit[];
   aiFormation: readonly PlacedUnit[];
@@ -75,6 +99,7 @@ export interface SimulationOptions {
   recordLogs?: boolean;
   recordTelemetry?: boolean;
   assassinExperiment?: 'opening-stealth' | 'teleport-reach' | 'opening-mobility';
+  trainingDemo?: TrainingDemoConfig;
 }
 
 interface SimContext {
@@ -85,6 +110,7 @@ interface SimContext {
   rng: SeededRNG;
   isOverclock: boolean;
   assassinExperiment?: SimulationOptions['assassinExperiment'];
+  trainingDemo?: TrainingDemoConfig;
   recordSnapshots: boolean;
   recordLogs: boolean;
   recordTelemetry: boolean;
@@ -1809,6 +1835,7 @@ function performBasicAttack(ctx: SimContext, unit: BattleUnitState, target: Batt
       addEffect(ctx, {
         type: 'splash_arc',
         team: unit.team,
+        casterTier: unit.tier,
         q: target.q,
         r: target.r,
         targetQ: s.q,
@@ -2026,7 +2053,40 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
   const rng = new SeededRNG(options.seed);
   const playerWeights = options.playerWeights ?? getDefaultPSOProfile();
   const aiWeights = options.aiWeights ?? getDefaultPSOProfile();
+  const demo = options.trainingDemo;
   const units = createBattleUnits(options.playerFormation, options.aiFormation, options.assassinExperiment);
+
+  if (demo?.unitOverrides) {
+    for (const u of units) {
+      const ov = demo.unitOverrides[u.id];
+      if (!ov) continue;
+      if (ov.maxHp !== undefined) {
+        u.maxHp = Math.max(1, ov.maxHp);
+        u.hp = u.maxHp;
+      }
+      if (ov.hp !== undefined) {
+        u.hp = Math.max(1, Math.min(u.maxHp, ov.hp));
+      }
+      if (ov.atk !== undefined) u.atk = Math.max(0, ov.atk);
+      if (ov.def !== undefined) u.def = Math.max(0, ov.def);
+      if (ov.energy !== undefined) {
+        u.energy = Math.max(0, Math.min(u.maxEnergy, ov.energy));
+      }
+      if (ov.attackCount !== undefined) u.attackCount = Math.max(0, ov.attackCount);
+      if (ov.incomingAttackCount !== undefined) {
+        u.incomingAttackCount = Math.max(0, ov.incomingAttackCount);
+      }
+      if (ov.atkSpeedStacks !== undefined) u.atkSpeedStacks = Math.max(0, ov.atkSpeedStacks);
+      if (ov.initialVanishTicks !== undefined) {
+        u.initialVanishTicks = Math.max(0, ov.initialVanishTicks);
+        syncVanishTicks(u);
+      }
+      if (ov.facingDir !== undefined) u.facingDir = ((ov.facingDir % 6) + 6) % 6;
+      if (ov.initialActionCooldownTicks !== undefined) {
+        u.actionCooldownTicks = Math.max(0, ov.initialActionCooldownTicks);
+      }
+    }
+  }
 
   const initialPlayerMaxHp = Math.max(
     1,
@@ -2088,6 +2148,7 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
     rng,
     isOverclock: options.isOverclock,
     assassinExperiment: options.assassinExperiment,
+    trainingDemo: demo,
     recordSnapshots: !!options.recordSnapshots,
     recordLogs: !!options.recordLogs,
     recordTelemetry,
@@ -2191,10 +2252,22 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
     snapshots.push(captureSnapshot(ctx));
   }
 
-  while (ctx.tick < SUDDEN_DEATH_HARD_CAP) {
+  const hardTickLimit = demo?.maxTicks !== undefined
+    ? Math.max(1, Math.min(MAX_TICKS, demo.maxTicks))
+    : SUDDEN_DEATH_HARD_CAP;
+  let wipeTick: number | null = null;
+
+  while (ctx.tick < hardTickLimit) {
     const playerAlive = ctx.units.some((u) => u.alive && u.team === 'player');
     const aiAlive = ctx.units.some((u) => u.alive && u.team === 'ai');
-    if (!playerAlive || !aiAlive) break;
+    if (!playerAlive || !aiAlive) {
+      if (demo?.tailTicksAfterTeamWipe && demo.tailTicksAfterTeamWipe > 0) {
+        if (wipeTick === null) wipeTick = ctx.tick;
+        if (ctx.tick - wipeTick >= demo.tailTicksAfterTeamWipe) break;
+      } else {
+        break;
+      }
+    }
 
     ctx.tick += 1;
 
@@ -2421,10 +2494,12 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
 
       u.targetId = target.id;
 
+      const unitDemoCfg = ctx.trainingDemo?.unitOverrides?.[u.id];
+
       // Movement phase (step toward or kite unless locked by an active stationary cast)
       const preMoveQ = u.q;
       const preMoveR = u.r;
-      if (u.moveCooldownTicks <= 0 && !moveLockedByCast) {
+      if (u.moveCooldownTicks <= 0 && !moveLockedByCast && unitDemoCfg?.allowMove !== false) {
         moveUnit(ctx, u, target, weights);
       } else if (ctx.recordTelemetry) {
         const distNow = hexDistance(u, target);
@@ -2444,8 +2519,10 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
 
       // Action phase
       const distAfterMove = hexDistance(u, target);
+      const nextActionCooldown = () =>
+        unitDemoCfg?.basicAttackIntervalTicks ?? getActionIntervalTicks(ctx, u);
       if (u.actionCooldownTicks <= 0 && !attackLockedByCast) {
-        if (u.energy >= u.maxEnergy) {
+        if (unitDemoCfg?.allowSuper !== false && u.energy >= u.maxEnergy) {
           const superCfg = getClassAbilityCastConfig(u.classId, 'super');
           if (u.classId === 'archer') {
             const plan = prepareArcherBarragePlan(ctx, u, target, weights);
@@ -2454,13 +2531,13 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
                 continue;
               }
               if (tryCastArcherBarrage(ctx, u, target, weights)) {
-                u.actionCooldownTicks = getActionIntervalTicks(ctx, u);
+                u.actionCooldownTicks = nextActionCooldown();
                 continue;
               }
             }
           } else if (u.classId === 'assassin' && u.tier === 3) {
             if (tryCastTier3ShadowSlash(ctx, u, target, weights)) {
-              u.actionCooldownTicks = getActionIntervalTicks(ctx, u);
+              u.actionCooldownTicks = nextActionCooldown();
               continue;
             }
           } else {
@@ -2475,16 +2552,16 @@ export function runBattleSimulation(options: SimulationOptions): BattleResult {
                 continue;
               }
               if (castSuper(ctx, u, target)) {
-                u.actionCooldownTicks = getActionIntervalTicks(ctx, u);
+                u.actionCooldownTicks = nextActionCooldown();
                 continue;
               }
             }
           }
         }
 
-        if (distAfterMove <= u.range) {
+        if (unitDemoCfg?.allowBasicAttack !== false && distAfterMove <= u.range) {
           performBasicAttack(ctx, u, target);
-          u.actionCooldownTicks = getActionIntervalTicks(ctx, u);
+          u.actionCooldownTicks = nextActionCooldown();
         }
       }
     }

@@ -128,12 +128,12 @@ export const FloatingCornerActions: React.FC<FloatingCornerActionsProps> = ({
                 type="button"
                 className="floating-chip-btn"
                 onClick={onOpenHelp}
-                aria-label="Help"
+                aria-label="Codex (?)"
               >
-                <PixelUiIcon name="help" size={12} />
+                <PixelUiIcon name="book" size={12} />
               </button>
               <span role="tooltip" className="floating-chip-tooltip">
-                Help
+                Codex (?)
               </span>
             </div>
           )}

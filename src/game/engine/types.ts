@@ -133,6 +133,7 @@ export interface VisualEffect {
   rayAnglesRad?: number[];
   rayLengths?: number[];
   classId?: UnitClassId;
+  casterTier?: Tier;
   projectileStyle?: 'arrow' | 'pulse' | 'orb' | 'super_orb' | 'twin_lightning' | 'lightning_converge';
   text?: string;
   isCrit?: boolean;

@@ -51,17 +51,31 @@ const UnitHoverSprite: React.FC<UnitHoverSpriteProps> = ({
   useEffect(() => assetManager.subscribe(() => setAssetRev((v) => v + 1)), []);
 
   useEffect(() => {
-    const victoryAsset = assetManager.resolveUnitSprite(team, classId, 'victory');
-    const idleAsset = assetManager.resolveUnitSprite(team, classId, 'idle');
-    if (victoryAsset) void assetManager.loadImage(victoryAsset);
-    if (idleAsset) void assetManager.loadImage(idleAsset);
-  }, [team, classId]);
+    let cancelled = false;
+    let victoryTimer: number | null = null;
+    let idleTimer: number | null = null;
 
-  useEffect(() => {
     const reduced =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const idleCount = Math.max(
+      1,
+      gameAssetAdapter.getUnitAnimationSpec(team, classId, 'idle').frameCount
+    );
+
+    const startIdleLoop = () => {
+      if (cancelled) return;
+      setAnimPhase('idle');
+      setFrame(0);
+      let idleFrame = 0;
+      idleTimer = window.setInterval(() => {
+        if (cancelled) return;
+        idleFrame = (idleFrame + 1) % idleCount;
+        setFrame(idleFrame);
+      }, 155);
+    };
 
     if (reduced) {
       setAnimPhase('idle');
@@ -76,37 +90,40 @@ const UnitHoverSprite: React.FC<UnitHoverSpriteProps> = ({
       1,
       gameAssetAdapter.getUnitAnimationSpec(team, classId, 'victory').frameCount
     );
-    const idleCount = Math.max(
-      1,
-      gameAssetAdapter.getUnitAnimationSpec(team, classId, 'idle').frameCount
-    );
 
-    let currentPhase: 'victory' | 'idle' = 'victory';
-    let currentFrame = 0;
-    let idleTimer: number | null = null;
+    const beginVictoryPlayback = () => {
+      if (cancelled) return;
+      let currentFrame = 0;
+      victoryTimer = window.setInterval(() => {
+        if (cancelled) return;
+        currentFrame += 1;
+        if (currentFrame < victoryCount) {
+          setFrame(currentFrame);
+          return;
+        }
+        if (victoryTimer !== null) {
+          window.clearInterval(victoryTimer);
+          victoryTimer = null;
+        }
+        startIdleLoop();
+      }, 95);
+    };
 
-    const victoryTimer = window.setInterval(() => {
-      currentFrame += 1;
-      if (currentFrame < victoryCount) {
-        setFrame(currentFrame);
-        return;
-      }
+    const victoryAsset = assetManager.resolveUnitSprite(team, classId, 'victory');
+    const idleAsset = assetManager.resolveUnitSprite(team, classId, 'idle');
+    if (idleAsset) void assetManager.loadImage(idleAsset);
 
-      window.clearInterval(victoryTimer);
-      currentPhase = 'idle';
-      currentFrame = 0;
-      setAnimPhase('idle');
-      setFrame(0);
-
-      idleTimer = window.setInterval(() => {
-        if (currentPhase !== 'idle') return;
-        currentFrame = (currentFrame + 1) % idleCount;
-        setFrame(currentFrame);
-      }, 155);
-    }, 95);
+    if (victoryAsset && !assetManager.getImageSync(victoryAsset)) {
+      void assetManager.loadImage(victoryAsset).then(() => {
+        if (!cancelled) beginVictoryPlayback();
+      });
+    } else {
+      beginVictoryPlayback();
+    }
 
     return () => {
-      window.clearInterval(victoryTimer);
+      cancelled = true;
+      if (victoryTimer !== null) window.clearInterval(victoryTimer);
       if (idleTimer !== null) window.clearInterval(idleTimer);
     };
   }, [hoverKey, team, classId]);

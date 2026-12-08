@@ -7,10 +7,10 @@ import {
   TopCenterEpochHud,
 } from './components/FloatingBattleControls';
 import { HexBoardCanvas, HoverUnitInfo } from './components/HexBoardCanvas';
+import { CodexScreen } from './components/codex/CodexScreen';
 import {
   ConfirmHomeModal,
   ConfirmRestartModal,
-  HelpModal,
   SettingsModal,
   TutorialOverlay,
 } from './components/Modals';
@@ -1307,10 +1307,13 @@ export function GameApp(_props: GameAppProps = {}) {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
       if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        if (settingsOpen || restartConfirmOpen || homeConfirmOpen) return;
         e.preventDefault();
         setHelpOpen((o) => !o);
         return;
       }
+
+      if (helpOpen || settingsOpen || restartConfirmOpen || homeConfirmOpen) return;
 
       if (campaign.screen !== 'GAME') return;
 
@@ -1375,6 +1378,10 @@ export function GameApp(_props: GameAppProps = {}) {
     handleStartYearPipeline,
     handleNextYearOrEpoch,
     handleRetryYear,
+    helpOpen,
+    settingsOpen,
+    restartConfirmOpen,
+    homeConfirmOpen,
   ]);
 
   const currentBattleSnapshot: BattleSnapshot | null = useMemo(() => {
@@ -1744,12 +1751,21 @@ export function GameApp(_props: GameAppProps = {}) {
         settings={settings}
         onClose={() => setSettingsOpen(false)}
         onUpdateSettings={updateSettings}
+        onStartTutorial={
+          campaign.screen === 'GAME' && campaign.phase === 'PLAN'
+            ? () => setTutorialStep(0)
+            : undefined
+        }
       />
 
-      <HelpModal
+      <CodexScreen
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
-        onStartTutorial={() => setTutorialStep(0)}
+        onStartTutorial={
+          campaign.screen === 'GAME' && campaign.phase === 'PLAN'
+            ? () => setTutorialStep(0)
+            : undefined
+        }
       />
 
       <ConfirmRestartModal

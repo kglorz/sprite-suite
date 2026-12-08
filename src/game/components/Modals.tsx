@@ -18,6 +18,7 @@ interface SettingsModalProps {
   settings: GameSettings;
   onClose: () => void;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
+  onStartTutorial?: () => void;
 }
 
 const PixelCheckboxRow: React.FC<{
@@ -65,6 +66,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
   onClose,
   onUpdateSettings,
+  onStartTutorial,
 }) => {
   useEffect(() => {
     if (!open) return;
@@ -167,6 +169,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           ))}
         </div>
 
+        {onStartTutorial && (
+          <div className="flex justify-end border-t border-[var(--border-subtle)] pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onStartTutorial();
+              }}
+              className="btn-secondary px-3.5 py-1.5 text-xs"
+            >
+              Replay 6-Step Tutorial
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
